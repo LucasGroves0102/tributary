@@ -252,9 +252,9 @@ hours of fetching at the crawl's 10,000 filings an hour (the 5-year crawl's rate
 hours of section-index. From 2016 instead: 287,853 filings, ~53 GB and ~19 GB, ~29 and ~37 hours.
 Pre-2019 HTML (no inline XBRL) stores at 0.67 (10-K) and 0.72 (10-Q) of today's per-filing size: 24
 sampled 2015 documents beside the same companies' 2025 ones. The parser reads them: of the 24, Item 1A
-in 11 of 12 10-Ks, Item 7 in 12 (one a cross-reference), MD&A in 11 of 12 10-Qs. Where it costs: the
-weekly full dump and the Sunday restore test (`FREE_SPACE_FACTOR` x the dump) on the same disk
-([deploy/host](../../deploy/host/README.md)).
+in 11 of 12 10-Ks, Item 7 in 12 (one a cross-reference), MD&A in 11 of 12 10-Qs. Where it cost, while
+hermes kept backups (until 2026-11-24): the weekly full dump and the Sunday restore test
+(`FREE_SPACE_FACTOR` x the dump) on the same disk ([deploy/host](../../deploy/host/README.md)).
 
 Before changing the window or the items on hermes, check how many filings it adds without writing
 anything (here `CRAWL_SINCE=2013-01-01` with production's 20 items; the function returns the count):

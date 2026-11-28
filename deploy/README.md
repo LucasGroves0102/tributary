@@ -13,7 +13,7 @@ the host and the public site behind a Cloudflare Tunnel. Local development uses
 | [`flux/`](flux) | GitOps: Flux applies the charts, secrets and image updates from `main` |
 | [`secrets/`](secrets) | Kubernetes Secrets, encrypted with SOPS + age |
 | [`terraform/`](terraform) | Flux bootstrap on a fresh cluster; Cloudflare tunnel, DNS, HTTPS and rate limiting |
-| [`host/`](host) | systemd units and scripts on the server itself: nightly Postgres backup and weekly restore test into a throwaway Postgres instance |
+| [`host/`](host) | Postgres settings and systemd units on the server itself; the nightly backup and weekly restore-test scripts, off on hermes by choice (one disk; SEC data can be rebuilt) and kept for a host with off-site storage |
 | [`uptime/`](uptime) | outside uptime check run by GitHub Actions (scheduled every 5 min; GitHub runs it a few times a day): site, APIs and pipeline freshness; opens and closes `outage` issues |
 
 ```

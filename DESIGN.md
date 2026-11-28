@@ -85,14 +85,15 @@ Each item links to the rules and measurements behind it.
   permission layers, and no key can manage the account. A public "Using the API" page with curl and
   Python, a generated OpenAPI of the key routes and a one-file Python client
   ([query-api](services/query-api/README.md#api-keys), [client](clients/python/README.md)).
-- **Your own AI model, through MCP.** A remote MCP server at `/mcp` (Streamable HTTP) authenticated
-  by the same API key: 25 read-only tools (companies, figures with their readings and currency,
+- **Your own AI model, through MCP.** A remote MCP server at `/mcp` (Streamable HTTP), signed in
+  through OAuth 2.1 from claude.ai or ChatGPT, or with the same API key: 28 read-only tools (companies, figures with their readings and currency,
   segments, filings and sections, What changed, earnings releases, 8-Ks since the last report,
   insider filings, search, peers, the screener, formulas, your saved work) whose every result lists
   its citations, and `verify_figures`, the assistant's figure checker, for the model's own draft. It
-  holds no database login: each tool calls the Query API as the key's user. Claude Code connects
-  with a header today; claude.ai and ChatGPT directories need OAuth, later
-  ([mcp-server](services/mcp-server/README.md)).
+  holds no database login: each tool calls the Query API as the caller's own user (the connected
+  app's grant or the key's), the token forwarded per request and never stored
+  ([mcp-server](services/mcp-server/README.md),
+  [query-api](services/query-api/README.md#connected-apps-oauth)).
 - **Connect your data** (off until the deployment has its key): bring your own market-data key for
   daily prices and a valuation, stored encrypted and owner-only, never shared between users
   ([query-api](services/query-api/README.md#connect-your-data)).
@@ -111,8 +112,7 @@ user.
 
 Everything runs on one server ("hermes"): k3s, Helm charts deployed by Flux (GitOps) from this
 repo, secrets encrypted with SOPS/age, Prometheus + Grafana + Loki with alerts, an outside
-uptime check from GitHub Actions, nightly backups with a restore check, and a Cloudflare Tunnel
-in front (Terraform-managed GitOps bootstrap and Cloudflare edge). GitHub Actions runs every test
+uptime check from GitHub Actions, and a Cloudflare Tunnel in front (Terraform-managed GitOps bootstrap and Cloudflare edge). GitHub Actions runs every test
 and builds the images; Flux deploys them. Every Deployment and CronJob is listed with its
 schedule in [deploy/helm/tributary](deploy/helm/tributary/README.md).
 

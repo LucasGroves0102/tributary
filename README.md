@@ -6,27 +6,28 @@ allowed to see.**
 
 **[Live demo → tributary.lucasgroves.dev](https://tributary.lucasgroves.dev)** · click *Try the demo* for your own
 sandbox: every company's financials and filings, with a starter watchlist (PepsiCo, Coca-Cola,
-Microsoft, Nvidia, Costco, JPMorgan) and workspace.
+Microsoft, Nvidia, Costco, JPMorgan), a workspace and an example analysis.
 **[Data status](https://tributary.lucasgroves.dev/#/status)** (no sign-in): feed freshness, EDGAR-to-database
-latency, completeness against EDGAR's daily indexes, coverage, data-quality checks and the last
-recorded test-suite runs, live from the production database.
+latency, how each filing was caught (live, by the hourly recheck or the nightly check), completeness
+against EDGAR's daily indexes, coverage, data-quality checks, how many figures agree with the line
+their filing prints, and the last recorded test-suite runs, live from the production database.
 
-Measured on production on 2026-11-24 unless the row or its report says otherwise (the status page has the live figures):
+Measured on production on 2026-11-28 unless the row or its report says otherwise (the status page has the live figures):
 
 | | |
 |---|---|
 | **0 of 59** | prompt attacks on the assistant leaked data (recorded 2026-10-18 with the catalog closed, replayed in CI; [adversarial suite](tests/adversarial/report.md)). Cross-user, deterministic, in CI: 2,487 checks that no other user, key, connected app, sandbox or MCP tool reaches a user's private data, with the catalog open and closed ([access suite](tests/access/README.md)) |
 | **128 of 128** | figures in the agent's answers traced to a filing or XBRL fact ([citation suite](tests/citations/report.md)) |
 | **< 0.2 s** | to revoke access after a grant changes, measured in CI to OpenFGA and the RLS tables (0.11–0.17 s, [report](tests/propagation/report.md)), not yet on production; CI fails above 3 s (BRD target: 30 s) |
-| **51 s / 4.2 min** | p50 / p95 from EDGAR acceptance to Postgres for the 96.7% of 15,198 filings (last 7 days) the live feed caught; the rest came from EDGAR's daily index hours later. Target 2 min at p95: missed |
+| **55 s / 1.98 min** | p50 / p95 from EDGAR acceptance to Postgres for the 96.2% of 16,476 filings (7 days, a quiet Thanksgiving week) the live feed caught; the rest came from EDGAR's daily index the next morning. Target 2 min at p95: met this week, missed the week before (4.2 min on 2026-11-24). From 2026-11-28 the poller pages through bursts and an hourly recheck takes what it misses; its first weekday is 2026-11-30 |
 | **53 s / 77 s** | p50 / p95 from EDGAR acceptance to a 10-K, 10-Q or 8-K's parsed sections in the reader (413 filings, measured 2026-11-09) |
-| **102 of 80,611** | filings in EDGAR's daily indexes over the last 30 days were missing when the nightly completeness check ran (all on one day), and it republished them |
-| **6,663** | companies with financials from XBRL, of 994,206 SEC filers indexed |
+| **92 of 83,877** | filings in EDGAR's daily indexes over the last 30 days were missing when the nightly completeness check ran (all on one day), and it republished them |
+| **6,666** | companies with financials from XBRL, of 994,712 SEC filers indexed |
 | **957** | figures printed in 96 companies' 10-Ks, checked against the database on every push, each difference listed; 808 of them machine-read and kept only where the print equals the filing's XBRL, not yet hand-checked ([reference set](tests/golden/README.md#reference-set)) |
-| **6,068** | exchange-listed companies measured nightly for every kind of data gap, each one said on the company's page: fixable, not in the SEC's data, or out of scope ([db](db/DESIGN.md#076_coveragesql)) |
-| **666,499** | 10-K, 10-Q, 8-K, 20-F, 40-F and 6-K filings from 6,647 companies since November 2015, parsed into 3.86M sections; 454 GB of HTML kept in 31 GB |
+| **6,071** | exchange-listed companies measured nightly for every kind of data gap, each one said on the company's page: fixable, not in the SEC's data, or out of scope ([db](db/DESIGN.md#076_coveragesql)) |
+| **667,040** | 10-K, 10-Q, 8-K, 20-F, 40-F and 6-K filings (amendments included) from 6,650 companies since November 2015, parsed into 3.86M sections; 455 GB of HTML kept in 31 GB |
 | **27M + 33M** | filing records and XBRL facts, kept current by nightly batch loads on one self-managed server |
-| **~8,300** | tests on every push: 7,000+ Python, 1,100+ web unit, 28 browser end-to-end flows, ~70 Rust |
+| **~8,900** | tests on every push (main's CI, 2026-11-28): 7,252 Python, 1,437 web unit, 118 permission-propagation, 28 browser end-to-end flows, 76 Rust |
 
 ## What it does
 
@@ -45,6 +46,9 @@ with its measurements.
   [query-api](services/query-api/README.md#point-in-time)). A day here is the filing date: a filing
   accepted after the market close (up to 17:30 New York) counts as known that day, and the company
   list and sectors are today's; both are on the list to fix before this backs a trading backtest.
+  One company as of a day is exact for every company (replayed at read time where its history isn't
+  built); restatement marks and as-of screens read the stored history, built so far for 3,175
+  companies, the rest rebuilding in the background (2026-11-28).
 - **Bring your own data.** Upload a CSV of your own figures by company and date (checked before
   anything is stored, companies matched exactly by ticker or CIK, each row known from its
   publication date or the upload day); formulas, charts and the company page read it beside
@@ -91,13 +95,23 @@ with its measurements.
   SEC's data has a gap, and histories carried across re-registrations (Broadcom from 2010 through
   Avago, Marvell from 2008) ([db](db/DESIGN.md#074_statement_reconciliation_confidencesql),
   [coverage](db/DESIGN.md#076_coveragesql)).
-- **Insider filings.** Forms 3, 4 and 5 parsed from the SEC's ownership XML (37,908 stored)
+- **Every figure to the line its filing prints.** The parser records where a 10-K's or 10-Q's
+  inline-XBRL tags print each figure, and a gate checks each fact against its line (number, scale,
+  sign): agrees, disagrees or not located, a disagreement listed as a finding. Figures and the
+  assistant's sources open the filing at that line. Live from 2026-11-28; stored filings are being
+  re-read (135,135 documents, about two days), and the status page counts how many figures agree.
+  On a 173-filing sample before release, 91.8% of gated facts agreed and the 17 that didn't were
+  reading errors, since fixed ([db](db/DESIGN.md#167_fact_gatesql),
+  [parser](services/parser/README.md#printed-facts-rule-14-python-9--rust-9)).
+- **Insider filings.** Forms 3, 4 and 5 parsed from the SEC's ownership XML (39,359 stored)
   ([query-api](services/query-api/README.md#insider-filings),
   [doc-fetcher](services/doc-fetcher/README.md#insider-filings-forms-3-4-5)).
 - **Foreign filers** (20-F, 40-F): figures in their own currency, never converted, kept out of
   cross-company sorts, and current to the latest annual report where the SEC's companyfacts lags
-  (read from the filing's own XBRL); the annual reports in the reader and search (a 20-F's items
-  with its risk factors, a 40-F's exhibits), and 6-K results releases on the Earnings tab
+  (read from the filing's own XBRL); quarters from their 6-K results releases' own tables where no
+  XBRL figure covers the period (602 companies, each figure marked as from the release); the annual
+  reports in the reader and search (a 20-F's items with its risk factors, a 40-F's exhibits), and
+  6-K results releases on the Earnings tab
   ([db](db/README.md), [parser](services/parser/README.md#foreign-filers-rules-12-and-13),
   [doc-fetcher](services/doc-fetcher/README.md)).
 - **The assistant** on every screen, answering through Query API tools with every figure verified:
@@ -121,9 +135,10 @@ with its measurements.
   [query-api](services/query-api/README.md#connected-apps-oauth)).
 - **Connect your data** (off until the deployment has its key): your own market-data key for prices
   and a valuation ([query-api](services/query-api/README.md#connect-your-data)).
-- **The look ("Seal").** An annual report kept as a ledger: serif figures, red rubrics, and a wax
-  seal on every figure taken from a filing ([design record](.interface-design/system.md),
-  [web](services/web/README.md)).
+- **The look.** One build spec for every screen: a 12-column frame, ledger tables, Archivo for the
+  interface and Source Serif only for the filing's own words, and an auditor's tick on every figure
+  taken from a filing
+  ([build spec](.interface-design/system.md), [web](services/web/README.md)).
 
 ## Architecture
 
@@ -195,9 +210,12 @@ keep identity, submissions and XBRL facts current; hourly and weekly jobs build 
 segments and peers.
 
 Everything runs on one server ("hermes"): k3s, Helm charts deployed by Flux from this repo, SOPS
-secrets, Prometheus, Grafana and Loki, nightly backups with a restore check, and a Cloudflare Tunnel
-in front (Terraform). GitHub Actions runs every test and builds the images
-([deploy](deploy/README.md), [jobs](deploy/helm/tributary/README.md)).
+secrets, Prometheus, Grafana and Loki, and a Cloudflare Tunnel in front (Terraform). GitHub Actions
+runs every test and builds the images ([deploy](deploy/README.md),
+[jobs](deploy/helm/tributary/README.md)). No database backups on this server, by choice: a copy on
+its one disk would die with it, and every SEC figure can be downloaded and rebuilt from bronze; the
+backup and restore-test scripts stay for a host with off-site storage, and users' own data gets an
+off-machine copy before real users arrive ([host](deploy/host/README.md)).
 
 ## Design decisions
 
