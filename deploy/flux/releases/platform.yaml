@@ -33,4 +33,4 @@ spec:
         enabled: true
     images:
       setup:
-        tag: main-425-e6fb1a657b85b19db9845073a5fd8310abfb8ab5 # {"$imagepolicy": "flux-system:tributary:tag"}
+        tag: main-426-48056a733d824ca47d138b84f710cffef249bb64 # {"$imagepolicy": "flux-system:tributary:tag"}
