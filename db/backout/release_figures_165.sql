@@ -77,8 +77,8 @@ BEGIN
         ('gold.screen_reading(text,text,text,text,date,boolean,numeric,text,boolean)', 'f110e0894f0dff22b6fb8fe0423313fe'),
         ('gold.usable_facts(text[])', NULL),
         ('gold.usable_facts(text[],date)', 'a67de25130f7e5c4f1bd3b42b7d9a348'),
-        ('ops.check_financials(text[])', 'a8a94bf23f986a93f3f61c8fc5f35461'),
-        ('ops.company_backlog(text)', '84355c31e9c36245000351005a0674ce'),
+        ('ops.check_financials(text[])', 'eaa4c2a716277bbc35680d007b987eb5'),
+        ('ops.company_backlog(text)', '4e4978be5644d784e226fceef84f81bb'),
         ('ops.company_rule_version(text)', 'c42c4ab6b3199df8659901cfcff470c4'),
         ('ops.coverage_found()', '42d34997f9cb8bd1a84481fa563a8bb7'),
         ('ops.rebuild_soon(text[])', '9426fba21e20547353faa6ed8bc0824e'),
@@ -777,5 +777,10 @@ DROP FUNCTION ops.release_backlog(text);
 DROP TABLE silver.release_figures, silver.release_reads;
 DELETE FROM ops.catchup_runs WHERE kind = 'releases';
 DELETE FROM ops.catchup WHERE kind = 'releases';
+-- 167's catch-up kind 'gate' (no backout of its own): the older backouts re-create the kind CHECK
+-- without it (085's), so its rows go here. The gate's tables and functions (166-168) stay,
+-- unread; deploy the previous parser image first (parser-index runs the gate kind).
+DELETE FROM ops.catchup_runs WHERE kind = 'gate';
+DELETE FROM ops.catchup WHERE kind = 'gate';
 
 COMMIT;

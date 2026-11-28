@@ -1229,6 +1229,50 @@ the spec, `READER`) into `silver.release_figures`, and gold reads those.
   operating profit, is 92% right: it would hide real gaps), i.e. re-projecting the ~3,100 CIKs that
   carry such tags. Left for the owner. Backout: `release_figures_165.sql`.
 
+### 166_printed_facts.sql
+
+- The proof layer at silver, part 1 (Marek's review, findings 1-3, 6, 24): figures and documents
+  were two pipelines never linked at the line. Parser v9's rule 14 records each undimensioned inline
+  XBRL fact a primary document prints (`silver.printed_facts`, one jsonb row per document and parser,
+  written with the sections; services/parser DESIGN.md "Printed facts and contents-placed items").
+- Scoped re-parse (165's way): `ops.parser_catchup` re-queues a document below 9 only when version 9
+  changes it (inline XBRL, a 20-F, a 10-Q with a `missing_core_item` finding); 135,135 of 666,263
+  on hermes. The migration pauses the parser kind: the owner unpauses it once the budget
+  (docs/test-people/reports/proof-layer/budget.md) is OK'd. ~2.6 GB; FK to bronze.filing_documents,
+  so it is in pg-backup's SLIM_EXCLUDE_DATA. No query_api grant.
+
+### 167_fact_gate.sql
+
+- The gate (part 2 of the proof layer): `silver.gate_facts` joins each silver fact of a filing with
+  166's printed facts by tag (the concept's local name; its taxonomy's prefix first), unit and
+  period, and reads each occurrence's printed number from its attributes (`silver.printed_value`:
+  the formats ixbrl.py reads, plus `ixt-sec:numwordsen` and a leading-dot decimal, which a
+  prototype on 173 hermes documents showed were the only 17 "disagreements" of 13,738). Status per
+  fact: agrees (to the printed precision), disagrees (both values in `silver.fact_disagreements`),
+  not located, not applicable (member sums and picks; unreadable formats). The line: the
+  occurrence in a section, disagreeing first, then the statements' section, the most precise, the
+  first. One `silver.fact_gates` row per filing (counts + per-fact results as jsonb, ~3 KB).
+- A filing is due when it has printed facts and no current gate (`ops.gate_backlog`: another gate
+  version, printed facts rewritten, or the filer's gold rebuilt since: every loader that changes a
+  company's facts rebuilds its gold). The catch-up kind `gate` runs in parser-index, newest filing
+  first. A gate makes the company's financial check due (`ops.company_backlog`); the check finds
+  `printed_mismatch` (warning, detail without values). Check version 167: every company re-checked.
+- Filings tier (067's policy form), granted to query_api (readers' lines, 168). Backout guards for
+  `ops.check_financials` and `ops.company_backlog` updated with this migration's md5(prosrc).
+
+### 168_printed_lines.sql
+
+- Gold inherits the line without changing what it picks (no rules_version bump): a reported gold
+  figure is its source fact (filing, tag, unit, period), so `gold.printed_lines` reads the gate's
+  result for it at request time (each asked filing's lines unnested once, under silver.fact_gates'
+  RLS). Read time rather than a stored column: nothing to rebuild when the gate re-runs, and the
+  Query API asks only for the figures a page shows. Derived quarters (FY less nine months), TTM sums
+  and computed ratios have no single printed number: they keep their `d`/Σ marks and inputs.
+- Trust as a number: `ops.refresh_trust` (nightly, the financials-bulk job) counts the company pages'
+  quarterly figures, those filed since inline XBRL and reported, those linked to a printed line, those
+  agreeing, and the figures on a fact the filing prints otherwise (the owner's input for "gold
+  prefers gated facts", its own scoped budget). `ops.public_trust` returns the latest counts only.
+
 ### 169_filing_recheck.sql
 
 Freshness (Avery's systems review, batch 3). From 2026-10-20 to 2026-11-27 the live feed caught
