@@ -17,6 +17,16 @@
 --    Scope: gold's quarters hold 3,522 diluted or basic counts 1,000 times short at 418 companies
 --    and 222 1,000,000 times short at 40; filings since 2025-07: 237 (103 CIKs) and 15 (7). Each
 --    left per_share's fiscal Q4 EPS out (its check fails) and the Statements tab's shares wrong.
+--    The other way (found 2026-12-03, the final survey): a count tagged 1,000 or 1,000,000 times
+--    too large, net income / EPS a thousandth (or millionth) of it in every period, is read at
+--    scale 0.001 (0.000001), but only where the filing's own shares outstanding bear the corrected
+--    count out (else EPS may be the slip). Waters' Q2 2026 10-Q prints diluted shares 98,204 under
+--    its table's "(In millions...)" and tags 98,204,000,000 (shares outstanding 98,225,000; net
+--    income -136M / EPS -1.39 = 97.8M); F&M Bank's 10-Qs tag 3,587,229 at scale 3 (3,551,661
+--    outstanding). On hermes (inline, every company with gold, read-only): 295 filings at 130
+--    CIKs read at 0.001 and 34 at 13 at 0.000001 (Lincoln National's 2011 10-Q: 318,489,182,000,000
+--    diluted beside 301,659,175 outstanding); since 2025-07, 23 at 16 and 2 at 2. No filing's
+--    scale above 1 changes.
 -- 2. gold.derived_rows' eps_growth reads a quarter's diluted EPS and the year-ago quarter's from
 --    the latest periodic filing to state both under gold's tag: one filing's two figures are on one
 --    share basis. Where none states both, gold's two quarters as before. Gold keeps each quarter
@@ -74,7 +84,7 @@ LANGUAGE sql STABLE AS $$
         FROM facts x
         GROUP BY x.accession_no, x.cik, x.period_start, x.period_end, split_part(x.unit, '/', 1)
     ),
-    ratios AS (  -- net income / EPS over the share count: 1, or the scale the count is short by
+    ratios AS (  -- net income / EPS over the share count: 1, or the scale the count is off by
         SELECT s.accession_no, s.cik, s.tag, s.value,
                p.net_income / CASE s.metric WHEN 'weighted_shares_diluted' THEN p.eps_diluted
                                             ELSE p.eps_basic END / s.value AS r
@@ -90,7 +100,9 @@ LANGUAGE sql STABLE AS $$
         SELECT r.accession_no, r.cik, r.tag,
                CASE WHEN r.r BETWEEN 0.5 AND 2 THEN 1
                     WHEN r.r BETWEEN 500 AND 2000 THEN 1000
-                    WHEN r.r BETWEEN 500000 AND 2000000 THEN 1000000 END AS scale
+                    WHEN r.r BETWEEN 500000 AND 2000000 THEN 1000000
+                    WHEN r.r BETWEEN 0.0005 AND 0.002 THEN 0.001
+                    WHEN r.r BETWEEN 0.0000005 AND 0.000002 THEN 0.000001 END AS scale
         FROM ratios r
     ),
     spans AS (  -- every value of the count in the filing, a ratio or not
@@ -104,7 +116,7 @@ LANGUAGE sql STABLE AS $$
     JOIN spans v ON v.accession_no = c.accession_no AND v.cik = c.cik AND v.tag = c.tag
     WHERE c.scale IS NOT NULL
     GROUP BY c.accession_no, c.cik, c.tag, v.low, v.high
-    HAVING min(c.scale) = max(c.scale) AND min(c.scale) > 1
+    HAVING min(c.scale) = max(c.scale) AND min(c.scale) <> 1
        -- one scale fits every value of the count in the filing: within 100 times of each other
        -- (Fitness Champs' 10-Q: 1 share in 2024, 15,000,000 in 2025)
        AND v.high <= 100 * v.low
@@ -114,6 +126,14 @@ LANGUAGE sql STABLE AS $$
                        WHERE o.accession_no = c.accession_no AND o.cik = c.cik
                          AND o.metric = 'shares_outstanding'
                          AND o.value BETWEEN 0.5 * v.low AND 2 * v.high)
+       -- a count too large (scale under 1) only where the filing's own shares outstanding bear
+       -- the corrected count out: else EPS may be the slip (a count too small has 176's evidence)
+       AND (min(c.scale) > 1
+            OR EXISTS (SELECT 1 FROM silver.financial_facts o
+                       WHERE o.accession_no = c.accession_no AND o.cik = c.cik
+                         AND o.metric = 'shares_outstanding'
+                         AND o.value BETWEEN 0.5 * v.low * min(c.scale)
+                                         AND 2 * v.high * min(c.scale)))
 $$;
 
 -- 2. gold.usable_facts: 172's body, the edits marked 176 (header, 1) ------------------------------

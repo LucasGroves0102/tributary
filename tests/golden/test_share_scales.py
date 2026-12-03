@@ -6,6 +6,9 @@ with their real SICs, once for the module, and /per-share's reads (the access ru
   diluted shares 708.3 (its table's millions), Nutanix's 294,602 (thousands). Not where net income
   is the slip (Spectral Capital) or the count's values in the filing span two scales (Fitness
   Champs).
+- The other way, a count tagged 1,000 times too large, where the filing's own shares outstanding
+  bear the corrected count out: Waters' 10-Qs of 2026 (98,204,000,000 diluted shares), F&M Bank's
+  (3,587,229,000).
 - EPS growth compares two quarters as one filing states them: NVIDIA's Q1 FY2025 and Netflix's Q3
   2025 sat across a split from their year-ago quarters.
 
@@ -26,6 +29,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 HERE = Path(__file__).parent / "fixtures" / "scales"
 MCD, NTNX, NVDA, NFLX = "0000063908", "0001618732", "0001045810", "0001065280"
 SPECTRAL, CHAMPS = "0001131903", "0002023796"
+WATERS, FMBANK = "0001000697", "0000740806"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (MCD, "MCDONALDS CORP", "5812", "1231"),
     (NTNX, "Nutanix, Inc.", "7372", "0731"),
@@ -33,6 +37,8 @@ COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on her
     (NFLX, "NETFLIX INC", "7841", "1231"),
     (SPECTRAL, "SPECTRAL CAPITAL Corp", "7374", "1231"),
     (CHAMPS, "Fitness Champs Holdings Ltd", "7990", "1231"),
+    (WATERS, "WATERS CORP /DE/", "3826", "1231"),
+    (FMBANK, "F&M BANK CORP", "6022", "1231"),
 ]
 USER = "share-scales"
 DILUTED = "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding"
@@ -134,6 +140,30 @@ def test_the_per_share_reads_scale_it_too_and_q4_eps_is_derived(gold):
           if str(r["period_end"])[:10] == "2025-12-31" and r["value_source"] == "derived"}
     assert Decimal(str(q4["weighted_shares_diluted"]["value"])) == 713_952_174
     assert Decimal(str(q4["eps_diluted"]["value"])) == Decimal("3.031")
+
+
+def test_a_count_tagged_a_thousand_times_too_large_is_read_in_shares(gold):
+    """Waters' Q2 2026 10-Q (0001193125-26-344691) prints diluted shares 98,204 under its table's
+    "(In millions...)" and tags 98,204,000,000: net income -136M / EPS -1.39 = 97.8M, its shares
+    outstanding 98,225,000. Gold served 98.2 billion shares; the same filing's comparatives for
+    Q2 2025 too (gold's latest filing to state that quarter), and the Q1 10-Q's."""
+    q = quarter(gold, WATERS, "weighted_shares_diluted", "2026-07-04")
+    assert (q["value"], q["accession_no"]) == (Decimal(98_204_000), "0001193125-26-344691")
+    assert quarter(gold, WATERS, "weighted_shares_basic", "2026-07-04")["value"] == 98_204_000
+    assert quarter(gold, WATERS, "weighted_shares_diluted", "2025-06-28")["value"] == 59_656_000
+    assert quarter(gold, WATERS, "weighted_shares_diluted", "2026-04-04")["value"] == 82_139_000
+    # the Q3 10-Q (0001193125-26-455594) tags in shares: nothing to scale
+    assert quarter(gold, WATERS, "weighted_shares_diluted", "2026-10-03")["value"] == 99_000_000
+    assert gold.execute("SELECT DISTINCT scale FROM gold.share_scales(ARRAY[%s])",
+                        (WATERS,)).fetchall() == [(Decimal("0.001"),)]
+
+
+def test_a_count_tagged_in_thousands_on_whole_shares_is_read_in_shares(gold):
+    """F&M Bank's Q3 2026 10-Q (0001654954-26-009821) tags 3,587,229 diluted shares at scale 3:
+    3,587,229,000; net income 2,643,000 / EPS 0.74 = 3.57M, its shares outstanding 3,551,661."""
+    q = quarter(gold, FMBANK, "weighted_shares_diluted", "2026-09-30")
+    assert (q["value"], q["accession_no"]) == (Decimal(3_587_229), "0001654954-26-009821")
+    assert quarter(gold, FMBANK, "weighted_shares_basic", "2026-09-30")["value"] == 3_552_262
 
 
 def test_a_slipped_net_income_scales_nothing(gold):

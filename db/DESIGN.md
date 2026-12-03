@@ -1439,6 +1439,17 @@ the count's own scale (then net income or EPS is the slip: Spectral Capital's Q4
 the figure is the line the filing prints, and `gold.printed_lines` still finds it. Since 2025-07 it
 scales 237 filings at 103 CIKs by 1,000 and 15 at 7 by 1,000,000.
 
+The final survey (2026-12-03) found the other way: counts tagged 1,000 or 1,000,000 times too large.
+Waters' Q2 2026 10-Q prints diluted shares 98,204 under "(In millions...)" and tags 98,204,000,000;
+F&M Bank's 10-Qs tag 3,587,229 at scale 3. The same evidence reads them at 0.001 (0.000001): net
+income / EPS a thousandth of the count in every period, one scale for all its values. Only where the
+filing's own shares outstanding bear the corrected count out (between half the lowest and twice the
+highest value, corrected), since a count too large beside a right one is as likely EPS a thousand
+times small; a count too small needed no such check (the shares-outstanding guard above already
+says which is wrong). Inline on hermes, every company with gold: 295 filings at 130 CIKs at 0.001
+and 34 at 13 at 0.000001 (Lincoln National's 2011 diluted 318,489,182,000,000 beside 301,659,175
+outstanding); since 2025-07, 23 at 16 and 2 at 2; no scale above 1 changes.
+
 The same migration reads `eps_growth` from one filing. Gold keeps each quarter as the latest filing
 to state it, so a quarter restated in the next year's 10-Q after a split sat beside a year-ago
 quarter last stated before it: NVIDIA's Q1 FY2025 read 0.60 (after the 10-for-1) against 0.82, -27%,

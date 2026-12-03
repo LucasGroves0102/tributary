@@ -77,7 +77,7 @@ BEGIN
         ('gold.screen_backlog()', '972441f449f03e3d8fa36a9748610e85'),
         ('gold.screen_company(text)', 'd0ab770fb304683145115aeb8dcee30d'),
         ('gold.screen_reading(text,text,text,text,date,boolean,numeric,text,boolean)', 'f110e0894f0dff22b6fb8fe0423313fe'),
-        ('gold.share_scales(text[])', '3a55722936e6c68d9cefc89c25464b99'),
+        ('gold.share_scales(text[])', '219096518e7bde2301c78c953392503f'),
         ('gold.usable_facts(text[])', NULL),
         ('gold.usable_facts(text[],date)', 'eb17189b1c90428ce4f1391ea0a38446'),
         ('ops.check_financials(text[])', 'bf63a23e5742499344dd95d3acf1c46d'),
