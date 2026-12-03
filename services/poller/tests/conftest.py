@@ -19,13 +19,16 @@ ENTRIES = _ENTRY.findall(FIXTURE)  # newest first
 
 class Feed:
     """The feed's current listing: indexes into ENTRIES, newest first. `fail` maps a page's
-    `start` to an HTTP status; `paging=False` ignores `start`, as a feed that stopped paging."""
+    `start` to an HTTP status; `paging=False` ignores `start`, as a feed that stopped paging;
+    `depth` answers 200 with an empty body from that `start` on, as EDGAR does past the entries
+    it lists (about 5,200, seen 2026-12-02)."""
 
-    def __init__(self, listed=None, updated=None, fail=None, paging=True):
+    def __init__(self, listed=None, updated=None, fail=None, paging=True, depth=None):
         self.listed = list(range(len(ENTRIES))) if listed is None else list(listed)
         self.updated = updated
         self.fail = fail or {}
         self.paging = paging
+        self.depth = depth
         self.requests: list[httpx.URL] = []
 
     def page(self, start: int, count: int) -> bytes:
@@ -42,6 +45,8 @@ class Feed:
         count = int(request.url.params.get("count", "40"))
         if start in self.fail:
             return httpx.Response(self.fail[start], content=b"error")
+        if self.depth is not None and start >= self.depth:
+            return httpx.Response(200, content=b"")
         return httpx.Response(200, content=self.page(start, count))
 
     def client(self) -> httpx.Client:

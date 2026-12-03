@@ -23,6 +23,7 @@ import argparse
 import logging
 import os
 import time as clock_time
+import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -106,13 +107,26 @@ def window_start(conn: psycopg.Connection | None, now: datetime) -> datetime:
 def walk(client: httpx.Client, start: datetime, max_pages: int = MAX_PAGES,
          page_size: int = PAGE_SIZE) -> Listing:
     """Every feed page until one lies wholly before `start`, the feed ends, it stops paging
-    (a page repeating the last) or `max_pages`."""
+    (a page repeating the last) or `max_pages`. EDGAR lists only so far back (about 5,200
+    entries, measured 2026-12-02): past that it answers 200 with an empty body, which ends the
+    walk like the feed's end; so does any page after the first that isn't XML. The first page
+    must parse: a run that read nothing fails."""
     listing = Listing(start=start)
     found: dict[tuple[str, str], Filing] = {}
     last_keys: set[tuple[str, str]] = set()
     for n in range(max_pages):
-        page = parse_page(fetch_feed(client, start=n * page_size, count=page_size))
+        xml = fetch_feed(client, start=n * page_size, count=page_size)
         listing.pages += 1
+        if n and not xml.strip():
+            log.warning("feed page %d is empty: EDGAR lists no further back", n + 1)
+            break
+        try:
+            page = parse_page(xml)
+        except ET.ParseError:
+            if not n:
+                raise
+            log.warning("feed page %d isn't XML: the walk ends there", n + 1)
+            break
         keys = {f.key for f in page.filings}
         if n and keys and keys <= last_keys:
             log.warning("feed page %d repeats the last: the feed stopped paging", n + 1)

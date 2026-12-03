@@ -1,4 +1,8 @@
+import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
+
+import httpx
+import pytest
 
 from poller.daily_index import EASTERN
 from poller.edgar import parse_page
@@ -45,6 +49,29 @@ def test_the_walk_stops_at_max_pages_or_a_feed_that_stops_paging(feed):
     assert (listing.complete, listing.pages, len(listing.filings)) == (False, 2, 20)
     listing = walk(feed(paging=False).client(), at("19:00"), page_size=10)
     assert (listing.complete, listing.pages, len(listing.filings)) == (False, 2, 10)
+
+
+def test_an_empty_page_past_edgars_depth_ends_the_walk_incomplete(feed):
+    # 2026-12-02: past ~5,200 entries EDGAR answered 200 with no body and every run crashed
+    listing = walk(feed(depth=20).client(), at("19:00"), page_size=10)
+    assert (listing.complete, listing.pages, len(listing.filings)) == (False, 3, 20)
+    assert listing.reached_back_to == entries(feed)[19].filed_at
+
+
+def test_a_page_that_isnt_xml_ends_the_walk_but_a_first_page_must_parse(feed):
+    server = feed()
+    real = server.handle
+
+    def handle(request):
+        if request.url.params.get("start") == "10":
+            server.requests.append(request.url)
+            return httpx.Response(200, content=b"<html>Request Rate Threshold Exceeded")
+        return real(request)
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    listing = walk(client, at("19:00"), page_size=10)
+    assert (listing.complete, listing.pages, len(listing.filings)) == (False, 2, 10)
+    with pytest.raises(ET.ParseError):
+        walk(feed(depth=0).client(), at("19:00"), page_size=10)
 
 
 def test_run_republishes_only_what_bronze_lacks_as_recheck(feed):

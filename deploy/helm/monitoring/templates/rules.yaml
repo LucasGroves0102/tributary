@@ -80,18 +80,21 @@ spec:
             summary: "The hourly recheck found {{`{{ $value | humanize }}`}} filer rows the live poller missed in the last hour"
         - alert: FilingRecheckNotSucceeding
           # kube-state-metrics: the filings-recheck CronJob (weekdays hourly 06:05-23:05 New York)
-          # hasn't finished a run in 3 hours, weekdays from 13:00 UTC (8 am EST, 9 am EDT: after
-          # the day's first two runs). A failed Job also raises the stack's KubeJobFailed; this
-          # says it stopped running at all. Not while the CronJob is suspended.
+          # scheduled a run after its last success and none has succeeded for 2h15m: three runs
+          # in a row. No clock window: nights and weekends schedule nothing, so a failure stays
+          # firing until a run succeeds (the first version gated on UTC hours >= 13 and went
+          # quiet every New York evening while the job still failed, 2026-12-02). Checked on
+          # hermes' Prometheus: true for 38 h from 2026-11-30 21:10 UTC (EDGAR's empty page past
+          # ~5,200 entries crashed every run). A failed Job also raises the stack's
+          # KubeJobFailed. Not while the CronJob is suspended.
           expr: |
-            time() - max(kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="filings-recheck"}) > 3 * 3600
+            max(kube_cronjob_status_last_schedule_time{namespace="tributary", cronjob="filings-recheck"})
+              > max(kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="filings-recheck"}) + 60
             and on () max(kube_cronjob_spec_suspend{namespace="tributary", cronjob="filings-recheck"}) == 0
-            and on () day_of_week() > 0 < 6
-            and on () hour() >= 13
-          for: 15m
+          for: 2h15m
           labels: {severity: warning}
           annotations:
-            summary: "The hourly filings recheck hasn't finished a run in {{`{{ $value | humanizeDuration }}`}}"
+            summary: "The hourly filings recheck's last three runs failed: no run has succeeded since its last success"
         - alert: CompanyFactsBehindEdgar
           # ops-exporter (opsDatabase.enabled); the financials job runs nightly.
           expr: max by (company) (tributary_companyfacts_behind_seconds) > 3 * 86400

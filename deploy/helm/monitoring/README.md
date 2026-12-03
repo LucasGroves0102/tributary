@@ -59,7 +59,7 @@ has the history its threshold came from (hermes, 2026-10-20 to 2026-11-27: under
 | `FeedCatchRateLow` | under 90% of 3 hours' filer rows came from the live poller (the hourly recheck found the rest), 300+ rows | poller logs (`stopped after N feed pages`: raise `POLL_MAX_PAGES`; HTTP errors), `tributary_poller_unsettled_polls_total`, `tributary_sec_requests_total{status}` (429/403: throttled) |
 | `FeedLatencyHigh` | the live filings' 95th percentile from EDGAR to Postgres over 10 minutes in an hour | `KafkaConsumerLagGrowing` (bronze-loader behind), poller `tributary_poller_last_success_timestamp_seconds`, the SEC limiter's waits (`tributary_sec_limiter_wait_seconds_total{caller_class="live"}`) |
 | `FilingRecheckFindingMany` | the recheck republished 150+ rows in an hour | as `FeedCatchRateLow`; `SELECT * FROM ops.filing_recheck_status ORDER BY checked_at DESC LIMIT 5` |
-| `FilingRecheckNotSucceeding` | no finished `filings-recheck` run in 3 hours (not while suspended) | `kubectl -n tributary get jobs` and the last job's logs; a run that can't reach the feed's window start says `INCOMPLETE` (still a success) |
+| `FilingRecheckNotSucceeding` | the CronJob scheduled runs after its last success and none succeeded for 2h15m (three in a row); no clock window, so it stays firing overnight until a run succeeds (not while suspended) | `kubectl -n tributary get jobs` and the last job's logs; a run that can't reach the feed's window start says `INCOMPLETE` (still a success) |
 
 ## Disk space
 

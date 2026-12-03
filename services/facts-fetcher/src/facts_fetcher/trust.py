@@ -19,9 +19,14 @@ log = logging.getLogger("facts_fetcher.trust")
 
 
 def refresh(conn: psycopg.Connection) -> dict:
-    """Count and record one run in its own transaction; returns it."""
+    """Count and record one run in its own transaction; returns it. Two statements: called in
+    the WHERE of a read of ops.trust_runs, the function ran once per row scanned, never on an
+    empty table (no run was recorded from 2026-11-28 to 12-03), and a statement can't see a row
+    its own function inserted."""
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("SELECT * FROM ops.trust_runs WHERE run_at = ops.refresh_trust()")
+        cur.execute("SELECT ops.refresh_trust() AS run_at")
+        at = cur.fetchone()["run_at"]  # type: ignore[index]
+        cur.execute("SELECT * FROM ops.trust_runs WHERE run_at = %s", (at,))
         return cur.fetchone() or {}
 
 

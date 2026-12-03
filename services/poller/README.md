@@ -57,8 +57,11 @@ finds.
 Each run is a row of `ops.filing_rechecks` (migration 169, `ops.filing_recheck_status` for
 `ops_reader`): pages read, rows listed, missing, republished, and how far back the feed reached
 (`complete` is false when it ended, stopped paging or hit `--max-pages` (400) before the
-window's start). Requests: one per page, at the `batch` class; ~55-110 pages a run on a median
-day (5,200 filer rows), ~1,500 a day. The nightly daily-index check (below) stays the final word.
+window's start). EDGAR lists only about 5,200 entries back (measured 2026-12-02): past that it
+answers 200 with an empty body, which ends the walk like the feed's end, so on a busy afternoon
+the run covers the last ~5,200 filer rows and records `complete = false` (until 2026-12-03 the
+empty page crashed the run). Requests: one per page, at the `batch` class; up to ~52 pages a run,
+~900 a day. The nightly daily-index check (below) stays the final word.
 
 ## Run
 
