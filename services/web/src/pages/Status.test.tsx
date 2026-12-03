@@ -177,7 +177,7 @@ describe("Status", () => {
     const t = text();
     expect(t).toContain("51 s");
     expect(t).toContain("95% within 78 s for the 12,189 accepted weekdays 6 am-5:30 pm ET");
-    expect(t).toContain("5.8 h over all hours, as EDGAR lists later filings the next business morning");
+    expect(t).toContain("5.8 h over all hours, as EDGAR lists most later filings the next business morning");
   });
 
   it("shows dashes, not zeros, when the feed caught nothing", async () => {
@@ -200,7 +200,7 @@ describe("Status", () => {
     await mount(<Status load={async () => split} now={() => NOW} />);
     expect(text()).toContain(
       "39,000 of 40,000 filings as EDGAR listed them; 800 later the same hour or day, by the hourly check " +
-        "(typically 25.0 min after EDGAR); 200 only the next day, from EDGAR's daily index");
+        "(typically 25.0 min after EDGAR); 200 a day or more later, from EDGAR's daily index");
     // a database before the recheck (nulls) or an older API (absent): the old words
     expect(caughtNote(status().ingest)).toBe("39,000 of 40,000 filings; the rest came from EDGAR's daily index");
     expect(caughtNote({ ...status().ingest, via_recheck: null, via_index: null }))

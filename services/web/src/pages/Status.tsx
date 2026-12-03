@@ -26,18 +26,20 @@ interface Props {
 const count = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString("en-US"));
 
 /** 186: the p95 within EDGAR's listing hours, then the whole week's, which is EDGAR's overnight hold
- * (it lists most filings accepted after 5:30 pm ET at 6 am the next business day). */
+ * (it lists most filings accepted after 5:30 pm ET at 6 am the next business day; insiders' Forms
+ * 3, 4, 5 and 144 at once: on hermes, 7 days to 2026-12-03, 810 of 810 evening ones within the
+ * hour, 87 of 751 others). */
 export function latencyNote(i: DataStatus["ingest"]): string {
   const week = `${count(i.via_feed)} live-feed filings, last ${i.window_days} days`;
   if (i.in_hours_p95_seconds == null) return `95% within ${duration(i.p95_seconds)}; ${week}`;
   return `95% within ${duration(i.in_hours_p95_seconds)} for the ${count(i.in_hours)} accepted weekdays 6 am-5:30 pm ET; ` +
-    `${duration(i.p95_seconds)} over all hours, as EDGAR lists later filings the next business morning; ${week}`;
+    `${duration(i.p95_seconds)} over all hours, as EDGAR lists most later filings the next business morning; ${week}`;
 }
 
 export { duration };
 
 /** How the window's filings arrived: the live feed's as EDGAR listed them, the hourly check's
- * later the same hour or day (with its typical lag), the nightly check's only the next day. An
+ * later the same hour or day (with its typical lag), the nightly check's a day or more later. An
  * API without the split says what it always did. */
 export function caughtNote(i: DataStatus["ingest"]): string {
   const live = `${count(i.via_feed)} of ${count(i.filings)} filings`;
@@ -46,7 +48,7 @@ export function caughtNote(i: DataStatus["ingest"]): string {
   }
   const lag = i.recheck_p50_seconds == null ? "" : ` (typically ${duration(i.recheck_p50_seconds)} after EDGAR)`;
   return `${live} as EDGAR listed them; ${count(i.via_recheck)} later the same hour or day, by the hourly check${lag}; ` +
-    `${count(i.via_index)} only the next day, from EDGAR's daily index`;
+    `${count(i.via_index)} a day or more later, from EDGAR's daily index`;
 }
 
 /** "Nov 6, 2026, 3:30 PM PST": the app's one way to write a moment (format.ts `localTime`). */
@@ -146,8 +148,9 @@ function Body({ data, now, signedIn, readable }: { data: DataStatus; now: number
         )}
       </section>
       <p className="faint small status-note">
-        EDGAR accepts filings until 10 pm ET, but most accepted after 5:30 pm ET reach its feed the next
-        business morning; they count in the latency above.
+        EDGAR accepts filings until 10 pm ET. It lists insiders' Forms 3, 4, 5 and 144 at once, but most
+        other filings accepted after 5:30 pm ET only the next business morning: they count in the
+        all-hours figure above, not the typical time.
       </p>
       <div className="status-grid">
         <Completeness data={data} when={when} />
@@ -223,8 +226,8 @@ function Completeness({ data, when }: { data: DataStatus; when: (iso: string | n
             </div>
           </div>
           <p className="foot">
-            Each night the last {c.window_days} days of EDGAR's indexes are compared with the database. Missing is what
-            each day's latest check found before fetching it again, so a day reads 0 at its next check.
+            Each night the last {c.window_days} days of EDGAR's indexes are compared with the database. Missing is the
+            most any check of that day found and fetched again (a later check finding none doesn't clear it).
           </p>
         </>
       )}
