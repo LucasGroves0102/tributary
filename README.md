@@ -98,8 +98,9 @@ with its measurements.
 - **Every figure to the line its filing prints.** The parser records where a 10-K's or 10-Q's
   inline-XBRL tags print each figure, and a gate checks each fact against its line (number, scale,
   sign): agrees, disagrees or not located, a disagreement listed as a finding. Figures and the
-  assistant's sources open the filing at that line. Live from 2026-11-28; stored filings are being
-  re-read (135,135 documents, about two days), and the status page counts how many figures agree.
+  assistant's sources open the filing at that line. Live from 2026-11-28; stored filings were
+  re-read by 2026-11-30 (135,137 documents in 45 hours), and the status page counts how many figures
+  agree.
   On a 173-filing sample before release, 91.8% of gated facts agreed and the 17 that didn't were
   reading errors, since fixed ([db](db/DESIGN.md#167_fact_gatesql),
   [parser](services/parser/README.md#printed-facts-rule-14-python-9--rust-9)).
