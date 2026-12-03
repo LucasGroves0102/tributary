@@ -1357,3 +1357,23 @@ figures, none with a finding). They now count companies with a quarter (5,881) a
 (6,666), so the status page's reconciling sentence holds. The quarter count adds one index probe
 per company to the skip scan (about 1 s; the route caches a minute).
 
+### 175_fiscal_year_ends.sql
+
+`silver.companies.fiscal_year_end` copied the SEC submissions' `fiscalYearEnd`, which the filer's
+EDGAR profile sets and nothing keeps current. On hermes (2026-12-03) 55 of the 6,503 companies with
+an annual report held a value more than 7 days from their latest report's period end, 36 of them
+filers since 2025-06: CACI's and Amcor's "1231" against June 10-Ks, Brown & Brown's "0119", Gaming &
+Leisure's "1207", Sun Communities' "0513" against December ones. Every fiscal label is read from it
+(014's `gold.fiscal_year_end`), so CACI's quarter to 2026-09-30, its FY2027 Q1, was served as FY2026
+Q3, and its April-June quarter as Q2: `query_api/per_share.py` found no fiscal Q4 and its latest TTM
+EPS ended 2022-03-31. 211 more held none, 202 of them filers since 2025-06 (174 of 20-F or 40-F).
+
+`silver.fiscal_year_end_of(sec, report)` keeps the SEC's value within 7 days of the latest annual
+report's (10-K, 10-KT, 20-F, 40-F) period end, in its year or the next or last (a 52/53-week year:
+Apple's "0925" against 2026-09-26, J&J's "0103" against 2025-12-28), and otherwise takes the
+report's month and day; with no annual report, the SEC's. `silver.refresh_company_metadata` applies
+it on every nightly load, and the migration to every company (266 rows, 7.7 s). Nothing stores a
+fiscal label, so nothing is rebuilt. 095's results-release rule reads the month too: a filled one
+puts a foreign filer's quarters where its year has them (Black Titan's July year), where an empty
+one read as December.
+

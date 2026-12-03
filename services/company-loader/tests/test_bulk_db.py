@@ -11,7 +11,7 @@ from company_loader.build import build
 from company_loader.bulk import run
 from company_loader.db import load
 
-from .conftest import write_zip
+from .conftest import FIXTURES, write_zip
 
 psycopg = pytest.importorskip("psycopg")
 DSN = os.environ.get("TEST_DATABASE_URL")
@@ -127,3 +127,37 @@ def test_company_loader_keeps_bulk_metadata(conn, bulk_zip, inputs):
                         " WHERE company_id = %s", (APPLE,)).fetchone() == ("3571", "0926")
     assert count(conn, "SELECT count(*) FROM silver.company_aliases"
                        " WHERE cik = %s AND source = 'sec_submissions'", APPLE) == 4
+
+
+CACI = "0000016058"
+
+
+def test_the_year_end_is_the_latest_annual_report_s_where_the_sec_s_is_off(conn, tmp_path):
+    """CACI's submissions say fiscalYearEnd "1231"; its 10-K for the year to 2026-06-30
+    (0001628280-26-054195) says June. Migration 175. fixtures/fye: bronze's payload on hermes
+    (2026-12-03) and its 10-K, 10-Q, 11-K, 8-K and DEF 14A rows since 2025-06 in the SEC's
+    column shape (bronze keeps no other column)."""
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
+                 " VALUES (%s, 'CACI INTERNATIONAL INC /DE/', %s)", (CACI, CACI))
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)", (CACI, CACI))
+    caci = json.loads((FIXTURES / "fye" / f"CIK{CACI}.json").read_text())
+    assert caci["fiscalYearEnd"] == "1231"
+    load_zip(conn, write_zip(tmp_path / "caci.zip",
+                             {f"CIK{CACI}.json": json.dumps(caci).encode()}), NIGHT1)
+    assert conn.execute("SELECT fiscal_year_end FROM silver.companies WHERE company_id = %s",
+                        (CACI,)).fetchone() == ("0630",)
+
+
+@pytest.mark.parametrize("sec, report, expected", [
+    ("1231", date(2026, 6, 30), "0630"),   # CACI, Amcor: the SEC's is another month
+    ("0119", date(2025, 12, 31), "1231"),  # Brown & Brown
+    ("0926", date(2025, 9, 27), "0926"),   # Apple's 52/53-week year: the SEC's stays
+    ("0103", date(2025, 12, 28), "0103"),  # J&J's, across the new year
+    ("1226", date(2026, 1, 3), "0103"),    # Onto Innovation: 8 days off is another day
+    (None, date(2026, 6, 30), "0630"),     # no value from the SEC
+    ("1231", None, "1231"),                # no annual report: the SEC's
+    ("0229", date(2025, 3, 1), "0229"),    # a leap day in a year without one: no error
+])
+def test_fiscal_year_end_of(conn, sec, report, expected):
+    assert conn.execute("SELECT silver.fiscal_year_end_of(%s, %s)",
+                        (sec, report)).fetchone() == (expected,)

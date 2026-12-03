@@ -59,7 +59,9 @@ Loads the SEC's nightly `submissions.zip` (~1.6 GB, one JSON per CIK plus
   which the Query API's earnings and events read through `silver.company_8ks` (migration 045)
 - `silver.companies` metadata for known companies: SIC and industry, tickers, exchanges, fiscal
   year end (MMDD), state of incorporation, filer categories; former names as aliases
-  (`silver.refresh_company_metadata`)
+  (`silver.refresh_company_metadata`). The fiscal year end is the latest annual report's (10-K,
+  10-KT, 20-F, 40-F) period end where the SEC's `fiscalYearEnd` is more than 7 days from it or
+  missing (`silver.fiscal_year_end_of`, migration 175: CACI's "1231" against its June 10-Ks)
 - `silver.filings`: the live filings.raw sink (`bronze.filings`) plus the bulk history, one row
   per (accession, CIK), `source` = feed / daily-index / seed / submissions
 
