@@ -94,6 +94,27 @@ def test_10k_reads_its_index_for_an_annual_report_exhibit():
                 for e, b in fetched.exhibits] == exhibits
 
 
+def test_an_8k_whose_index_page_has_no_table_is_read_from_its_headers_page():
+    """Walmart's Q3 FY2027 earnings 8-K, skipped as unusable on 2026-11-19 ("no 8-K document in
+    filing index"): its index page lists no documents; the headers page does (recorded)."""
+    base = "https://www.sec.gov/Archives/edgar/data/104169/000010416926000168/"
+    acc = "0000104169-26-000168"
+    calls: list[str] = []
+    pages = {
+        f"{base}{acc}-index.htm": (FIXTURES / "wmt-8-K-index-no-table.htm").read_bytes(),
+        f"{base}{acc}-index-headers.html": (FIXTURES / "wmt-8-K-index-headers.html").read_bytes(),
+        f"{base}wmt-20261119.htm": DOC_8K,
+        f"{base}earningsreleasefy27q3.htm": b"<html>earnings release</html>",
+        f"{base}earningspresentationfy27.htm": b"<html>presentation</html>",
+    }
+    t = Target(acc, "0000104169", "8-K", date(2026, 11, 19), None, None)
+    fetched = fetch_target(mock_client(pages, calls), t, 10**8)
+    assert calls == list(pages)
+    assert fetched.requests == 5
+    assert fetched.index.document_name == "wmt-20261119.htm"
+    assert [e.exhibit_type for e, _ in fetched.exhibits] == ["EX-99.1", "EX-99.2"]
+
+
 def test_8k_reads_the_index_then_document_and_exhibits():
     calls: list[str] = []
     pages = {

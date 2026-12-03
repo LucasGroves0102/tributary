@@ -172,6 +172,31 @@ def test_a_10k_is_stored_with_its_annual_report_exhibit():
                           "INSERT ops.document_outbox"]
 
 
+def test_an_8k_whose_index_page_has_no_table_is_stored_from_its_headers_page():
+    """The live path dropped Walmart's Q3 FY2027 earnings 8-K: its index page lists no documents
+    (EDGAR's, recorded); the headers page lists the 8-K and its two EX-99s."""
+    base = "https://www.sec.gov/Archives/edgar/data/104169/000010416926000168/"
+    pages = {"0000104169-26-000168-index.htm": FIXTURES / "wmt-8-K-index-no-table.htm",
+             "0000104169-26-000168-index-headers.html": FIXTURES / "wmt-8-K-index-headers.html"}
+    requests: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        requests.append(name)
+        if name in pages:
+            return httpx.Response(200, content=pages[name].read_bytes())
+        return httpx.Response(200, content=b"<html>release</html>")
+
+    conn, producer = FakeConn(), FakeProducer()
+    wmt = event(cik="0000104169", accession_no="0000104169-26-000168",
+                url=f"{base}0000104169-26-000168-index.htm")
+    assert handle(conn, httpx.Client(transport=httpx.MockTransport(respond)), producer, wmt,
+                  eight_k_items=frozenset(MATERIAL_8K_ITEMS)) is True
+    assert requests == [*pages, "wmt-20261119.htm", "earningsreleasefy27q3.htm",
+                        "earningspresentationfy27.htm"]
+    assert conn.statements.count("INSERT bronze.filing_exhibits") == 2
+
+
 def test_the_document_its_exhibits_and_the_owed_event_commit_together():
     conn, producer = FakeConn(), FakeProducer()
     assert handle(conn, client([]), producer, event()) is True

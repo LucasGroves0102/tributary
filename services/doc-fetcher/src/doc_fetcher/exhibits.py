@@ -19,7 +19,7 @@ import httpx
 import psycopg
 
 from doc_fetcher.db import filings_without_exhibits, insert_exhibit, queue_parse
-from doc_fetcher.index import EXHIBITS, index_url
+from doc_fetcher.index import EXHIBITS, fetch_index, index_url
 from doc_fetcher.main import exhibit_bodies
 from tributary_sec import sec_client
 from tributary_telemetry import configure_logging
@@ -34,9 +34,8 @@ def backfill(conn: psycopg.Connection, client: httpx.Client,
     filings = stored = 0
     for accession, cik, form in pending:
         try:
-            resp = client.get(index_url(cik, accession))
-            resp.raise_for_status()
-            bodies = exhibit_bodies(client, resp.content, form)
+            page, page_url, _ = fetch_index(client, index_url(cik, accession))
+            bodies = exhibit_bodies(client, page, form, page_url)
         except httpx.HTTPError as e:
             log.error("%s: %s", accession, e)
             continue

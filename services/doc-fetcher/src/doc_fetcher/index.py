@@ -3,7 +3,9 @@
 import re
 from dataclasses import dataclass
 from datetime import date
+from urllib.parse import urljoin
 
+import httpx
 from lxml import html
 
 SEC_BASE = "https://www.sec.gov"
@@ -29,22 +31,64 @@ class FilingIndex:
     description: str | None = None  # the primary document's, "FORM 6-K"; None when it's the type
 
 
-def parse_index(raw: bytes, form: str) -> FilingIndex:
-    """The primary document is the row whose Type equals the form (sequence 1 in practice)."""
-    doc = html.fromstring(raw)
-    info = _form_info(doc)
-    for tr in doc.xpath("//table[@class='tableFile']//tr[td]"):
+TABLE = b"tableFile"  # the index page's document table
+
+
+def fetch_index(client: httpx.Client, url: str) -> tuple[bytes, str, int]:
+    """(page, its URL, requests made): the filing's index page, or where EDGAR's has no document
+    table, its -index-headers.html, which lists every document's type and file name. Walmart's
+    Q3 FY2027 earnings 8-K (0000104169-26-000168, 59 documents) has an index page that ends in
+    "undefined" where the table should be, since 2026-11-19: the crawl skipped it as unusable and
+    the live path dropped it. An HTTP error raises."""
+    resp = client.get(url)
+    resp.raise_for_status()
+    if TABLE in resp.content or not url.endswith("-index.htm"):
+        return resp.content, url, 1
+    headers = url.removesuffix(".htm") + "-headers.html"
+    alt = client.get(headers)
+    alt.raise_for_status()
+    return alt.content, headers, 2
+
+
+def _rows(raw: bytes, page_url: str | None) -> list[tuple[str, str, str, str]]:
+    """(description, type, document name, URL) of each document a page lists: the index page's
+    table, or a headers page's <DOCUMENT> blocks (their links are relative to the page)."""
+    if TABLE not in raw and b"&lt;DOCUMENT&gt;" in raw:
+        out = []
+        for block in _HEADER_DOC.findall(raw.decode("latin-1")):
+            f = dict(_HEADER_FIELD.findall(block))
+            if f.get("TYPE") and f.get("FILENAME"):
+                out.append((f.get("DESCRIPTION", ""), f["TYPE"], f["FILENAME"],
+                            urljoin(page_url or SEC_BASE, f["FILENAME"])))
+        return out
+    out = []
+    for tr in html.fromstring(raw).xpath("//table[@class='tableFile']//tr[td]"):
         cells = [c.text_content().strip() for c in tr.xpath("./td")]
         hrefs = tr.xpath(".//a/@href")
-        if len(cells) >= 4 and cells[3] == form and hrefs:
+        if len(cells) >= 4 and hrefs:
             href = hrefs[0].removeprefix("/ix?doc=")  # inline-XBRL viewer link
+            out.append((cells[1], cells[3], href.rsplit("/", 1)[-1], urljoin(SEC_BASE, href)))
+    return out
+
+
+_HEADER_DOC = re.compile(r"&lt;DOCUMENT&gt;(.*?)&lt;/DOCUMENT&gt;", re.S)
+_HEADER_FIELD = re.compile(r"&lt;(TYPE|SEQUENCE|FILENAME|DESCRIPTION)&gt;([^\r\n<]*)")
+_HEADER_DATE = re.compile(r"<(FILING-DATE|PERIOD)>(\d{8})")
+
+
+def parse_index(raw: bytes, form: str, page_url: str | None = None) -> FilingIndex:
+    """The primary document is the row whose Type equals the form (sequence 1 in practice).
+    `page_url` resolves a headers page's relative links (fetch_index)."""
+    info = _info(raw)
+    for description, kind, name, url in _rows(raw, page_url):
+        if kind == form:
             return FilingIndex(
                 filed=date.fromisoformat(info["Filing Date"]),
                 period_of_report=(date.fromisoformat(info["Period of Report"])
                                   if "Period of Report" in info else None),
-                document_name=href.rsplit("/", 1)[-1],
-                url=SEC_BASE + href,
-                description=cells[1] if cells[1] and cells[1] != cells[3] else None,
+                document_name=name,
+                url=url,
+                description=description if description and description != kind else None,
             )
     raise ValueError(f"no {form} document in filing index")
 
@@ -57,43 +101,43 @@ class Exhibit:
     url: str
 
 
-def parse_exhibits(raw: bytes, form: str = "8-K") -> list[Exhibit]:
+def parse_exhibits(raw: bytes, form: str = "8-K", page_url: str | None = None) -> list[Exhibit]:
     """The form's stored HTML exhibits (EXHIBITS: an 8-K's EX-99.x, a 10-K's EX-13), in index
     order; none for another form."""
     pattern = EXHIBITS.get(form)
     if pattern is None:
         return []
-    doc = html.fromstring(raw)
-    exhibits = []
-    for tr in doc.xpath("//table[@class='tableFile']//tr[td]"):
-        cells = [c.text_content().strip() for c in tr.xpath("./td")]
-        hrefs = tr.xpath(".//a/@href")
-        if len(cells) < 4 or not hrefs or not pattern.fullmatch(cells[3]):
-            continue
-        href = hrefs[0].removeprefix("/ix?doc=")
-        if not href.lower().endswith((".htm", ".html")):
-            continue
-        exhibits.append(Exhibit(
-            exhibit_type=cells[3],
-            description=cells[1] if cells[1] and cells[1] != cells[3] else None,
-            document_name=href.rsplit("/", 1)[-1],
-            url=SEC_BASE + href,
-        ))
-    return exhibits
+    return [Exhibit(exhibit_type=kind,
+                    description=description if description and description != kind else None,
+                    document_name=name, url=url)
+            for description, kind, name, url in _rows(raw, page_url)
+            if pattern.fullmatch(kind) and name.lower().endswith((".htm", ".html"))]
 
 
 ITEM = re.compile(r"Item\s+(\d{1,2}\.\d{2})")
 
 
 def parse_items(raw: bytes) -> frozenset[str]:
-    """An 8-K's items from its index page ("Item 2.02: Results of ..." lines), e.g.
-    {"2.02", "9.01"}; empty when the page lists none."""
+    """An 8-K's items from its index page ("Item 2.02: Results of ..." lines) or headers page
+    (<ITEMS>2.02), e.g. {"2.02", "9.01"}; empty when the page lists none."""
+    if TABLE not in raw and b"<ITEMS>" in raw:
+        return frozenset(re.findall(r"<ITEMS>(\d{1,2}\.\d{2})", raw.decode("latin-1")))
     return frozenset(ITEM.findall(_form_info(html.fromstring(raw)).get("Items", "")))
 
 
 def index_url(cik: str, accession_no: str) -> str:
     return (f"{SEC_BASE}/Archives/edgar/data/{int(cik)}/{accession_no.replace('-', '')}/"
             f"{accession_no}-index.htm")
+
+
+def _info(raw: bytes) -> dict[str, str]:
+    """'Filing Date' and 'Period of Report' (ISO) from an index page, or a headers page's
+    FILING-DATE and PERIOD."""
+    if TABLE not in raw and b"&lt;DOCUMENT&gt;" in raw:
+        names = {"FILING-DATE": "Filing Date", "PERIOD": "Period of Report"}
+        return {names[k]: f"{v[:4]}-{v[4:6]}-{v[6:]}"
+                for k, v in _HEADER_DATE.findall(raw.decode("latin-1"))}
+    return _form_info(html.fromstring(raw))
 
 
 def _form_info(doc: html.HtmlElement) -> dict[str, str]:

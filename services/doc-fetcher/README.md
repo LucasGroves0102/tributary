@@ -2,7 +2,8 @@
 
 FR2b, week 1. Consumes `filings.raw`; for 10-K, 10-Q and 8-K filings, and foreign filers' 20-F,
 40-F and results-release 6-Ks (migration 095, [below](#foreign-filers)), fetches the filing index
-page, then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
+page (where EDGAR's lists no documents, its `-index-headers.html`, which does: Walmart's Q3 FY2027
+earnings 8-K, `index.fetch_index`), then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
 publishes `documents.fetched` for the [parser](../parser). For 8-Ks and 6-Ks it also stores the
 EX-99 and EX-99.x exhibits (press releases; Target, Pfizer and Eaton type theirs plain `EX-99`, which
 was not stored until 2026-12-03), for 40-Fs the EX-99.x (annual information form, MD&A,
@@ -222,7 +223,7 @@ How it runs:
   once.
 - **Requests**: 10-K/10-Q fetch the primary document named in the submissions history directly
   (one request); 8-Ks read the filing index for the primary document and exhibits, like
-  doc-fetcher. All through `sec_client` with `SEC_CALLER_CLASS=bulk`, so the crawl only gets
+  doc-fetcher (its headers page when the index lists no documents: one more request). All through `sec_client` with `SEC_CALLER_CLASS=bulk`, so the crawl only gets
   tokens the live and batch callers leave and the shared limit keeps the host under the SEC's
   10 req/s. Bodies are gzipped and hashed while they stream; files over
   `CRAWL_MAX_DOCUMENT_MB` (100) or empty are skipped. 404s fail at once; other errors retry

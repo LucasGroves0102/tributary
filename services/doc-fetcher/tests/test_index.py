@@ -1,6 +1,7 @@
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
 
 from doc_fetcher.index import parse_index
@@ -81,3 +82,51 @@ def test_ibms_10k_lists_its_annual_report():
     raw = (Path(__file__).parent / "fixtures" / "ibm-10-K-index-ex13.htm").read_bytes()
     assert [(e.exhibit_type, e.document_name) for e in parse_exhibits(raw, "10-K")] == [
         ("EX-13", "ibm-20251231_d2.htm")]
+
+
+WMT = "https://www.sec.gov/Archives/edgar/data/104169/000010416926000168/"
+
+
+def test_an_index_page_without_its_table_falls_back_to_the_headers_page():
+    """Walmart's Q3 FY2027 earnings 8-K (0000104169-26-000168): EDGAR's index page says 59
+    documents and ends in "undefined" where the table should be (recorded 2026-12-03, two weeks
+    after filing); its -index-headers.html lists each document's type and file name."""
+    from doc_fetcher.index import fetch_index, parse_exhibits, parse_items
+
+    fixtures = Path(__file__).parent / "fixtures"
+    broken = (fixtures / "wmt-8-K-index-no-table.htm").read_bytes()
+    headers = (fixtures / "wmt-8-K-index-headers.html").read_bytes()
+    with pytest.raises(ValueError, match="no 8-K document"):
+        parse_index(broken, "8-K")  # what the crawl skipped as unusable
+    seen: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, content=headers if str(request.url).endswith("-headers.html")
+                              else broken)
+
+    page, url, made = fetch_index(httpx.Client(transport=httpx.MockTransport(respond)),
+                                  f"{WMT}0000104169-26-000168-index.htm")
+    assert (url, made) == (f"{WMT}0000104169-26-000168-index-headers.html", 2)
+    assert seen == [f"{WMT}0000104169-26-000168-index.htm", url]
+    idx = parse_index(page, "8-K", url)
+    assert (idx.document_name, idx.url, idx.filed, idx.period_of_report, idx.description) == (
+        "wmt-20261119.htm", f"{WMT}wmt-20261119.htm", date(2026, 11, 19), date(2026, 11, 19), None)
+    assert [(e.exhibit_type, e.document_name, e.url) for e in parse_exhibits(page, "8-K", url)] == [
+        ("EX-99.1", "earningsreleasefy27q3.htm", f"{WMT}earningsreleasefy27q3.htm"),
+        ("EX-99.2", "earningspresentationfy27.htm", f"{WMT}earningspresentationfy27.htm")]
+    assert parse_items(page) == {"2.02", "9.01"}
+
+
+def test_an_index_page_with_its_table_is_read_alone():
+    from doc_fetcher.index import fetch_index
+
+    seen: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return httpx.Response(200, content=INDEX)
+
+    url = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/x-index.htm"
+    assert fetch_index(httpx.Client(transport=httpx.MockTransport(respond)), url)[1:] == (url, 1)
+    assert len(seen) == 1

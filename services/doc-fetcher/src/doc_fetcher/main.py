@@ -54,7 +54,7 @@ from doc_fetcher.db import (
     results_release,
     tracked_ciks,
 )
-from doc_fetcher.index import Exhibit, parse_exhibits, parse_index, parse_items
+from doc_fetcher.index import Exhibit, fetch_index, parse_exhibits, parse_index, parse_items
 from tributary_kafka import client_config
 from tributary_sec import sec_client
 from tributary_telemetry import CONSUMED, SKIPPED, configure_logging, count_delivery, serve_metrics
@@ -223,17 +223,16 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
     accession, cik, form = event["accession_no"], event["cik"], event["form_type"]
     if already_fetched(conn, accession):
         return False
-    index_resp = client.get(event["url"])
-    index_resp.raise_for_status()
+    page, page_url, _ = fetch_index(client, event["url"])
     if form == "8-K" and eight_k_items is not None:
-        items = parse_items(index_resp.content)
+        items = parse_items(page)
         if items and not items & eight_k_items:
             PASSED.labels(form).inc()
             log.info("%s %s %s: items %s not fetched", cik, form, accession,
                      ",".join(sorted(items)), extra={"cik": cik, "form": form,
                                                      "accession_no": accession})
             return False
-    index = parse_index(index_resp.content, form)
+    index = parse_index(page, form, page_url)
     if form == "6-K" and not results_release(conn, cik, index):
         PASSED.labels(form).inc()
         log.info("%s %s %s: not a results release", cik, form, accession,
@@ -241,7 +240,7 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
         return False
     doc_resp = client.get(index.url)
     doc_resp.raise_for_status()
-    exhibits = exhibit_bodies(client, index_resp.content, form)  # index.EXHIBITS
+    exhibits = exhibit_bodies(client, page, form, page_url)  # index.EXHIBITS
     blob = Blob.of(doc_resp.content)
     with conn.transaction():
         insert_document(conn, accession, cik, form, index, blob)
@@ -298,12 +297,13 @@ def drain_insiders(conn: psycopg.Connection, client: httpx.Client, budget: float
                            on_stored=lambda form: INSIDERS.labels(form).inc())
 
 
-def exhibit_bodies(client: httpx.Client, index_html: bytes,
-                   form: str = "8-K") -> list[tuple[Exhibit, bytes]]:
+def exhibit_bodies(client: httpx.Client, index_html: bytes, form: str = "8-K",
+                   page_url: str | None = None) -> list[tuple[Exhibit, bytes]]:
     """Every exhibit of an index the form stores (index.EXHIBITS: an 8-K's, 6-K's or 40-F's
-    EX-99.x, a 10-K's EX-13), fetched; an HTTP error raises (nothing is stored)."""
+    EX-99.x, a 10-K's EX-13), fetched; an HTTP error raises (nothing is stored). `page_url`:
+    index.fetch_index's, for a headers page's relative links."""
     bodies = []
-    for exhibit in parse_exhibits(index_html, form):
+    for exhibit in parse_exhibits(index_html, form, page_url):
         resp = client.get(exhibit.url)
         resp.raise_for_status()
         bodies.append((exhibit, resp.content))
