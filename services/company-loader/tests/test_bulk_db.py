@@ -87,7 +87,9 @@ def test_changed_cik_converges(conn, tmp_path, bulk_entries):
     for col in recent.values():
         del col[0]  # the Form 144 is gone
     recent["form"][0] = "10-K/A"  # and the 10-K was amended in place
-    apple["exchanges"] = ["Nasdaq", "NYSE", "Nasdaq"]
+    # a ticker and its exchange each (the SEC's arrays run in step: no stored payload of 995,270
+    # on hermes, 2026-12-03, has more of one than the other)
+    apple["tickers"], apple["exchanges"] = ["AAPL", "AAPLP", "AAPLW"], ["Nasdaq", "NYSE", "Nasdaq"]
     changed = {**bulk_entries, "CIK0000320193.json": json.dumps(apple).encode()}
     counts = load_zip(conn, write_zip(tmp_path / "2.zip", changed), NIGHT2)
     assert (counts["loaded"], counts["unchanged"]) == (1, 2)
@@ -95,6 +97,7 @@ def test_changed_cik_converges(conn, tmp_path, bulk_entries):
                          " ORDER BY filing_date DESC", (APPLE,)).fetchall()
     assert [f for (f,) in forms][:2] == ["8-K", "10-K/A"] and len(forms) == 4
     assert count(conn, "SELECT exchanges FROM silver.companies") == ["Nasdaq", "NYSE"]
+    assert count(conn, "SELECT tickers FROM silver.companies") == ["AAPL", "AAPLP", "AAPLW"]
 
 
 def test_filings_view_prefers_the_live_feed(conn, bulk_zip):
