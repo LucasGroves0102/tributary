@@ -162,7 +162,7 @@ def test_exhibits_alone_and_an_exhibit_left_out(conn):
     summary = {r[0]: r[1:] for r in conn.execute(
         "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
     assert summary["exhibit_unread"] == ("error", 1) and summary["no_sections"] == ("error", 3)
-    assert len(summary) == 7
+    assert len(summary) == 8  # 182's six, 199's missing_listed_item and text_between
 
 
 def test_an_8k_without_a_section_for_an_item_edgar_lists(conn):
