@@ -77,7 +77,8 @@ class FakeStore:
             "freshness": {**self.feed_status(), "accession_no": "0001045810-26-000075"},
             "ingest": {"window_start": "2026-10-26T15:00:00Z", "filings": 40000,
                        "via_feed": 39000, "p50_seconds": 41.23, "p95_seconds": 170.0,
-                       "company_id": NVDA},
+                       "in_hours": 35000, "in_hours_p50_seconds": 40.04,
+                       "in_hours_p95_seconds": 77.78, "company_id": NVDA},
             "completeness": {"window_start": date(2026, 10, 3), "days": 0, "indexed": None,
                              "missing": None, "republished": None, "days_with_missing": 0,
                              "last_checked_at": None},
@@ -511,6 +512,9 @@ def test_status_data_is_public_and_aggregate_only(client):
     assert body["ingest"] == {"window_days": 7, "window_start": "2026-10-26T15:00:00Z",
                               "filings": 40000, "via_feed": 39000, "live_pct": 97.5,
                               "p50_seconds": 41.2, "p95_seconds": 170.0,
+                              # 186: within EDGAR's listing hours
+                              "in_hours": 35000, "in_hours_p50_seconds": 40.0,
+                              "in_hours_p95_seconds": 77.8,
                               # 169: the rest by how they were caught
                               "via_recheck": 800, "via_index": 150,
                               "recheck_p50_seconds": 1712.0, "recheck_p95_seconds": 3301.5,

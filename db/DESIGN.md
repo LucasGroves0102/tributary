@@ -1667,3 +1667,19 @@ The catch-up only ever listed documents with section rows, so a document no vers
 retried. It now counts as parsed by the version before the current one: a scoped version re-queues
 it when its scope says so, an unscoped one always. An 8-K that still yields none is `failed` in
 `ops.catchup_status` (tried at this version), not `behind`, so `CatchupStalled` stays quiet.
+
+### 186_ingest_hours.sql
+
+EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it; most
+filings accepted later, or on a weekend, it lists only at 6 am the next business day. Since the
+poller's late-listing rule (2026-11-28) takes those as feed rows with their exact acceptance time,
+`ops.public_ingest()`'s p95 over all hours is that hold: over the 7 days to 2026-12-03, 13,805 feed
+filings, p50 51.8 s, p95 20,959 s ("95% within 5h 50m" on the sign-in page). The 12,189 accepted in
+listing hours: p50 51.0 s, p95 77.8 s, none over an hour.
+
+`ops.edgar_listing_hours(ts)` is the one rule for those hours (pure, tested at both edges in EST and
+EDT). `ops.public_ingest()` keeps its columns and adds `in_hours` and its p50/p95; it is dropped and
+created (its OUT columns change) with 028's REVOKE and GRANT. The sign-in page and status page time
+filings within listing hours and say so; the status page gives the all-hours p95 beside it, as
+EDGAR's hold. Catalog only; nothing stored changes.
+

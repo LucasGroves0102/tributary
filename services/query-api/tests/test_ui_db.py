@@ -654,6 +654,14 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
 
     assert as_query_api(conn, "SELECT filings, via_feed, p50_seconds, p95_seconds"
                               " FROM ops.public_ingest()") == [(2, 1, 30.0, 30.0)]
+    # 186: the live filing counts in EDGAR's listing hours when it was accepted in them (the
+    # rule's own test is test_edgar_listing_hours)
+    hours = conn.execute("SELECT ops.edgar_listing_hours(filed_at) FROM bronze.filings"
+                         " WHERE accession_no = '9100000001-26-000001'"
+                         " AND payload->>'source' = 'feed'").fetchone()[0]
+    assert as_query_api(conn, "SELECT in_hours, in_hours_p50_seconds, in_hours_p95_seconds"
+                              " FROM ops.public_ingest()") == [
+        (1, 30.0, 30.0) if hours else (0, None, None)]
     assert as_query_api(conn, "SELECT days, indexed, missing, republished, days_with_missing"
                               " FROM ops.public_completeness()") == [(2, 150, 1, 2, 1)]
     coverage = as_query_api(conn, "SELECT * FROM ops.public_coverage()")[0]
@@ -777,3 +785,20 @@ def test_a_filing_index_period_on_the_filing_date_reads_as_unknown(conn):
         "t-nobody", [C], [], date(2008, 1, 1), date(2008, 12, 31), 10, 0, None)
     assert {r["form"]: r["period_of_report"] for r in rows} == {
         "10-K": None, "10-Q": date(2008, 4, 27), "8-K": date(2008, 5, 8)}
+
+
+def test_edgar_listing_hours(conn):
+    """186: weekdays 06:00 to before 17:30 New York time, when EDGAR lists a filing as it accepts
+    it, in winter (EST) and summer (EDT)."""
+    cases = {
+        "2026-12-02 11:00Z": True,      # Wednesday 06:00 EST
+        "2026-12-02 10:59Z": False,     # 05:59
+        "2026-12-02 22:29:59Z": True,   # 17:29:59
+        "2026-12-02 22:30Z": False,     # 17:30: EDGAR lists it the next business morning
+        "2026-12-05 15:00Z": False,     # Saturday 10:00
+        "2026-07-01 10:00Z": True,      # Wednesday 06:00 EDT
+        "2026-07-01 21:30Z": False,     # 17:30 EDT
+    }
+    got = {at: conn.execute("SELECT ops.edgar_listing_hours(%s::timestamptz)", (at,)).fetchone()[0]
+           for at in cases}
+    assert got == cases

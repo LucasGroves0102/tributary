@@ -168,6 +168,18 @@ describe("Status", () => {
     expect(text()).not.toContain("Missing at a check");
   });
 
+  it("times filings within EDGAR's listing hours, and says the week's p95 is EDGAR's hold (186)", async () => {
+    const hours = status({
+      ingest: { ...status().ingest, p50_seconds: 52, p95_seconds: 20959, in_hours: 12189, in_hours_p50_seconds: 51,
+        in_hours_p95_seconds: 78 },
+    });
+    await mount(<Status load={async () => hours} now={() => NOW} />);
+    const t = text();
+    expect(t).toContain("51 s");
+    expect(t).toContain("95% within 78 s for the 12,189 accepted weekdays 6 am-5:30 pm ET");
+    expect(t).toContain("5.8 h over all hours, as EDGAR lists later filings the next business morning");
+  });
+
   it("shows dashes, not zeros, when the feed caught nothing", async () => {
     const quiet = status({
       ingest: { window_days: 7, window_start: null, filings: 0, via_feed: 0, live_pct: null, p50_seconds: null, p95_seconds: null },

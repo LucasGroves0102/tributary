@@ -1586,6 +1586,12 @@ export interface DataStatus {
     /** EDGAR acceptance → Postgres (bronze), live-feed filings only */
     p50_seconds: number | null;
     p95_seconds: number | null;
+    /** 186: the live-feed filings accepted in EDGAR's listing hours (weekdays 6 am-5:30 pm New
+     * York time), when it lists a filing as it accepts it, and their latency; absent from an
+     * older API */
+    in_hours?: number | null;
+    in_hours_p50_seconds?: number | null;
+    in_hours_p95_seconds?: number | null;
     /** of the rest (migration 169): found by the hourly recheck, later the same hour or day, and
      * found only by the nightly daily-index check, the next day; null before 169, absent from an
      * older API */

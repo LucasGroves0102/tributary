@@ -13,6 +13,10 @@ restated years). An older database without them reads every check by its severit
 `gaps` (076): the coverage sweep's open gaps per kind and reason over the listed companies it
 measured (`ops.public_coverage_gaps`): counts only, never a company.
 
+`ingest.in_hours` (186): the live-feed filings accepted in EDGAR's listing hours (weekdays 06:00
+to 17:30 New York time, `ops.edgar_listing_hours`) and their p50/p95: EDGAR lists most filings
+accepted later only at 6 am the next business day, so the whole week's p95 is that hold.
+
 `ingest.via_recheck` / `via_index` (169, `ops.public_catch`): of the window's filings the live
 feed didn't catch, those the hourly recheck found (with its acceptance-to-bronze lag) and those
 only the nightly daily-index check did.
@@ -130,6 +134,11 @@ def shape(raw: dict, recorded: dict) -> dict:
             "live_pct": round(100 * via_feed / filings, 1) if filings else None,
             "p50_seconds": _round(ingest.get("p50_seconds")),
             "p95_seconds": _round(ingest.get("p95_seconds")),
+            # 186: the feed filings accepted in EDGAR's listing hours (weekdays 06:00-17:30
+            # New York), when it lists a filing as it accepts it; None from an older database
+            "in_hours": ingest.get("in_hours"),
+            "in_hours_p50_seconds": _round(ingest.get("in_hours_p50_seconds")),
+            "in_hours_p95_seconds": _round(ingest.get("in_hours_p95_seconds")),
             # 169: the rest by how they were caught: the hourly recheck (later the same hour or
             # day, its lag exact) or only the nightly daily-index check (None: older database)
             "via_recheck": catch.get("via_recheck"),
