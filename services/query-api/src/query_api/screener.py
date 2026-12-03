@@ -20,7 +20,9 @@ range filters take the comparable value, `k<i>`, which is NULL for all of them b
 exact figure stays in `v<i>`, so a
 209,828% gross margin is still returned, with its reason, and doesn't win a sort or pass a filter.
 An amount in a currency other than the dollar reads `other_currency` (migration 056) and says its
-unit: shown in that currency, never sorted, filtered or averaged with dollar figures. Each page row
+unit: shown in that currency, never sorted, filtered or averaged with dollar figures. An old one,
+or a stale company's, reads old or stale as a dollar figure does (207); every reading gives the
+figure's unit. Each page row
 also carries the company's confidence mark (migration 074, gold.company_confidence: high, medium or
 low and its reasons in words), read after the LIMIT and, like the values, only for a reader.
 
@@ -681,12 +683,13 @@ def shape(row: dict, compiled: Compiled, financials: bool) -> dict:
                      for k in compiled.columns}
     out["sources"] = {k: row[f"src{compiled.slots[k]}"] if financials else None
                       for k in compiled.columns}
-    # additive: how to read each value, only where there's something to say (035); an amount in
-    # another currency (056) also says which, so it can be shown in it
+    # additive: how to read each value, only where there's something to say (035), with the
+    # figure's unit (056: an amount in another currency is shown in it; 207: an old or stale one
+    # too, which reads old or stale, not other_currency)
     out["readings"] = {} if not financials else {
         k: {"status": row[f"st{compiled.slots[k]}"], "reason": row.get(f"why{compiled.slots[k]}"),
-            **({"unit": row.get(f"u{compiled.slots[k]}")}
-               if row[f"st{compiled.slots[k]}"] == "other_currency" else {})}
+            **({"unit": row[f"u{compiled.slots[k]}"]}
+               if row.get(f"u{compiled.slots[k]}") else {})}
         for k in compiled.columns if row.get(f"st{compiled.slots[k]}")}
     out["latest_period"] = row.get("latest_period") if financials else None
     # additive (074): how far to trust the company's figures, from public signals, with the

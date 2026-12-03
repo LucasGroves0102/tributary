@@ -86,6 +86,24 @@ describe("069: why a blank is blank, a company long past its latest period, an a
     expect(readFigure({ ...base, raw: "0.457" }).asOf).toBeNull();
   });
 
+  it("an old or stale amount in another currency reads old or stale, shown in its currency (207)", () => {
+    // Fresenius Medical Care's TTM free cash flow to Sep 2020 (a 6-K), read in December 2026
+    const money = { ...base, label: "Free cash flow", columnKey: "free_cash_flow_ttm", format: (v: number) => `$${v}`,
+      source: { period_end: "2020-09-30", accession_no: "0001333141-20-000033", form: "6-K", filed: "2020-11-03" } };
+    const old = readFigure({ ...money, raw: "3337058000", reading: { status: "old", unit: "EUR" }, latestPeriod: "2026-09-30" });
+    expect(old).toMatchObject({ value: null, text: NOT_REPORTED, old: true, asOf: "Sep '20" });
+    expect(old.title).toContain("The last figure on file, €3.34B");
+    expect(old.title).toContain("Reported in EUR.");
+    expect(old.title).not.toContain("$");
+    const stale = readFigure({ ...money, raw: "3337058000", reading: { status: "stale", unit: "EUR",
+      reason: "this company's latest figures here are for the period ended Sep 30, 2020" } });
+    expect(stale).toMatchObject({ value: null, text: "€3.34B", asOf: "Sep '20", status: "stale" });
+    expect(stale.title).toContain("Reported in EUR.");
+    // a dollar figure's unit changes nothing
+    const usd = readFigure({ ...money, raw: "5", reading: { status: "stale", unit: "USD", reason: "x" } });
+    expect(usd.text).toBe("$5");
+  });
+
   it("an amount in another currency carries its code for the table's foot", () => {
     const f = readFigure({ ...base, columnKey: "revenue_ttm", raw: "2894307700000", reading: { status: "other_currency", unit: "TWD" } });
     expect(f).toMatchObject({ value: null, currency: "TWD" });

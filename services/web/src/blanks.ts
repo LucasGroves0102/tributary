@@ -128,7 +128,11 @@ export function readFigure({ label, columnKey, raw, reading, source, latestPerio
 }): Figure {
   const exact = num(raw);
   const status = reading?.status ?? null;
-  const shown = exact === null ? "" : ` The figure on file: ${format(exact)}.`;
+  // 207: an old or stale amount in another currency reads old or stale, shown in its own currency
+  const foreign = reading?.unit && currencyOf(reading.unit) !== "USD" ? reading.unit : null;
+  const show = (v: number) => (foreign ? money(v, foreign) : format(v));
+  const inIts = foreign ? ` Reported in ${currencyOf(foreign)}.` : "";
+  const shown = exact === null ? "" : ` The figure on file: ${show(exact)}.${inIts}`;
   const source_ = exact === null ? "" : ` ${sourceTitle}`;
   switch (status) {
     case "not_applicable":
@@ -146,7 +150,7 @@ export function readFigure({ label, columnKey, raw, reading, source, latestPerio
       return {
         value: null, text: NOT_REPORTED, old: true, status,
         asOf: source ? quarter(source.period_end) : null,
-        title: oldTitle(label, columnKey, exact === null ? null : format(exact), source, sourceTitle, latestPeriod),
+        title: oldTitle(label, columnKey, exact === null ? null : show(exact), source, sourceTitle, latestPeriod) + inIts,
       };
     case "behind":
       return {
@@ -163,9 +167,9 @@ export function readFigure({ label, columnKey, raw, reading, source, latestPerio
     case "stale":
       // the company's figure, dated, never ranked with current ones (069)
       return {
-        value: null, text: exact === null ? NOT_REPORTED : format(exact), old: false, status,
+        value: null, text: exact === null ? NOT_REPORTED : show(exact), old: false, status,
         asOf: dated(source, true),
-        title: `${label}: ${sentence(reading?.reason)}${annualNote(source)} ${sourceTitle} It stays out of sorts, filters and medians.`,
+        title: `${label}: ${sentence(reading?.reason)}${annualNote(source)}${inIts} ${sourceTitle} It stays out of sorts, filters and medians.`,
       };
     case "not_reported":
       // a user's own metric whose input has no figure for this company: the API names the input

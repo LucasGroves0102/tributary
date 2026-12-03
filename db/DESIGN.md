@@ -2274,3 +2274,24 @@ that day) the overdue estimates go from 281 at 191 companies to 185 at 128, the 
 Now a Form 15 filed on or after the day of the last report ends the estimates; a company that
 reports again after its Form 15 is estimated again. The Form 15s are read through `silver.filings`
 by form (the submissions index's form index; about 45,000 rows). Read time.
+
+### 207_age_before_currency.sql
+
+`gold.reading` (078's split of 069's CASEs; last 155's body) tested "an amount in another currency"
+right after "not applicable", before every rule of age, so a figure in euros or yen read
+`other_currency` however old it was, and a stale company's figures never read `stale`. The readers
+then showed it as the company's figure in its currency, undated (the web dates `other_currency` only
+for an annual form), beside current ones: Fresenius Medical Care's TTM free cash flow to 2020-09-30,
+EUR 3,337M from a 6-K, in December 2026. On hermes (2026-12-03, `gold.screen_figures` against
+`gold.screen_companies`) 1,614 quarter figures at 320 companies and 1,274 TTM at 403 are old, and
+464 and 932 at 37 companies stale; 5,050 and 9,836 are current and 1,999 and 3,691 behind, which stay
+`other_currency`.
+
+Now `other_currency` needs the figure to be neither old (`gold.period_status`) nor its company stale
+(`gold.is_stale`, with the probe the readers already pass), so those fall through to the same rules
+in the same order as a dollar figure's. The screener gives every reading the figure's `unit`, and
+the web's `readFigure` shows an old or stale amount in its currency ("Reported in EUR."). Sheets
+already gated currency for every status but n/a and not computed; models read `stale` as usable, as
+they read a current amount in their own currency (gold keeps one currency per company, 056). Read
+time: nothing stored or rebuilt. Backout: `db/backout/reading_207.sql`.
+

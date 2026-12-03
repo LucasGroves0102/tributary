@@ -21,10 +21,10 @@
 SET LOCAL lock_timeout = '30s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: roe_202.sql, coverage_201.sql,
--- balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql,
--- picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql,
--- analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql,
+-- nothing, unless every newer backout has run (newest first: reading_207.sql, roe_202.sql,
+-- coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql,
+-- coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql,
+-- release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql,
 -- screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql,
 -- rebuild_speed_063.sql, currency_speed_061.sql, annual_currency_060.sql, banks_058.sql,
 -- currency_readings_057.sql, ifrs_currencies_056.sql, filing_xbrl_facts_055.sql,
@@ -104,7 +104,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql, annual_currency_060.sql, banks_058.sql, currency_readings_057.sql, ifrs_currencies_056.sql, filing_xbrl_facts_055.sql, filers_debt_050.sql, kpis_049.sql');
+                'changed.', w.fn, 'reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql, annual_currency_060.sql, banks_058.sql, currency_readings_057.sql, ifrs_currencies_056.sql, filing_xbrl_facts_055.sql, filers_debt_050.sql, kpis_049.sql');
         END IF;
     END LOOP;
 END

@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent ones last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`reading_207.sql`](reading_207.sql) | 207: `gold.reading` back to 155's body (an amount in another currency reads `other_currency` before its age again: an old or stale one shown, undated, as the company's figure). The screener's readings keep giving each figure's unit (additive). Same signature: no other image needed. Tested: 207 then this, the function equal to 155's | none (readings are computed when read) |
 | [`roe_202.sql`](roe_202.sql) | 202: `gold.not_meaningful` back to 155's body (a TTM return on equity whose year-ago equity was negative reads as a figure again). Same signature: no other image needed. Tested: 202 then this, the function equal to 155's | none (readings are computed when read) |
 | [`coverage_201.sql`](coverage_201.sql) | 201: `ops.coverage_found` back to 180's body (a 10-K or 10-Q stored under any CIK counts as stored for every filer of it: a co-registrant's gap unreported again). Same signature: no other image needed. Tested: 201 then this, the function equal to 180's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
 | [`balance_sheet_198.sql`](balance_sheet_198.sql) | 198: `gold.best_facts` back to 184's body (equity read from the latest filing to give the day, balance sheet or not; an 8-K with another company's total assets and a 10-Q's quarter under another date ranked like any filing). The rules version stays 198: list the companies built at 198 first (the file's header), run this, then rebuild them. Same signature: no other image needed. | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
@@ -48,38 +49,39 @@ in the order they run ([Order](#order)), the two independent ones last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `roe_202.sql`
-2. `coverage_201.sql`
-3. `balance_sheet_198.sql`
-4. `cash_194.sql`
-5. `cet1_193.sql`
-6. `share_counts_184.sql`
-7. `coverage_180.sql`
-8. `picks_177.sql`
-9. `share_scales_176.sql`
-10. `year_basis_172.sql`
-11. `release_figures_165.sql`
-12. `analyst_fixes_155.sql`
-13. `point_in_time_085.sql`
-14. `revenue_fallbacks_080.sql`
-15. `screener_figures_078.sql`
-16. `net_income_077.sql`
-17. `readings_069.sql`
-18. `revenue_part_064.sql`
-19. `rebuild_speed_063.sql`
-20. `currency_speed_061.sql`
-21. `annual_currency_060.sql`
-22. `banks_058.sql`
-23. `currency_readings_057.sql`
-24. `ifrs_currencies_056.sql`
-25. `filing_xbrl_facts_055.sql`
-26. `filers_debt_050.sql`
-27. `kpis_049.sql`
-28. `bank_metrics_048.sql`
-29. `interest_expense_043.sql`
-30. `gold_rules_038_041.sql`
+1. `reading_207.sql`
+2. `roe_202.sql`
+3. `coverage_201.sql`
+4. `balance_sheet_198.sql`
+5. `cash_194.sql`
+6. `cet1_193.sql`
+7. `share_counts_184.sql`
+8. `coverage_180.sql`
+9. `picks_177.sql`
+10. `share_scales_176.sql`
+11. `year_basis_172.sql`
+12. `release_figures_165.sql`
+13. `analyst_fixes_155.sql`
+14. `point_in_time_085.sql`
+15. `revenue_fallbacks_080.sql`
+16. `screener_figures_078.sql`
+17. `net_income_077.sql`
+18. `readings_069.sql`
+19. `revenue_part_064.sql`
+20. `rebuild_speed_063.sql`
+21. `currency_speed_061.sql`
+22. `annual_currency_060.sql`
+23. `banks_058.sql`
+24. `currency_readings_057.sql`
+25. `ifrs_currencies_056.sql`
+26. `filing_xbrl_facts_055.sql`
+27. `filers_debt_050.sql`
+28. `kpis_049.sql`
+29. `bank_metrics_048.sql`
+30. `interest_expense_043.sql`
+31. `gold_rules_038_041.sql`
 
-The checks since 072 (`ops.check_financials`, last 196's; `ops.check_segments`, last 200's) and 073's
+The checks since 072 (`ops.check_financials`, last 203's; `ops.check_segments`, last 200's) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
 `currency_readings_057.sql` puts back 050's `ops.check_financials` as before, and the older bodies
 named in each migration's header (with their versions) undo them by hand.

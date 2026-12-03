@@ -25,6 +25,10 @@ _spec.loader.exec_module(guards)
 # What each file must put back: the function's body as an older migration created it (None: the
 # function is gone). Independent of the guards, which are measured from the files themselves.
 RESTORES = {
+    "reading_207.sql": {
+        "gold.reading(text,text,text,date,date,numeric,jsonb,text,text,numeric,text,boolean)":
+            "155_analyst_fixes_1.sql",
+    },
     "roe_202.sql": {
         "gold.not_meaningful(text,numeric,jsonb,numeric,text)": "155_analyst_fixes_1.sql",
     },

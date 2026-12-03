@@ -316,7 +316,10 @@ computes none for this kind of company (`gold.not_computed`: 039's industries wi
 line, Walmart's and Costco's membership fees, a telecom's network costs), only where the caller reads
 the company's figures. `other_currency` (migration 056, with `reason` and `unit`): an
 amount or per-share figure in a currency other than the dollar (a 20-F filer's euros: `unit` "EUR" or
-"EUR/shares"); ratios have no currency and read as anyone's. `values` keeps the exact figure in every
+"EUR/shares"); ratios have no currency and read as anyone's. Age comes first (207): an old amount in
+another currency reads `old`, a stale company's `stale`, as a dollar figure's do, and every reading
+gives the figure's `unit` so it is shown in its currency (Fresenius Medical Care's 2020 euros read
+`other_currency`, undated, as its figure in December 2026). `values` keeps the exact figure in every
 case, but all except `behind` sort after real values and never pass a `where` or a size band: sorting
 by gross margin doesn't open on 209,828%, and a euro revenue is never ranked, filtered, banded or
 averaged with dollars. `/financials?readings=true` adds the row's `not_meaningful` (debt/equity and

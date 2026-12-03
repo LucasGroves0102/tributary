@@ -241,7 +241,9 @@ page's rows count each check's companies per severity), sorts, `limit`/`offset` 
 Companies you can't read are listed with metadata only and never match a value filter.
 `readings` say how each value reads (migration 035, the only definition: `not_meaningful`,
 `not_applicable` for banks, `old`, `behind`, `stale` and `not_computed` (069), `other_currency`
-(056)); every reading but `behind` sorts after real values and never passes a filter or a band.
+(056): a current or behind amount in another currency; an old or stale one reads `old` or `stale`
+(207)), each with the figure's `unit`; every reading but `behind` sorts after real values and never
+passes a filter or a band.
 `/financials?readings=true` adds the same per row. Each row also carries `confidence` (migration
 074, `gold.company_confidence`): `{level: high | medium | low, reasons: [...]}` in words, from public
 signals (the checks' findings per 1,000 figures, the filings' own statements against gold, how old

@@ -663,7 +663,8 @@ median, a sort or a size band. A company reporting in another currency (a
 20-F/40-F filer, migration 056) shows its amounts in it, never converted: `money()` writes the symbol or
 the ISO code (€2.10B, CAD 1.20B, €1.87 a share); a screener, Peers or Compare cell the API reads
 `other_currency` shows the figure in its currency and leaves sorts, filters and medians ("1 in another
-currency" in the median's hover); the company header says "figures in EUR", the statements' unit and
+currency" in the median's hover), and an old or stale one (207: the API reads it `old` or `stale`
+with its `unit`) is dated and shown in its currency too, "Reported in EUR." in the hover; the company header says "figures in EUR", the statements' unit and
 note say it too (`MetricTable.currency`, from the rows' units), and a filer whose figures are fiscal
 years (`cadence: "annual"`) is told so beside the statements with a button to Annual. Charts (057): a
 formula series whose money isn't dollars says so (`currency`), and `toSeries` draws it in that unit
