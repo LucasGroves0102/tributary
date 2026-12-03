@@ -84,6 +84,14 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "\nPART I\nItem 1. Financial Statements\n", "\nItem 1 CONSOLIDATED  FINANCIAL STATEMENTS\n",
         "\nItem 1 - Interim condensed financial statements\n", "\nItem 1 Financial statementſ\n",
         "\nItem 1 \u212aonsolidated Financial Statements\n", "\nItem 1 Notes to Financial\n",
+        # rule 18: Item headings run into their title, combined items (and lines that are none)
+        "\nITEM 8FINANCIAL STATEMENTS\n", "\nITEM 9ACONTROLS\n", "\nITEM 1BUSINESS. \n",
+        "\nItem 2Management\u2019s Discussion\n", "\nITEM 6[RESERVED]\n", "\nItem 1Ax\n",
+        "\nITEM 4\u212aMINE\n", "\nITEM 7XRISK\n", "\nItem\n1Business\n",
+        "\nItem 1\u0661Business\n",
+        "\nItems 1 and 2. Business\n", "\nITEMS 1 & 2\nBUSINESS\n", "\nItems 1, 2 Risk\n",
+        "\nItems 1and 2 Business\n", "\nItems 1A and 1B Risk\n", "\nİtems 2 AND 3. Management\n",
+        "\nItems 10, 11 and 12 of\n", "\nItems 1 \u212and 2 Business\n", "\nItems 1 & 2.02 x\n",
         # rule 11: table fragments (rows, cells, spans, head rows, nesting, spacer cells)
         "<table><tr><td>Revenue</td><td>$</td><td>1,234</td></tr><tr><td> </td></tr>",
         "<tr><td>a</td><td colspan=2> b  c </td></tr>", "<tr><th>x</th><th></th></tr>",

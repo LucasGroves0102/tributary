@@ -193,6 +193,23 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    a Part I heading at most 50 characters before it. Blue Line's 10-K heads the statements inside
    Item 8 "PART I / Item 1 Financial Statements": rule 5 kept that, the longest, as Item 1, and
    the Business section was in no section (356 stored 10-Ks until 2026-12-03).
+18. Item headings rule 2 does not read (forms starting "10-K" or "10-Q"), each kept only when its
+   title's first word (rule 9's core of the stripped title, folded, split on whitespace, without
+   trailing "." or ":") is the first word of a rule 9 title of its item (the form's table, any
+   Part), or is "reserved" or "[reserved]" and the table has the item:
+   a. A number run into its title: a line starting "item", whitespace, one or two digits and an
+      ASCII letter, that rule 2 does not read ("ITEM 8FINANCIAL STATEMENTS", "Item
+      2Management's Discussion": the number and title were adjacent spans). The rest of the line
+      after the digits is read as the number's letter and a title, else as a title: "ITEM
+      9ACONTROLS AND PROCEDURES" is 9A, "ITEM 1BUSINESS" is 1 ("usiness" starts no title of 1B),
+      "ITEM 6RESERVED" is 6. Its title is that title stripped; its line's end, the title's end.
+   b. Combined items: a line starting "items", whitespace, an item number (one or two digits and
+      an optional letter), optional whitespace, ",", "and" or "&", optional whitespace, a second
+      item number followed by a word boundary, any of " .:-–—" and the rest of the line ("Items 1
+      and 2. Business and Properties", "ITEMS 1 & 2 BUSINESS AND PROPERTIES"): a heading of the
+      first item, its title rule 2's. "Items 10, 11, 12, 13 and 14 of Part III" is none.
+   These headings join rule 2's in text order before rule 17. California Resources' 10-Ks and
+   10-Qs (since 2024) stored their contents' items only, and Norfolk Southern's 10-Ks no Business.
 """
 
 import re
@@ -203,7 +220,8 @@ from lxml import html
 
 # 10: 8-K item headings without "Item " (rule 16), a backward cross-reference Part heading
 # skipped (rule 4), no repeat for an item's own next heading and a 10-Q's Part-less contents
-# items as Part I (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17); 9: printed
+# items as Part I (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings
+# run into their title or combined ("Items 1 and 2") read (rule 18); 9: printed
 # facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its
 # contents (rule 15); 8: 20-F items with 3.D and sub-item headings
 # dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
@@ -672,6 +690,10 @@ def find_sections(text: str, form: str) -> list[Section]:
     if form.startswith(("6-K", "40-F")):
         return [_whole(text, form)]  # rule 13
     headings = list(_headings(text))
+    if form.startswith(("10-K", "10-Q")):
+        unread = _unread_headings(text, form)  # rule 18
+        if unread:
+            headings = sorted(headings + unread, key=lambda h: h.start)
     if form.startswith("10-K"):
         headings = _without_statements_item_1(headings)  # rule 17
     if form.startswith("20-F"):
@@ -920,6 +942,48 @@ def _headings(text: str):
             continue
         sub = "." not in m.group("item") and _SUB_ITEM.match(text, m.end("item")) is not None
         yield _item_heading(text, m, sub)
+
+
+# rule 18a: "item", whitespace, one or two digits, an ASCII letter: rule 2's \b fails there
+_RUN_ON = re.compile(r"^item\s+(?P<num>\d{1,2})(?P<rest>(?-i:[A-Za-z]).*)$",
+                     re.IGNORECASE | re.MULTILINE)
+# rule 18b: combined items, "Items 1 and 2. Business and Properties"
+_COMBINED = re.compile(
+    r"^items\s+(?P<item>\d{1,2}[a-z]?)\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b[ .:\-–—]*(?P<rest>.*)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _titled(title: str, item: str, titles: dict[str, tuple[str, str]]) -> bool:
+    """Rule 18: whether a title's first word is the first word of a rule 9 title of the item."""
+    words = _title_words(title.strip())
+    firsts = {t.split()[0] for t, (_, i) in titles.items() if i == item}
+    if not words or not firsts:
+        return False
+    first = words[0].rstrip(".:")
+    return first in firsts or first in ("reserved", "[reserved]")
+
+
+def _unread_headings(text: str, form: str) -> list[_Heading]:
+    """Rule 18: Item headings rule 2 doesn't read ("ITEM 8FINANCIAL STATEMENTS", "Items 1 and 2.
+    Business and Properties"), when titled as their item."""
+    titles = TITLES_10Q if form.startswith("10-Q") else TITLES_10K
+    out = []
+    for m in _RUN_ON.finditer(text):
+        if _HEADING.match(text, m.start()):
+            continue  # rule 2's ("Item 1A Risk Factors")
+        num, rest = m.group("num"), m.group("rest")
+        for item, title in ((num + rest[0].upper(), rest[1:]), (num, rest)):
+            if _titled(title, item, titles):
+                title = title.strip()
+                out.append(_Heading(m.start(), None, item, title[:200], title,
+                                    title_end=m.end()))
+                break
+    for m in _COMBINED.finditer(text):
+        h = _item_heading(text, m, False)
+        if h.item is not None and _titled(h.title, h.item, titles):
+            out.append(h)
+    return out
 
 
 def _items_8k(text: str):

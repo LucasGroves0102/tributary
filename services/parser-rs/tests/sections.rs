@@ -307,6 +307,97 @@ fn rule_17_titles() {
 }
 
 #[test]
+fn item_headings_run_into_their_titles_are_read() {
+    let sections = contents("crc-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-5 II-6"
+    );
+    let mdna = section(&sections, "I-2");
+    let start = "Item 2Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (89157, 55683));
+    let title = "Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.title.starts_with(title));
+}
+
+#[test]
+fn combined_items_are_read_as_the_first() {
+    let sections = contents("emr-10-Q", "10-Q");
+    assert_eq!(keys(&sections), ["I-1", "I-2", "I-4", "II-2", "II-6"]);
+    let mdna = section(&sections, "I-2");
+    let start = "Items 2 and 3.\nManagement's Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (28692, 20711));
+    assert_eq!(section(&sections, "I-1").text.chars().count(), 25711);
+}
+
+#[test]
+fn rule_18_lines() {
+    for (line, key) in [
+        ("ITEM 9ACONTROLS AND PROCEDURES", Some("9A")),
+        ("ITEM 1BUSINESS", Some("1")),
+        ("ITEM 1BUSINESS. ", Some("1")),
+        ("ITEM 6RESERVED", Some("6")),
+        ("ITEM 6[RESERVED]", Some("6")),
+        ("ITEM 10DIRECTORS, EXECUTIVE", Some("10")),
+        ("ITEM 1ARISK FACTORS", Some("1A")),
+        ("Items 1 and 2. Business and Properties", Some("1")),
+        ("ITEMS 1 & 2", Some("1")),
+        ("Items 1, 2 Business", Some("1")),
+        ("ITEM 7QUARTERLY RESULTS", None),
+        ("ITEM 7XRISK", None),
+        ("Items 10, 11, 12, 13 and 14 of Part III", None),
+        ("Item 1Ax", None),
+        ("ITEM 4\u{212a}MINE", None),
+        ("ITEM 123BUSINESS", None),
+    ] {
+        let title = if line == "ITEMS 1 & 2" {
+            "BUSINESS AND PROPERTIES"
+        } else {
+            ""
+        };
+        let text = [
+            "Item 3. Legal Proceedings",
+            &"None. ".repeat(20),
+            line,
+            title,
+            &"Text. ".repeat(20),
+            "Item 15. Exhibits",
+            &"Exhibit list. ".repeat(20),
+        ]
+        .join("\n");
+        let sections = find_sections(&text, "10-K").unwrap();
+        let want: Vec<&str> = ["3"].into_iter().chain(key).chain(["15"]).collect();
+        assert_eq!(keys(&sections), want, "{line}");
+    }
+}
+
+#[test]
+fn rule_18_leaves_rule_2s_lines_and_other_forms_alone() {
+    let text = [
+        "Item 1A Risk Factors",
+        &"Risky. ".repeat(20),
+        "Item 7. MD&A",
+        &"Sales. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    assert_eq!(keys(&sections), ["1A", "7"]); // once, not twice
+    let eight_k = [
+        "Item 2.02 Results",
+        &"Results. ".repeat(20),
+        "Item 9Financial Statements",
+        &"Exhibits. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&eight_k, "8-K").unwrap();
+    assert_eq!(keys(&sections), ["2.02"]);
+}
+
+#[test]
 fn rule_17_drops_a_part_i_heading_only_within_50_characters() {
     let near: &[&str] = &["PART I", "Item 1 Financial Statements"];
     let far: &[&str] = &[

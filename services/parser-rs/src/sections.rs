@@ -14,7 +14,8 @@ use crate::pystr::{
 pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "Item " (rule
 // 16), a backward cross-reference Part heading skipped (rule 4), no repeat for an item's own next
 // heading and a 10-Q's Part-less contents items as Part I (rule 3), a 10-K's statements headed
-// "Item 1" dropped (rule 17); 9: printed facts beside the text
+// "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2")
+// read (rule 18); 9: printed facts beside the text
 // (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15);
 // 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents
 // (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is
@@ -131,6 +132,13 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         return whole(text, form); // rule 13
     }
     let mut headings = headings(text);
+    if form.starts_with("10-K") || form.starts_with("10-Q") {
+        let unread = unread_headings(text, form); // rule 18
+        if !unread.is_empty() {
+            headings.extend(unread);
+            headings.sort_by_key(|h| h.start);
+        }
+    }
     if form.starts_with("10-K") {
         headings = without_statements_item_1(headings); // rule 17
     }
@@ -672,6 +680,162 @@ fn item_heading(
     }
 }
 
+/// Rule 18: Item headings rule 2 doesn't read ("ITEM 8FINANCIAL STATEMENTS", "Items 1 and 2.
+/// Business and Properties"), when titled as their item: `_unread_headings` in sections.py.
+fn unread_headings(text: &str, form: &str) -> Vec<Heading> {
+    let titles = if form.starts_with("10-Q") {
+        TITLES_10Q
+    } else {
+        TITLES_10K
+    };
+    let mut out = Vec::new();
+    let mut idx = CharIndex::new(text);
+    let mut resume = 0;
+    for start in line_starts(text) {
+        if start < resume {
+            continue;
+        }
+        let s = &text[start..];
+        let Some((num, rest, end)) = match_run_on(s) else {
+            continue;
+        };
+        resume = start + end;
+        if match_heading(s).is_some() {
+            continue; // rule 2's ("Item 1A Risk Factors")
+        }
+        let lettered = format!("{num}{}", rest[..1].to_ascii_uppercase());
+        for (item, title) in [(lettered.as_str(), &rest[1..]), (num, rest)] {
+            if !titled(title, item, titles) {
+                continue;
+            }
+            let title = py_strip(title);
+            let short = match title.char_indices().nth(200) {
+                Some((i, _)) => &title[..i],
+                None => title,
+            };
+            out.push(Heading {
+                start,
+                cstart: idx.at(start),
+                part: None,
+                item: Some(item.to_string()),
+                title: short.to_string(),
+                inline_title: title.to_string(),
+                key: String::new(),
+                span: 0,
+                title_part: None,
+                xref: false,
+                title_end: start + end,
+                sub: false,
+            });
+            break;
+        }
+    }
+    let mut idx = CharIndex::new(text);
+    let mut resume = 0;
+    for start in line_starts(text) {
+        if start < resume {
+            continue;
+        }
+        let Some((item, rest, end)) = match_combined(&text[start..]) else {
+            continue;
+        };
+        resume = start + end;
+        let cstart = idx.at(start);
+        let h = item_heading(text, (start, cstart, start + end), item, rest, false);
+        if titled(&h.title, &upper(item), titles) {
+            out.push(h);
+        }
+    }
+    out
+}
+
+/// Rule 18: whether a title's first word is the first word of a rule 9 title of the item, or
+/// "reserved" when the table has the item (`_titled`).
+fn titled(title: &str, item: &str, titles: &[(&str, &str, &str)]) -> bool {
+    let words = title_words(py_strip(title));
+    let firsts: Vec<&str> = titles
+        .iter()
+        .filter(|t| t.2 == item)
+        .filter_map(|t| t.0.split(' ').next())
+        .collect();
+    let Some(first) = words.first() else {
+        return false;
+    };
+    if firsts.is_empty() {
+        return false;
+    }
+    let first = first.trim_end_matches(['.', ':']);
+    firsts.contains(&first) || first == "reserved" || first == "[reserved]"
+}
+
+/// Rule 18a: `^item\s+(?P<num>\d{1,2})(?P<rest>(?-i:[A-Za-z]).*)$`, IGNORECASE, at the start of
+/// `s`: the number, the rest of the line and the match's end.
+fn match_run_on(s: &str) -> Option<(&str, &str, usize)> {
+    let n = word_then_spaces(s, "item")?;
+    let a = Ahead::new(&s[n..]);
+    let digits = (0..2).take_while(|&k| a.is(k, is_decimal)).count();
+    if digits == 0 || !a.is(digits, |c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let at = n + a.offset(digits);
+    let rest = &s[at..];
+    let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+    Some((&s[n..at], rest, at + rest.len()))
+}
+
+/// Rule 18b: `^items\s+(?P<item>\d{1,2}[a-z]?)\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b[ .:\-–—]*
+/// (?P<rest>.*)$`, IGNORECASE, at the start of `s`: the first item, the rest of the line and the
+/// match's end.
+fn match_combined(s: &str) -> Option<(&str, &str, usize)> {
+    let n = word_then_spaces(s, "items")?;
+    let a = Ahead::new(&s[n..]);
+    let digits = (0..2).take_while(|&k| a.is(k, is_decimal)).count();
+    for d in (1..=digits).rev() {
+        for len in [d + 1, d] {
+            if len > d && a.letter(d).is_none() {
+                continue;
+            }
+            let at = n + a.offset(len);
+            let Some(joined) = joined_number(&s[at..]) else {
+                continue;
+            };
+            let tail = &s[at + joined..];
+            let punct = tail
+                .char_indices()
+                .find(|&(_, c)| !matches!(c, ' ' | '.' | ':' | '-' | '\u{2013}' | '\u{2014}'))
+                .map_or(tail.len(), |(i, _)| i);
+            let rest = &tail[punct..];
+            let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+            return Some((&s[n..at], rest, at + joined + punct + rest.len()));
+        }
+    }
+    None
+}
+
+/// Rule 18b: `\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b`, IGNORECASE, at the start of `s`: its length.
+fn joined_number(s: &str) -> Option<usize> {
+    let t = s.trim_start_matches(is_space);
+    let t = if let Some(t) = t.strip_prefix([',', '&']) {
+        t
+    } else {
+        strip_folded(t, "and")?
+    };
+    let t = t.trim_start_matches(is_space);
+    Some(s.len() - t.len() + number_letter(t)?)
+}
+
+/// `word` (lower-case ASCII) at the start of `s`, its letters matched as `re.IGNORECASE` does:
+/// the rest of `s`.
+fn strip_folded<'a>(s: &'a str, word: &str) -> Option<&'a str> {
+    let mut chars = s.chars();
+    for w in word.chars() {
+        if chars.next().and_then(fold_letter) != Some(w) {
+            return None;
+        }
+    }
+    Some(chars.as_str())
+}
+
 /// Rule 16: `_ITEM_8K.finditer(text)`, a bare number kept only when a separator or the line's
 /// end follows it and its title starts with an ASCII letter.
 fn items_8k(text: &str) -> Vec<Heading> {
@@ -891,6 +1055,13 @@ fn item_number(s: &str) -> Option<usize> {
             return Some(a.offset(d + 3));
         }
     }
+    number_letter(s)
+}
+
+/// `\d{1,2}[a-z]?\b`, IGNORECASE: the number's length in bytes.
+fn number_letter(s: &str) -> Option<usize> {
+    let a = Ahead::new(s);
+    let digits = (0..2).take_while(|&n| a.is(n, is_decimal)).count();
     for d in (1..=digits).rev() {
         if a.letter(d).is_some() && a.boundary(d + 1) {
             return Some(a.offset(d + 1));

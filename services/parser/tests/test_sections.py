@@ -184,6 +184,57 @@ def test_a_10k_statements_headed_item_1_stay_in_item_8():
     assert dropped in statements.text
 
 
+def test_item_headings_run_into_their_titles_are_read():
+    """California Resources' Q3 2026 10-Q (0001609253-26-000147) sets "Item 1" and its title in
+    adjacent spans: "Item 1Financial Statements", which rule 2's \\b after the number never reads.
+    Rule 3 took Part II's contents for the body, and Part I was stored as nothing; its 10-Ks lost
+    items 1, 7 and 8 the same way (since 2024). Rule 18a reads such a line as the item whose title
+    it starts with."""
+    sections = contents_fixture("crc-10-Q", "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-3", "I-4", "II-1", "II-1A", "II-2",
+                                         "II-5", "II-6"]
+    mdna = next(s for s in sections if s.key == "I-2")
+    assert mdna.text.startswith("Item 2Management\u2019s Discussion and Analysis")
+    assert (mdna.char_start, len(mdna.text)) == (89157, 55683)
+    assert mdna.title.startswith("Management\u2019s Discussion and Analysis")
+
+
+def test_combined_items_are_read_as_the_first():
+    """Emerson's 10-Q (0000032604-22-000009) heads MD&A "Items 2 and 3." (Norfolk Southern's,
+    Silver Bull's 10-Ks "Items 1 and 2. Business and Properties"): rule 2 reads only "Item", so
+    MD&A ran on inside the statements' I-1 and the 10-Q had no I-2. Rule 18b reads it as Item 2."""
+    sections = contents_fixture("emr-10-Q", "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-4", "II-2", "II-6"]
+    mdna = next(s for s in sections if s.key == "I-2")
+    assert mdna.text.startswith("Items 2 and 3.\nManagement's Discussion and Analysis")
+    assert (mdna.char_start, len(mdna.text)) == (28692, 20711)
+    assert len(next(s for s in sections if s.key == "I-1").text) == 25711
+
+
+@pytest.mark.parametrize("line, key", [
+    ("ITEM 9ACONTROLS AND PROCEDURES", "9A"), ("ITEM 1BUSINESS", "1"), ("ITEM 1BUSINESS. ", "1"),
+    ("ITEM 6RESERVED", "6"), ("ITEM 6[RESERVED]", "6"), ("ITEM 10DIRECTORS, EXECUTIVE", "10"),
+    ("ITEM 1ARISK FACTORS", "1A"), ("Items 1 and 2. Business and Properties", "1"),
+    ("ITEMS 1 & 2", "1"), ("Items 1, 2 Business", "1"), ("ITEM 7QUARTERLY RESULTS", None),
+    ("ITEM 7XRISK", None), ("Items 10, 11, 12, 13 and 14 of Part III", None),
+    ("Item 1Ax", None), ("ITEM 4\u212aMINE", None), ("ITEM 123BUSINESS", None),
+])
+def test_rule_18_lines(line, key):
+    title = "BUSINESS AND PROPERTIES" if line == "ITEMS 1 & 2" else ""
+    text = "\n".join(["Item 3. Legal Proceedings", "None. " * 20, line, title, "Text. " * 20,
+                     "Item 15. Exhibits", "Exhibit list. " * 20])
+    keys = [s.key for s in find_sections(text, "10-K")]
+    assert keys == ["3", *([key] if key else []), "15"]
+
+
+def test_rule_18_leaves_rule_2s_lines_and_other_forms_alone():
+    text = "\n".join(["Item 1A Risk Factors", "Risky. " * 20, "Item 7. MD&A", "Sales. " * 20])
+    assert [s.key for s in find_sections(text, "10-K")] == ["1A", "7"]  # once, not twice
+    eight_k = "\n".join(["Item 2.02 Results", "Results. " * 20, "Item 9Financial Statements",
+                         "Exhibits. " * 20])
+    assert [s.key for s in find_sections(eight_k, "8-K")] == ["2.02"]
+
+
 @pytest.mark.parametrize("title, statements", [
     ("Financial Statements.", True), ("FINANCIAL STATEMENTS (CONT\u2019D)", True),
     ("Consolidated Financial Statements", True), ("- condensed consolidated financial statements",

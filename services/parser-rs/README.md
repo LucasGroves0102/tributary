@@ -140,6 +140,12 @@ drops a 10-K's Item 1 titled as the statements (`statements_title`: ASCII-only f
 recorded `fixtures/contents/` filings; `fuzz.py` has their tokens (a Kelvin sign keeps the folding
 ASCII-only in both).
 
+Rule 18 (2026-12-03, version 10 still): `unread_headings` adds Item headings rule 2 doesn't read,
+`match_run_on` ("ITEM 8FINANCIAL") and `match_combined` (`joined_number`, `strip_folded`: "Items 1
+and 2."), each kept when `titled` (rule 9's titles' first words); `number_letter` is
+`item_number`'s `\d{1,2}[a-z]?\b`, shared. Tests on California Resources' and Emerson's recorded
+10-Qs; `fuzz.py` has its tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.
