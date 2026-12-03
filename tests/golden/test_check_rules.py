@@ -1,6 +1,7 @@
-"""Migration 191's three check rules on real payloads: the companies' companyfacts as stored in
-bronze on hermes (2026-12-03), trimmed by trim_facts.py's rule (fixtures/checks/), through bronze
--> silver -> gold with their real SICs, once for the module; gold's refresh runs the checks.
+"""Migration 191's three check rules and 195's on real payloads: the companies' companyfacts as
+stored in bronze on hermes (2026-12-03), trimmed by trim_facts.py's rule (fixtures/checks/),
+through bronze -> silver -> gold with their real SICs, once for the module; gold's refresh runs the
+checks.
 
 - DarioHealth's Q3 2026 10-Q (0001104659-26-125567) tags its loss per share as 0.73 beside a net
   loss of 8,849,000 on 12,060,332 shares: impossible_value, rule 'sign', an error. Gold keeps EPS
@@ -10,6 +11,10 @@ bronze on hermes (2026-12-03), trimmed by trim_facts.py's rule (fixtures/checks/
 - Digital Realty's 10-K for 2025 (0001104659-26-015365) tags its 2024-12-31 shares outstanding
   336,637 (its earlier filings 336,637,000), which gold serves as the latest filing's: outlier,
   rule 'scale', a warning, where 041's outlier test only looked up.
+- BridgeBio Oncology's Q2 2026 10-Q (0001193125-26-344661) prints a loss per share of 705.20 on a
+  net loss of 56,454 thousand and 80,054 thousand shares; its Q1 10-Q prints 526.11 and tags the
+  count in thousands without its scale: impossible_value, rule 'scale' (195), an error, by the
+  weighted count in Q2 and by the shares outstanding its own filing gives in Q1.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -26,10 +31,12 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 
 HERE = Path(__file__).parent / "fixtures" / "checks"
 DARIO, DLR, JEFFERSON = "0001533998", "0001297996", "0002046042"
+BBOT = "0001869105"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (DARIO, "DarioHealth Corp.", "3841", "1231"),
     (DLR, "DIGITAL REALTY TRUST, INC.", "6798", "1231"),
     (JEFFERSON, "Jefferson Capital, Inc. / DE", "6153", "1231"),
+    (BBOT, "BridgeBio Oncology Therapeutics, Inc.", "2834", "1231"),
 ]
 
 
@@ -86,3 +93,13 @@ def test_a_quarter_a_thousand_times_short_of_its_neighbours_is_a_scale_outlier(g
 def test_the_neighbours_of_a_scale_slip_are_no_findings(gold):
     for end in ("2024-09-30", "2025-03-31"):
         assert "shares_outstanding" not in findings(gold, DLR, "outlier", end)
+
+
+def test_eps_a_thousand_times_net_income_over_the_shares_is_an_error(gold):
+    for end in ("2026-03-31", "2026-06-30"):
+        found = findings(gold, BBOT, "impossible_value", end)
+        assert found["eps_basic"] == ("error", {"rule": "scale"}), end
+        assert found["eps_diluted"] == ("error", {"rule": "scale"}), end
+    # Q3 2026's 0.43 on a 34,176,000 loss and 80,184,540 shares is right
+    q3 = findings(gold, BBOT, "impossible_value", "2026-09-30")
+    assert "eps_basic" not in q3 and "eps_diluted" not in q3

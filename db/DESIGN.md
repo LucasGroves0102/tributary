@@ -1908,3 +1908,26 @@ final survey, 2026-12-03).
 Rules version 194, check version 194; the gold, known and check catch-ups stay paused for the one
 rebuild the owner starts (nothing measurable added). Backout `backout/cash_194.sql` (193's
 `usable_facts`). Test: `tests/golden/test_cash_restricted.py` on the two companies' payloads.
+
+### 195_eps_scale.sql
+
+Gold keeps EPS as filed, and some filings print it a thousand times too large: BridgeBio Oncology's
+Q2 2026 10-Q prints a loss per share of 705.20 on a net loss of 56,454 thousand and 80,054 thousand
+weighted shares (net loss in dollars over shares in thousands); its Q1 10-Q prints 526.11 and tags
+the count in thousands without its scale, so EPS times the count is net income and only the shares
+outstanding show it; MIND Technology's 120 and Lycia Therapeutics' 3,740 the same. Every quarter of
+such a filing is off alike, so 191's scale dip saw none of them (found by the final survey,
+2026-12-03).
+
+`impossible_value`, rule `scale`, an error: EPS times the quarter's weighted count, or times the
+shares outstanding its own filing gives for the date, is 1,000 or 1,000,000 times net income (to
+within 10%). One of the three is a slip, sometimes the count (Capital Southwest's 2025-09-30 shares
+outstanding of 56,967,000,000 beside EPS of 0.46), so the finding names the three and gold serves
+each as filed. Shares outstanding only from EPS's own filing: a later filing's EPS restated for a
+reverse split beside the count first filed is no slip. On hermes before the rebuild: by the weighted
+count 566 basic and 527 diluted quarters at 208 companies (27 basic since 2025-07), where 176 reads
+some counts at their scale once rebuilt; by the same filing's shares outstanding 54 and 60 at 48.
+
+Check version 195 (gold's rules unchanged: no rebuild); the check catch-up stays paused for the
+owner's one re-check. No backout (a check): 194's body and version undo it. Test:
+`tests/golden/test_check_rules.py` (BridgeBio Oncology's payload).

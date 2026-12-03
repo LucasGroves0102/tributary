@@ -258,6 +258,9 @@ describe("ranked and grouped notes (M2)", () => {
     const parts = explain(note("mistagged_fact", { rule: "debt_parts_scale", form: "10-K", filed: "2020-03-11", factor: 1000 }, { metric: "long_term_debt_current", period_end: "2019-12-31" }));
     expect(parts.title).toBe("Debt: left out, parts in the wrong scale");
     expect(parts.text).toContain("add up to 1,000 times the total debt");
+    const eps = explain(note("impossible_value", { rule: "scale" }, { metric: "eps_basic", period_end: "2026-06-30", severity: "error" }));
+    expect(eps.title).toBe("EPS (basic): a thousand times net income per share");
+    expect(eps.text).toContain("one of the three is a scale slip");
     const slip = explain(note("impossible_value", { rule: "cash > cash_and_restricted_cash", accession_no: "0001855644-26-000006" }, { metric: "cash_and_restricted_cash", period_end: "2026-06-30", severity: "error" }));
     expect(slip.title).toBe("Cash exceeds cash and restricted cash");
     expect(slip.text).toContain("scale slip");

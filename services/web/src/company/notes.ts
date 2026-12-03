@@ -314,6 +314,13 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `At ${pe}, ${m} times the quarter's share count matches net income in size but not in sign: a loss per share tagged as a profit, or the reverse, in the filing's XBRL. It is shown as filed; read its sign in the filing.`,
         };
       }
+      // 195: EPS, net income and the share count a scale apart (BridgeBio Oncology prints 705.20)
+      if (rule === "scale") {
+        return {
+          title: `${m}: a thousand times net income per share`,
+          text: `At ${pe}, ${m} times the share count is about 1,000 (or 1,000,000) times net income, so one of the three is a scale slip, sometimes printed so in the filing itself (net income in dollars divided by shares in thousands). Each is shown as filed; check the filing before using them.`,
+        };
+      }
       // 194: the total holds the cash; a warning when the two come from filings on different bases
       if (rule === "cash > cash_and_restricted_cash") {
         return {
