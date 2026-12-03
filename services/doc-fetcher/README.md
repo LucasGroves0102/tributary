@@ -88,7 +88,7 @@ over Kafka's default 1 MB message limit. Event shapes are in
 | `doc-fetcher-exhibits` | `make exhibits` | the [exhibits back-fill](#exhibits-back-fill): a stored filing's exhibits where it has none, then queues it for re-parsing |
 | `doc-fetcher-covers` | `make covers` | [results 6-Ks by their covers](#results-6-ks-by-their-covers): 6-Ks the results rule missed, stored when the cover names results, queued for parsing |
 | `doc-crawler` | `make crawl` | the document crawl below: every operating company's filings, not just tracked ones |
-| `doc-fetcher-insiders` | (Helm `insiders-backfill`, `insiders-catchup`) | the bounded insider backfill below, and its daily 7-day catch-up |
+| `doc-fetcher-insiders` | (Helm `insiders-backfill`, `insiders-catchup`) | the bounded insider backfill below, and its daily 90-day catch-up |
 
 ### Exhibits back-fill
 
@@ -167,11 +167,16 @@ skipped. No new Kafka client or topic: the live doc-fetcher already reads `filin
   2026-03-03 used to go through the same sequential consumer first).
 - **Backfill** (`doc-fetcher-insiders`, Helm `insiders-backfill`, suspended; run once): the
   operating companies' Forms 3/4/5 in `bronze.submission_filings` over the last `INSIDERS_DAYS`
-  (90) days that bronze doesn't have, newest first, at most `INSIDERS_LIMIT` (60,000), at the
+  (90, `HISTORY_DAYS`) days that bronze doesn't have (`ops.insider_missing`, migration 192), newest first, at most `INSIDERS_LIMIT` (60,000), at the
   bulk class. Running it again resumes (it only takes what's missing); a longer window is
   `INSIDERS_DAYS=365`. Deadline 17 h.
 - **Daily catch-up** (Helm `insiders-catchup`, 08:45 after the nightly submissions load): the same
-  job over 7 days, for what the live path missed (an outage, a feed gap).
+  job over the same 90 days, for what the live path missed (an outage, a feed gap) and for the
+  history of a company that became operating since (it gained gold financials; up to 33 a day).
+  At 7 days, 1,150 filings at 177 companies that became operating after the backfill were never
+  stored (2026-12-03). What a run leaves is `ops.insider_gaps` (192): `overdue` (never tried, filed
+  and the company operating two days or more), `failed`, `missing`; doc-crawler reports it hourly
+  as `tributary_insider_filings_missing{state}` (alert `InsiderFilingsOverdue`, 26 hours).
 
 One filing never stops the others: a date that doesn't exist (`2026-02-30`) is read as NULL and a
 repeated element as its first value, each with a row in `ops.insider_findings` (`bad_date`,
@@ -185,7 +190,7 @@ again next run). A 404 within 24 hours of the feed is EDGAR lagging the feed and
 same way; after that it counts as gone. A filing that can't be stored (gone, no ownershipDocument,
 a value Postgres refuses), or that hit any other error 5 times, is kept in `ops.insider_queue` as
 `failed` with its error: the live queue leaves it, and the daily catch-up retakes it once a run
-while it is inside its 7 days, after the filings it never tried.
+while it is inside its 90 days, after the filings it never tried.
 
 Volume and cost, measured 2026-11-09 on hermes' submissions index: operating issuers had 178,877
 insider filings in the last 365 days (160,099 Form 4, 14,933 Form 3, 2,438 4/A, 927 Form 5, the
@@ -244,7 +249,7 @@ parser v7's tables landing in the same weeks.
 | Input | `ops.doc_crawl_plan` over `silver.filings` (+ 8-K items from `bronze.submission_filings`), `gold.quarterly_financials` |
 | Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.backfill` (parsed by `parser-backfill`), `ops.doc_crawl_targets` |
 | Ops | `ops.doc_crawl_status` (one row: state, totals, rate, ETA, projected size), `ops.doc_crawl_progress` (per form and year), both readable by `ops_reader` |
-| Metrics | `tributary_doc_crawl_filings_total{form,outcome}`, `_files_total`, `_bytes_total{kind=raw\|stored}`, `_events_published_total`, `_remaining_filings`, `_disk_free_bytes`, `_min_free_bytes`, `_state{state}`, `_last_progress_timestamp_seconds`; and for other jobs (CronJobs aren't scraped), read every round, paused or not: `tributary_catchup_*{kind}` from `ops.catchup_status` and `tributary_pipeline_output_age_seconds` / `_stale{output,cronjob}` from `ops.pipeline_outputs` (migration 171), with `tributary_pipeline_outputs_read_timestamp_seconds`; hourly, `tributary_companyfacts_behind_seconds` / `_missing_filings{company_id,company}` from `ops.companyfacts_lag` (188, alert `CompanyFactsBehindEdgar`) |
+| Metrics | `tributary_doc_crawl_filings_total{form,outcome}`, `_files_total`, `_bytes_total{kind=raw\|stored}`, `_events_published_total`, `_remaining_filings`, `_disk_free_bytes`, `_min_free_bytes`, `_state{state}`, `_last_progress_timestamp_seconds`; and for other jobs (CronJobs aren't scraped), read every round, paused or not: `tributary_catchup_*{kind}` from `ops.catchup_status` and `tributary_pipeline_output_age_seconds` / `_stale{output,cronjob}` from `ops.pipeline_outputs` (migration 171), with `tributary_pipeline_outputs_read_timestamp_seconds`; hourly, `tributary_companyfacts_behind_seconds` / `_missing_filings{company_id,company}` from `ops.companyfacts_lag` (188, alert `CompanyFactsBehindEdgar`) and `tributary_insider_filings_missing{state=overdue\|failed\|all}` from `ops.insider_gaps` (192, alert `InsiderFilingsOverdue`) |
 | Alerts | `DocCrawlStalled`, `DocCrawlPausedForDisk`, `DiskSpaceUnder100GB`, `DiskSpaceLow`, and for the metrics it reports for other jobs `CatchupStalled`, `PipelineOutputStale`, `PipelineOutputsUnread` (monitoring chart) |
 
 How it runs:

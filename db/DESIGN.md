@@ -1812,3 +1812,31 @@ Three kinds of figure `ops.check_financials` let through, found by the final sur
 Check version 191; the `check_financials` catch-up stays paused with 178's and 181's (one re-check
 of every company, about 0.5 s a company). No backout (a check): 181's body and version undo it; the
 backouts' guards expect this body.
+
+### 192_insider_gaps.sql
+
+1,150 Forms 3/4 of the last 90 days at 177 companies were never stored (TSMC 83, AXIA 59, YPF 44,
+Arqit 36), and nothing said so. The one-off `insiders-backfill` (90 days) ran once, from 2026-11-09
+20:05, over the companies with gold financials when it started; 595 companies got their first gold
+row in the hours after (TSMC 22:59, AXIA 23:28), and up to 33 a day have since. The daily
+`insiders-catchup` looked back 7 days, so an operating company's earlier filings were never taken.
+
+The catch-up now looks back as far as the backfill (`ownership.HISTORY_DAYS`, both jobs'
+`INSIDERS_DAYS`; a test keeps Helm, Python and this migration in step). Its selection, which was
+`ownership.pending`'s own SQL, is `ops.insider_missing(since)`: Forms 3/4/5 in
+`bronze.submission_filings` of operating companies that `bronze.ownership_documents` lacks, one row
+per accession, with whether `ops.insider_queue` keeps it failed and since when its company has gold
+rows (the first `ingested_at`). 0.9 s for 90 days on hermes (the old SQL, grouped, 2.7 s).
+
+`ops.insider_gaps` counts what a run leaves: `overdue`, never tried and filed, with the company
+operating, two days ago or more (in the 05:30 submissions load before an 08:45 run); `failed`, kept
+failed with their error; `missing`, every one. Before the fix: 1,123 overdue at 173 CIKs (oldest
+filed 2026-09-04), 0 failed, 1,150 missing. doc-crawler reports it hourly
+(`tributary_insider_filings_missing{state}`); `InsiderFilingsOverdue` fires when filings stay
+overdue for 26 hours, a further run having left them too. A gold rebuild that rewrote every row's
+`ingested_at` would hide new gaps for two days, no more.
+
+Fetching the 1,150: one SEC request each at the bulk class (about 4 minutes when the crawl leaves it
+room; a week of outage, ~3,500, took ~10), about 2.2 kB a filing in bronze and 1 kB in silver: about
+4 MB. It happens at the first 08:45 run after the deploy; nothing stored is re-processed.
+

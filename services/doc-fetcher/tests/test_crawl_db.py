@@ -361,3 +361,16 @@ def test_companyfacts_lag_reads_a_tracked_companys_filing_its_facts_lack(conn):
     assert behind == pytest.approx(4 * 86400, abs=60)
     assert OPERATING not in rows  # not tracked
 
+
+
+def test_insider_gaps_count_an_operating_companys_filing_a_run_should_have_taken(conn):
+    """192: the view doc-crawler reports hourly for InsiderFilingsOverdue."""
+    before = crawl_db.insider_gaps(conn)
+    conn.execute("UPDATE gold.quarterly_financials SET ingested_at = now() - interval '3 days'"
+                 " WHERE company_id = %s", (OPERATING,))  # operating for three days
+    conn.execute(
+        "INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date) VALUES"
+        " ('0009000301-26-000001', %s, '4', current_date - 30),"
+        " ('0009000302-26-000001', %s, '4', current_date)", (OPERATING, OPERATING))
+    overdue, failed, missing = crawl_db.insider_gaps(conn)
+    assert (overdue, failed, missing) == (before[0] + 1, before[1], before[2] + 2)

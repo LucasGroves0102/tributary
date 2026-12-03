@@ -167,6 +167,19 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "{{`{{ $labels.company }}`}} has a 10-K/10-Q on EDGAR from {{`{{ $value | humanizeDuration }}`}} ago that the SEC companyfacts API doesn't reflect"
+        - alert: InsiderFilingsOverdue
+          # doc-crawler, hourly: ops.insider_gaps (migration 192), the Forms 3/4/5 of operating
+          # companies of the last 90 days not stored that a daily insiders-catchup run has had the
+          # chance to take (filed, and the company operating, two days ago or more). For 26
+          # hours: a further run left them too (its log says why; a transient error is retried by
+          # the next run; filings kept failed are counted apart, state="failed"). Found 2026-12-03
+          # with nothing to say so: 1,123 overdue at 173 companies, the 7-day catch-up never
+          # reaching companies that became operating after the one-off backfill.
+          expr: max(tributary_insider_filings_missing{state="overdue"}) > 0
+          for: 26h
+          labels: {severity: warning}
+          annotations:
+            summary: "{{`{{ $value }}`}} insider filings of the last 90 days are not stored a day after the catch-up should have taken them (ops.insider_gaps)"
         - alert: AuthzCatalogNotLoaded
           # authz-sync re-reads catalog membership every 10 minutes; a company that gets its first
           # figures or document is readable (catalog open: authz.public_access) only after that

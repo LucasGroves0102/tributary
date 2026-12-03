@@ -425,11 +425,14 @@ jobs:
     env:
       INSIDERS_DAYS: "90"
       INSIDERS_LIMIT: "60000"
-  # The daily catch-up: the same job over the last 7 days, after the nightly submissions load
-  # (05:30), for insider filings the live feed missed (a doc-fetcher outage, a feed gap). Filings
-  # kept as failed in ops.insider_queue (gone, no XML, refused) are retaken once a run, after the
-  # rest, while inside the 7 days. Usually a handful of requests; a week of total outage is ~3,500
-  # (~10 min at the bulk class).
+  # The daily catch-up: the same job over the backfill's 90 days (ownership.HISTORY_DAYS, migration
+  # 192), after the nightly submissions load (05:30), for insider filings the live feed missed (a
+  # doc-fetcher outage, a feed gap) and the history of a company that became operating since the
+  # backfill (it gained gold financials: up to 33 a day; at 7 days 1,150 filings at 177 companies
+  # were never stored). Filings kept as failed in ops.insider_queue (gone, no XML, refused) are
+  # retaken once a run, after the rest, while inside the window (none on 2026-12-03). Its
+  # selection reads 90 days in ~1 s; usually a handful of requests; a week of total outage is
+  # ~3,500 (~10 min at the bulk class). Left: ops.insider_gaps (alert InsiderFilingsOverdue).
   insiders-catchup:
     image: doc-fetcher
     command: [doc-fetcher-insiders]
@@ -438,7 +441,7 @@ jobs:
     uses: [postgres, sec]
     secClass: bulk
     env:
-      INSIDERS_DAYS: "7"
+      INSIDERS_DAYS: "90"
       INSIDERS_LIMIT: "5000"
   # Stored filings' missing exhibits (services/doc-fetcher README "Exhibits back-fill"): earnings
   # 8-Ks since 2016 whose release is typed plain EX-99 (8,590 on 2026-12-03, ~17,000-20,000 SEC

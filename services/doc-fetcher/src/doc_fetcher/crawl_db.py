@@ -198,6 +198,15 @@ def companyfacts_lag(conn: psycopg.Connection) -> list[tuple[str, str, int, floa
     ).fetchall()
 
 
+def insider_gaps(conn: psycopg.Connection) -> tuple[int, int, int]:
+    """(insider filings of the last 90 days the daily catch-up should have stored, those kept
+    failed, all not stored) from ops.insider_gaps (192: 0.9 s on hermes), for
+    InsiderFilingsOverdue."""
+    row = conn.execute("SELECT overdue, failed, missing FROM ops.insider_gaps").fetchone()
+    assert row is not None  # an aggregate: always one row
+    return row
+
+
 def report(conn: psycopg.Connection, state: str, disk_free: int | None,
            min_free: int) -> None:
     conn.execute(

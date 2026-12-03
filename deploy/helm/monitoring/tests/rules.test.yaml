@@ -245,6 +245,28 @@ tests:
             exp_annotations:
               summary: "The alerts CronJob hasn't finished a run in 1h 20m 0s"
 
+  # InsiderFilingsOverdue: ops.insider_gaps as read on hermes on 2026-12-03 (1,123 overdue), until
+  # a 90-day catch-up run takes them at hour 30.
+  - interval: 1h
+    input_series:
+      - series: 'tributary_insider_filings_missing{state="overdue", instance="doc-crawler"}'
+        values: '1123x30 0x10'
+      - series: 'tributary_insider_filings_missing{state="all", instance="doc-crawler"}'
+        values: '1150x30 27x10'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: InsiderFilingsOverdue
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: InsiderFilingsOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "1123 insider filings of the last 90 days are not stored a day after the catch-up should have taken them (ops.insider_gaps)"
+      - eval_time: 32h
+        alertname: InsiderFilingsOverdue
+        exp_alerts: []
+
   # KafkaDeliveryFailing: the poller's producer gives up on one message at minute 10.
   - interval: 1m
     input_series:

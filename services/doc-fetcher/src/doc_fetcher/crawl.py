@@ -89,7 +89,13 @@ COMPANYFACTS_BEHIND = Gauge("tributary_companyfacts_behind_seconds",
 COMPANYFACTS_MISSING = Gauge("tributary_companyfacts_missing_filings",
                              "10-K/10-Q filings on EDGAR that its facts don't reflect yet",
                              ["company_id", "company"])
-COMPANYFACTS_EVERY = 3600.0  # seconds between reads of ops.companyfacts_lag
+COMPANYFACTS_EVERY = 3600.0  # seconds between reads of ops.companyfacts_lag (and insider_gaps)
+# Insider filings (Forms 3/4/5) of the last 90 days not stored (ops.insider_gaps, migration 192),
+# hourly with the lag, for InsiderFilingsOverdue.
+INSIDERS_MISSING = Gauge("tributary_insider_filings_missing",
+                         "Forms 3/4/5 of operating companies of the last 90 days not stored:"
+                         " overdue (a catch-up run should have taken them), failed (kept failed"
+                         " with their error), all", ["state"])
 
 
 @dataclass(frozen=True)
@@ -150,6 +156,7 @@ class Queue(Protocol):
     def catchup_status(self) -> list[tuple[str, int, int, int, bool, float]]: ...
     def pipeline_outputs(self) -> list[tuple[str, str, float | None, bool]]: ...
     def companyfacts_lag(self) -> list[tuple[str, str, int, float]]: ...
+    def insider_gaps(self) -> tuple[int, int, int]: ...
     def report(self, state: str, disk_free: int | None, min_free: int) -> None: ...
 
 
@@ -203,6 +210,9 @@ class PgQueue:
 
     def companyfacts_lag(self) -> list[tuple[str, str, int, float]]:
         return crawl_db.companyfacts_lag(self.conn)
+
+    def insider_gaps(self) -> tuple[int, int, int]:
+        return crawl_db.insider_gaps(self.conn)
 
     def report(self, state: str, disk_free: int | None, min_free: int) -> None:
         crawl_db.report(self.conn, state, disk_free, min_free)
@@ -408,6 +418,13 @@ class Crawler:
         for company_id, company, missing, behind in rows:
             COMPANYFACTS_MISSING.labels(company_id, company).set(missing)
             COMPANYFACTS_BEHIND.labels(company_id, company).set(behind)
+        try:
+            overdue, failed, missing_all = self.queue.insider_gaps()
+        except psycopg.Error as e:  # before migration 192, say: the lag above still counts
+            log.warning("could not read ops.insider_gaps: %s", e)
+            return
+        for state, n in (("overdue", overdue), ("failed", failed), ("all", missing_all)):
+            INSIDERS_MISSING.labels(state).set(n)
 
     def _state(self, state: str, free: int | None) -> None:
         for s in STATES:

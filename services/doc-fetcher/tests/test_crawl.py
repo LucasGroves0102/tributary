@@ -22,6 +22,7 @@ from doc_fetcher.crawl import (
     CATCHUP_PROGRESS,
     COMPANYFACTS_BEHIND,
     COMPANYFACTS_MISSING,
+    INSIDERS_MISSING,
     OUTPUT_AGE,
     OUTPUT_STALE,
     OUTPUTS_READ,
@@ -232,6 +233,7 @@ class FakeQueue:
         self.outputs: list[tuple] = []
         self.lag: list[tuple] = []
         self.lag_reads = 0
+        self.insiders: tuple[int, int, int] = (0, 0, 0)
 
     def plan(self, since, eight_k_items):
         self.plans.append((since, eight_k_items))
@@ -299,6 +301,9 @@ class FakeQueue:
     def companyfacts_lag(self):
         self.lag_reads += 1
         return self.lag
+
+    def insider_gaps(self):
+        return self.insiders
 
 
 class FakeMessage:
@@ -515,6 +520,35 @@ def test_reports_tracked_companies_facts_behind_edgar_hourly():
     assert COMPANYFACTS_BEHIND.labels("0000320193", "Apple Inc.")._value.get() == 0
     # a company no longer tracked leaves no series behind to keep an alert firing
     assert ("0001045810", "NVIDIA CORP") not in COMPANYFACTS_BEHIND._metrics
+
+
+def test_reports_insider_filings_the_catch_up_left_hourly():
+    """192: 1,150 Forms 3/4 of the last 90 days were never stored (a 7-day catch-up, companies that
+    became operating after the one-off backfill) and nothing said so. ops.insider_gaps as read on
+    hermes on 2026-12-03 before the fix: 1,123 overdue, none failed, 1,150 in all."""
+    queue = FakeQueue([])
+    queue.insiders = (1123, 0, 1150)
+    now = [0.0]
+    c = crawler(queue)
+    c.clock = lambda: now[0]
+    c.round()
+    assert INSIDERS_MISSING.labels("overdue")._value.get() == 1123
+    assert INSIDERS_MISSING.labels("failed")._value.get() == 0
+    assert INSIDERS_MISSING.labels("all")._value.get() == 1150
+    queue.insiders = (0, 0, 27)  # the next hour's read
+    now[0] = 3599.0
+    c.round()
+    assert INSIDERS_MISSING.labels("overdue")._value.get() == 1123  # read hourly
+    now[0] = 3600.0
+    c.round()
+    assert INSIDERS_MISSING.labels("overdue")._value.get() == 0
+
+    def broken():
+        raise psycopg.errors.UndefinedTable("ops.insider_gaps")
+    queue.insider_gaps = broken  # before migration 192: the crawl and the lag go on
+    now[0] = 7200.0
+    c.round()
+    assert queue.lag_reads == 3
 
 
 def test_backs_off_when_every_fetch_fails():
