@@ -1447,8 +1447,15 @@ export interface SectionChanges {
       removed: number;
       rewritten: number;
       shown: number;
-      /** comparative: an older API leaves it out */
-      hidden: { resplit: number; calendar: number; figures_only: number; minor: number; comparative?: number };
+      /** comparative, verbatim: an older API leaves them out */
+      hidden: {
+        resplit: number;
+        calendar: number;
+        figures_only: number;
+        minor: number;
+        comparative?: number;
+        verbatim?: number;
+      };
     };
     changes: {
       kind: "new" | "removed" | "rewritten";

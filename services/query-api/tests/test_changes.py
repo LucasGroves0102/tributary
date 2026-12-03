@@ -12,6 +12,7 @@ import pytest
 
 from query_api.changes import (
     Furniture,
+    Words,
     calendar,
     figures,
     inline_heading,
@@ -166,6 +167,46 @@ def test_comparatives_need_the_filings_period_and_no_new_figure():
     r = read_section(deck["section_key"], deck["form"], deck["text"], deck["prior_text"],
                      deck["stored"], "2026-09-30", "2026-06-30")
     assert r.hidden["comparative"] == 0
+
+
+def test_king_resources_hard_wrapped_risk_factors_show_nothing_that_isnt_there():
+    """King Resources Global's 10-K risk factors (2026-07-14 against 2025-07-15) are hard-wrapped
+    HTML: "According to Article 177\nof the Securities Law" one year, "According to Article 177
+    of\nthe Securities Law" the next. The stored diff has 24 changes and 8 were shown, fragments
+    ("Although SAT Circular 82 and") and paragraphs split at other lines, none of them a change:
+    every side's words stand, in order, in the other filing (rule 3g)."""
+    name = "krgi-2026-07-14-risk-factors-prior"
+    f, r = fixture(name), reading(name)
+    assert len(f["stored"]) == 24
+    assert (r.changes, r.hidden["verbatim"]) == ([], 8)
+
+
+def test_words_that_stand_in_the_other_filing_are_hidden_and_an_edit_is_not():
+    """A fragment the diff found new whose words are inside an unchanged paragraph of the
+    earlier filing (wrapped at another word) is hidden; an edited sentence is not."""
+    prior = ("Under the PRC Enterprise Income Tax\nLaw, a resident enterprise pays 25%.\n"
+             "We rely on three suppliers for our products.")
+    text = ("Under the PRC Enterprise Income\nTax Law, a resident enterprise pays 25%.\n"
+            "We rely on four suppliers for our products.")
+
+    def span(t: str, line: str) -> list[int]:
+        start = t.index(line)
+        return [start, start + len(line)]
+    stored = [
+        {"kind": "new", "ordinal": 0, "new_spans": span(text, "Under the PRC Enterprise Income")},
+        {"kind": "rewritten", "ordinal": 1,
+         "new_spans": span(text, "We rely on four suppliers for our products."),
+         "prior_spans": span(prior, "We rely on three suppliers for our products.")}]
+    r = read_section("1A", "10-K", text, prior, stored)
+    assert [(c.kind, c.new.text) for c in r.changes] == [
+        ("rewritten", "We rely on four suppliers for our products.")]
+    assert r.hidden["verbatim"] == 1
+
+
+def test_words_find_a_passage_in_order_with_figures_masked():
+    w = Words("Revenue rose 5% in 2025.\nCosts fell.")
+    assert w.has(normalize("rose 7% in 2026 costs"))  # across a line, figures masked
+    assert not w.has(normalize("costs rose")) and not w.has(())
 
 
 def test_furniture_masks_page_numbers_and_running_headers():

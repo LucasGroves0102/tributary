@@ -54,7 +54,15 @@ The rules (the spec; the README's "What changed" says the same):
    then a pair whose similarity (difflib ratio over calendar-masked tokens) is >= REWRITE_BELOW
    is hidden as `minor`, else rewritten, with a word diff (diff.py's rule 6) over the two
    units' texts;
-   f. what's left is new or removed.
+   f. what's left is new or removed;
+   g. then a change whose every side's tokens (diff.py's normalisation, numbers masked: the
+      unit's, or those of everything from its first line to its last) stand in order among its
+      other filing's section's tokens is hidden as `verbatim`: its words are there, moved or
+      split at other lines. A line-wrapped document makes these (a filing agent wraps its HTML
+      source, rule 1 keeps the newlines, and a sentence's lines start paragraphs: fragments
+      such as "As of March 31, 2025, the" stand alone or pair): 438 of the 3,766 changes shown
+      on the 108 hard-wrapped 10-K risk factors compared with the prior 10-K from July to
+      December 2026 (all 8 of King Resources Global's), against 45 of 1,443 on 40 others.
 4. Period (10-Q passages only: a 10-K's describe its year). A passage that names its period
    has it: "three months ended", "13 weeks ended", "the third quarter" (the quarter); "six" or
    "nine months ended", "first six/nine months", 26 or 39 weeks ended, "first half", "year to
@@ -184,7 +192,7 @@ SUBSECTIONS: tuple[tuple[str, re.Pattern, float], ...] = tuple(
     ))
 SUBSECTION_MAX = 80  # a subsection heading: a line this long at most, no digits, not a sentence
 
-HIDDEN = ("resplit", "calendar", "figures_only", "minor", "comparative")
+HIDDEN = ("resplit", "calendar", "figures_only", "minor", "comparative", "verbatim")
 COMPARATIVE_DAYS = 7  # a comparative's period end against its filing's, the year apart
 PERIOD_LEAD = 160  # a comparative names its period this early ("During the nine months ended")
 # "ended September 30, 2025": a passage's period ends (rule 3, comparatives)
@@ -668,10 +676,43 @@ def read_section(section_key: str, form: str, text: str, prior_text: str,
                           ordinal=n.ordinal))
     out += [Change("new", n, None, ordinal=n.ordinal) for n in new_units if not n.used]
     out += [Change("removed", None, o, ordinal=o.ordinal) for o in old_units if not o.used]
+    # g. words that stand, in order, in the other filing
+    if out:
+        here, there = Words(text), Words(prior_text)
+        kept = [c for c in out if not _verbatim(c, text, prior_text, here, there)]
+        hidden["verbatim"] += len(out) - len(kept)
+        out = kept
     for c in out:
         _features(c, section_key, cn if c.new else co)
     out.sort(key=lambda c: (c.ordinal, c.kind != "removed"))
     return Reading(out, hidden)
+
+
+class Words:
+    """A section's tokens (normalize), to find a passage's in order (rule 3g)."""
+
+    def __init__(self, text: str) -> None:
+        self.tokens = normalize(text)
+        self._at: dict[str, list[int]] = {}
+        for i, w in enumerate(self.tokens):
+            self._at.setdefault(w, []).append(i)
+
+    def has(self, run: tuple[str, ...]) -> bool:
+        """Whether `run` stands, in order, among the tokens (found from its rarest token)."""
+        if not run:
+            return False
+        k = min(range(len(run)), key=lambda i: len(self._at.get(run[i], ())))
+        n = len(run)
+        return any(self.tokens[p - k:p - k + n] == run for p in self._at.get(run[k], ())
+                   if p >= k)
+
+
+def _verbatim(c: Change, text: str, prior_text: str, here: Words, there: Words) -> bool:
+    """Rule 3g: every side of the change stands in its other filing's section."""
+    sides = [(u, own, other) for u, own, other in ((c.new, text, there), (c.old, prior_text, here))
+             if u is not None]
+    return all(other.has(u.tokens) or other.has(normalize(own[u.start:u.end]))
+               for u, own, other in sides)
 
 
 def _day(d: Any) -> date | None:

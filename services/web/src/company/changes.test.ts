@@ -53,6 +53,9 @@ describe("what changed, read for materiality", () => {
     const withComparatives = { ...vrt, sections: vrt.sections.map((s) => ({ ...s, material: s.material && { ...s.material, hidden: { ...s.material.hidden, comparative: 3 } } })) };
     const n = 3 * vrt.sections.filter((s) => s.material).length;
     expect(hiddenLine(withComparatives)).toContain(`, ${n} prior-year comparatives (what the earlier 10-Q already said, or a year no longer shown).`);
+    // rule 3g: words that stand in the other filing (King Resources' hard-wrapped risk factors)
+    const withVerbatim = { ...vrt, sections: vrt.sections.map((s) => ({ ...s, material: s.material && { ...s.material, hidden: { ...s.material.hidden, verbatim: 4 } } })) };
+    expect(hiddenLine(withVerbatim)).toContain(`, ${4 * vrt.sections.filter((s) => s.material).length} passages word for word in the other filing (moved, or split at other lines).`);
     expect(countLine(deck, 10)).toBe("10 of 91 changes about “tariffs”");
     expect(countLine(vrt, 22)).toBe("22 changes");
     expect(countLine({ ...vrt, matched: 40, total: 40 }, 30)).toBe("40 changes (the first 30 shown)");

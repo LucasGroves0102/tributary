@@ -1924,6 +1924,19 @@ no stored row changes and nothing is rebuilt.
   year-to-date one, a split-and-edited paragraph takes in its neighbours, and two passages with
   the same run-in heading ("Gross Profit.") and period pair even when rewritten past
   recognition.
+- `verbatim` (rule 3g, 2026-12-03): what's left after pairing is hidden when every side's words
+  (numbers masked, the unit's or its whole stretch's) stand in order in the other filing's
+  section. Some filing agents wrap their HTML source at about 130 columns and the parser keeps
+  each source newline, so a sentence's lines start paragraphs and the stored diff, which joins a
+  line to the next only when that one starts in lower case, compares fragments wrapped at other
+  words each year ("According to Article 177\nof the Securities Law" against "...177 of\nthe
+  Securities Law"). 108 of the 491 10-K risk-factor diffs against the prior 10-K from July to
+  December 2026 have a hard-wrapped side (over 30% of lines start in lower case); on them 438 of
+  3,766 changes shown had their words in the other filing, on 40 others 45 of 1,443; after the
+  rule none (King Resources Global: 8 shown, all fragments, now 0). The search goes from a
+  passage's rarest token over a token index of each section: at most 62 ms on the largest pair
+  (630,000 characters), median read 33 ms. No stored diff changes; a fix in `diff.py` itself
+  (join any line that doesn't end a sentence) needs a new ALGORITHM and every diff recomputed.
 - Per change, besides the stored fields: `period` (10-Q: "three months", "six months", "nine
   months", "three and six months"; from the passage, else its period heading), `figures`
   (`new`: figures the compared passage doesn't state, `removed`), `moved` (the most significant
