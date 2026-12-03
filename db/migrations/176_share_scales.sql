@@ -1,5 +1,6 @@
--- Weighted share counts tagged 1,000 or 1,000,000 times too small, and EPS growth across a split
--- (db/DESIGN.md "176"). Found and measured on hermes 2026-12-03, read-only.
+-- Weighted share counts tagged 1,000 or 1,000,000 times off, EPS growth across a split, and a debt
+-- total beside its own current portion (db/DESIGN.md "176"). Found and measured on hermes
+-- 2026-12-03, read-only.
 --
 -- 1. gold.share_scales(companies): the scale each filing's weighted share count (a tag, basic or
 --    diluted) is short by. In every period the filing gives net income, EPS (one currency) and the
@@ -39,6 +40,18 @@
 --    reasons (discontinued operations) reached one quarter and not the other.
 -- 3. gold.rules_version() 176. The gold and known catch-ups pause again (172's): one rebuild for
 --    both, on the owner's word, even where 172's has started.
+-- 4. gold.usable_facts reads a LongTermDebt total (or LongTermNotesPayable, LongTermNotesAndLoans)
+--    beside its own current portion as holding it also where the two together would be more than
+--    every liability of the date (by 1%) and the total alone isn't: on a balance sheet without
+--    current liabilities 155's test had nothing to compare. Alpine Income Property Trust's
+--    "Long-Term Debt-Net" 377,739 (thousands) at 2025-12-31 holds the 100,000 term loan due in
+--    2026, liabilities 414,618: net debt read 473,150,000 (373,150,000), debt to equity 1.71
+--    (1.35). CBL's Q3 2026 10-Q tags LongTermDebtCurrent on its principal-payments schedule's total
+--    (1,981,919 beside 2,025,450 of indebtedness, liabilities 2,243,029): net debt read
+--    3,946,414,000 (1,964,495,000). Against gold on hermes today (its current portion under the
+--    tags the rule reads): 26 quarters at 9 companies, 14 at 5 since 2025. An unclassified
+--    balance sheet whose total and portion fit within its liabilities stays as read (the filing
+--    doesn't say which it is; the owner's call).
 --
 -- Checked on hermes, the new bodies run inline beside 172's (read-only, 24 companies): only
 -- weighted share counts (9 companies, 107 basic and 104 diluted quarters) and eps_growth (18
@@ -219,6 +232,7 @@ LANGUAGE sql STABLE AS $$
                CASE WHEN t.metric IN ('interest_expense', 'long_term_debt', 'long_term_debt_current')
                     THEN abs(f.value) ELSE f.value END
                    -- 176: a share count the filing tagged 1,000 or 1,000,000 times too small
+                   -- (or too large)
                    * coalesce(sc.scale, 1) AS value,
                f.accession_no, f.form, f.filed, f.ingested_at, f.cik,
                t.priority::numeric AS priority, m.additive, t.gold_line
@@ -516,7 +530,13 @@ LANGUAGE sql STABLE AS $$
                -- above it and above all noncurrent liabilities; below it, it's the noncurrent line
                AND (l.value = b.current_debt
                     OR (l.value > b.current_debt
-                        AND l.value > (b.liabilities - b.liabilities_current) * 1.01)) AS total
+                        AND (l.value > (b.liabilities - b.liabilities_current) * 1.01
+                             -- 176 (header, 4): or it and the portion would be more than every
+                             -- liability of the date, as on a balance sheet with no current
+                             -- liabilities (Alpine Income's 377,739 beside 100,000 due within a
+                             -- year; liabilities 414,618)
+                             OR (l.value <= b.liabilities * 1.01
+                                 AND l.value + b.current_debt > b.liabilities * 1.01)))) AS total
     ) c
     WHERE NOT (l.metric IN ('long_term_debt', 'long_term_debt_current')
                AND l.value > coalesce(b.liabilities * 5, 'Infinity')

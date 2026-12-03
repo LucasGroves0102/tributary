@@ -1450,6 +1450,21 @@ says which is wrong). Inline on hermes, every company with gold: 295 filings at 
 and 34 at 13 at 0.000001 (Lincoln National's 2011 diluted 318,489,182,000,000 beside 301,659,175
 outstanding); since 2025-07, 23 at 16 and 2 at 2; no scale above 1 changes.
 
+The same survey found debt counted twice. 155 reads a LongTermDebt total beside its current portion
+as holding it when it is above all noncurrent liabilities; a balance sheet with no current
+liabilities (REITs, insurers, some lenders) gives that test nothing to compare, so the total was
+read as the noncurrent part and the portion added again. Alpine Income Property Trust's "Long-Term
+Debt-Net" of 377,739 (thousands) at 2025-12-31 holds the 100,000 term loan due in 2026: net debt
+read 473,150,000 for 373,150,000, debt to equity 1.71 for 1.35. CBL's Q3 2026 10-Q tags
+LongTermDebtCurrent on its principal-payments schedule's total, 1,981,919 beside 2,025,450 of
+indebtedness: net debt read 3,946,414,000. `usable_facts` now also reads the total as holding the
+portion where the two together would be more than every liability of the date (by 1%) and the
+total alone isn't: what the balance sheet itself proves. Against gold on hermes, 26 quarters at 9
+companies, 14 at 5 since 2025. An unclassified balance sheet whose total and portion both
+fit within its liabilities (733 quarters at 73 companies) stays as read: some insurers print
+short-term debt on its own line, so "unclassified means total" would be wrong for them; that rule
+is the owner's call. 191's check flags what is left above total liabilities.
+
 The same migration reads `eps_growth` from one filing. Gold keeps each quarter as the latest filing
 to state it, so a quarter restated in the next year's 10-Q after a split sat beside a year-ago
 quarter last stated before it: NVIDIA's Q1 FY2025 read 0.60 (after the 10-for-1) against 0.82, -27%,
