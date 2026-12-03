@@ -11,17 +11,16 @@ use crate::pystr::{
     CharIndex, char_len, fold_letter, is_decimal, is_space, is_word, py_strip, upper,
 };
 
-pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "Item " (rule
-// 16), 8-K cross-references read as none (rule 19), a backward cross-reference Part heading
-// skipped (rule 4), no repeat for an item's own next
-// heading and a 10-Q's Part-less contents items as Part I (rule 3), a 10-K's statements headed
-// "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2")
-// read (rule 18); 9: printed facts beside the text
-// (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15);
-// 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents
-// (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is
-// 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3: MD&A by reference,
-// exhibits, SGML envelope
+pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "Item " (rule 16), 8-K
+// cross-references read as none (rule 19), a backward cross-reference Part heading skipped (rule
+// 4), no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and no
+// 8-K contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings run
+// into their title or combined ("Items 1 and 2") read (rule 18); 9: printed facts beside the text
+// (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8:
+// 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule
+// 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule
+// 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3: MD&A by reference, exhibits, SGML
+// envelope
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Section {
@@ -942,11 +941,11 @@ fn xref_8k(h: &Heading) -> bool {
     let Some(item) = h.item.as_deref() else {
         return false;
     };
-    let mut rest = h.inline_title.as_str();
-    if let Some(n) = combined_8k(rest) {
+    let mut rest = &h.inline_title[combined_8k(&h.inline_title)..];
+    if let Some(n) = label(rest) {
         rest = &rest[n..];
     }
-    let rest = rest.trim_start_matches([',', ';', ' ']);
+    let rest = rest.trim_start_matches([',', ';', '(', ' ']);
     if !rest.starts_with(|c: char| c.is_ascii_lowercase()) {
         return false;
     }
@@ -962,10 +961,19 @@ fn xref_8k(h: &Heading) -> bool {
     }
 }
 
-/// Rule 19: `(?:and|&)\s*(?:items?\s*[.:]?\s*)?\d{1,2}\.\d{2}(?!\d)[ .:\-–—]*`, IGNORECASE, at
-/// the start of `s`: the byte offset after it.
-fn combined_8k(s: &str) -> Option<usize> {
-    let t = match s.strip_prefix('&') {
+/// Rule 19: `(?:(?:,|;|and|&)\s*(?:items?\s*[.:]?\s*)?\d{1,2}\.\d{2}(?!\d)[ .:\-–—]*)*`,
+/// IGNORECASE, at the start of `s`: the byte offset after it (0: none).
+fn combined_8k(s: &str) -> usize {
+    let mut at = 0;
+    while let Some(n) = combined_item(&s[at..]) {
+        at += n;
+    }
+    at
+}
+
+/// One of rule 19's combined items at the start of `s`: the byte offset after it.
+fn combined_item(s: &str) -> Option<usize> {
+    let t = match s.strip_prefix([',', ';', '&']) {
         Some(t) => t,
         None => strip_folded(s, "and")?,
     };
@@ -977,6 +985,13 @@ fn combined_8k(s: &str) -> Option<usize> {
     let t = &t[decimal_item(t)?..];
     let t = t.trim_start_matches(separator);
     Some(s.len() - t.len())
+}
+
+/// Rule 19: `\([A-Za-z0-9]{1,3}\)` at the start of `s`: the byte offset after it.
+fn label(s: &str) -> Option<usize> {
+    let inner = s.strip_prefix('(')?;
+    let n = inner.bytes().take_while(u8::is_ascii_alphanumeric).count();
+    ((1..=3).contains(&n) && inner[n..].starts_with(')')).then_some(n + 2)
 }
 
 /// One of " .:-–—", what rule 2 skips after a number.
@@ -1210,6 +1225,9 @@ fn body(headings: Vec<Heading>, form: &str) -> Vec<Heading> {
 
 /// Rule 3: the index of the heading the body starts at (0: no table of contents).
 fn contents_end(headings: &[Heading], form: &str) -> usize {
+    if form.starts_with("8-K") {
+        return 0; // an 8-K has none
+    }
     let ten_q = form.starts_with("10-Q");
     let ten_k = form.starts_with("10-K");
     let mut seen = std::collections::HashSet::new();

@@ -1732,18 +1732,23 @@ section 3 split where its 3.D starts), so about nothing more stored, but 1.57G c
 rewritten (about 3.4 GB at 2.2 bytes, dead until autovacuum; hermes had 183 GB free on
 2026-12-03) and 0.05 GB of printed facts.
 
-8-K cross-references (rule 19, the re-survey): a sentence wrapped onto a line "Item 7.01,
-including Exhibit 99.1, shall not be deemed ..." read as an item heading. Rule 3 took ESCO's for a
-contents repeat (its 8-K was one 7.01 section from that line, items 2.02 and 5.02 stored nowhere);
-elsewhere rule 5 kept it over the item's own heading. The scope adds (g) an 8-K with a section, not
-an exhibit, whose title starts with a lower-case letter or "&": rule 10 drops the ", " of "Item
-7.01, including", so such a heading's title is "including Exhibit 99.1 ...". A first test on the
-sections' text was 20 times slower (30-80 s against 3.4 s, for every hourly run while documents
-are below 10) and caught "Item 9.01Financial" too. On 500 random 8-Ks of June-November 2026 and
-the 238 whose section text starts with such a line, all 217 that change are in (g), and 217 of the
-230 in (g) since June change. On hermes 4,067 8-Ks (143 MB of HTML): about 16,800
-documents in all, 5.6 hours. Their section rows rewritten (83M characters, about 0.2 GB) and about
-2,900 characters gained by an 8-K that changes (about 11M characters, 0.03 GB).
+8-K cross-references and contents (rules 19 and 3, the re-survey): a sentence wrapped onto a line
+"Item 7.01, including Exhibit 99.1, shall not be deemed ...", "Item 2.01, Item 3.01 and Item 5.03 of
+this Current Report" or "Item 9.01(a) will be filed" read as an item heading, and rule 3 took it,
+or "See" / "Item 1.01. The issuance ...", for the end of a table of contents: every item before it
+was in no section (ESCO's 8-K one 7.01 section, Kenvue's merger 8-K without 1.02, 3.01 and 3.03,
+Katapult's without all but 9.01). Rule 19 reads such lines as none, and an 8-K has no table of
+contents (rule 5 keeps the body's headings where one has an index: Peoples Bancorp's). Since June
+2026 315 of 26,955 8-Ks lacked a section for an item EDGAR lists (`bronze.submission_filings.items`,
+9.01 aside). On 768 recorded 8-Ks 2,100 of the 2,133 items EDGAR lists have a section, against
+1,902 before, none lost. The scope adds (g) an 8-K with a section, not an exhibit, titled
+lower-case, "&", "(" or "Item" (rule 10 drops the ", " of "Item 7.01, including"), or without a
+section for an item EDGAR lists: all 243 of the 768 that change are in it, 243 of the 275 in it
+change. A first test on the sections' text was slower (30-80 s against 7.7 s, every hourly run
+while documents are below 10) and caught "Item 9.01Financial" too. On hermes 10,927 8-Ks (469 MB
+of HTML): about 23,600 documents in all, 7.9 hours. Their section rows rewritten (265M characters,
+about 0.6 GB) and about 3,200 characters gained by an 8-K that changes (about 31M characters, 0.07
+GB).
 
 ### 186_ingest_hours.sql
 

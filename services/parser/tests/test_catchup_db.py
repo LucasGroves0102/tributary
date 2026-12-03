@@ -25,7 +25,8 @@ def conn():
         c.execute("TRUNCATE silver.filing_sections, bronze.filing_documents, ops.section_index,"
                   " gold.section_search, gold.section_diffs, gold.section_changes,"
                   " ops.doc_crawl_targets, ops.document_outbox, ops.catchup_runs,"
-                  " silver.company_aliases, silver.company_ciks, silver.companies CASCADE")
+                  " silver.company_aliases, silver.company_ciks, silver.companies,"
+                  " bronze.submission_filings CASCADE")
         c.execute("UPDATE ops.catchup SET paused = false, version = NULL, started_at = NULL")
         for cid in (CO, OTHER):
             c.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
@@ -132,10 +133,11 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
     finding (rule 3), a 10-K whose section 1 is titled as the statements (rule 17), a 20-F whose
     section 3 holds a 3.D heading split over lines or "(D) Risk Factors" (rule 12b) or with a title
     that is the start of its item's (rule 10d, a common wording's too, curly apostrophe and all),
-    an 8-K with a section headed by a cross-reference, its title lower-case (rule 19). Another form
-    without sections waits, a 10-K whose Item 1 is its Business, a 20-F whose titles are whole and
-    an 8-K titled as its items; version 11 scopes nothing, the 8-K still without sections
-    included."""
+    an 8-K with a section headed by a cross-reference, its title lower-case (rule 19), or without a
+    section for an item EDGAR lists for it (rules 3 and 19). Another form without sections waits,
+    a 10-K whose Item 1 is its Business, a 20-F whose titles are whole and an 8-K titled as its
+    items with a section for each but 9.01; version 11 scopes nothing, the 8-K still without
+    sections included."""
     for acc in ("plain", "backward"):
         doc(conn, acc, "2024-05-01", version="rust-9")
     conn.execute("UPDATE silver.filing_sections SET char_start = 500"
@@ -163,7 +165,9 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
              "D. Risk Factors\nRisk factors\n" + TEXT),
             # rule 19: an 8-K section headed "Item 7.01, including Exhibit 99.1, shall not ..."
             ("xref-8k", "8-K", "7.01", "including Exhibit 99.1, shall not be deemed", TEXT),
-            ("titled-8k", "8-K", "2.02", "Results of Operations and Financial Condition", TEXT)):
+            ("titled-8k", "8-K", "2.02", "Results of Operations and Financial Condition", TEXT),
+            # rules 3 and 19: EDGAR lists 1.01, the 8-K's sections start at 2.03
+            ("listed-8k", "8-K", "2.03", "Creation of a Direct Financial Obligation", TEXT)):
         conn.execute(
             "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
             " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
@@ -174,18 +178,21 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
             " parser_version, part, item, title, text, char_start, char_end) VALUES (%s, %s,"
             " 'rust', 'rust-9', 'I', %s, %s, %s, 0, %s)",
             (acc, key, key, title, text * 3, len(text) * 3))
+    for acc, listed in (("titled-8k", "2.02,9.01"), ("listed-8k", "1.01,2.03,9.01")):
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date,"
+                     " items) VALUES (%s, %s, '8-K', '2024-02-01', %s)", (acc, CO, listed))
     for acc in ("missing-q", "missing-k"):
         conn.execute("INSERT INTO ops.section_findings (accession_no, check_name, severity,"
                      " detail) VALUES (%s, 'missing_core_item', 'warning',"
                      " '{\"missing\": [\"1\"]}')", (acc,))
     r = catchup.parser(conn, per_run=20, version=10)
-    assert (r.done, r.behind) == (10, 0)
+    assert (r.done, r.behind) == (11, 0)
     assert {a for a, (_, waiting, _) in targets(conn).items() if waiting} == {
         "item-dot", "backward", "missing-q", "missing-k", "statements", "risk-20f", "paren-20f",
-        "cut-20f", "quote-20f", "xref-8k"}
+        "cut-20f", "quote-20f", "xref-8k", "listed-8k"}
     published(conn)
     parsed(conn, "rust-10")  # the 8-K still has no sections
-    assert catchup.parser(conn, per_run=20, version=11).done == 15
+    assert catchup.parser(conn, per_run=20, version=11).done == 16
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):

@@ -40,13 +40,17 @@
 --    "INFORMATION ON THE", "KEY"). On 210 stored 20-Fs (80 random) 106 change: 74 in titles only,
 --    30 gain their 3.D, 2 move it to the real heading from a later "Risk Factors" line; every
 --    gained 3.D read is the risk factors.
--- 7. Rule 19: an 8-K sentence wrapped onto a line starting "Item" ("Item 7.01, including Exhibit
---    99.1, shall not be deemed ...", "Item 2.05 of this Current Report") is no item heading. Rule
---    3 took ESCO's for a contents repeat, so its 8-K was one 7.01 section from that line and items
---    2.02 and 5.02 were stored nowhere; elsewhere rule 5 kept such a line over the item's own
---    heading. On 500 random 8-Ks of June-November 2026 7 change, all for the better; on the 238
---    whose stored section text starts with such a line 217 change, and every key lost is a 10-K
---    item an 8-K names ("Item 1A of our Annual Report").
+-- 7. Rules 19 and 3, 8-Ks: a sentence wrapped onto a line starting "Item" ("Item 7.01, including
+--    Exhibit 99.1, shall not be deemed ...", "Item 2.01, Item 3.01 and Item 5.03 of this Current
+--    Report", "Item 9.01(a) will be filed") is no item heading (rule 19), and an 8-K has no table
+--    of contents (rule 3). Rule 3 took such a line, or "See" / "Item 1.01. The issuance ...", for
+--    a contents repeat and left every item before it in no section: ESCO's 8-K was one 7.01
+--    section, Kenvue's merger 8-K lost 1.02, 3.01 and 3.03, Katapult's all but 9.01; elsewhere
+--    rule 5 kept such a line over the item's own heading. On 768 recorded 8-Ks (500 random of
+--    June-November 2026, the 238 whose section text starts with such a line, 40 missing an item
+--    EDGAR lists) 2,100 of the 2,133 items EDGAR lists have a section, against 1,902 before, and
+--    none loses one; the only keys lost are 10-K items an 8-K names ("Item 1A of our Annual
+--    Report"). Since June 2026 315 of 26,955 8-Ks lacked an item EDGAR lists (9.01 aside).
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
@@ -59,25 +63,27 @@
 -- 3 holds "Risk" and "Factors" on two lines or "(D) Risk Factors" (rule 12b) and (f) a 20-F with a
 -- title that is the start of one of TITLES_20F's (rule 10d): on the 210 20-Fs every one that
 -- changes is in (e) or (f), and 106 of the 109 in them change; (g) an 8-K with a section (not an
--- exhibit) whose title starts with a lower-case letter or "&" (rule 19; rule 10 drops the ", " of
--- "Item 7.01, including"): all 217 that change are in it, and 217 of the 230 in it since June 2026
--- change. Version 9's scope and anything below 8 as before; a later version scopes nothing unless
--- its migration adds its own rule. On hermes: (a) and (b) 1,136 documents (477 8-Ks, 659 of 133,757
--- 10-Qs; 1.6 GB of HTML read), the selection 7 s; (c) and (d) 8,970 more (1,993 10-Ks and 6,667
--- 10-Qs with a missing core item, 367 10-Ks; 1.1 GB of stored HTML), their selection 2.3 s; (e) and
--- (f) 2,604 20-Fs (8.8 GB of HTML), their selection 0.6 s; (g) 4,067 8-Ks (143 MB of HTML), its
--- selection 3.4 s. About 16,800 documents: 5.6 hours at the catch-up's 3,000 an hour. Storage,
--- against the parser hermes runs: 15% of (c) change (9 of 40 10-Ks, +30,000 characters a scoped
--- 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d) (+40,000): about 140M characters of new
--- section text, at hermes' 2.2 bytes a character of sections, search passages and tables about 0.3
--- GB more, with about 1 GB of rows rewritten (dead until autovacuum) for the ~1,500 that change and
--- 0.17 GB of printed-facts rows rewritten for every one; (e) and (f) move no text (titles, and
--- section 3 split at its 3.D), so about nothing more, but their 1.57G characters' rows rewritten,
--- about 3.4 GB, and 0.05 GB of printed facts; plus (a)'s 372 8-Ks' new sections (0.9 MB of text on
--- the recorded copies) and their search passages; (g) rewrites its 8-Ks' section rows (83M
--- characters, about 0.2 GB) and adds about 2,900 characters an 8-K that changes (the items a
--- cross-reference hid: about 11M characters, 0.03 GB). An 8-K that still yields none is `failed` in
--- ops.catchup_status (requested over a day ago, still behind), not `behind`: no alert.
+-- exhibit) whose title starts with a lower-case letter, "&", "(" or "Item" (rule 19: rule 10 drops
+-- the ", " of "Item 7.01, including"), or without a section for an item EDGAR lists for it
+-- (bronze.submission_filings.items, 9.01 aside: rules 3 and 19): all 243 of the 768 recorded 8-Ks
+-- that change are in it, and 243 of the 275 in it change. Version 9's scope and anything below 8 as
+-- before; a later version scopes nothing unless its migration adds its own rule. On hermes: (a) and
+-- (b) 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs; 1.6 GB of HTML read), the selection 7 s; (c)
+-- and (d) 8,970 more (1,993 10-Ks and 6,667 10-Qs with a missing core item, 367 10-Ks; 1.1 GB of
+-- stored HTML), their selection 2.3 s; (e) and (f) 2,604 20-Fs (8.8 GB of HTML), their selection
+-- 0.6 s; (g) 10,927 8-Ks (469 MB of HTML), its selection 7.7 s. About 23,600 documents: 7.9 hours
+-- at the catch-up's 3,000 an hour. Storage, against the parser hermes runs: 15% of (c) change (9 of
+-- 40 10-Ks, +30,000 characters a scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d)
+-- (+40,000): about 140M characters of new section text, at hermes' 2.2 bytes a character of
+-- sections, search passages and tables about 0.3 GB more, with about 1 GB of rows rewritten (dead
+-- until autovacuum) for the ~1,500 that change and 0.17 GB of printed-facts rows rewritten for
+-- every one; (e) and (f) move no text (titles, and section 3 split at its 3.D), so about nothing
+-- more, but their 1.57G characters' rows rewritten, about 3.4 GB, and 0.05 GB of printed facts;
+-- plus (a)'s 372 8-Ks' new sections (0.9 MB of text on the recorded copies) and their search
+-- passages; (g) rewrites its 8-Ks' section rows (265M characters, about 0.6 GB) and adds about
+-- 3,200 characters an 8-K that changes (the items rule 3 left out: about 31M characters, 0.07 GB).
+-- An 8-K that still yields none is `failed` in ops.catchup_status (requested over a day ago, still
+-- behind), not `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd
 --   UPDATE ops.catchup SET paused = false WHERE kind = 'parser';
 -- New filings are parsed at 10 as they arrive either way.
@@ -180,12 +186,22 @@ LANGUAGE sql AS $$
           AND t.title LIKE regexp_replace(lower(translate(s.title, '’‘', '''''')), '\s+', ' ', 'g')
                            || ' %'
         UNION
-        -- rule 19: an 8-K section headed by a cross-reference, its title lower-case
-        -- ("including Exhibit 99.1, shall not ...")
-        SELECT s.accession_no
-        FROM silver.filing_sections s
-        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
-        WHERE d.form LIKE '8-K%' AND s.section_key NOT LIKE 'EX-%' AND s.title ~ '^[a-z&]'
+        -- rules 19 and 3: an 8-K with a section headed by a cross-reference (its title starts
+        -- lower-case, "&", "(" or "Item": "including Exhibit 99.1, shall not ..."), or without a
+        -- section for an item EDGAR lists for it (9.01 aside)
+        SELECT k.accession_no
+        FROM (SELECT s.accession_no, array_agg(s.section_key) AS keys,
+                     bool_or(s.section_key NOT LIKE 'EX-%'
+                             AND s.title ~ '^([a-z&(]|[Ii][Tt][Ee][Mm])') AS xref
+              FROM silver.filing_sections s
+              JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+              WHERE d.form LIKE '8-K%'
+              GROUP BY s.accession_no) k
+        WHERE k.xref OR EXISTS (
+            SELECT 1 FROM bronze.submission_filings f
+            WHERE f.accession_no = k.accession_no AND f.items IS NOT NULL
+              AND NOT array_remove(array_remove(
+                      regexp_split_to_array(btrim(f.items), '\s*,\s*'), '9.01'), '') <@ k.keys)
         UNION
         SELECT s.accession_no  -- a 10-Q with a Part I section after a Part II section
         FROM silver.filing_sections s

@@ -17,7 +17,12 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    most 50 characters before it). In a 10-K (forms starting "10-K") an Item heading whose key is
    the previous Item heading's is no repeat (Avis's "ITEM 15. EXHIBITS" then "ITEM 15(A)(1)"; a
    10-Q's contents may end with the item its body starts with). Headings before it are ignored.
-   No repeat means no table of contents: the body is the whole document.
+   No repeat means no table of contents: the body is the whole document. An 8-K (forms starting
+   "8-K") has none: its body is the whole document, and rule 5 keeps each item's longest heading
+   (a contents entry's span is a line). Its repeats were cross-references ("See" / "Item 1.01.
+   The issuance of ..."), and rule 3 left every item before one in no section: 11 of 768 recorded
+   8-Ks (2026-12-03) gain an item EDGAR lists for them, none loses one; one of 500 random 8-Ks
+   has an index (Peoples Bancorp's), split as before.
 4. Body pass, Part reset to none: a Part heading equal to the current Part is a running
    page header and is skipped; so is a cross-reference (rule 9's: the text after the numeral and
    any of " .:-–—" starts with ",") naming an earlier Part than the current one, when one is
@@ -220,20 +225,23 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    10-Qs (since 2024) stored their contents' items only, and Norfolk Southern's 10-Ks no Business.
 19. 8-K item cross-references (forms starting "8-K"): an Item heading (rule 2's or rule 16's) is
    a sentence wrapped onto a line starting "Item", not a heading, when its same-line text (rule
-   2's rest, stripped), once a combined item and then any of ",", ";" and " " are skipped, starts
-   with an ASCII lower-case letter and the run of ASCII letters it starts, lower-cased, is not the
-   first word of the item's title (FIRST_WORDS_8K, Form 8-K's titles; an item not in it has none),
-   ignoring one trailing "s" on either ("Item 2.02 results of operations" is a heading). The
-   combined item, case-insensitively: "and" or "&", any whitespace, optionally "Item" or "Items"
-   with rule 16's whitespace and "." or ":", an "<n>.<nn>" number not followed by a digit, and any
-   of " .:-–—" ("Item 2.02 and 7.01. Results of Operations" is a heading of 2.02, "Item 2.02 and
-   Item 7.01 of this Current Report" is not; "Item 3.02, Unregistered Sales" is a heading, "Item
-   7.01, including Exhibit 99.1, shall not be deemed" is not). Such headings are dropped from rule
-   2's headings before rule 3 (rule 16 then applies when no Item heading is left) and from rule
-   16's. ESCO's 8-K wraps "... furnished pursuant to Item 2.02 and" / "Item 7.01, including
-   Exhibit 99.1, ...": rule 3 took the line for a contents repeat and the body began there, so
-   its items 2.02, 5.02, 7.01 and 9.01 were stored as one 7.01 from that line; elsewhere rule 5
-   kept such a line over the item's own heading (7 of 500 random 8-Ks of June-November 2026).
+   2's rest, stripped), once any combined items, then a label and then any of ",", ";", "(" and
+   " " are skipped, starts with an ASCII lower-case letter and the run of ASCII letters it starts,
+   lower-cased, is not the first word of the item's title (FIRST_WORDS_8K, Form 8-K's titles; an
+   item not in it has none), ignoring one trailing "s" on either ("Item 2.02 results of
+   operations" is a heading). A combined item, case-insensitively: ",", ";", "and" or "&", any
+   whitespace, optionally "Item" or "Items" with rule 16's whitespace and "." or ":", an
+   "<n>.<nn>" number not followed by a digit, and any of " .:-–—"; any number of them ("Item 2.02
+   and 7.01. Results of Operations" is a heading of 2.02, "Item 2.01, Item 3.01 and Item 5.03 of
+   this Current Report" is none). A label: "(", one to three ASCII letters or digits, ")" ("Item
+   2.01(f) of Form 8-K states" is none, "Item 9.01(d) Exhibits" a heading; "Item 3.02,
+   Unregistered Sales" is a heading, "Item 7.01, including Exhibit 99.1" and "Item 7.01
+   (including Exhibits 99.1 and 99.2), shall not be deemed" are none). Such headings are dropped
+   from rule 2's headings before rule 3 (rule 16 then applies when no Item heading is left) and
+   from rule 16's. ESCO's 8-K wraps "... furnished pursuant to Item 2.02 and" / "Item 7.01,
+   including Exhibit 99.1, ...": rule 3 took the line for a contents repeat and the body began
+   there, so its items 2.02, 5.02, 7.01 and 9.01 were stored as one 7.01 from that line; elsewhere
+   rule 5 kept such a line over the item's own heading (7 of 500 random 8-Ks of June-November 2026).
 """
 
 import re
@@ -242,13 +250,12 @@ from dataclasses import dataclass, field, replace
 
 from lxml import html
 
-# 10: 8-K item headings without "Item " (rule 16), 8-K cross-references read as none (rule 19),
-# a backward cross-reference Part heading skipped (rule 4), no repeat for an item's own next
-# heading and a 10-Q's Part-less contents items as Part I (rule 3), a 10-K's statements headed
-# "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2")
-# read (rule 18); 9: printed
-# facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its
-# contents (rule 15); 8: 20-F items with 3.D and sub-item headings
+# 10: 8-K item headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a
+# backward cross-reference Part heading skipped (rule 4), no repeat for an item's own next heading,
+# a 10-Q's Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements
+# headed "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and
+# 2") read (rule 18); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I
+# items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings
 # dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
 # text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
 # headings (rule 9); 3: MD&A by reference, exhibits, SGML
@@ -1089,9 +1096,11 @@ def _items_8k(text: str):
             yield h
 
 
-# rule 19: a combined item before the same-line text ("and Item 7.01. ", "and 7.01 ")
+# rule 19: combined items before the same-line text ("and Item 7.01. ", ", 3.01 and 5.03 "), then
+# a label ("(f)")
 _COMBINED_8K = re.compile(
-    r"(?:and|&)\s*(?:items?\s*[.:]?\s*)?\d{1,2}\.\d{2}(?!\d)[ .:\-–—]*", re.IGNORECASE)
+    r"(?:(?:,|;|and|&)\s*(?:items?\s*[.:]?\s*)?\d{1,2}\.\d{2}(?!\d)[ .:\-–—]*)*", re.IGNORECASE)
+_LABEL = re.compile(r"\([A-Za-z0-9]{1,3}\)")
 # rule 19: the first word of each 8-K item's title (Form 8-K)
 FIRST_WORDS_8K = {
     "1.01": "entry", "1.02": "termination", "1.03": "bankruptcy", "1.04": "mine",
@@ -1113,10 +1122,13 @@ def _xref_8k(h: _Heading) -> bool:
     if h.item is None:
         return False
     rest = h.inline_title
-    combined = _COMBINED_8K.match(rest)
+    combined = _COMBINED_8K.match(rest)  # always matches, maybe ""
     if combined:
         rest = rest[combined.end():]
-    rest = rest.lstrip(",; ")
+    label = _LABEL.match(rest)
+    if label:
+        rest = rest[label.end():]
+    rest = rest.lstrip(",;( ")
     if not "a" <= rest[:1] <= "z":
         return False
     word, title = _LETTERS.match(rest).group().lower(), FIRST_WORDS_8K.get(h.item)
@@ -1205,6 +1217,8 @@ def _title_core(line: str) -> str:
 
 def _contents_end(headings: list[_Heading], form: str) -> int:
     """Rule 3: the index of the heading the body starts at (0: no table of contents)."""
+    if form.startswith("8-K"):
+        return 0  # an 8-K has none
     seen, part, start, last = set(), None, 0, None
     ten_q, ten_k = form.startswith("10-Q"), form.startswith("10-K")
     for i, h in enumerate(headings):

@@ -127,6 +127,32 @@ def test_an_8k_cross_reference_is_no_heading(name, keys):
     assert all(not s.text.startswith(("Item 7.01,", "Item 7.01 of")) for s in sections)
 
 
+@pytest.mark.parametrize(("name", "keys"), [
+    # rules 3 and 19 (recorded from hermes 2026-12-03): each 8-K's items as EDGAR lists them
+    ("onct-8-K-see-item", ["1.01", "2.03", "3.02", "9.01"]),
+    ("tmgi-8-K-repeat", ["1.01", "3.02", "3.03", "5.01", "5.02", "5.03", "9.01"]),
+    ("kplt-8-K-label", ["1.01", "2.01", "2.03", "3.02", "5.01", "5.02", "8.01", "9.01"]),
+    ("kvue-8-K-item-list", ["1.02", "2.01", "3.01", "3.03", "5.01", "5.02", "5.03", "8.01",
+                            "9.01"]),
+])
+def test_an_8k_has_no_table_of_contents(name, keys):
+    """Rule 3 took a repeated item for the end of a table of contents and left every item before
+    it in no section. Oncotelic's 8-K 0001493152-26-035999 ("See" / "Item 1.01. The issuance of
+    ...") kept 1.01 and 9.01; Transglobal's 0001683168-26-007705 lost 3.02, 3.03 and 5.01;
+    Katapult's 0001104659-26-094116 ("Item 9.01(a) will be filed", rule 19's label) all but
+    9.01; Kenvue's 0000950157-26-001147 (", Item 3.01, Item 5.01 and Item 5.03 of this Current
+    Report", rule 19's list) 1.02, 3.01 and 3.03."""
+    assert [s.key for s in parse(items(name), "8-K")] == keys
+
+
+def test_an_8k_index_is_left_out_by_rule_5():
+    """Peoples Bancorp's 8-K 0001654954-26-009034 has an INDEX ("Item 2.02 - Results of
+    Operations and Financial Condition 3"): rule 5 keeps the body's headings, as rule 3 did."""
+    sections = parse(items("pebk-8-K-index"), "8-K")
+    assert [s.key for s in sections] == ["2.02", "9.01"]
+    assert sections[0].text.startswith("Item 2.02. Results of Operations")
+
+
 def test_rule_19_cases():
     body = "Text. " * 20
     def keys(*lines: str) -> list[str]:
@@ -141,6 +167,13 @@ def test_rule_19_cases():
     # none left: rule 16 reads the bare number
     assert keys("Item 1.01 above is incorporated", "2.03 Creation of a Direct Obligation") == [
         "2.03"]
+    # a list of items, a label, a parenthesis
+    assert keys("Item 2.01 Completion of Acquisition",
+                "Item 2.01, Item 3.01, Item 5.01 and Item 5.03 of this Current Report",
+                "Item 9.01(a) will be filed", "Item 7.01 (including Exhibit 99.1), shall not",
+                "Item 9.01(d) Exhibits") == ["2.01", "9.01"]
+    assert keys("Item 2.02 and Item 7.01. Results", "Item 8.01; 9.01 other events") == [
+        "2.02", "8.01"]
 
 
 def test_rule_16_only_without_an_item_heading():

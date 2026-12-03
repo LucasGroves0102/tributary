@@ -175,6 +175,33 @@ fn an_8k_cross_reference_is_no_heading() {
     }
 }
 
+/// Rules 3 and 19 (recorded from hermes 2026-12-03): each 8-K's items as EDGAR lists them. Rule 3
+/// cut Oncotelic's at "See" / "Item 1.01. The issuance", Transglobal's at a repeated item,
+/// Katapult's at "Item 9.01(a) will be filed" and Kenvue's at ", Item 3.01, Item 5.01 and Item
+/// 5.03 of this Current Report". (sections.py's test_an_8k_has_no_table_of_contents.)
+#[test]
+fn an_8k_has_no_table_of_contents() {
+    let kvue = ["1.02", "2.01", "3.01", "3.03", "5.01", "5.02", "5.03", "8.01", "9.01"];
+    let cases: [(&str, &[&str]); 4] = [
+        ("onct-8-K-see-item", &["1.01", "2.03", "3.02", "9.01"]),
+        ("tmgi-8-K-repeat", &["1.01", "3.02", "3.03", "5.01", "5.02", "5.03", "9.01"]),
+        ("kplt-8-K-label", &["1.01", "2.01", "2.03", "3.02", "5.01", "5.02", "8.01", "9.01"]),
+        ("kvue-8-K-item-list", &kvue),
+    ];
+    for (name, want) in cases {
+        assert_eq!(keys(&items(name).unwrap()), want, "{name}");
+    }
+}
+
+/// Peoples Bancorp's 8-K has an INDEX: rule 5 keeps the body's headings, as rule 3 did.
+/// (sections.py's test_an_8k_index_is_left_out_by_rule_5.)
+#[test]
+fn an_8k_index_is_left_out_by_rule_5() {
+    let s = items("pebk-8-K-index").unwrap();
+    assert_eq!(keys(&s), ["2.02", "9.01"]);
+    assert!(s[0].text.starts_with("Item 2.02. Results of Operations"));
+}
+
 /// An 8-K of these lines, each followed by a paragraph: its section keys.
 fn eight_k_keys(lines: &[&str]) -> Vec<String> {
     let body = "Text. ".repeat(20);
@@ -201,6 +228,17 @@ fn rule_19_cases() {
     // none left: rule 16 reads the bare number
     let lines = ["Item 1.01 above is incorporated", "2.03 Creation of a Direct Obligation"];
     assert_eq!(eight_k_keys(&lines), ["2.03"]);
+    // a list of items, a label, a parenthesis
+    let lines = [
+        "Item 2.01 Completion of Acquisition",
+        "Item 2.01, Item 3.01, Item 5.01 and Item 5.03 of this Current Report",
+        "Item 9.01(a) will be filed",
+        "Item 7.01 (including Exhibit 99.1), shall not",
+        "Item 9.01(d) Exhibits",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["2.01", "9.01"]);
+    let lines = ["Item 2.02 and Item 7.01. Results", "Item 8.01; 9.01 other events"];
+    assert_eq!(eight_k_keys(&lines), ["2.02", "8.01"]);
 }
 
 #[test]

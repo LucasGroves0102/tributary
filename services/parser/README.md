@@ -40,7 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
-| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
 
 ## Run
 
@@ -158,14 +158,16 @@ Found by the final survey (2026-12-03), both changing what a filing's sections h
   ones) when its title's first word is the first word of one of rule 9's titles of that item ("ITEM
   9ACONTROLS" is 9A, "ITEM 1BUSINESS" is 1), or "reserved"; "Items 10, 11, 12, 13 and 14 of Part
   III" is none.
-- Rule 19. ESCO's 8-K wraps "... furnished pursuant to Item 2.02 and" / "Item 7.01, including
-  Exhibit 99.1, shall not be deemed ...": rule 3 took that line for a contents repeat, so the 8-K
-  was one 7.01 section from it and items 2.02 and 5.02 were stored nowhere; elsewhere rule 5 kept
-  such a line over the item's own heading. In an 8-K an Item heading whose same-line text (after
-  a combined "and 7.01." and any ", ; ") starts lower-case is no heading, unless its first word is
-  the item's title's (`FIRST_WORDS_8K`: "Item 2.02 results of operations" is one); "Item 3.02,
-  Unregistered Sales" stays one. 7 of 500 random 8-Ks of June-November 2026 change, all for the
-  better.
+- Rules 19 and 3, 8-Ks. ESCO's 8-K wraps "... furnished pursuant to Item 2.02 and" / "Item 7.01,
+  including Exhibit 99.1, shall not be deemed ...": rule 3 took that line for a contents repeat, so
+  the 8-K was one 7.01 section from it. Kenvue's merger 8-K repeats ", Item 3.01, Item 5.01 and Item
+  5.03 of this Current Report", Katapult's "Item 9.01(a) will be filed", Oncotelic's "See" / "Item
+  1.01. The issuance": each lost every item before. In an 8-K an Item heading whose same-line text
+  (after combined items, a label like "(a)" and any "( , ;") starts lower-case is no heading, unless
+  its first word is the item's title's (`FIRST_WORDS_8K`: "Item 2.02 results of operations" is one);
+  "Item 3.02, Unregistered Sales" stays one. And an 8-K has no table of contents: rule 5 keeps the
+  body's headings where one has an index (Peoples Bancorp's). On 768 recorded 8-Ks 2,100 of the
+  2,133 items EDGAR lists for them have a section, against 1,902.
 - Rules 12b and 10d, hard-wrapped 20-Fs. Some filing agents wrap their HTML source at about 130
   columns and rule 1 keeps each source newline, so "D.", "Risk" and "Factors" stand on lines of
   their own: about 400 stored 20-Fs had no 3.D (Karooooo's and Tian'an's risk factors were in
@@ -380,8 +382,8 @@ paused (the owner's OK of the measured budget first). Version 10 (rules 16, 4, 3
 and 19) is scoped too (migration 185): an 8-K with a `no_sections` finding and no sections, a 10-Q
 with a Part I section after a Part II one, a 10-K or 10-Q with a `missing_core_item` finding (rules
 3 and 18), a 10-K whose section 1 is titled as the statements, a 20-F whose 3.D heading or titles
-span lines (rules 12b, 10d), or an 8-K with a section titled lower-case (rule 19); about 16,800
-documents, 5.6 hours (2026-12-03). A document no version gave
+span lines (rules 12b, 10d), or an 8-K with a section titled as a cross-reference or without a
+section for an item EDGAR lists (rules 19 and 3); about 23,600 documents, 7.9 hours (2026-12-03). A document no version gave
 sections now counts as parsed by the version before the current one, so an unscoped version
 re-queues it.
 

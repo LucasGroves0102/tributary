@@ -98,7 +98,10 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "\nItem 1A of our\n", "\nItem 5.05 amendment\n", "\nItem 8.01 & Item\u017f 9.01; other\n",
         "\nItem 2.02 ANDitems:7.0\u0661 of\n", "\nItem 7.01 \u00e9xhibit\n", "\n2.02 of this\n",
         "\nItem 7.01 ,; regulations\n", "\nItem 6.07 changes\n", "\nItem 9.01 and\n",
-        "\nItem 4.02 non-reliance\n",
+        "\nItem 4.02 non-reliance\n", "\nItem 2.01, Item 3.01 and Item 5.03 of\n",
+        "\nItem 9.01(a) will\n", "\nItem 9.01(d) Exhibits\n", "\nItem 7.01 (including\n",
+        "\nItem 2.01(abcd) of\n", "\nSee\nItem 1.01. The\n", "\nItem 8.01 (1) x\n",
+        "\nItem 2.01 ;and item 3.0\u0661, of\n", "\nItem 5.02(\u00e9) of\n",
         # rule 11: table fragments (rows, cells, spans, head rows, nesting, spacer cells)
         "<table><tr><td>Revenue</td><td>$</td><td>1,234</td></tr><tr><td> </td></tr>",
         "<tr><td>a</td><td colspan=2> b  c </td></tr>", "<tr><th>x</th><th></th></tr>",
