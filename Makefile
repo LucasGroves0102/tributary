@@ -1,4 +1,4 @@
-.PHONY: up up-all down logs topics consume migrate seed-app authz authz-test cdc propagation-test token backfill companies financials financials-bulk financials-rebuild extremes coverage coverage-sample segments segments-rebuild seed-documents crawl reparse section-index psql lint test hooks secrets ask adversarial web citations typecheck exhibits status-results
+.PHONY: up up-all down logs topics consume migrate seed-app authz authz-test cdc propagation-test token backfill companies financials financials-bulk financials-rebuild extremes coverage coverage-sample segments segments-rebuild seed-documents crawl reparse section-index psql lint test hooks secrets ask adversarial web citations typecheck exhibits covers status-results
 
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
 # use the repo virtualenv when there is one, so `make test` works without activating it
@@ -110,6 +110,9 @@ crawl:     ## document backfill for every operating company (doc-crawler + parse
 
 exhibits:  ## stored filings' missing exhibits, queued for parser-backfill: make exhibits ARGS="--items 2.02"
 	@set -a; . ./.env; set +a; $(BIN)doc-fetcher-exhibits $(ARGS)
+
+covers:  ## results 6-Ks by their covers (183): make covers ARGS="--silent --since 2025-01-01"
+	@set -a; . ./.env; set +a; $(BIN)doc-fetcher-covers $(ARGS)
 
 reparse:   ## re-parse every stored document (after changing the parser)
 	$(COMPOSE) --profile app build parser

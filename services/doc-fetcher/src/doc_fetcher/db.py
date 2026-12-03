@@ -41,6 +41,15 @@ def results_release(conn: psycopg.Connection, cik: str, index: FilingIndex) -> b
     return bool(row and row[0])
 
 
+def results_cover(conn: psycopg.Connection, material: str) -> bool:
+    """Whether a 6-K's cover says it carries results (migration 183's ops.results_cover, rule D),
+    from what index.cover_material read off it."""
+    if not material:
+        return False
+    row = conn.execute("SELECT ops.results_cover(%s)", (material,)).fetchone()
+    return bool(row and row[0])
+
+
 def already_fetched(conn: psycopg.Connection, accession_no: str) -> bool:
     return conn.execute(
         "SELECT 1 FROM bronze.filing_documents WHERE accession_no = %s", (accession_no,)
@@ -163,6 +172,45 @@ def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
         """,
         {"form": form, "items": items, "since": since, "coverage": coverage, "limit": limit},
     ).fetchall()
+
+
+def cover_candidates(conn: psycopg.Connection, *, since: date, silent: bool = False,
+                     limit: int | None = None) -> list[tuple[str, str]]:
+    """(accession_no, cik) of 6-Ks filed on or after `since` by operating companies (gold
+    financials, the crawl's set) that ops.results_release doesn't take, that aren't stored and
+    whose cover no run has read (ops.cover_checks), newest first; `silent`: only filers none of
+    whose 6-Ks since `since` the rule takes (183)."""
+    return [(r[0], r[1]) for r in conn.execute(
+        """
+        WITH f AS MATERIALIZED (
+            SELECT s.accession_no, s.cik, k.company_id, s.filing_date,
+                   coalesce(ops.results_release(s.report_date, s.filing_date, c.fiscal_year_end,
+                                                s.primary_document, s.primary_doc_description),
+                            false) AS taken
+            FROM bronze.submission_filings s
+            JOIN silver.company_ciks k ON k.cik = s.cik
+            JOIN silver.companies c ON c.company_id = k.company_id
+            WHERE s.form = '6-K' AND s.filing_date >= %(since)s
+              AND EXISTS (SELECT 1 FROM gold.quarterly_financials q
+                          WHERE q.company_id = k.company_id)
+        )
+        SELECT DISTINCT ON (f.filing_date, f.accession_no) f.accession_no, f.cik
+        FROM f
+        WHERE NOT f.taken
+          AND NOT EXISTS (SELECT 1 FROM bronze.filing_documents d
+                          WHERE d.accession_no = f.accession_no)
+          AND NOT EXISTS (SELECT 1 FROM ops.cover_checks x WHERE x.accession_no = f.accession_no)
+          AND NOT (%(silent)s AND EXISTS (SELECT 1 FROM f g
+                                         WHERE g.company_id = f.company_id AND g.taken))
+        ORDER BY f.filing_date DESC, f.accession_no
+        LIMIT %(limit)s
+        """, {"since": since, "silent": silent, "limit": limit}).fetchall()]
+
+
+def record_cover(conn: psycopg.Connection, accession_no: str, results: bool) -> None:
+    conn.execute("INSERT INTO ops.cover_checks (accession_no, results) VALUES (%s, %s)"
+                 " ON CONFLICT (accession_no) DO UPDATE SET results = EXCLUDED.results,"
+                 " checked_at = now()", (accession_no, results))
 
 
 def queue_parse(conn: psycopg.Connection, accession_no: str) -> None:

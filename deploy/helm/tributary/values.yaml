@@ -453,6 +453,20 @@ jobs:
     timeoutSeconds: 43200
     uses: [postgres, sec]
     secClass: bulk
+  # 6-Ks whose cover names their results (services/doc-fetcher README "Results 6-Ks by their
+  # covers", migration 183): the 29,543 6-Ks since 2015-11-17 of the 379 operating foreign filers
+  # none of whose 6-Ks ops.results_release takes (Alibaba, Baidu, PDD, NetEase, Trip.com, Toyota;
+  # 2026-12-03), ~61,000-66,000 SEC requests at the bulk class, ~0.5-1.3 GB with sections. By
+  # hand: kubectl create job --from=cronjob/covers-backfill covers-1. A run cut off loses nothing
+  # (ops.cover_checks).
+  covers-backfill:
+    image: doc-fetcher
+    command: [doc-fetcher-covers, --silent, --since, "2015-11-17"]
+    schedule: "0 0 1 1 *"
+    suspend: true
+    timeoutSeconds: 86400
+    uses: [postgres, sec]
+    secClass: bulk
   # Run once to fill a new database: kubectl create job --from=cronjob/seed-documents seed-1
   seed-documents:
     image: doc-fetcher

@@ -8,7 +8,9 @@ Which filings (`Coverage.scope`):
   the first request anyway) is in `FETCH_8K_ITEMS`; an index that lists no items is fetched.
 - 6-Ks (foreign filers' current reports) only when they are a results release, by the crawl
   plan's rule (migration 095, ops.results_release) on the index page's period of report and the
-  primary document's name and description; a 6-K's and a 40-F's EX-99.x exhibits are stored.
+  primary document's name and description, or else by what its cover says it carries (183,
+  ops.results_cover on index.cover_material: one more request, the document); a 6-K's and a
+  40-F's EX-99.x exhibits are stored.
 
 Everything else (amendments, the daily index's late filings, the 8-Ks left out here, anything a
 fetch error dropped) is the document crawl's, which skips whatever this stored first.
@@ -51,10 +53,18 @@ from doc_fetcher.db import (
     owe_event,
     owed_events,
     paid_events,
+    results_cover,
     results_release,
     tracked_ciks,
 )
-from doc_fetcher.index import Exhibit, fetch_index, parse_exhibits, parse_index, parse_items
+from doc_fetcher.index import (
+    Exhibit,
+    cover_material,
+    fetch_index,
+    parse_exhibits,
+    parse_index,
+    parse_items,
+)
 from tributary_kafka import client_config
 from tributary_sec import sec_client
 from tributary_telemetry import CONSUMED, SKIPPED, configure_logging, count_delivery, serve_metrics
@@ -233,13 +243,18 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
                                                      "accession_no": accession})
             return False
     index = parse_index(page, form, page_url)
+    doc_resp = None
     if form == "6-K" and not results_release(conn, cik, index):
-        PASSED.labels(form).inc()
-        log.info("%s %s %s: not a results release", cik, form, accession,
-                 extra={"cik": cik, "form": form, "accession_no": accession})
-        return False
-    doc_resp = client.get(index.url)
-    doc_resp.raise_for_status()
+        doc_resp = client.get(index.url)  # rule D reads the cover: the document is the cover
+        doc_resp.raise_for_status()
+        if not results_cover(conn, cover_material(doc_resp.content)):
+            PASSED.labels(form).inc()
+            log.info("%s %s %s: not a results release", cik, form, accession,
+                     extra={"cik": cik, "form": form, "accession_no": accession})
+            return False
+    if doc_resp is None:
+        doc_resp = client.get(index.url)
+        doc_resp.raise_for_status()
     exhibits = exhibit_bodies(client, page, form, page_url)  # index.EXHIBITS
     blob = Blob.of(doc_resp.content)
     with conn.transaction():

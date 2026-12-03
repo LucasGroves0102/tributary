@@ -67,19 +67,25 @@ class FakeResult:
 
 class FakeConn:
     """Records each statement as "VERB table", and whether it ran inside a transaction; answers
-    ops.results_release (migration 095's 6-K rule, tested in test_crawl_db) with `results`."""
+    ops.results_release (migration 095's 6-K rule, tested in test_crawl_db) with `results` and
+    ops.results_cover (183's rule D, test_covers) with `cover`."""
 
-    def __init__(self, results: bool = False):
+    def __init__(self, results: bool = False, cover: bool = False):
         self.statements: list[str] = []
         self.in_tx: list[str] = []
         self.results = results
+        self.cover = cover
         self.asked: list[tuple] = []
+        self.covers: list[str] = []
         self._depth = 0
 
     def execute(self, sql, params=()):
         if "ops.results_release" in sql:
             self.asked.append(params)
             return FakeResult((self.results,))
+        if "ops.results_cover" in sql:
+            self.covers.append(params[0])
+            return FakeResult((self.cover,))
         words = sql.split()
         statement = words[0] + " " + words[2]
         self.statements.append(statement)
@@ -377,13 +383,42 @@ def test_a_6k_results_release_is_stored_with_its_press_release():
     assert [e["form"] for e in producer.events] == ["6-K"]
 
 
-def test_a_6k_that_is_not_a_results_release_stops_at_the_index():
+def test_a_6k_that_is_not_a_results_release_stops_at_its_cover():
+    """Rules A-C say no, and its cover lists nothing (183's rule D): one more request."""
     requests: list[str] = []
     conn, producer = FakeConn(results=False), FakeProducer()
     assert handle(conn, foreign_client(requests, INDEX_6K), producer,
                   event(form_type="6-K")) is False
-    assert requests == ["0001045810-26-000073-index.htm"]
+    assert requests == ["0001045810-26-000073-index.htm", "nvda-20260826.htm"]
+    assert conn.covers == []  # "<html>results</html>" lists no material: not asked
     assert not any(s.startswith("INSERT") for s in conn.statements) and producer.events == []
+
+
+def test_alibabas_results_6k_is_taken_by_its_cover():
+    """Alibaba's September quarter 2026 6-K (0001104659-26-130115, recorded 2026-12-03): named
+    tm2630263d1_6k.htm, "FORM 6-K", dated its filing day, so rules A-C say no; its cover lists
+    "Announcement of the September Quarter 2026 Results". Stored with its release."""
+    covers = FIXTURES / "covers"
+    pages = {"0001104659-26-130115-index.htm": covers / "alibaba-results-index.htm",
+             "tm2630263d1_6k.htm": covers / "alibaba-results.htm"}
+    requests: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        requests.append(name)
+        if name in pages:
+            return httpx.Response(200, content=pages[name].read_bytes())
+        return httpx.Response(200, content=b"<html>release</html>")
+
+    conn, producer = FakeConn(results=False, cover=True), FakeProducer()
+    baba = event(cik="0001577552", form_type="6-K", accession_no="0001104659-26-130115",
+                 url="https://www.sec.gov/Archives/edgar/data/1577552/000110465926130115/"
+                     "0001104659-26-130115-index.htm")
+    assert handle(conn, httpx.Client(transport=httpx.MockTransport(respond)), producer, baba)
+    assert requests == [*pages, "tm2630263d1_ex99-1.htm"]  # the cover fetched once
+    assert len(conn.covers) == 1 and "September Quarter 2026 Results" in conn.covers[0]
+    assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
+                          "INSERT ops.document_outbox"]
 
 
 def test_a_20f_is_its_document_and_a_40f_has_its_exhibits():

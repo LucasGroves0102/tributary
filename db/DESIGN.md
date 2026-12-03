@@ -1594,3 +1594,29 @@ run) to change nothing. The filings the rules are for get sections only by being
 section-index checks every filing whose sections change with this body. The 208 are re-queued by the
 owner (write-up; no SEC request). Undo: 095's function and 072's view.
 
+### 183_results_cover.sql
+
+`ops.results_release` (095) decides a 6-K from its name, description and period of report. Many
+foreign filers name every 6-K alike ("tm2630263d1_6k.htm", "FORM 6-K") and date it the filing day:
+since 2015-11-17, 379 of 1,358 operating foreign filers had none of their 29,543 6-Ks taken (9,440
+since 2025: Alibaba, Baidu, PDD, NetEase, Trip.com, Toyota), so they have no release text and no
+quarter from a release (165). Only the cover says what a 6-K carries: Alibaba's lists "Announcement
+of the September Quarter 2026 Results", Toyota's "Material Contained in this Report: I. ...
+Unaudited Condensed Consolidated Financial Statements".
+
+Rule D reads that list, one item a line (doc-fetcher's `index.cover_material`), and takes a line
+with rule B's results words and none of its own exclusions: notices of a date or a meeting, a
+future "to report", calls, votes, proxies, grants, dividends, buy-backs, disclosure returns,
+appointments, offerings. B's exclusions are not reused: they are written for a document's name and a
+cover's sentences trip them (Toyota's statements are "filed with the Director of the Kanto Local
+Finance Bureau"). Sixteen recorded covers are its tests (each answer checked against the 6-K's
+exhibit): results at Alibaba, NetEase, PDD, Trip.com, Baidu and Toyota (whose item II of four is its
+quarter), and the notices beside them (Trip.com's results date and "to Report", PDD's AGM, grants,
+disclosure returns, a dividend date, a buy-back, a cover listing nothing).
+
+The live path asks rule D of each 6-K rules A-C reject: one more request, its document (about 70 a
+day). History is the owner's `doc-fetcher-covers` back-fill (two requests a candidate, ~61,000-66,000
+for the silent filers' 29,543 at the bulk class, ~0.5-1.3 GB with sections), which records each cover
+it reads in `ops.cover_checks` so it never reads one twice. The crawl plan is unchanged: nothing is
+re-planned. Undo: drop the table and the function.
+

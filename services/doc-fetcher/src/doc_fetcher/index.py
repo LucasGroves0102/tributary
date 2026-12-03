@@ -148,3 +148,38 @@ def _form_info(doc: html.HtmlElement) -> dict[str, str]:
         values = [e.text_content().strip() for e in group.xpath("./div[@class='info']")]
         info.update(zip(labels, values, strict=False))
     return info
+
+
+COVER_CHARS = 8_000  # longer, the 6-K's document is its material, not a cover listing it
+_BLOCK_END = re.compile(rb"(?i)<(?:br|/p|/div|/tr|/td|/th|/li|/h[1-6]|/table)\b[^>]*>")
+_MATERIAL = re.compile(r"(?i)^(?:exhibit index|index to exhibits|exhibits?|exhibit no\.?"
+                       r"|material contained in this report)\b")
+_ITEM = re.compile(r"(?i)^(?:exhibit\s*(?:no\.?\s*)?)?(?:99(?:\.\d{1,2})?|[ivx]{1,4}\.|\d{1,2}\.)"
+                   r"(?:\s|[\u2013\u2014:\-]|$)")
+_SIGNATURE = re.compile(r"(?i)^signatures?\b")
+
+
+def cover_material(raw: bytes) -> str:
+    """What a 6-K's cover says it carries, one item a line (ops.results_cover reads it, 183): the
+    lines after its "Exhibit index", "Exhibits", "Exhibit No." or "Material contained in this
+    report" heading up to the signatures, else its lines starting "Exhibit 99"; a line starting
+    with an exhibit number or "I." starts an item, others continue it. Empty for a document over
+    COVER_CHARS characters (it is the material itself, which rules A-C read by name)."""
+    text = html.fromstring(_BLOCK_END.sub(b"\n", raw) or b"<html/>").text_content()
+    lines = [" ".join(line.split()) for line in text.split("\n")]
+    lines = [line for line in lines if line]
+    if sum(len(line) + 1 for line in lines) > COVER_CHARS:
+        return ""
+    start = next((i for i, line in enumerate(lines) if _MATERIAL.match(line)), None)
+    if start is None:
+        return "\n".join(line for line in lines if re.match(r"(?i)^exhibit\s*99", line))
+    items: list[str] = []
+    for line in lines[start + 1:]:
+        if _SIGNATURE.match(line):
+            break
+        if _ITEM.match(line) or not items:
+            items.append(line)
+        else:
+            items[-1] += " " + line
+    return "\n".join(items)
+

@@ -68,6 +68,7 @@ over Kafka's default 1 MB message limit. Event shapes are in
 | `doc-fetcher` | `make up-all` | the consumer above |
 | `doc-fetcher-seed` | `make seed-documents` | publishes each tracked company's last 2 10-Ks and last 4 10-Qs (within 2 years) and last 180 days of 8-Ks to `filings.raw` with `source: seed` and the SEC's acceptance time (UTC, `tributary_sec.acceptance_time`), so history flows through the same path as live filings without counting as live in the freshness views |
 | `doc-fetcher-exhibits` | `make exhibits` | the [exhibits back-fill](#exhibits-back-fill): a stored filing's exhibits where it has none, then queues it for re-parsing |
+| `doc-fetcher-covers` | `make covers` | [results 6-Ks by their covers](#results-6-ks-by-their-covers): 6-Ks the results rule missed, stored when the cover names results, queued for parsing |
 | `doc-crawler` | `make crawl` | the document crawl below: every operating company's filings, not just tracked ones |
 | `doc-fetcher-insiders` | (Helm `insiders-backfill`, `insiders-catchup`) | the bounded insider backfill below, and its daily 7-day catch-up |
 
@@ -90,6 +91,31 @@ plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filli
 
     doc-fetcher-exhibits --items 2.02 --since 2016-01-01
     doc-fetcher-exhibits --form 10-K --coverage
+
+### Results 6-Ks by their covers
+
+`ops.results_release` (rules A-C, 095) reads a 6-K's name, description and period of report. Many
+foreign filers name every 6-K alike and date it the filing day (Alibaba's results 6-K is
+`tm2630263d1_6k.htm`, "FORM 6-K", its release "EXHIBIT 99.1"): 379 operating foreign filers had
+none of their 29,543 6-Ks since 2015-11-17 taken (2026-12-03). Only the cover says what a 6-K
+carries, so rule D (migration 183, `ops.results_cover`) reads the cover's list of material
+(`index.cover_material`: the lines after "Exhibit index", "Exhibits", "Exhibit No." or "Material
+contained in this report", one item a line, from a cover of at most 8,000 characters) and takes a
+line with results words and none of its own exclusions (notices of a date or meeting, "to report",
+grants, buy-backs, disclosure returns). The live path asks it of every 6-K rules A-C reject (one
+more request, the document: about 70 a day); the recorded covers of Alibaba, NetEase, PDD,
+Trip.com, Baidu, Toyota and MUFG are its tests.
+
+`doc-fetcher-covers` (`covers.py`) applies it to history: 6-Ks of operating companies filed
+`--since` a day, not stored, not taken by rules A-C, newest first (`--silent`: only filers none of
+whose 6-Ks rules A-C take; `--limit`). Two requests a 6-K (index, cover); a results one's exhibits
+are stored with it in one transaction and queued for parser-backfill (`db.queue_parse`). Each cover
+read is recorded in `ops.cover_checks`, so a run resumes where the last stopped. For the 29,543:
+~59,000 requests for indexes and covers plus ~2,000-7,000 for exhibits (5-15% results, 1.5 exhibits
+each) at the bulk class; 81 KB stored and 128 KB of section text a stored 6-K (2025-2026's), about
+0.5-1.3 GB:
+
+    doc-fetcher-covers --silent --since 2015-11-17
 
 On k3s, `seed-documents` is a suspended CronJob for filling a new database
 (`kubectl -n tributary create job --from=cronjob/seed-documents seed-1`).
@@ -168,8 +194,10 @@ notice says (date, notice, voting, AGM, meeting, dividend, conference call, tria
 (2026-11-17, read-only): of 211,135 6-Ks filed since November 2015 by 1,326 operating companies it
 takes 16,712 (about 958 companies). A random 100: 71 results releases, interim reports or
 statements by name, description or XBRL, 23 opaque names filed when interim results are, 6 not (4
-of them now excluded). A release dated its filing day under a generic name is missed (that
-quarter's interim statements are usually taken). The plan adds 9,568 annual reports (20-F 7,296 at
+of them now excluded). A release dated its filing day under a generic name was missed: 379 filers
+had none taken (Alibaba 0 of 126 6-Ks since 2025, Toyota 0 of 59; 2026-12-03). Since migration 183
+the live path asks rule D of such a 6-K's cover ([below](#results-6-ks-by-their-covers)), and
+`doc-fetcher-covers` back-fills them. The plan adds 9,568 annual reports (20-F 7,296 at
 1,171 companies, 20-F/A 956, 40-F 1,184 at 187, 40-F/A 132): with the 6-Ks about 64,000 SEC
 requests, about 4 GB stored and about 18 GB with sections and search passages (db/DESIGN.md "095").
 
