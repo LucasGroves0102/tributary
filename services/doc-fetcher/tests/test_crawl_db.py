@@ -182,7 +182,8 @@ def test_catchup_status_reads_every_kind(conn):
 
 # every scheduled job's output (migration 171) ---------------------------------------------------
 
-OUTPUTS = {"filings recheck", "daily index check", "submissions history", "companyfacts",
+OUTPUTS = {"filings recheck", "daily index check", "submissions history", "company identity",
+           "companyfacts",
            "extremes", "coverage", "trust count", "segments and gold catch-up",
            "search index and What changed", "business peers"}
 TRUST_COUNTS = ("figures, since_ixbrl, reported, linked, agreeing, disagreeing,"
@@ -203,9 +204,11 @@ def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
     conn.execute("INSERT INTO ops.catchup_runs (kind, run_at, version, behind)"
                  " VALUES ('gold', now() - interval '5 hours', '1', 0),"
                  "        ('diffs', now() - interval '50 minutes', '1', 0)")
+    conn.execute("DELETE FROM ops.company_loads")
     rows = outputs(conn)
     assert set(rows) == OUTPUTS
     assert rows["trust count"] == ("financials-bulk", None, True)
+    assert rows["company identity"] == ("companies", None, True)  # the nightly job never recorded
     job, age, stale = rows["coverage"]
     assert (job, stale) == ("financials-bulk", True) and age == pytest.approx(31 * 3600, abs=5)
     assert rows["segments and gold catch-up"][2] is True       # hourly job, 5 hours since

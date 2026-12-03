@@ -42,7 +42,10 @@ Look up a company: `SELECT * FROM silver.resolve_company('FB');`
 make companies   # docker-compose job
 ```
 
-On k3s it runs nightly as the `companies` CronJob (03:00 New York).
+On k3s it runs nightly as the `companies` CronJob (03:00 New York). Each load records its run and
+counts in `ops.company_loads` (one transaction with the load), which `ops.pipeline_outputs` checks
+(db migration 171, alert `PipelineOutputStale` after 30 hours): a quiet night changes no company,
+so nothing else says it ran.
 
 Config (env): `SEC_USER_AGENT`, `DATABASE_URL` (both required), `LOG_LEVEL`.
 SEC requests share one rate limit with every other service (`libs/sec`): `SEC_CALLER_CLASS`

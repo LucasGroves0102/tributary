@@ -1329,6 +1329,9 @@ end of EDGAR's feed). `KubeJobFailed` sees a failed Job only, and its delivery i
 - `ops.recheck_expected(t)` and `ops.output_stale(evidence, max_age, judged, t)`: the rules,
   pure and inlinable, tested at fixed times; the view calls them with `now()` (functions that
   read tables would run with the caller's rights, and `ops_reader` reads views only).
+- `ops.company_loads`: the companies job (company identity, nightly) recorded no run: on a quiet
+  night it changes no company, so `silver.companies.updated_at` can't say it ran. Its load now
+  inserts one row of counts in the same transaction; its output's allowed age is 30 hours.
 - Read on hermes before it shipped (2026-12-02 22:02 New York): exactly two rows stale, the trust
   count (never) and the recheck (13 hours).
 

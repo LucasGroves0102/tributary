@@ -103,3 +103,19 @@ def test_a_linked_re_registration_rebuilds_the_company_first(conn, inputs):
                           " AND company_id IN (%s, '0000320193') ORDER BY 1", (marvell,)).fetchall()
     assert stamps == [("0000320193", 999, False), (marvell, 0, True)]
     assert load(conn, build(**inputs), DAY2)["companies_relinked"] == 0
+
+
+def test_every_load_records_its_run_even_when_nothing_changed(conn, inputs):
+    """171: the nightly companies job left no record of a run on a quiet night (silver.companies'
+    updated_at moves only with a change), so ops.pipeline_outputs couldn't watch it."""
+    conn.execute("DELETE FROM ops.company_loads")
+    snap = build(**inputs)
+    first = load(conn, snap, DAY1)
+    load(conn, snap, DAY2)  # the same snapshot: no company changes
+    rows = conn.execute("SELECT companies, tracked, tickers_opened, companies_relinked"
+                        " FROM ops.company_loads ORDER BY id").fetchall()
+    assert rows[0] == (first["companies"], first["tracked"], first["tickers_opened"], 0)
+    assert len(rows) == 2 and rows[1][2] == 0
+    assert conn.execute("SELECT cronjob, stale FROM ops.pipeline_outputs"
+                        " WHERE output = 'company identity'").fetchone() == ("companies", False)
+

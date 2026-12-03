@@ -14,7 +14,10 @@
 -- 1 h 22 min (2,214 and 1,553 runs): 4 hours. Coverage nightly, largest gap 24 h 07 min: daily
 -- outputs 30 hours. The submissions load skips a night when the SEC hasn't changed
 -- submissions.zip (none recorded on 2026-11-29 and 11-30): 4 days. The recheck runs weekdays
--- 06:05-23:05 New York, so it is judged only weekdays from 09:00 New York.
+-- 06:05-23:05 New York, so it is judged only weekdays from 09:00 New York. The companies job
+-- (company identity, nightly at 03:00 New York) recorded no run at all: silver.companies'
+-- updated_at moves only when a company changes. It now records each load in ops.company_loads:
+-- 30 hours.
 --
 -- Read by doc-crawler (gauges, like the catch-up's) and by ops-exporter when it is enabled.
 -- Lock impact: new objects only.
@@ -37,6 +40,18 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT p_judged AND (p_evidence_at IS NULL OR p_at - p_evidence_at > p_max_age)
 $$;
 
+-- The companies job's own record of each run (company-loader's load, one transaction with it).
+CREATE TABLE ops.company_loads (
+    id                 bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_at             timestamptz NOT NULL DEFAULT now(),
+    companies          int         NOT NULL,
+    tracked            int         NOT NULL,
+    tickers_opened     int         NOT NULL,
+    tickers_closed     int         NOT NULL,
+    companies_merged   int         NOT NULL,
+    companies_relinked int         NOT NULL
+);
+
 CREATE VIEW ops.pipeline_outputs AS
 WITH o (output, cronjob, evidence_at, max_age, judged) AS (
     VALUES
@@ -47,6 +62,8 @@ WITH o (output, cronjob, evidence_at, max_age, judged) AS (
      (SELECT max(checked_at) FROM ops.filing_completeness), interval '30 hours', true),
     ('submissions history', 'submissions',
      (SELECT max(finished_at) FROM bronze.submissions_loads), interval '4 days', true),
+    ('company identity', 'companies',
+     (SELECT max(run_at) FROM ops.company_loads), interval '30 hours', true),
     ('companyfacts', 'financials-bulk',
      (SELECT max(last_checked_at) FROM bronze.company_facts), interval '30 hours', true),
     ('extremes', 'financials-bulk',
