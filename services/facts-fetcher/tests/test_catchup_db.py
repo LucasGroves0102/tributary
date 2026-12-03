@@ -17,6 +17,13 @@ ALL = sorted([NVDA, COST, JPM, XOM, HD])  # conftest.py's companies
 FOREVER = float("inf")
 
 
+@pytest.fixture(autouse=True)
+def unpaused(conn):
+    """172 ships the gold and known kinds paused (a rebuild of every company waits for the owner's
+    OK of its budget): these tests run the catch-up as it runs once the owner unpauses them."""
+    conn.execute("UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known')")
+
+
 def bump(conn, function: str, version: int) -> None:
     """What a migration that changes a rule does."""
     conn.execute(f"CREATE OR REPLACE FUNCTION {function}() RETURNS integer"
@@ -43,14 +50,14 @@ def refreshed(conn) -> list[tuple]:
 
 
 def test_every_refresh_stamps_its_companies(loaded):
-    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 165)
+    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 172)
     assert {c: v[0] for c, v in stamps(loaded, "check_financials").items()} == \
         dict.fromkeys(ALL, 167)
 
 
 def test_first_deploy_counts_every_company_current(loaded):
     loaded.execute("DELETE FROM ops.company_builds")  # as on the day 071 lands
-    bump(loaded, "gold.rules_version", 64)  # 071's rules (077, 080, 155, 165 bumped them since)
+    bump(loaded, "gold.rules_version", 64)  # 071's rules (077-172 bumped them since)
     results = catchup.run(loaded, 60)
     # current at 071's baseline, except the checks 072 changed: every company re-checked
     assert [(r.kind, r.done, r.behind, r.failed) for r in results] == [
@@ -93,7 +100,21 @@ def test_a_company_whose_ciks_changed_is_rebuilt_first(loaded):
 
     catchup.catch_up(loaded, "gold", FOREVER, batch=1, build=build)
     assert built[0] == XOM and sorted(built) == ALL
-    assert stamps(loaded, "gold")[XOM][0] == 165
+    assert stamps(loaded, "gold")[XOM][0] == 172
+
+
+def test_a_paused_kind_rebuilds_nothing_until_unpaused(loaded):
+    """As 172 ships: its rules bump makes every company due, and nothing is rebuilt until the
+    owner runs `UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known')`."""
+    loaded.execute("UPDATE ops.catchup SET paused = true WHERE kind IN ('gold', 'known')")
+    at = stamps(loaded, "gold")
+    bump(loaded, "gold.rules_version", 999)
+    results = {r.kind: r for r in catchup.run(loaded, 60)}
+    assert (results["gold"].paused, results["gold"].done) == (True, 0)
+    assert (results["known"].paused, results["known"].done) == (True, 0)
+    assert stamps(loaded, "gold") == at
+    loaded.execute("UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known')")
+    assert catchup.catch_up(loaded, "gold", FOREVER).done == 5
 
 
 def test_a_check_bump_reruns_the_check_without_rebuilding(loaded):
@@ -120,7 +141,7 @@ def test_the_history_is_replayed_after_the_deploy_and_kept_by_every_build(loaded
     assert stamps(loaded, "known") == {} and known(loaded) == []
     r = catchup.catch_up(loaded, "known", FOREVER, batch=2)
     assert (r.done, r.behind, r.failed) == (5, 0, 0)
-    assert {c: v[0] for c, v in stamps(loaded, "known").items()} == dict.fromkeys(ALL, 165)
+    assert {c: v[0] for c, v in stamps(loaded, "known").items()} == dict.fromkeys(ALL, 172)
     history = known(loaded)
     assert {h[0] for h in history} == set(ALL)
     # the open versions are gold today

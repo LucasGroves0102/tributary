@@ -1332,6 +1332,37 @@ end of EDGAR's feed). `KubeJobFailed` sees a failed Job only, and its delivery i
 - Read on hermes before it shipped (2026-12-02 22:02 New York): exactly two rows stale, the trust
   count (never) and the recheck (13 hours).
 
+### 172_year_basis.sql
+
+Gold derives a fiscal Q4 as the year less the nine months, each picked alone by `best_facts` as
+the latest filing's value. When a later 10-Q recasts the nine months (a divestiture, a new
+presentation) before the next 10-K, the subtraction mixes bases: IFF's FY2025 revenue 10,890M (its
+10-K) less 5,838M (nine months recast by its Q3 2026 10-Q) gave Q4 5,052M; on the 10-K's basis
+(8,301M) it is 2,589M. The fiscal year was then served as the sum of four quarters on two bases
+(11,683M). On hermes (2026-12-03) 63 companies' revenue and 51's net income had such a Q4.
+
+`best_facts` now also returns, for each quarter and year-to-date figure, the value filed by the day
+its year was (`basis_value`, `basis_accession`) where a later filing changed it, and
+`quarterly_rows` derives Q4 from it; every other reader keeps the latest value. A year has no basis
+of its own when its report restated the year before it, compared by end (Bank of America's 2025
+10-K presented 2024 anew, and its 2026 10-Qs recast 2025 to match; Caterpillar's FY2010 10-K gave
+2009 a start of 2008-12-31). `derived_rows` lets the stated year replace a TTM sum at a year end
+that its quarters, one restated after the year, miss by more than 1% (`annual_sum`'s test).
+
+The same migration takes four more causes of wrong years and Q4s: a 10-Q's figure tagged with a
+whole year's context ranks after the annual report's (Comfort Systems' Q1 2026 10-Q replaced its
+FY2025 revenue with Q1 2025's 1,831M); an annual report's quarter-context fact carrying the year's
+value is the year (L3Harris' 21,325M read as Q4 FY2024); commercial paper is added to the current
+portion unless within 1% of it (155's 10% band read Apple's 9,923M of paper beside 9,345M as one
+line); and a fiscal Q4 is the year less three consecutive quarters where no nine months exist
+(ASML's releases print quarters only: no Q4 and no TTM after FY2025).
+
+The new steps are window passes over one sorted set, never joins: the planner estimates
+`usable_facts` at a few rows and ran a first draft's joins as nested loops (800M row pairs for 8
+companies, 70 s). As written they take 1.1-1.4x today's time per call. The rules version is 172;
+the gold and known catch-ups ship paused, for the owner to start (about 9-11 h and 4-5 days).
+Backout: `db/backout/year_basis_172.sql`.
+
 ### 173_completeness_found.sql
 
 The nightly completeness check (027) re-checks every day of its window each night and upserts the

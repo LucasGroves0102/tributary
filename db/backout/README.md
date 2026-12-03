@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent ones last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`year_basis_172.sql`](year_basis_172.sql) | 172: `gold.usable_facts` back to 165's body (commercial paper up to 10% above the current portion left out of debt due within a year again), `gold.best_facts` to 155's (no basis columns; a 10-Q's figure for a whole year and an annual report's quarter carrying the year's value read again), `gold.quarterly_rows` to 155's (fiscal Q4 the year less the latest nine months; none from three quarters), `gold.derived_rows` to 085's (a TTM sum of restated quarters over the stated year). The rules version stays 172: list the companies built at 172 first (the file's header), run this, then rebuild them. Same signatures for every caller: no other image needed. Tested: 172 then this, every function equal to 165's, 155's and 085's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`release_figures_165.sql`](release_figures_165.sql) | 165: `gold.usable_facts` back to 155's body (no figure read from a 6-K results release's tables), `gold.knowledge_facts` and `ops.company_backlog` to 086's, `ops.coverage_found` to 081's, `silver.release_reads`, `silver.release_figures`, `ops.release_backlog` and the `releases` catch-up kind dropped; 167's `gate` kind goes too (166-168 have no backout of their own: their tables and functions stay, unread, once the previous parser image runs). List the companies with release rows first (the file's header), deploy the previous parser image, run this, then rebuild those companies. Tested: 165 then this, every function equal to 155's and 086's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job) |
 | [`analyst_fixes_155.sql`](analyst_fixes_155.sql) | 155: `gold.usable_facts`, `best_facts` and `quarterly_rows` back to 085's bodies (debt due within a year the current portion alone; no long-term debt of zero where a filing tags none; an 8-K cited over a 10-K stating the same value; no gross profit on net sales), `gold.not_meaningful` to 083's, `gold.reading` to 078's, `gold.company_confidence` to 087's, `gold.not_meaningful_for` dropped, 155's tags and their silver facts removed. Deploy the previous query-api image first (it calls `gold.not_meaningful_for`). Tested: 155 then this, every function equal to the migration's before | `financials-rebuild` job |
 | [`point_in_time_085.sql`](point_in_time_085.sql) | 085-087, point in time, newest first: 087's reads (`gold.financials_at`, `company_financials_at`, `restatements` dropped; the readings' probes back to one signature each: `gold.latest_row`, `latest_equity` and `quarterly_recent` 078's, `amount_currency_of` 061's, `latest_period` 035's, `latest_reading` 083's; `gold.annual_per_share` 056's; `gold.company_confidence` 074's), 086's history (`gold.financials_known`, `gold.known_companies` and their functions dropped, the 'known' catch-up kind and its stamps removed; `gold.refresh_financials` back to 078's body, `ops.company_rule_version`, `ops.company_backlog` and `ops.rebuild_soon` to 071's, 074's and 076's), then 085's pipeline (`gold.usable_facts` and `gold.best_facts` with one argument, 056's and 080's; the writers 043's and 084's; `gold.quarterly_rows`, `gold.derived_rows` and their types dropped). Deploy the previous query-api image first (it calls the as-of forms). Gold's rows are the same either way. Tested: 087 then this, every function equal to the migration's before | none |
@@ -37,26 +38,27 @@ in the order they run ([Order](#order)), the two independent ones last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `release_figures_165.sql`
-2. `analyst_fixes_155.sql`
-3. `point_in_time_085.sql`
-4. `revenue_fallbacks_080.sql`
-5. `screener_figures_078.sql`
-6. `net_income_077.sql`
-7. `readings_069.sql`
-8. `revenue_part_064.sql`
-9. `rebuild_speed_063.sql`
-10. `currency_speed_061.sql`
-11. `annual_currency_060.sql`
-12. `banks_058.sql`
-13. `currency_readings_057.sql`
-14. `ifrs_currencies_056.sql`
-15. `filing_xbrl_facts_055.sql`
-16. `filers_debt_050.sql`
-17. `kpis_049.sql`
-18. `bank_metrics_048.sql`
-19. `interest_expense_043.sql`
-20. `gold_rules_038_041.sql`
+1. `year_basis_172.sql`
+2. `release_figures_165.sql`
+3. `analyst_fixes_155.sql`
+4. `point_in_time_085.sql`
+5. `revenue_fallbacks_080.sql`
+6. `screener_figures_078.sql`
+7. `net_income_077.sql`
+8. `readings_069.sql`
+9. `revenue_part_064.sql`
+10. `rebuild_speed_063.sql`
+11. `currency_speed_061.sql`
+12. `annual_currency_060.sql`
+13. `banks_058.sql`
+14. `currency_readings_057.sql`
+15. `ifrs_currencies_056.sql`
+16. `filing_xbrl_facts_055.sql`
+17. `filers_debt_050.sql`
+18. `kpis_049.sql`
+19. `bank_metrics_048.sql`
+20. `interest_expense_043.sql`
+21. `gold_rules_038_041.sql`
 
 072's and 074's checks (`ops.check_financials`, `ops.check_segments`) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect 074's, 072's and 073's bodies,

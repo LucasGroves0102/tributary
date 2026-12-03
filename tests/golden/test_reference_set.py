@@ -193,24 +193,25 @@ def temp_copy(migration: str, name: str, as_name: str) -> str:
 
 @pytest.mark.parametrize("day", [None, "2016-06-30", "2020-03-31", "2024-12-31"])
 def test_165_changes_nothing_without_release_figures(gold, day):
-    """The scope of 165's rules bump (its header, 4): with no release figures, gold.usable_facts
-    gives exactly 155's rows and gold.knowledge_facts 086's for every reference company, today and
-    as of past days, so every view and history gold builds is unchanged: a company built at 155 is
-    built at 165."""
+    """The scope of 165's rules bump (its header, 4): with no release figures, 165's
+    gold.usable_facts gives exactly 155's rows and gold.knowledge_facts 086's for every reference
+    company, today and as of past days, so every view and history gold builds is unchanged: a
+    company built at 155 is built at 165. (165's body, not the live one: 172 replaced it.)"""
     gold.execute(temp_copy("155_analyst_fixes_1.sql", "gold.usable_facts", "usable_facts_155"))
+    gold.execute(temp_copy("165_release_figures.sql", "gold.usable_facts", "usable_facts_165"))
     gold.execute(temp_copy("086_financials_known.sql", "gold.knowledge_facts",
                            "knowledge_facts_086"))
     assert gold.execute("SELECT count(*) FROM silver.release_figures").fetchone()[0] == 0
     ids = [c["company_id"] for c in COMPANIES if c["ciks"]]
     args = {"ids": ids, "day": day}
     if day is None:  # the comparison below compares something
-        assert gold.execute("SELECT count(*) FROM gold.usable_facts(%(ids)s, NULL)",
+        assert gold.execute("SELECT count(*) FROM pg_temp.usable_facts_165(%(ids)s, NULL)",
                             args).fetchone()[0] > 10_000
     assert gold.execute(
-        "SELECT count(*) FROM ((SELECT * FROM gold.usable_facts(%(ids)s, %(day)s::date)"
+        "SELECT count(*) FROM ((SELECT * FROM pg_temp.usable_facts_165(%(ids)s, %(day)s::date)"
         "  EXCEPT ALL SELECT * FROM pg_temp.usable_facts_155(%(ids)s, %(day)s::date))"
         " UNION ALL (SELECT * FROM pg_temp.usable_facts_155(%(ids)s, %(day)s::date)"
-        "  EXCEPT ALL SELECT * FROM gold.usable_facts(%(ids)s, %(day)s::date))) x",
+        "  EXCEPT ALL SELECT * FROM pg_temp.usable_facts_165(%(ids)s, %(day)s::date))) x",
         args).fetchone()[0] == 0
     if day is None:
         assert gold.execute(

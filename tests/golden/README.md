@@ -131,6 +131,10 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    five 10-K fixtures (`services/facts-fetcher/tests/fixtures/golden/`). CrowdStrike's and
    StoneX's were re-trimmed whole (payloads of 2026-11-24 and 11-28): later filings restated
    CrowdStrike's FY2026 quarters and StoneX's shares for two splits.
+   [`test_year_basis.py`](test_year_basis.py) has its own for 172 (`fixtures/basis/`, trim_facts'
+   rule, from bronze on hermes 2026-12-03: IFF, L3Harris, Comfort Systems, ASML with its 6-K
+   release figures as hermes read them, Analog Devices, Parker-Hannifin, Apple), each expectation
+   checked against the new rules run inline on hermes.
 
 ## Reference set
 

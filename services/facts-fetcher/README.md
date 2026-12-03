@@ -60,8 +60,12 @@ borrowers included), then gold's history (086, kind `known`) replayed 5 companie
 leaves whole companies and the nightly jobs wait for a batch rather than interleave with it. A batch
 that raises is retried a company at a time; one that still raises is recorded
 (`ops.company_builds.failed_version`, `error`) and left until the next version. Progress:
-`ops.catchup_status` (a new version's backlog is recorded when its first run starts). A full gold catch-up of hermes' ~8,100 companies is about 1-2 hours of
-rebuilding, so it is done within a few hours of the deploy; the checks within the first run. A
+`ops.catchup_status` (a new version's backlog is recorded when its first run starts). A full gold
+catch-up of hermes' ~8,100 companies took 3.6 s a company at 165's rules (8 hours) and about
+1.1-1.4x that at 172's; the checks are done within the first run. A kind with `paused` set in
+`ops.catchup` rebuilds nothing: 172 shipped `gold` and `known` paused (its rebuild, about 9-11 hours
+and 4-5 days of history, waits for the owner: `UPDATE ops.catchup SET paused = false WHERE kind IN
+('gold', 'known');`). A
 company's gold is also due when parser-index reads one of its 6-K results releases after its last
 build (migration 165: gold reads the release's figures where no XBRL figure covers the period), and
 a rules bump may be scoped: 165 stamped every company its rules don't touch as built at 165.
