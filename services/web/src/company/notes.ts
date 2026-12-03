@@ -35,7 +35,7 @@ export const NOTE_GROUPS: { key: string; label: string; kinds: (k: string) => bo
   { key: "splits", label: "Stock splits", kinds: (k) => k === "stock_split" },
   { key: "restated", label: "Restated figures", kinds: (k) => k === "restatement" || k === "annual_sum" },
   { key: "periods", label: "Gaps and overlapping periods", kinds: (k) => ["series_gap", "overlapping_quarters", "calendar_collision", "net_debt_gap"].includes(k) },
-  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact"].includes(k) || k.startsWith("segment_sum_") },
+  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter"].includes(k) || k.startsWith("segment_sum_") },
   { key: "derived", label: "Derived quarters", kinds: (k) => k === "derived_quarters" },
 ];
 
@@ -430,6 +430,20 @@ function explainOne(n: DataNote, now: number): Explained {
         title: `${m}: the filing prints another number`,
         text: `${filing} prints ${m.toLowerCase()} for ${pe} at its own line as a different number from its XBRL value${ratio ? `; the XBRL value is${ratio}` : ""}. ` +
           "The line is linked so you can read it; until they agree, the figure isn't marked as stated by the filing.",
+      };
+    }
+    case "segment_negative_quarter": {
+      // migration 200: a derived quarter (the year less the nine months) below zero for a member whose
+      // reported quarters are all above zero: the two filings give the member on different bases
+      const axis = AXES[str(d.axis) ?? ""] ?? "segments";
+      const members = Array.isArray(d.members) ? d.members.length : 1;
+      return {
+        title: `${m}: a segment's quarter below zero`,
+        text:
+          `For ${pe}, ${members === 1 ? "one of the" : `${members} of the`} ${axis} comes out below zero ` +
+          "although every quarter the filings report for it is above zero. The quarter is the year in one filing less the " +
+          "first nine months in another, and the two give the segment on different bases: a recast the other filing never " +
+          "made, or a row tagged with another member. Read the two filings linked here before using that quarter.",
       };
     }
     default: {

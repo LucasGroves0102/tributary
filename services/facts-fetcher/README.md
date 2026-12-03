@@ -315,13 +315,19 @@ How it runs (module docstrings hold the exact rules):
   then the main pipeline's quarter rules (tag priority, latest filing, Q4 = FY - 9 months when
   80-120 days, so 16-week quarters fit; since 053 a year restated after it was first reported is
   paired with the nine months of its own reporting cycle, so a recast never makes one inflated
-  quarter: JPMorgan's FY2022 Q4 CIB), then TTM over four contiguous quarters. `gold.segments`
+  quarter: JPMorgan's FY2022 Q4 CIB; since 200 a 10-Q's figure dated as a whole year ranks after
+  an annual report's, as gold's does: Comfort Systems' Q1 2026 10-Q dates Q1 2025 as the year),
+  then TTM over four contiguous quarters. `gold.segments`
   adds fiscal and calendar labels with 014's rules. Since 062 it works one company at a time, so a
   call's cost grows with its companies, not with the square of their facts (053's body took 83 s for
   25 companies and over 11 minutes for 50; 062 takes 5.8 s for 222).
 - **Quality** (`ops.check_segments`): the members of each axis vs `gold.quarterly_financials`
   for the same period end, within 1% (one overlapping subtotal allowed); warnings
-  `segment_sum_<axis>`.
+  `segment_sum_<axis>`. Since 200, `segment_negative_quarter` (warning): a derived quarter of
+  revenue, capex or depreciation below zero by more than a tenth of the member's largest reported
+  quarter, where its reported quarters (two at least) are all above zero; the detail names the
+  year's filing and the nine months' (the two are on different bases: a recast the other never
+  made, or a filer's mistagged row, Zoetis' Dogs and Cats).
 - `--rebuild` re-projects `raw_gzip` with the current axes and labels and re-derives silver
   and gold, without reading a document (after changing `segment_axes`, `segment_metric_tags`
   or label rules; label rule changes need it). The web app repairs labels stored before the
@@ -364,7 +370,8 @@ SEC requests share one rate limit with every other service (`libs/sec`): `SEC_CA
 full 10-K/10-Q (the parser's fixtures) and trimmed Apple, Coca-Cola and PepsiCo documents in
 `tests/fixtures/ixbrl/` (made with `tests/trim_ixbrl.py`, which streams a filing and keeps only
 the segment metric facts and their contexts); `test_segments_db.py` (loader, renames, Q4, TTM,
-quality check, rebuild) with `TEST_DATABASE_URL`. `test_gold_selection.py` holds one case per rule of
+quality check, rebuild; 200's rule and check on Comfort Systems' and Zoetis' extracts as stored on
+hermes, trimmed to revenue, in `tests/fixtures/segments/`) with `TEST_DATABASE_URL`. `test_gold_selection.py` holds one case per rule of
 migrations 038-043, 050 and 057's debt check, each shaped like the filing it came from (Flowserve's zero
 revenue, M&T's bank revenue, NVIDIA's securities and dividends, Ford's debt, Legacy Housing's 2033 date,
 DTE Energy's 10-Qs under DTE Electric, ...); `test_bank_metrics.py` a bank's own lines (048). Also the full bronze → silver → gold path against trimmed real

@@ -24,6 +24,8 @@ it.each([
   ["outlier", { vs_neighbours: 0.000001, rule: "scale" }, "Revenue: one quarter at another scale", "about a millionth of the quarters around it"],
   ["segment_sum_geography", { axis: "geography", members: 4, deviation: 0.031 }, "Revenue: geographic areas don't add up",
     "4 geographic areas sum to 3.1% more than consolidated revenue"],
+  ["segment_negative_quarter", { axis: "product_service", members: ["zts:DogsAndCatsMember"], ratio: -2.67 },
+    "Revenue: a segment's quarter below zero", "one of the products and services comes out below zero"],
   ["something_new", {}, "Revenue: something new", "A data check flagged revenue"],
 ])("explains %s", (kind, detail, title, text) => {
   const e = explain(note(kind, detail));

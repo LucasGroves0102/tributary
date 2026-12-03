@@ -1,10 +1,12 @@
 """Stored documents → bronze.filing_xbrl → silver.segment_facts → gold.segment_financials and the
 segment quality check, against a real Postgres with migrations applied. Real documents (NVIDIA,
-PepsiCo, Apple, Coca-Cola fixtures) plus small synthetic iXBRL documents for renames and TTM.
+PepsiCo, Apple, Coca-Cola fixtures), real extracts as stored on hermes (fixtures/segments: Comfort
+Systems, Zoetis), plus small synthetic iXBRL documents for renames and TTM.
 Skipped unless TEST_DATABASE_URL is set; every test is rolled back."""
 
 import gzip
 import hashlib
+import json
 import os
 from datetime import date
 from decimal import Decimal
@@ -23,8 +25,11 @@ HERE = Path(__file__).parent
 PARSER = HERE.parents[1] / "parser" / "tests" / "fixtures"
 IXBRL = HERE / "fixtures" / "ixbrl"
 NVDA, PEP, AAPL, KO = "0001045810", "0000077476", "0000320193", "0000021344"
+FIX, ZTS = "0001035983", "0001555280"  # Comfort Systems USA, Zoetis (fixtures/segments)
 X, Y = "9000000003", "9000000004"  # synthetic companies
-COMPANIES = {NVDA: "0126", PEP: "1227", AAPL: "0927", KO: "1231", X: "1231", Y: "1231"}
+COMPANIES = {NVDA: "0126", PEP: "1227", AAPL: "0927", KO: "1231", FIX: "1231", ZTS: "1231",
+             X: "1231", Y: "1231"}
+SEGMENTS = HERE / "fixtures" / "segments"
 DOCS = [  # accession, cik, form, filed, file
     ("0001045810-26-000021", NVDA, "10-K", date(2026, 2, 25), PARSER / "nvda-10-K.htm.gz"),
     ("0001045810-26-000075", NVDA, "10-Q", date(2026, 8, 26), PARSER / "nvda-10-Q.htm.gz"),
@@ -327,3 +332,65 @@ def test_one_call_for_many_companies_writes_what_one_call_each_writes(conn):
     assert rows() == each
     conn.execute("SELECT gold.refresh_segment_financials(%s)", (companies[::-1] + companies,))
     assert rows() == each
+
+
+def recorded(conn, *accessions: str) -> None:
+    """Filings' extracts as stored on hermes (bronze.filing_xbrl, 2026-12-03), trimmed to their
+    revenue facts (fixtures/segments), through silver and gold as the segments job writes a batch:
+    silver.refresh_segment_facts, then gold.refresh_segments with the segment check."""
+    ciks = []
+    for accession in accessions:
+        r = json.loads(gzip.decompress((SEGMENTS / f"{accession}.json.gz").read_bytes()))
+        content = gzip.compress(accession.encode(), mtime=0)  # never read: the extract is stored
+        add_document(conn, accession, r["cik"], r["form"], date.fromisoformat(r["filed"]), content)
+        conn.execute(
+            "INSERT INTO bronze.filing_xbrl (accession_no, cik, entity_cik, document_sha256,"
+            " extractor_version, status, facts, labels, fact_count) VALUES (%s, %s, %s, %s, %s,"
+            " 'ok', %s::jsonb, %s::jsonb, %s)",
+            (accession, r["cik"], r["entity_cik"], hashlib.sha256(accession.encode()).hexdigest(),
+             EXTRACTOR_VERSION, json.dumps(r["facts"]), json.dumps(r["labels"]),
+             len(r["facts"])))
+        ciks.append(r["cik"])
+    segments.refresh_silver(conn, list(accessions))
+    segments.refresh_gold(conn, segments.company_ids(conn, ciks))
+
+
+def test_a_10q_figure_dated_as_the_year_ranks_after_the_annual_report_s(conn):
+    """200: Comfort Systems' Q1 2026 10-Q (0001104659-26-047689) tags Q1 2025's Mechanical and
+    Electrical revenue (1,402,215,000 and 429,071,000) with 2025's annual context; its 10-K
+    (0001104659-26-017530) gives the year as 6,673,745,000 and 2,427,896,000. Less the nine
+    months its Q3 2026 10-Q gives (0001104659-26-118159), Q4 2025 read -3,449,134,000 and
+    -1,175,154,000."""
+    recorded(conn, "0001104659-26-017530", "0001104659-26-047689", "0001104659-26-118159")
+    for member, q4 in (("fix:MechanicalSegmentMember", 1822396000),
+                       ("fix:ElectricalSegmentMember", 823671000)):
+        row = [r for r in gold(conn, FIX, member) if r[1] == date(2025, 12, 31)][0]
+        assert row[2:5] == (Decimal(q4), "derived",
+                            ["0001104659-26-118159", "0001104659-26-017530"])
+    assert findings(conn, FIX) == []
+
+
+def test_a_derived_quarter_below_zero_names_the_filings_that_make_it(conn):
+    """200: Zoetis' FY2025 10-K (0001555280-26-000011) prints Dogs and Cats at 6,283, 5,993 and
+    5,291 ($M) but tags that row with HorsesMember contexts and the Horses row (304, 285, 285) with
+    DogsAndCatsMember ones. Less the nine months its Q3 2025 10-Q gives (0001555280-25-000274),
+    Dogs and Cats' Q4 2024 and Q4 2025 come out at -4,231M and -4,479M, beside reported quarters of
+    1,551M and 1,586M: segment_negative_quarter names the two filings, never a value."""
+    recorded(conn, "0001555280-25-000274", "0001555280-26-000011")
+    q4 = {r[1]: r[2] for r in gold(conn, ZTS, "zts:DogsAndCatsMember")
+          if r[1].month == 12}
+    assert q4 == {date(2024, 12, 31): Decimal(-4231000000),
+                  date(2025, 12, 31): Decimal(-4479000000)}
+    detail = {"axis": "product_service", "members": ["zts:DogsAndCatsMember"],
+              "annual_accession": "0001555280-26-000011",
+              "quarter_accessions": ["0001555280-25-000274"]}
+    assert conn.execute(
+        "SELECT period_end, check_name, metric, severity, detail FROM ops.quality_findings"
+        " WHERE company_id = %s ORDER BY 1", (ZTS,)).fetchall() == [
+        (date(2024, 12, 31), "segment_negative_quarter", "revenue", "warning",
+         {**detail, "ratio": -2.67}),
+        (date(2025, 12, 31), "segment_negative_quarter", "revenue", "warning",
+         {**detail, "ratio": -2.82})]
+    assert conn.execute("SELECT findings, tier FROM ops.quality_tiers"
+                        " WHERE check_name = 'segment_negative_quarter'").fetchall() == [
+        (2, "warning")]

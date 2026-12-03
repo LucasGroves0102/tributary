@@ -2052,3 +2052,35 @@ check on 8-Ks alone. 185's scope (g) holds every 8-K it fires on, so the re-pars
 whose sections change; the owner checks the stored ones once after the deploy (one statement over
 the 6,135 8-Ks without a section for a listed item: 18.7 s of reads on hermes, about 5,700 finding
 rows and 6,135 `ops.section_checks` rows written).
+
+### 200_segment_year.sql
+
+The re-survey found 338 negative derived revenue quarters at 211 companies since 2023, members whose
+every reported quarter is positive (Comfort Systems' Mechanical -3,449M, Zoetis' Dogs and Cats
+-4,231M, Honeywell's Energy and Sustainability Solutions -2,048M), 134 with no finding of any kind.
+Each is a year from one filing less nine months from another on a different basis. Three causes:
+
+- A 10-Q's figure dated as a whole year (Comfort Systems' Q1 2026 10-Q tags Q1 2025 with 2025's
+  context), read over the 10-K's because it was filed later. Gold financials rank it last since
+  172 (2); `gold.refresh_segment_financials` now does too. Inline on hermes over the 201 companies
+  with such a figure: 85 quarters change at 23 companies, 47 negative ones are no longer, and of
+  the revenue quarters with reported ones on either side 24 move toward them, none away.
+- A recast on one side only: a 10-K recasts the year before (a spin-off's discontinued operations,
+  Honeywell's FY2025 10-K for Solstice) and no later 10-Q recasts the nine months; or a 10-Q recasts
+  the nine months after the year (IFF's shape in gold).
+- A filer's mistagging: Zoetis' FY2025 10-K tags its Dogs and Cats row with HorsesMember contexts.
+
+Two date rules for the second cause were run inline beside 062's body on 411 companies (the 211
+and 200 others) and scored against each member's reported quarters on either side: pairing the nine
+months as filed by the year's day (172's rule 1 in gold) moved 120 quarters closer and 35 farther;
+pairing a restated year as known when unrestated nine months were filed moved 184 closer and 95
+farther (a 1.1M quarter became 2,161M). Filers change what a member holds without a date to read it
+by, so neither ships: `ops.check_segments` names such quarters instead. `segment_negative_quarter`
+(warning): a derived quarter of revenue, capex or depreciation (never below zero) below zero by
+more than a tenth of the member's largest reported quarter, its reported quarters (two at least) all
+above zero. The detail cites the year's filing (`annual_accession`) and the nine months'
+(`quarter_accessions`), so the note links both; members as QNames and a ratio, never a value. One
+finding per company, metric and quarter (the table's key). 868 findings at 575 companies on
+hermes, 183 since 2025. Its version, 200, re-checks every company through the unpaused catch-up
+(41 s of reads for 3,848 companies). The rule change reaches stored segment gold only as companies
+refresh; the owner's one statement refreshes the 201 it can change (the 200 header).
