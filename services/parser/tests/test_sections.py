@@ -240,6 +240,64 @@ def test_a_10q_contents_before_any_part_heading_are_part_i():
     assert (mdna.char_start, len(mdna.text)) == (61055, 32014)
 
 
+def test_a_page_header_naming_the_items_part_ends_no_item():
+    """ServiceNow's 10-K for 2025 (0001373715-26-000007): its body starts at "Item 1. Business",
+    the Part I heading over 50 characters before it, and each page repeats "Part I" as a header.
+    Rule 4 took the first for Part I's heading (no Part was current): Item 1 ended after 2,336
+    characters and the 48,525 before Item 1A were in no section, no search and no peers (6-9 10-Ks
+    a year since 2016; ResMed, Con Edison and Corebridge lost their Business every year). Donegal's
+    10-Q (0001140361-26-042098) heads its statements "Item 1." then "PART I. FINANCIAL
+    INFORMATION": I-1 was 28 characters. A Part heading equal to the Part the items before any
+    Part heading imply is a page header (version 10)."""
+    sections = contents_fixture("now-10-K", "10-K")
+    assert [s.key for s in sections] == [
+        "1", "1A", "1B", "1C", "2", "3", "4", "5", "6", "7", "7A", "8", "9", "9A", "9B", "9C",
+        "10", "11", "12", "13", "14", "15", "16"]
+    business, risks = sections[0], sections[1]
+    assert (business.char_start, len(business.text), risks.char_start) == (7431, 50860, 58292)
+    header = "2025 Annual Report 1\nTable of Contents\nPart I\nimplementing AI-enabled"
+    assert header in business.text
+    sections = contents_fixture("dgica-10-Q", "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-3", "I-4", "II-1", "II-1A", "II-2",
+                                         "II-3", "II-4", "II-5", "II-6"]
+    statements, mdna = sections[0], sections[1]
+    assert (statements.char_start, len(statements.text), mdna.char_start) == (3605, 66845, 70451)
+    assert statements.text.startswith("Item 1.\nFinancial Statements\nPART I. FINANCIAL")
+
+
+def test_a_later_part_heading_still_ends_the_items_before_any_part():
+    text = "\n".join([
+        "Item 1. Business", "Item 7. MD&A",  # contents
+        "Item 1. Business", "We sell. " * 20, "PART I", "More selling. " * 20,
+        "PART II", "Item 7. MD&A", "Revenue grew. " * 20,
+    ])
+    sections = find_sections(text, "10-K")
+    assert [(s.key, s.part) for s in sections] == [("1", None), ("7", "II")]
+    assert "More selling." in sections[0].text and "PART II" not in sections[0].text
+
+
+def test_a_part_line_that_reads_as_a_sentence_is_no_heading():
+    """Mosaic ImmunoEngineering's 10-Q (0001683168-26-004152) wraps a line of its MD&A at "Part
+    II, Item 1A. Risk Factors for a discussion of certain risk factors applicable to our
+    business": rule 4 kept it as Part II's heading, MD&A ended after 1,650 characters and Items 3
+    and 4 read II-3 and II-4, which rule 5 kept over Part II's own. Rule 20 drops a Part line that
+    reads as a sentence (version 10)."""
+    sections = contents_fixture("cpmv-10-Q", "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-3", "I-4", "II-1", "II-1A", "II-2",
+                                         "II-3", "II-4", "II-5", "II-6"]
+    mdna = sections[1]
+    assert (mdna.char_start, len(mdna.text)) == (46132, 16369)
+    assert "Please see\nPart II, Item 1A. Risk Factors for a discussion" in mdna.text
+    assert sections[2].text.startswith("Item 3.\nQuantitative and Qualitative Disclosures")
+    text = "\n".join([
+        "PART I, FINANCIAL INFORMATION", "Item 2. MD&A", "We grew. " * 20,
+        "Part II of the SERENITY III study was designed to test the dose.",
+        "part Ii other information", "Item 1. Legal Proceedings", "None. " * 20,
+    ])
+    assert [s.key for s in find_sections(text, "10-Q")] == ["I-2", "II-1"]
+    assert "SERENITY" in find_sections(text, "10-Q")[0].text
+
+
 def test_a_10k_statements_headed_item_1_stay_in_item_8():
     """Blue Line's 10-K (0001493152-25-014917) heads its statements, inside Item 8, "PART I" and
     "Item 1 Financial Statements" as a 10-Q would: rule 5 kept that heading, the longest, as Item

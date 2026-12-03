@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from filing_parser import invariants
-from filing_parser.sections import exhibit_section, parse
+from filing_parser.sections import Section, exhibit_section, parse
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MIGRATION = Path(__file__).parents[3] / "db" / "migrations" / "095_foreign_filers.sql"
@@ -63,6 +63,38 @@ def test_no_section_is_empty_or_repeated(name, form):
     found = sections(name, form)
     texts = [s.text for s in found]
     assert all(t.strip() for t in texts) and len(set(texts)) == len(texts)
+
+
+CONTENTS = sorted((p.name.removesuffix(".htm.gz"), p.name.split("-", 1)[1].removesuffix(".htm.gz"))
+                  for p in (FIXTURES / "contents").glob("*.htm.gz"))
+
+
+@pytest.mark.parametrize(("name", "form"), FILINGS + [(f"contents/{n}", f) for n, f in CONTENTS])
+def test_no_core_item_is_cut_short(name, form):
+    assert invariants.text_between(form, sections(name, form)) == []
+
+
+def test_text_between_finds_an_item_a_part_line_ended():
+    """ServiceNow's 10-K (0001373715-26-000007) as hermes' parser (version 9) split it: Item 1 from
+    7,431 to 9,767, ended by a "Part I" page header, and Item 1A from 58,292."""
+    def cut(key: str, start: int, end: int) -> Section:
+        return Section(key, None, key, "", "x", start, end)
+    assert invariants.text_between("10-K", [cut("1", 7431, 9767), cut("1A", 58292, 140751),
+                                            cut("1B", 140752, 140820)]) == ["1"]
+    assert invariants.text_between("10-K", [cut("1", 7431, 58291), cut("1A", 58292, 140751)]) == []
+    assert invariants.text_between("10-K/A", [cut("7", 0, 3000), cut("8", 9000, 9100)]) == []
+    assert invariants.text_between("10-K/A", [cut("7", 0, 1000), cut("8", 9000, 9100)]) == ["7"]
+    assert invariants.text_between("8-K", [cut("2.02", 0, 10), cut("9.01", 90000, 90100)]) == []
+
+
+def test_text_between_is_the_databases():
+    """ops.check_sections' text_between (199) uses the same thresholds and core items."""
+    sql = (MIGRATION.parent / "199_listed_items.sql").read_text()
+    gap, times = invariants.GAP_CHARS, invariants.GAP_TIMES
+    assert f"WHERE g.gap > {gap} AND g.gap > {times} * g.chars" in sql
+    core = {f: "ARRAY[" + ", ".join(f"'{k}'" for k in keys) + "]"
+            for f, keys in invariants.CORE_KEYS.items()}
+    assert f"THEN {core['10-K']}" in sql and f"ELSE {core['10-Q']} END" in sql
 
 
 def test_the_run_on_item_is_7_01():

@@ -193,6 +193,32 @@ def test_an_8k_without_a_section_for_an_item_edgar_lists(conn):
     assert summary["missing_listed_item"] == ("warning", 1)
 
 
+def test_a_core_item_followed_by_text_in_no_section(conn):
+    """199: ServiceNow's 10-K (0001373715-26-000007) as hermes' parser split it: a "Part I" page
+    header ended Item 1 at 9,767 and Item 1A starts at 58,292, so 48,525 characters were in no
+    section (parser rules 4 and 20). text_between, a warning, on the served parser's rows; the
+    same document split whole by rust (python's rows still cut) has none."""
+    offsets = {"1": (7431, 9767), "1A": (58292, 140751), "7": (140752, 200000),
+               "8": (200001, 300000)}
+    for acc in ("now", "whole"):
+        doc(conn, acc, "10-K", {k: LONG + k for k in offsets})
+        for key, (start, end) in offsets.items():
+            conn.execute("UPDATE silver.filing_sections SET char_start = %s, char_end = %s"
+                         " WHERE accession_no = %s AND section_key = %s", (start, end, acc, key))
+    conn.execute("INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
+                 " parser_version, part, item, title, text, char_start, char_end)"
+                 " SELECT accession_no, section_key, 'python', 'python-7', part, item, title, text,"
+                 " char_start, char_end FROM silver.filing_sections WHERE accession_no = 'whole'")
+    conn.execute("UPDATE silver.filing_sections SET char_end = 58291 WHERE accession_no = 'whole'"
+                 " AND section_key = '1' AND parser = 'rust'")
+    assert check(conn, "now", "whole") == 1
+    assert findings(conn) == {
+        ("now", "text_between"): ("warning", {"keys": ["1"], "characters": 48525})}
+    summary = {r[0]: r[1:] for r in conn.execute(
+        "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
+    assert summary["text_between"] == ("warning", 1)
+
+
 def test_gold_serves_the_rust_rows(conn):
     doc(conn, "8k", "8-K", {"7": LONG}, parser="python")
     conn.execute("INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
@@ -255,7 +281,8 @@ def test_the_public_page_and_ops_read_counts_only(conn):
             conn.execute(f"SELECT 1 FROM {table} LIMIT 1")
     conn.execute("RESET ROLE")
     conn.execute("SET LOCAL ROLE ops_reader")
-    # one row per check: 182 added exhibit_unread to the five, 199 missing_listed_item
-    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (7,)
+    # one row per check: 182 added exhibit_unread to the five, 199 missing_listed_item and
+    # text_between
+    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (8,)
     with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
         conn.execute("SELECT 1 FROM ops.section_findings LIMIT 1")

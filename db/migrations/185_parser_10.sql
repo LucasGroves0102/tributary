@@ -52,6 +52,25 @@
 --    none loses one; the only keys lost are 10-K items an 8-K names ("Item 1A of our Annual
 --    Report"). Since June 2026 315 of 26,955 8-Ks lacked an item EDGAR lists (9.01 aside).
 --
+-- 8. Rule 4 (the second re-survey, 2026-12-03): until the body's first kept Part heading the
+--    last Item heading implies its Part (a 10-Q's I, a 10-K's by number) and a Part heading equal
+--    to it is a running page header. ServiceNow's 10-K body starts at "Item 1. Business" and each
+--    page repeats "Part I": the first, kept as Part I's heading, ended Item 1 after 2,336
+--    characters and 48,525 were in no section (ResMed, Con Edison, Corebridge every year;
+--    Donegal's and Gain's 10-Q statements, "Item 1." then "PART I. FINANCIAL INFORMATION"). On
+--    100 random 10-Ks none changes, on 200 random 10-Qs 2 (a 30-character Part line joins the item
+--    before it); 7 of the 8 cited documents gain their text.
+-- 9. Rule 20 (the same survey): in a 10-K or 10-Q a Part line whose text after the numeral starts
+--    with "of", or holds "this", "our" or a double quotation mark, is a cross-reference or prose,
+--    no heading. Mosaic ImmunoEngineering's MD&A line "Part II, Item 1A. Risk Factors for a
+--    discussion of ... our business" ended MD&A after 1,650 characters and keyed Items 3 and 4
+--    II-3 and II-4 (Part II's own lost); "Part II of the SERENITY III study" ended BioXcel's
+--    Business. Of 30 sampled 10-Ks and 10-Qs with a core item cut short, 15 are whole after it
+--    (the others are other shapes, 9 already whole in version 10); one 10-K set one word a line
+--    (FirstBank, 0001057706-26-000007) keeps a cross-reference's span as Item 1. On 250 random
+--    10-Ks it changes one (a "Part III of this Annual Report" line no longer ends Item 5), on 470
+--    random 10-Qs none.
+--
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
 -- listed a document without section rows: now one counts as parsed by the version before this one,
@@ -71,17 +90,24 @@
 -- (b) 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs; 1.6 GB of HTML read), the selection 7 s; (c)
 -- and (d) 8,970 more (1,993 10-Ks and 6,667 10-Qs with a missing core item, 367 10-Ks; 1.1 GB of
 -- stored HTML), their selection 2.3 s; (e) and (f) 2,604 20-Fs (8.8 GB of HTML), their selection
--- 0.6 s; (g) 10,927 8-Ks (469 MB of HTML), its selection 7.7 s. About 23,600 documents: 7.9 hours
--- at the catch-up's 3,000 an hour. Storage, against the parser hermes runs: 15% of (c) change (9 of
--- 40 10-Ks, +30,000 characters a scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d)
--- (+40,000): about 140M characters of new section text, at hermes' 2.2 bytes a character of
--- sections, search passages and tables about 0.3 GB more, with about 1 GB of rows rewritten (dead
--- until autovacuum) for the ~1,500 that change and 0.17 GB of printed-facts rows rewritten for
--- every one; (e) and (f) move no text (titles, and section 3 split at its 3.D), so about nothing
--- more, but their 1.57G characters' rows rewritten, about 3.4 GB, and 0.05 GB of printed facts;
--- plus (a)'s 372 8-Ks' new sections (0.9 MB of text on the recorded copies) and their search
--- passages; (g) rewrites its 8-Ks' section rows (265M characters, about 0.6 GB) and adds about
--- 3,200 characters an 8-K that changes (the items rule 3 left out: about 31M characters, 0.07 GB).
+-- 0.6 s; (g) 10,927 8-Ks (469 MB of HTML), its selection 7.7 s; (h), rule 4: a 10-Q with text
+-- between two Part I sections, or a 10-K between a Part-less section and the next of its item's
+-- Part (1,346); (i) and (j), rule 20: over 2,000 characters between two sections (2,211), a 10-Q
+-- whose II-3 or II-4 comes before its II-1 (381): together 3,327 (1,274 10-Ks, 2,053 10-Qs; 9.9
+-- GB of HTML), their selection 14 s, with every changed document of the samples. About 27,000
+-- documents: 9 hours at the catch-up's 3,000 an hour. Storage, against the parser hermes runs: 15%
+-- of (c) change (9 of 40 10-Ks, +30,000 characters a scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped
+-- 10-Q) and all of (d) (+40,000): about 140M characters of new section text, at hermes' 2.2 bytes a
+-- character of sections, search passages and tables about 0.3 GB more, with about 1 GB of rows
+-- rewritten (dead until autovacuum) for the ~1,500 that change and 0.17 GB of printed-facts rows
+-- rewritten for every one; (e) and (f) move no text (titles, and section 3 split at its 3.D), so
+-- about nothing more, but their 1.57G characters' rows rewritten, about 3.4 GB, and 0.05 GB of
+-- printed facts; plus (a)'s 372 8-Ks' new sections (0.9 MB of text on the recorded copies) and
+-- their search passages; (g) rewrites its 8-Ks' section rows (265M characters, about 0.6 GB) and
+-- adds about 3,200 characters an 8-K that changes (the items rule 3 left out: about 31M characters,
+-- 0.07 GB); (h)-(j) add at most the 114M characters their documents leave between sections (0.25
+-- GB) and rewrite those documents' section rows (755M characters, about 1.7 GB, dead until
+-- autovacuum).
 -- An 8-K that still yields none is `failed` in ops.catchup_status (requested over a day ago, still
 -- behind), not `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd
@@ -123,7 +149,8 @@ LANGUAGE sql AS $$
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
         WHERE f.check_name = 'missing_core_item' AND d.form LIKE '10-Q%'
-    ), scope_10 AS MATERIALIZED (  -- what 10 changes (185): rules 16, 4, 3, 17, 18, 12, 10d, 19
+    ), scope_10 AS MATERIALIZED (  -- what 10 changes (185): rules 16, 4, 3, 17, 18, 12, 10d, 19,
+                                   -- 4 again, 20
         SELECT f.accession_no
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
@@ -210,6 +237,45 @@ LANGUAGE sql AS $$
         GROUP BY s.accession_no
         HAVING max(s.char_start) FILTER (WHERE s.part = 'I')
                > min(s.char_start) FILTER (WHERE s.part = 'II')
+        UNION
+        -- rule 4: a page header naming the Part of the items before any Part heading ended an
+        -- item: text between two Part I sections of a 10-Q, or between a 10-K's Part-less section
+        -- and the next, of its item's Part
+        SELECT x.accession_no
+        FROM (SELECT s.accession_no, d.form, s.part, s.item, s.char_end,
+                     lead(s.part) OVER w AS next_part, lead(s.char_start) OVER w AS next_start
+              FROM silver.filing_sections s
+              JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+              WHERE d.form LIKE '10-K%' OR d.form LIKE '10-Q%'
+              WINDOW w AS (PARTITION BY s.accession_no, s.parser ORDER BY s.char_start)) x
+        WHERE x.next_start > x.char_end
+          AND ((x.form LIKE '10-Q%' AND x.part = 'I' AND x.next_part = 'I')
+            OR (x.form LIKE '10-K%' AND x.part IS NULL
+                AND x.next_part = CASE
+                    WHEN substring(x.item FROM '^[0-9]+')::int BETWEEN 1 AND 4 THEN 'I'
+                    WHEN substring(x.item FROM '^[0-9]+')::int BETWEEN 5 AND 9 THEN 'II'
+                    WHEN substring(x.item FROM '^[0-9]+')::int BETWEEN 10 AND 14 THEN 'III'
+                    WHEN substring(x.item FROM '^[0-9]+')::int BETWEEN 15 AND 16 THEN 'IV' END))
+        UNION
+        -- rule 20: a Part line that reads as a sentence ended an item: over 2,000 characters
+        -- between two of a 10-K's or 10-Q's sections, or a 10-Q's Items 3 or 4 keyed Part II
+        -- before its II-1
+        SELECT x.accession_no
+        FROM (SELECT s.accession_no, s.char_end,
+                     lead(s.char_start) OVER w AS next_start
+              FROM silver.filing_sections s
+              JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+              WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%') AND s.section_key NOT LIKE 'EX-%'
+              WINDOW w AS (PARTITION BY s.accession_no, s.parser ORDER BY s.char_start)) x
+        WHERE x.next_start - x.char_end > 2000
+        UNION
+        SELECT s.accession_no
+        FROM silver.filing_sections s
+        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+        WHERE d.form LIKE '10-Q%'
+        GROUP BY s.accession_no, s.parser
+        HAVING min(s.char_start) FILTER (WHERE s.section_key IN ('II-3', 'II-4'))
+               < min(s.char_start) FILTER (WHERE s.section_key IN ('II-1', 'II-1A', 'II-2'))
     ), due AS MATERIALIZED (
         SELECT o.accession_no FROM old o
         WHERE o.version < 8 OR p_version > 10

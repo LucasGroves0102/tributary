@@ -29,7 +29,11 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    set (Parts run I, II, III, IV: "Part I, Item 1A of our Annual Report" inside Part II); so is
    an Item heading equal to the current section key whose same-line title is empty or identical
    to the current heading's.
-   10-Q items seen before any Part heading in the body belong to Part I.
+   10-Q items seen before any Part heading in the body belong to Part I. Until the body's first
+   kept Part heading, the last Item heading implies a Part (a 10-Q's: Part I; a 10-K's: the Part
+   of its number, items 1-4 I, 5-9 II, 10-14 III, 15-16 IV): a Part heading equal to it is a
+   running page header, skipped, and becomes the current Part (ServiceNow's body starts at "Item
+   1. Business" and each page repeats "Part I"; kept, the first ended Item 1).
 5. For each section key keep the occurrence with the longest span (distance to the next
    kept heading of any kind), which skips line-leading cross-references like "Item 7 of".
 6. A section runs from its heading to the next kept section or the next kept Part heading.
@@ -242,6 +246,13 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    including Exhibit 99.1, ...": rule 3 took the line for a contents repeat and the body began
    there, so its items 2.02, 5.02, 7.01 and 9.01 were stored as one 7.01 from that line; elsewhere
    rule 5 kept such a line over the item's own heading (7 of 500 random 8-Ks of June-November 2026).
+20. Part lines that read as a sentence (forms starting "10-K" or "10-Q"): a Part heading whose
+   rest (rule 2's, after the numeral and any of " .:-–—") starts with "of" not followed by an ASCII
+   letter or digit, holds "this" or "our" (ASCII letters in any case, not between ASCII letters
+   or digits) or holds one of the quotation marks “ ” " is a cross-reference or prose, not a
+   heading, and is dropped from rule 2's headings before rule 3. "Part II, Item 1A of this
+   Quarterly Report" inside MD&A set Part II: MD&A ended there and Items 3 and 4 read II-3 and
+   II-4 (the real ones lost to rule 5); "Part II of the SERENITY III study" ended a Business item.
 """
 
 import re
@@ -251,7 +262,8 @@ from dataclasses import dataclass, field, replace
 from lxml import html
 
 # 10: 8-K item headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a
-# backward cross-reference Part heading skipped (rule 4), no repeat for an item's own next heading,
+# backward cross-reference Part heading skipped and a page header naming the items' Part (rule 4),
+# a Part line reading as a sentence dropped (rule 20), no repeat for an item's own next heading,
 # a 10-Q's Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements
 # headed "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and
 # 2") read (rule 18); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I
@@ -759,6 +771,7 @@ class _Heading:
     span: int = 0
     title_part: str | None = None  # rule 9 title heading: the Part its title belongs to
     xref: bool = False  # Part heading followed by ",": "Part I, Item 2" (rule 9 ignores it)
+    sentence: bool = False  # rule 20: a Part line that reads as a sentence
     title_end: int = 0  # rule 10: where the title's line ends (its "\n", or the text's end)
     sub: bool = False  # rule 12a: an item number followed by ".<letter>" ("Item 3.D")
 
@@ -767,6 +780,8 @@ def find_sections(text: str, form: str) -> list[Section]:
     if form.startswith(("6-K", "40-F")):
         return [_whole(text, form)]  # rule 13
     headings = list(_headings(text))
+    if form.startswith(("10-K", "10-Q")):
+        headings = [h for h in headings if not h.sentence]  # rule 20
     if form.startswith("8-K"):
         headings = [h for h in headings if not _xref_8k(h)]  # rule 19
     if form.startswith(("10-K", "10-Q")):
@@ -1039,10 +1054,22 @@ def _headings(text: str):
     for m in _HEADING.finditer(text):
         if m.group("part"):
             yield _Heading(m.start(), m.group("part").upper(), None, "",
-                           xref=m.group("rest").startswith(","))
+                           xref=m.group("rest").startswith(","),
+                           sentence=_sentence(m.group("rest")))
             continue
         sub = "." not in m.group("item") and _SUB_ITEM.match(text, m.end("item")) is not None
         yield _item_heading(text, m, sub)
+
+
+# rule 20: "this" or "our", a word of its own (ASCII letters and digits only)
+_SENTENCE_WORD = re.compile(r"(?<![A-Za-z0-9])(?:this|our)(?![A-Za-z0-9])", re.I | re.A)
+_OF = re.compile(r"of(?![A-Za-z0-9])")
+
+
+def _sentence(rest: str) -> bool:
+    """Rule 20: a Part line's text after its numeral reads as a sentence."""
+    return (_OF.match(rest) is not None or any(q in rest for q in '“”"')
+            or _SENTENCE_WORD.search(rest) is not None)
 
 
 # rule 18a: "item", whitespace, one or two digits, an ASCII letter: rule 2's \b fails there
@@ -1244,9 +1271,12 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
     if start is None:
         start = _contents_end(headings, form)
     body: list[_Heading] = []
-    part, current = None, None
+    part, current, implied = None, None, None
     for h in headings[start:]:
         if h.item is None:
+            if part is None and h.part == implied:  # a page header naming the items' Part
+                part = h.part
+                continue
             if h.part == part or (h.xref and part
                                   and _PARTS.index(h.part) < _PARTS.index(part)):
                 continue
@@ -1263,8 +1293,20 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
         if current and h.key == current.key and h.inline_title in ("", current.inline_title):
             continue
         current = h
+        if part is None:
+            implied = h.part or _part_of_10k_item(form, h.item)
         body.append(h)
     return body
+
+
+def _part_of_10k_item(form: str, item: str) -> str | None:
+    """Rule 4: the Part a 10-K's item number belongs to (1-4 I, 5-9 II, 10-14 III, 15-16 IV)."""
+    m = re.match(r"[0-9]+", item)
+    if not form.startswith("10-K") or not m:
+        return None
+    n = int(m.group())
+    return next((p for p, last in (("I", 4), ("II", 9), ("III", 14), ("IV", 16)) if n <= last),
+                None) if n >= 1 else None
 
 
 def parse(raw: bytes, form: str) -> list[Section]:

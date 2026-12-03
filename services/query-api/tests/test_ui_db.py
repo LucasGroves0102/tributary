@@ -722,7 +722,7 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         "error", "warning", "kept_out", "coverage", "info"}
     assert {c["check"] for c in body["parser"]["checks"]} == {
         "invalid_key", "no_sections", "exhibit_unread", "missing_core_item", "missing_listed_item",
-        "duplicate_section", "empty_section"}
+        "text_between", "duplicate_section", "empty_section"}
     # 141: the public catalog's size, a count only, though query_api reads public_access only with
     # a user (Riley, test 10, finding 36: one company count everywhere)
     conn.execute("DELETE FROM authz.public_access")

@@ -195,6 +195,33 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
     assert catchup.parser(conn, per_run=20, version=11).done == 16
 
 
+def test_version_10_requeues_items_a_running_part_header_cut(conn):
+    """Migration 185 (h), rule 4: text between a 10-K's Part-less section and the next, of its
+    item's Part (ServiceNow's Item 1 ended at a "Part I" page header, 0001373715-26-000007), or
+    between two Part I sections of a 10-Q (Donegal's I-1 ended at "PART I. FINANCIAL
+    INFORMATION"), is due; a Part II heading after Item 4, or sections without text between
+    them, are not."""
+    for acc, form, rows in (
+            ("cut-k", "10-K", (("1", None, 7431, 9767), ("1A", "I", 58292, 140751))),
+            ("cut-q", "10-Q", (("I-1", "I", 3605, 3633), ("I-2", "I", 70451, 111286))),
+            ("part-ii-k", "10-K", (("4", None, 0, 100), ("5", "II", 200, 900))),
+            ("whole-k", "10-K", (("1", None, 0, 100), ("1A", "I", 100, 900)))):
+        conn.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
+            " '2026-02-01', 'd.htm', %s, '\\x00', 'x', 1, '2026-01-01')",
+            (acc, CO, form, f"https://e/{acc}"))
+        for key, part, start, end in rows:
+            conn.execute(
+                "INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
+                " parser_version, part, item, title, text, char_start, char_end) VALUES (%s, %s,"
+                " 'rust', 'rust-9', %s, %s, 'T', %s, %s, %s)",
+                (acc, key, part, key.removeprefix("I-"), TEXT, start, end))
+    r = catchup.parser(conn, per_run=20, version=10)
+    assert (r.done, r.behind) == (2, 0)
+    assert set(targets(conn)) == {"cut-k", "cut-q"}
+
+
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):
     doc(conn, "a", "2020-05-01")
     doc(conn, "b", "2021-05-01")

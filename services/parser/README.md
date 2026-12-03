@@ -40,7 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
-| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
 
 ## Run
 
@@ -176,6 +176,28 @@ Found by the final survey (2026-12-03), both changing what a filing's sections h
   one: that line is read, as before), "(D) Risk Factors" is one too, and a 20-F's titles join
   over lines as a 10-K's do, against `TITLES_20F` (the Form's titles and wordings seen over 100
   times: "Advisors", "Changes in..."). The newlines stay: they hold every stored offset.
+- Rule 4, running Part headers (the second re-survey, 2026-12-03). ServiceNow's body starts at
+  "Item 1. Business" (its Part I heading is over 50 characters before it, beyond rule 3's move back)
+  and each page repeats "Part I": with no Part current, rule 4 kept the first as Part I's heading
+  and it ended Item 1 after 2,336 characters, the 48,525 before Item 1A in no section, search or
+  peers by business. ResMed, Con Edison, Annaly, Corebridge and SCI lost their Business every year
+  (6-9 10-Ks a year since 2016); 10-Qs heading their statements "Item 1." then "PART I. FINANCIAL
+  INFORMATION" (Donegal, Gain) or their MD&A cut the same way, 1,241 of them. Until the body's first
+  kept Part heading the last Item heading implies its Part (a 10-Q's I; a 10-K's by number), and a
+  Part heading equal to it is a page header. On hermes 1,346 stored 10-Ks and 10-Qs have the shape
+  (about 22.6M characters in no section); on 100 random 10-Ks none changes, on 200 random 10-Qs 2
+  (a 30-character Part line joins the item before it), and 7 of the 8 cited documents gain their
+  text (AIM ImmunoTech's, cut by a cross-reference, by rule 20).
+- Rule 20, Part lines that read as a sentence (the same survey). Mosaic ImmunoEngineering's MD&A
+  wraps a line at "Part II, Item 1A. Risk Factors for a discussion of ... our business": kept as
+  Part II's heading, it ended MD&A after 1,650 characters and keyed Items 3 and 4 II-3 and II-4,
+  which rule 5 kept over Part II's own; "Part II of the SERENITY III study" ended BioXcel's
+  Business. In a 10-K or 10-Q a Part line whose text after the numeral starts with "of", or holds
+  "this", "our" or a double quotation mark, is no heading. Of 30 sampled documents with a core item
+  cut short, 15 are whole after it (9 more already whole in version 10); one 10-K set one word a
+  line (FirstBank) keeps a cross-reference's span as Item 1, by rule 5. On 250 random 10-Ks it
+  changes one (a "Part III of this Annual Report" line no longer ends Item 5), on 470 random 10-Qs
+  none. `text_between` (199) finds what is still cut short.
 
 Against the parser hermes runs: on 210 random stored documents 4 change, all fixed; on 100 sampled
 from the scope's 10-Ks and 10-Qs with a `missing_core_item` finding 15; on 14 10-Ks with a
@@ -276,9 +298,11 @@ The parity tests prove Python and Rust agree; these prove what they agree on is 
 it has a cross-reference index; a 10-Q without Part I items 1 and 2), `duplicate_section`,
 `empty_section` (nothing past the heading; a 10-K's reserved Item 6 isn't one), `no_sections` (a
 stored document a day old with no section of its own: its exhibits' are counted in the detail, 182)
-`exhibit_unread` (a stored exhibit with no section in a filing that has sections, 182) and
+`exhibit_unread` (a stored exhibit with no section in a filing that has sections, 182),
 `missing_listed_item` (an 8-K without a section for an item EDGAR's index lists for it, 9.01 aside,
-unless a section's title names it: 199; some filers' index lists an item their 8-K never names).
+unless a section's title names it: 199; some filers' index lists an item their 8-K never names) and
+`text_between` (a 10-K's or 10-Q's core item followed by over 5,000 characters in no section, over
+3 times its own: a Part line ended it, rules 4 and 20; 199, `invariants.text_between` its twin).
 Findings in `ops.section_findings` (keys and counts, never text), stamps in `ops.section_checks`; counts for ops_reader in
 `ops.parser_quality_summary` and on the public status page. `filing_parser/invariants.py` holds the
 same rules for the tests (`test_invariants.py` checks they are the migration's), run over every real

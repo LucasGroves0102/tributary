@@ -482,6 +482,7 @@ const PARSER_MEANING: Record<string, string> = {
   exhibit_unread: "An exhibit of a filing, such as its press release, that couldn't be read into a section",
   missing_core_item: "A 10-K without Item 1, 1A, 7 or 8, or a 10-Q without Part I Items 1 and 2",
   missing_listed_item: "An 8-K without a section for an item EDGAR's index lists for it (some filers' index names an item their 8-K doesn't have)",
+  text_between: "A 10-K or 10-Q item that ends early, the text after it in no section (a page header or cross-reference read as a Part heading)",
   duplicate_section: "The same text under two items",
   empty_section: "An item with nothing past its heading",
 };

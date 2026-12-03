@@ -27,6 +27,15 @@
 -- its reads took 18.7 s on hermes, about 5,700 finding rows and 6,135 section_checks rows
 -- written), and section-index checks every filing parsed from now on.
 --
+-- text_between (warning; the second re-survey, 2026-12-03): a 10-K's or 10-Q's core item (1, 1A, 7
+-- and 8; I-1 and I-2) followed by text in no section, over 5,000 characters and over 3 times the
+-- item's own. Parser rules 4 and 20 (185) were found this way: a Part line (a running page header,
+-- a cross-reference) ended ServiceNow's Item 1 after 2,336 characters and 48,525 were in no
+-- section, search or peers. Detail: the items and the characters, no text. On hermes it fires on
+-- 599 stored documents (254 10-Ks, 345 10-Qs; 60 filed in 2026) under the parser they were stored
+-- with; every one is in 185's scope (i), so the re-parse re-reads them, and the owner checks those
+-- still firing once after it (write-up), as for missing_listed_item.
+--
 -- Locks on hermes: CREATE OR REPLACE of a function and a view (catalog only). No backout guards
 -- ops.check_sections. Undo: 182's ops.check_sections and view.
 
@@ -150,6 +159,33 @@ BEGIN
                                 AND strpos(x.title, i.item) > 0)
         ) m
         WHERE d.form LIKE '8-K%' AND m.missing IS NOT NULL
+        UNION ALL
+        -- 199 (the second re-survey): a 10-K's or 10-Q's core item followed by text in no
+        -- section, over 5,000 characters and over 3 times the item's own (a Part line ended it:
+        -- parser rules 4 and 20); the served parser's rows (rust's when it has any). Detail: the
+        -- items and the characters left out, no text (invariants.py text_between, its twin).
+        SELECT g.accession_no, 'text_between', 'warning',
+               jsonb_build_object('keys', array_agg(g.section_key ORDER BY g.char_start),
+                                  'characters', sum(g.gap))
+        FROM (SELECT x.accession_no, d.form, x.section_key, x.char_start,
+                     x.char_end - x.char_start AS chars,
+                     lead(x.char_start) OVER w - x.char_end AS gap
+              FROM silver.filing_sections x
+              JOIN docs d ON d.accession_no = x.accession_no
+              JOIN (SELECT y.accession_no,
+                           CASE WHEN bool_or(y.parser = 'rust') THEN 'rust' ELSE 'python' END
+                               AS parser
+                    FROM silver.filing_sections y
+                    JOIN docs e ON e.accession_no = y.accession_no
+                    GROUP BY y.accession_no) p ON p.accession_no = x.accession_no
+                                              AND p.parser = x.parser
+              WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%')
+                AND x.section_key NOT LIKE 'EX-%'
+              WINDOW w AS (PARTITION BY x.accession_no ORDER BY x.char_start)) g
+        WHERE g.gap > 5000 AND g.gap > 3 * g.chars
+          AND g.section_key = ANY(CASE WHEN g.form LIKE '10-K%' THEN ARRAY['1', '1A', '7', '8']
+                                       ELSE ARRAY['I-1', 'I-2'] END)
+        GROUP BY g.accession_no
     )
     INSERT INTO ops.section_findings (accession_no, check_name, severity, detail)
     SELECT accession_no, check_name, severity, detail FROM findings
@@ -179,7 +215,7 @@ SELECT ch.check_name, ch.severity, count(f.accession_no) AS documents,
        (SELECT max(checked_at) FROM ops.section_checks) AS last_checked_at
 FROM (VALUES ('invalid_key', 'error'), ('no_sections', 'error'), ('exhibit_unread', 'error'),
              ('missing_core_item', 'warning'), ('missing_listed_item', 'warning'),
-             ('duplicate_section', 'warning'),
+             ('text_between', 'warning'), ('duplicate_section', 'warning'),
              ('empty_section', 'info')) ch(check_name, severity)
 LEFT JOIN ops.section_findings f ON f.check_name = ch.check_name
 GROUP BY ch.check_name, ch.severity;

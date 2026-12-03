@@ -1755,6 +1755,21 @@ of HTML): about 23,600 documents in all, 7.9 hours. Their section rows rewritten
 about 0.6 GB) and about 3,200 characters gained by an 8-K that changes (about 31M characters, 0.07
 GB).
 
+Rules 4 and 20 (the second re-survey, 2026-12-03): Part lines that ended an item. A running page
+header naming the Part of the items before any Part heading (ServiceNow's "Part I" inside Item 1,
+whose body starts at "Item 1. Business") was kept as Part I's heading; and a Part line that reads
+as a sentence ("Part II, Item 1A. Risk Factors for a discussion of ... our business", "Part II of
+the SERENITY III study") set a Part, so MD&A or Business ended there and a 10-Q's Items 3 and 4
+read II-3 and II-4. Until the body's first kept Part heading the last item implies its Part, and
+a Part line whose text starts with "of" or holds "this", "our" or a double quotation mark is no
+heading (services/parser README). The scope adds (h) a 10-Q with text between two Part I sections
+or a 10-K between a Part-less section and the next of its item's Part (1,346: every document the
+samples change by rule 4, and 7 of the 8 cited), (i) over 2,000 characters between two of a 10-K's
+or 10-Q's sections (2,211) and (j) a 10-Q whose II-3 or II-4 comes before its II-1 (381): every
+rule-20 change of the samples. Together 3,327 documents (9.9 GB of HTML; selection 14 s), about
+27,000 in all, 9 hours; their section rows rewritten (755M characters, about 1.7 GB) and at most
+the 114M characters they now leave between sections gained (0.25 GB).
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of
@@ -2070,6 +2085,17 @@ check on 8-Ks alone. 185's scope (g) holds every 8-K it fires on, so the re-pars
 whose sections change; the owner checks the stored ones once after the deploy (one statement over
 the 6,135 8-Ks without a section for a listed item: 18.7 s of reads on hermes, about 5,700 finding
 rows and 6,135 `ops.section_checks` rows written).
+
+`text_between` (warning; the second re-survey): a 10-K's or 10-Q's core item (1, 1A, 7, 8; I-1,
+I-2) followed by text in no section, over 5,000 characters and over 3 times the item's own, on the
+served parser's rows. A Part line ended it: ServiceNow's "Part I" page header ended Item 1 after
+2,336 characters and 48,525 were in no section, search or peers (parser rules 4 and 20, 185). No
+check looked between sections: `missing_core_item` sees the key, and a cut item still has one.
+Detail: the items and the characters, never text. On hermes it fires on 599 stored documents (254
+10-Ks, 345 10-Qs; 60 filed in 2026) under the parser they were stored with, every one in 185's scope
+(i). A re-parse that changes nothing keeps `parsed_at` and is not re-checked, so after the re-parse
+the owner checks those still cut once, as for `missing_listed_item` (599 documents today; the
+selection over the 10-K and 10-Q sections takes 6 s on hermes).
 
 ### 200_segment_year.sql
 

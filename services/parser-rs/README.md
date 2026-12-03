@@ -160,6 +160,13 @@ three more lines of at most `JOINED_3D` (20) characters, `wanted_titles` reads `
 (item, wording) pairs, the same list as sections.py and migration 185's scope. Tests on Tian'an
 Technology's recorded 20-F; `fuzz.py` has the tokens.
 
+Rules 4 and 20 (2026-12-03, version 10 still): `body_from` takes, until the body's first kept Part
+heading, the Part the last item implies (`part_of_10k_item` for a 10-K; Part I for a 10-Q) and
+skips a Part heading equal to it, setting it; `sentence` (with `has_word`, ASCII-only boundaries
+and case, as sections.py's `_sentence`) marks a Part line that reads as a sentence, dropped from a
+10-K's or 10-Q's `headings` before rule 3. Tests on ServiceNow's, Donegal's and Mosaic
+ImmunoEngineering's recorded filings (`fixtures/contents/`); `fuzz.py` has their tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.

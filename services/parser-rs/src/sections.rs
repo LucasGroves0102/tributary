@@ -123,6 +123,7 @@ struct Heading {
     span: usize,
     title_part: Option<&'static str>, // rule 9 title heading: the Part its title belongs to
     xref: bool,       // Part heading followed by ",": "Part I, Item 2" (rule 9 ignores it)
+    sentence: bool,   // rule 20: a Part line that reads as a sentence
     title_end: usize, // rule 10: byte offset where the title's line ends ('\n' or the text's end)
     sub: bool,        // rule 12a: an item number followed by ".<letter>" ("Item 3.D")
 }
@@ -132,6 +133,9 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         return whole(text, form); // rule 13
     }
     let mut headings = headings(text);
+    if form.starts_with("10-K") || form.starts_with("10-Q") {
+        headings.retain(|h| !h.sentence); // rule 20
+    }
     if form.starts_with("8-K") {
         headings.retain(|h| !xref_8k(h)); // rule 19
     }
@@ -480,6 +484,7 @@ fn split_3d(text: &str, sections: &mut Vec<Section>, ranges: &[(usize, usize)], 
                 span: 0,
                 title_part: None,
                 xref: false,
+                sentence: false,
                 title_end: p + line.len(),
                 sub: false,
             };
@@ -667,6 +672,7 @@ fn headings(text: &str) -> Vec<Heading> {
                 span: 0,
                 title_part: None,
                 xref: m.rest.starts_with(','),
+                sentence: sentence(m.rest),
                 title_end: 0,
                 sub: false,
             },
@@ -711,6 +717,7 @@ fn item_heading(
         span: 0,
         title_part: None,
         xref: false,
+        sentence: false,
         title_end,
         sub,
     }
@@ -760,6 +767,7 @@ fn unread_headings(text: &str, form: &str) -> Vec<Heading> {
                 span: 0,
                 title_part: None,
                 xref: false,
+                sentence: false,
                 title_end: start + end,
                 sub: false,
             });
@@ -1102,6 +1110,25 @@ fn match_heading(s: &str) -> Option<HeadingMatch<'_>> {
     })
 }
 
+/// Rule 20: a Part line's text after its numeral reads as a sentence: it starts with the word
+/// "of", or holds "this" or "our" (any case) or a double quotation mark.
+fn sentence(rest: &str) -> bool {
+    let word_end = |r: &str| !r.starts_with(|c: char| c.is_ascii_alphanumeric());
+    let of = rest.strip_prefix("of").is_some_and(word_end);
+    let quoted = rest.contains(['\u{201c}', '\u{201d}', '"']);
+    of || quoted || has_word(rest, "this") || has_word(rest, "our")
+}
+
+/// Rule 20: `word` (ASCII letters, any case) not between ASCII letters or digits.
+fn has_word(s: &str, word: &str) -> bool {
+    let bytes = s.as_bytes();
+    bytes.windows(word.len()).enumerate().any(|(i, w)| {
+        w.eq_ignore_ascii_case(word.as_bytes())
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+            && bytes.get(i + word.len()).is_none_or(|b| !b.is_ascii_alphanumeric())
+    })
+}
+
 /// Rule 12a: `\.[A-Za-z](?!\w)` at the start of `s`.
 fn sub_item(s: &str) -> bool {
     let mut chars = s.chars();
@@ -1267,8 +1294,13 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
     let mut body: Vec<Heading> = Vec::new();
     let mut part: Option<String> = None;
     let mut current: Option<(String, String)> = None; // key and inline title
+    let mut implied: Option<String> = None; // the Part the items before any Part heading imply
     for mut h in headings.drain(start..) {
         let Some(item) = h.item.clone() else {
+            if part.is_none() && h.part.is_some() && h.part == implied {
+                part = h.part.clone(); // a page header naming the items' Part
+                continue;
+            }
             if h.part == part || (h.xref && earlier(h.part.as_deref(), part.as_deref())) {
                 continue;
             }
@@ -1292,9 +1324,29 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
             continue;
         }
         current = Some((h.key.clone(), h.inline_title.clone()));
+        if part.is_none() {
+            implied = h.part.clone().or_else(|| part_of_10k_item(form, &item));
+        }
         body.push(h);
     }
     body
+}
+
+/// Rule 4: the Part a 10-K's item number belongs to (1-4 I, 5-9 II, 10-14 III, 15-16 IV).
+fn part_of_10k_item(form: &str, item: &str) -> Option<String> {
+    let digits: String = item.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if !form.starts_with("10-K") || digits.is_empty() {
+        return None;
+    }
+    let n: u64 = digits.parse().ok()?;
+    let part = match n {
+        1..=4 => "I",
+        5..=9 => "II",
+        10..=14 => "III",
+        15..=16 => "IV",
+        _ => return None,
+    };
+    Some(part.to_string())
 }
 
 /// Rule 4: whether Part `a` comes before Part `b` (Parts run I, II, III, IV).
@@ -1333,6 +1385,7 @@ fn title_headings(text: &str, form: &str) -> Vec<Heading> {
             span: 0,
             title_part: Some(part),
             xref: false,
+            sentence: false,
             title_end: start + line.len(),
             sub: false,
         });

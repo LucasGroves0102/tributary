@@ -141,7 +141,14 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "Item 2.\nManagement's Discussion\nConsolidated Financial Highlights\n4\nItem 3. Risk\n"
         "Part II\nItem 1. Legal\nItem 3. Defaults\n",
         "\nCONSOLIDATED BALANCE SHEETS\n", "\nConsolidated financial highlights (unaudited)\n",
-        "\nItem 3. Quantitative\n", "\nPart II\nItem 1. Legal Proceedings\n", "\nOperations\n"]
+        "\nItem 3. Quantitative\n", "\nPart II\nItem 1. Legal Proceedings\n", "\nOperations\n",
+        # rule 4: a page header naming the Part of the items before any Part heading; rule 20:
+        # Part lines that read as a sentence (and headings that stay)
+        "\nItem 1. Business\nPart I\nItem 1A.\n", "\nItem 9A\nPart II\n", "\nItem 15\nPART IV\n",
+        "\nPart II, Item 1A of this Quarterly Report\n", "\nPart II of the study\n",
+        "\nPart I Our\n", "\nPart III, “Item 10”\n", "\nPart II \"x\"\n", "\nPart I ofthis\n",
+        "\nPart II—THIS\n", "\nPart IV: of\n", "\npart Ii other information\n", "\nPart I x7our\n",
+        "\nPart II ours\n", "\nPart I ﬀ this\n", "\nPart II, OTHER INFORMATION\n"]
 BYTES = [b"\xff", b"\x80", b"\xe2\x80", b"\xc3\xa9"]
 RARE = [b"\x0c", b"\x01", b"&#12;", b"&#xFFFE;", b"\xef\xbf\xbe"]  # lxml rejects them in tails
 PREFIXES = [b"", b"<?xml version='1.0' encoding='ASCII'?>", b"<html>", b"<!DOCTYPE html>",

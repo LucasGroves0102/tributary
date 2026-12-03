@@ -379,6 +379,81 @@ fn a_10q_contents_before_any_part_heading_are_part_i() {
     assert_eq!((mdna.char_start, len), (61055, 32014));
 }
 
+/// Rule 4 (sections.py's test_a_page_header_naming_the_items_part_ends_no_item).
+#[test]
+fn a_page_header_naming_the_items_part_ends_no_item() {
+    let sections = contents("now-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, risks) = (&sections[0], &sections[1]);
+    let len = business.text.chars().count();
+    assert_eq!((business.char_start, len, risks.char_start), (7431, 50860, 58292));
+    let header = "2025 Annual Report 1\nTable of Contents\nPart I\nimplementing AI-enabled";
+    assert!(business.text.contains(header));
+    let sections = contents("dgica-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let len = statements.text.chars().count();
+    assert_eq!((statements.char_start, len, mdna.char_start), (3605, 66845, 70451));
+    assert!(statements.text.starts_with("Item 1.\nFinancial Statements\nPART I. FINANCIAL"));
+}
+
+/// Rule 20 (sections.py's test_a_part_line_that_reads_as_a_sentence_is_no_heading).
+#[test]
+fn a_part_line_that_reads_as_a_sentence_is_no_heading() {
+    let sections = contents("cpmv-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let mdna = &sections[1];
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (46132, 16369));
+    assert!(mdna.text.contains("Please see\nPart II, Item 1A. Risk Factors for a discussion"));
+    assert!(sections[2].text.starts_with("Item 3.\nQuantitative and Qualitative Disclosures"));
+    let text = [
+        "PART I, FINANCIAL INFORMATION",
+        "Item 2. MD&A",
+        &"We grew. ".repeat(20),
+        "Part II of the SERENITY III study was designed to test the dose.",
+        "part Ii other information",
+        "Item 1. Legal Proceedings",
+        &"None. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    assert_eq!(keys(&sections), ["I-2", "II-1"]);
+    assert!(sections[0].text.contains("SERENITY"));
+}
+
+#[test]
+fn a_later_part_heading_still_ends_the_items_before_any_part() {
+    let text = [
+        "Item 1. Business",
+        "Item 7. MD&A",
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "PART I",
+        &"More selling. ".repeat(20),
+        "PART II",
+        "Item 7. MD&A",
+        &"Revenue grew. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let got: Vec<(&str, Option<&str>)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.part.as_deref()))
+        .collect();
+    assert_eq!(got, [("1", None), ("7", Some("II"))]);
+    assert!(sections[0].text.contains("More selling.") && !sections[0].text.contains("PART II"));
+}
+
 #[test]
 fn a_10k_statements_headed_item_1_stay_in_item_8() {
     let sections = contents("blue-line-10-K", "10-K");
