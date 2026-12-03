@@ -36,14 +36,14 @@
     "checks": {
       "absent": 1,
       "adjusted": 70,
-      "annual": 791,
-      "annual_per_share": 70,
+      "annual": 790,
+      "annual_per_share": 69,
       "annual_silver": 18,
-      "differs": 7
+      "differs": 9
     },
     "hand_checked": 21,
     "readme": "tests/golden/README.md",
-    "commit": "fadf50f",
-    "committed": "2026-11-16"
+    "commit": "0af6767",
+    "committed": "2026-12-02"
   }
 }
