@@ -2430,3 +2430,25 @@ America Movil), and counting TTM rows as figures the 20-F filers whose quarters 
 Keeping each period in the currency it was filed in, never two in one comparison (a TTM, a growth
 rate, a derived fiscal Q4 across the change), is a gold rule change and a rebuild of those
 companies: the owner's call, with its scope in the write-up.
+
+### 213_re_registrations.sql
+
+A `re_registration` gap tells a reader that a company's figures start at its 8-K12B or 8-K12G3
+because its earlier reports are under the registration it succeeded, which isn't linked here
+(`re_registrations.csv` links them with evidence). 076 to 212 read one from any 8-K12 the company's
+CIKs filed after mid-2009 whose company's first quarter came no earlier than 400 days before it. On
+hermes 24 of its 49 rows were not that. In 20 the CIK that moved had filed its own 10-Ks, 10-Qs,
+20-Fs or 40-Fs before: HCA, Seagate, TE Connectivity, Willis and OSI, whose figures start with
+XBRL; SPACs (DraftKings, PLAYSTUDIOS, Firy, Inflection Point), whose earlier reports are the SPAC's;
+Diversified Energy, Nova Minerals and Etoiles, 20-F filers that moved to 10-Ks under the same CIK.
+In the rest the figures start years after the move (Obsidian Energy's 2011 move, figures from 2016:
+a 40-F filer's quarters). And it missed real ones: a successor's first annual report gives two or
+three years of comparatives, more than 400 days, and a 20-F or 40-F filer has no quarters at all,
+so Bunge (Bunge Ltd's 8-K12G3, 2023), Restaurant Brands (Burger King Worldwide, 2014), Ovintiv
+(Encana, 2020), Hess Midstream, Evergy, LivaNova, Anheuser-Busch InBev and AngloGold Ashanti had
+no row.
+
+Now the figures, quarter or TTM (`figs.first_flow`, 212), start between 1,100 days before the move
+and 400 days after it (the successor's own first reports and their comparatives), and the CIK
+that moved filed no 10-K, 10-Q, 20-F or 40-F before it; `figures_from` is that first flow. On
+hermes 49 rows become 47: 24 go, 22 come. The function reads in 27 s inline.

@@ -85,27 +85,57 @@ def test_figures_behind_the_latest_report(listed):
     assert found(listed)[(NVDA, "figures_behind")][:2] == ("trust", "out_of_scope")
 
 
+def first_flow(conn, company_id):
+    """The company's first flow, a quarter or a TTM row (213's figs.first_flow)."""
+    return conn.execute(
+        "SELECT least((SELECT min(period_end) FROM gold.quarterly_financials"
+        "              WHERE company_id = %(c)s"
+        "                AND metric IN ('revenue', 'net_income', 'operating_cash_flow')),"
+        "             (SELECT min(period_end) FROM gold.derived_financials"
+        "              WHERE company_id = %(c)s AND span = 'ttm'"
+        "                AND metric IN ('revenue', 'net_income', 'operating_cash_flow')))",
+        {"c": company_id}).fetchone()[0]
+
+
 def test_an_unlinked_re_registration_and_its_history(listed):
-    first, _ = first_and_last(listed, COST)
-    moved = max(first + timedelta(days=100), date(2010, 1, 4))
+    """An 8-K12B whose registration filed no report before it, with the figures starting in the
+    successor's own first reports: its earlier reports are under the registration it succeeded,
+    unlinked. 213: not when its own registration filed reports before (HCA's, a SPAC's), nor when
+    the figures start long after the move or reach back past its comparatives."""
+    flow = first_flow(listed, COST)
+    moved = flow + timedelta(days=100)
     filing(listed, COST, "0000909832-99-000001", "8-K12B", moved)
-    filing(listed, COST, "0000909832-99-000002", "10-K", date(2009, 11, 1))  # XBRL era starts
     gaps = found(listed)
     assert gaps[(COST, "re_registration")][:2] == ("unlinked", "fixable")
     assert gaps[(COST, "re_registration")][2]["moved_on"] == str(moved)
-    assert gaps[(COST, "history_short")][:2] == ("re_registration", "fixable")
+    assert gaps[(COST, "re_registration")][2]["figures_from"] == str(flow)
+    # a 10-K its own registration filed before the move: its earlier reports are its own
+    filing(listed, COST, "0000909832-99-000002", "10-K", date(2009, 11, 1))  # XBRL era starts
+    gaps = found(listed)
+    assert (COST, "re_registration") not in gaps
+    assert gaps[(COST, "history_short")][0] != "re_registration"
+    assert gaps[(COST, "history_short")][1] == "fixable"
     # 165: at a commodity pool the short history is out of scope
     listed.execute("UPDATE silver.companies SET sic = '6221' WHERE company_id = %s", (COST,))
     assert found(listed)[(COST, "history_short")][:2] == ("trust", "out_of_scope")
     listed.execute("UPDATE silver.companies SET sic = '5331' WHERE company_id = %s", (COST,))
+    listed.execute("DELETE FROM bronze.submission_filings"
+                   " WHERE accession_no = '0000909832-99-000002'")
+    assert (COST, "re_registration") in found(listed)
+    # figures that start long after the move, or reach back past three years of comparatives
+    for days in (-500, 1200):
+        listed.execute("UPDATE bronze.submission_filings SET filing_date = %s"
+                       " WHERE accession_no = '0000909832-99-000001'",
+                       (flow + timedelta(days=days),))
+        assert (COST, "re_registration") not in found(listed)
+    listed.execute("UPDATE bronze.submission_filings SET filing_date = %s"
+                   " WHERE accession_no = '0000909832-99-000001'", (moved,))
     # the predecessor linked: its CIK reported up to the move
     listed.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES ('0009000009', %s)",
                    (COST,))
     filing(listed, "0009000009", "0009000009-09-000001", "10-Q", moved - timedelta(days=30))
     gaps = found(listed)
     assert (COST, "re_registration") not in gaps
-    assert gaps[(COST, "history_short")][0] != "re_registration"
-
 
 def test_a_change_of_reporting_currency_cuts_the_history_short(listed, fixtures_dir):
     """212: EDAP TMS's companyfacts as stored on hermes (fetched 2026-11-06; the mapped tags, every

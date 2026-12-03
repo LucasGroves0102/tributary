@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`coverage_213.sql`](coverage_213.sql) | 213: `ops.coverage_found` back to 212's body (a re_registration gap read from any 8-K12 whose company's first quarter is no earlier than 400 days before it: HCA's, Seagate's and SPACs' own earlier reports read as unlinked, Bunge's and Restaurant Brands' predecessors missed). Same signature: no other image needed. Tested: 213 then this, the function equal to 212's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
 | [`coverage_212.sql`](coverage_212.sql) | 212: `ops.coverage_found` back to 201's body (a company that changed its reporting currency has no `history_short` row: its periods before the change left out of gold with no reason given). Same signature: no other image needed. Tested: 212 then this, the function equal to 201's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
 | [`share_classes_209.sql`](share_classes_209.sql) | 209: `gold.best_facts` back to 198's body (a share count of 0 read for a day a filing has shares weighted to: an empty class's count, Community West's "none issued" non-voting stock). The rules version stays 209: list the companies built at 209 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 209 then this, `best_facts` equal to 198's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`reading_207.sql`](reading_207.sql) | 207: `gold.reading` back to 155's body (an amount in another currency reads `other_currency` before its age again: an old or stale one shown, undated, as the company's figure). The screener's readings keep giving each figure's unit (additive). Same signature: no other image needed. Tested: 207 then this, the function equal to 155's | none (readings are computed when read) |
@@ -52,39 +53,40 @@ in the order they run ([Order](#order)), the two independent groups last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `coverage_212.sql`
-2. `share_classes_209.sql`
-3. `reading_207.sql`
-4. `roe_202.sql`
-5. `coverage_201.sql`
-6. `balance_sheet_198.sql`
-7. `cash_194.sql`
-8. `cet1_193.sql`
-9. `share_counts_184.sql`
-10. `coverage_180.sql`
-11. `picks_177.sql`
-12. `share_scales_176.sql`
-13. `year_basis_172.sql`
-14. `release_figures_165.sql`
-15. `analyst_fixes_155.sql`
-16. `point_in_time_085.sql`
-17. `revenue_fallbacks_080.sql`
-18. `screener_figures_078.sql`
-19. `net_income_077.sql`
-20. `readings_069.sql`
-21. `revenue_part_064.sql`
-22. `rebuild_speed_063.sql`
-23. `currency_speed_061.sql`
-24. `annual_currency_060.sql`
-25. `banks_058.sql`
-26. `currency_readings_057.sql`
-27. `ifrs_currencies_056.sql`
-28. `filing_xbrl_facts_055.sql`
-29. `filers_debt_050.sql`
-30. `kpis_049.sql`
-31. `bank_metrics_048.sql`
-32. `interest_expense_043.sql`
-33. `gold_rules_038_041.sql`
+1. `coverage_213.sql`
+2. `coverage_212.sql`
+3. `share_classes_209.sql`
+4. `reading_207.sql`
+5. `roe_202.sql`
+6. `coverage_201.sql`
+7. `balance_sheet_198.sql`
+8. `cash_194.sql`
+9. `cet1_193.sql`
+10. `share_counts_184.sql`
+11. `coverage_180.sql`
+12. `picks_177.sql`
+13. `share_scales_176.sql`
+14. `year_basis_172.sql`
+15. `release_figures_165.sql`
+16. `analyst_fixes_155.sql`
+17. `point_in_time_085.sql`
+18. `revenue_fallbacks_080.sql`
+19. `screener_figures_078.sql`
+20. `net_income_077.sql`
+21. `readings_069.sql`
+22. `revenue_part_064.sql`
+23. `rebuild_speed_063.sql`
+24. `currency_speed_061.sql`
+25. `annual_currency_060.sql`
+26. `banks_058.sql`
+27. `currency_readings_057.sql`
+28. `ifrs_currencies_056.sql`
+29. `filing_xbrl_facts_055.sql`
+30. `filers_debt_050.sql`
+31. `kpis_049.sql`
+32. `bank_metrics_048.sql`
+33. `interest_expense_043.sql`
+34. `gold_rules_038_041.sql`
 
 The checks since 072 (`ops.check_financials`, last 203's; `ops.check_segments`, last 200's) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
