@@ -12,8 +12,10 @@ finished.
 
 `insiders-catchup` (doc-fetcher image, `doc-fetcher-insiders`, migration 059) runs daily at 08:45,
 after the nightly `submissions` load, and is not suspended: the same command as `insiders-backfill`
-over the last 7 days (`INSIDERS_DAYS`), so an insider filing the live doc-fetcher missed (an outage,
-a feed gap) is stored the next morning. Filings kept as failed in `ops.insider_queue` (gone, no XML,
+over the last 90 days (`INSIDERS_DAYS`, the backfill's window since 192), at most 5,000 filings a run
+(`INSIDERS_LIMIT`), so an insider filing the live doc-fetcher missed (an outage, a feed gap) is
+stored the next morning, and so are the last 90 days of a company that became operating after the
+one-off backfill. Filings kept as failed in `ops.insider_queue` (gone, no XML,
 refused by Postgres) are left by the live queue and retaken once a run, after every filing never
 tried, while they are inside the run's window. `insiders-backfill` has a 17 h deadline (a 90-day run
 is 2 h with the bulk class idle, up to ~15 h beside the document crawl); one cut off loses nothing,

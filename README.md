@@ -47,8 +47,8 @@ with its measurements.
   accepted after the market close (up to 17:30 New York) counts as known that day, and the company
   list and sectors are today's; both are on the list to fix before this backs a trading backtest.
   One company as of a day is exact for every company (replayed at read time where its history isn't
-  built); restatement marks and as-of screens read the stored history, built so far for 3,175
-  companies, the rest rebuilding in the background (2026-11-28).
+  built); restatement marks and as-of screens read the stored history, built for all 8,142
+  companies (2026-12-02); a change to gold's rules rebuilds it in the background.
 - **Bring your own data.** Upload a CSV of your own figures by company and date (checked before
   anything is stored, companies matched exactly by ticker or CIK, each row known from its
   publication date or the upload day); formulas, charts and the company page read it beside
