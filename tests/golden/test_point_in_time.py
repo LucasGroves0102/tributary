@@ -335,7 +335,14 @@ def test_financials_as_of_a_day_and_the_original_beside_the_restated(gold):
     assert row["original"]["kind"] == "same_line"
     assert Decimal(str(row["original"]["value"])) == -92282000
     assert row["original"]["filed"] == "2025-03-10"
-    assert next(r for r in body["rows"] if r["period_end"] == "2025-10-31")["original"] is None
+    # the fixture's payload of 2026-11-24 (re-trimmed 2026-12-03) holds the FY2027 10-Qs that
+    # restated every FY2026 quarter: Q3's first filing is the original; Q3 FY2025, given the same
+    # value by both its filings, has none
+    q3 = next(r for r in body["rows"] if r["period_end"] == "2025-10-31")
+    assert Decimal(str(q3["value"])) == -26776000
+    assert (Decimal(str(q3["original"]["value"])), q3["original"]["accession_no"],
+            q3["original"]["filed"]) == (-33997000, "0001535527-25-000033", "2025-12-03")
+    assert next(r for r in body["rows"] if r["period_end"] == "2024-10-31")["original"] is None
     assert call(gold, path, as_of="2026-11-17").status_code == 422  # after today
     assert call(gold, path, as_of="2008-12-31").status_code == 422  # before XBRL
 
