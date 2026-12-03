@@ -301,9 +301,13 @@ export function epsStat(rows: FinancialRow[] | null | undefined, quarter: KeySta
   const parts = ttm
     ? r.derivation!.inputs.map((i) => `${i.role} ${fmt("eps", Number(i.value), currency)}${i.derived ? " (derived)" : ""}`).join(", ")
     : null;
+  // twelve months ending before the company's latest quarter aren't its current twelve months: Exxon's
+  // newest TTM was Sep 30, 2014 (no Q4 could be derived after it), shown as current until 2026-12-02
+  const behind = ttm && !!quarter.periodEnd && r.period_end < quarter.periodEnd;
   return {
-    ...base, value: v, source, periodEnd: r.period_end, text: fmt("eps", v, currency),
-    period: ttm ? `TTM to ${day(r.period_end, true)}` : `year to ${day(r.period_end, true)}`,
+    ...base, value: v, source, periodEnd: r.period_end, text: fmt("eps", v, currency), old: behind,
+    period: behind ? `not reported since ${day(r.period_end, true)}`
+      : ttm ? `TTM to ${day(r.period_end, true)}` : `year to ${day(r.period_end, true)}`,
     title: `EPS (diluted), ${ttm ? "the twelve months" : "the year"} to ${day(r.period_end, true)}. ` +
       (parts ? `Its quarters: ${parts}. ` : "") +
       `Source: ${r.citation.form} filed ${day(r.citation.filed, true)}, ${r.citation.accession_no}.`,

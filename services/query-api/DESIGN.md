@@ -392,6 +392,10 @@ the 10-K's per-share facts (036) and its restatement findings, under RLS after `
   by the year's EPS x shares / net income when preferred dividends make that more than 1% (beyond the
   filed EPS's rounding) from 1 (JPMorgan's Q4 2024: $4.79 against the reported $4.81). Kept only when
   the shares are within 25% of the year's and EPS within max($0.03, 15%) of the year less nine months.
+  A filer whose diluted EPS equals its basic EPS for the year and each of Q1-Q3 may tag no diluted
+  share count (Exxon since 2014): its basic counts stand in for diluted EPS's Q4 (said in the
+  derivation's note), and no diluted share count is made from them. Without it Exxon had no TTM
+  diluted EPS after 2014-09-30 (2026-12-02; 93 companies had basic counts to use).
 - **TTM, derived** (`ttm_eps`, `ttm_shares`): EPS = the four quarters' EPS added (the market
   convention), shares = their day-weighted average; four quarters in a row, 350-380 days.
 - On hermes (2026-11-15) the split notes establish 1,603 splits at 1,061 companies (1,298 reverse; 1,234

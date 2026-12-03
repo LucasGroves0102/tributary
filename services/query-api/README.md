@@ -255,7 +255,8 @@ sectors and co-registrants: [DESIGN.md](DESIGN.md#screener).
 
 `GET /v1/companies/{id}/per-share` (`per_share.py`, its docstring is the spec) is the one
 per-share pipeline the Statements tab reads. Split-adjusted by default (each row keeps `as_filed`
-and the `splits` applied); fiscal Q4 and TTM are derived and labelled (`derivation`);
+and the `splits` applied); fiscal Q4 and TTM are derived and labelled (`derivation`; diluted EPS's
+Q4 from basic shares where a filer tags no diluted count and its diluted EPS is its basic);
 `shares=as_filed` reads each period as its own filing stated it (140). Gold and
 `/financials` keep every per-share figure as filed. `/annual-per-share` stays (the 10-K's own
 figures; MCP's tools read it). Rules: [DESIGN.md](DESIGN.md#per-share-figures-on-one-share-basis).

@@ -37,7 +37,13 @@ filing to state that quarter), the 10-K's own per-share facts by fiscal year (go
    (JPMorgan's 97%); else 1. Needs the year's Q1-Q3 shares, the 10-K's shares and EPS for the
    year (its end within 7 days of Q4's), and gold's four quarters of net income. Kept only when
    shares Q4 is within 25% of the year's and EPS Q4 within max($0.03, 15%) of the year's EPS less
-   Q1-Q3's (else the inputs don't describe one share count).
+   Q1-Q3's (else the inputs don't describe one share count). A filer whose diluted EPS is its basic
+   EPS may tag no diluted share count (Exxon since 2014: EarningsPerShareDiluted equal to Basic,
+   no WeightedAverageNumberOfDilutedSharesOutstanding): where diluted shares are missing for the
+   year or any of Q1-Q3 and diluted EPS equals basic EPS for the year and each of Q1-Q3, the basic
+   counts stand in for diluted EPS's Q4 (its derivation's inputs and note say so), and no diluted
+   share count is made from them. Until 2026-12-02 Exxon had no TTM diluted EPS after 2014-09-30,
+   which the Overview showed as its twelve-month EPS.
 4. TTM (derived; market convention): EPS = the four quarters' EPS added (derived Q4s included);
    weighted shares = the four quarters' day-weighted average. Four quarters in a row (each starting
    within 7 days of the last one's end), 350-380 days in all.
@@ -328,6 +334,11 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
     nis = [q.get(("net_income", fy, i)) for i in (1, 2, 3)]
     year_shares = _year_of(annual.get(shares_metric, []), ni4.end)
     year_eps = _year_of(annual.get(eps_metric, []), ni4.end)
+    basic_shares = eps_metric == "eps_diluted" and (None in firsts or year_shares is None) \
+        and _diluted_is_basic(fy, q, annual, ni4.end, eps3, year_eps)
+    if basic_shares:
+        firsts = [q.get(("weighted_shares_basic", fy, i)) for i in (1, 2, 3)]
+        year_shares = _year_of(annual.get("weighted_shares_basic", []), ni4.end)
     if None in firsts or None in eps3 or None in nis or year_shares is None or year_eps is None:
         return []
     if basis == "as_filed" and len({f.key for f in (*firsts, *eps3, year_shares, year_eps)}) > 1:
@@ -365,6 +376,17 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
         f"{(common * 100).quantize(Decimal('0.1'))}% of its net income")
     # its share basis: as filed, the one all its inputs share; adjusted, today's
     key = year_shares.key if basis == "as_filed" else Decimal(1)
+    if basic_shares:  # diluted EPS's Q4 only: no diluted share count is made from basic ones
+        basic_note = ("no diluted share count tagged and diluted EPS equals basic EPS for the year"
+                      " and each quarter: the basic weighted shares are used")
+        return [{**_derived(eps_metric, eps4, year_eps.row["unit"], at, "q4_eps",
+                            [_input(ni4, "Q4 net income"),
+                             {"role": "Q4 shares", "metric": "weighted_shares_basic",
+                              "period_end": ni4.row["period_end"], "value": str(shares4),
+                              "accession_no": None, "form": None},
+                             _input(year_eps, "year")],
+                            "; ".join(n for n in (note, basic_note) if n)),
+                 "_key": key}]
     return [
         {**_derived(shares_metric, shares4, year_shares.row["unit"], at, "q4_shares", share_inputs),
          "_key": key},
@@ -375,6 +397,15 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
                       "accession_no": None, "form": None},
                      _input(year_eps, "year")], note), "_key": key},
     ]
+
+
+def _diluted_is_basic(fy: int, q: dict, annual: dict[str, list[_Figure]], end: date,
+                      eps3: list[_Figure | None], year_eps: _Figure | None) -> bool:
+    """Diluted EPS equals basic EPS for the year and each of its Q1-Q3 (module docstring, 3)."""
+    basic3 = [q.get(("eps_basic", fy, i)) for i in (1, 2, 3)]
+    year_basic = _year_of(annual.get("eps_basic", []), end)
+    pairs = [*zip(eps3, basic3, strict=True), (year_eps, year_basic)]
+    return all(d is not None and b is not None and d.value == b.value for d, b in pairs)
 
 
 def _consecutive(quarters: list[dict]) -> bool:

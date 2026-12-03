@@ -865,6 +865,13 @@ describe("epsStat: the Overview's EPS is twelve months, from /per-share (Riley, 
     const split = { ...year, as_filed: "4.20", splits: [{ label: "2-for-1", reverse: false, first_filed: "2026-03-01", first_accession: null }] };
     expect(statFiled(epsStat([split], quarter))).toMatchObject({ filed: false, how: expect.stringContaining("divided for the 2-for-1 split") });
   });
+  it("twelve months ending before the latest quarter are old, not current (Exxon's 2014 TTM)", () => {
+    const ttm = (PS_TTM as unknown as PerShare).rows.find((r) => r.metric === "eps_diluted")!;
+    const stale = { ...ttm, period_end: "2014-09-30" };
+    const s = epsStat([stale], quarter);
+    expect(s).toMatchObject({ old: true, period: "not reported since Sep 30, 2014" });
+    expect(epsStat([ttm], quarter).old).toBe(false);
+  });
   it("loading, none on file, and an older API (the quarter, labelled a quarter)", () => {
     expect(epsStat(undefined, quarter)).toMatchObject({ text: "…", value: null });
     expect(epsStat([], quarter)).toMatchObject({ text: "—", period: "not reported", value: null });

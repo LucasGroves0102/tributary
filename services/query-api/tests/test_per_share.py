@@ -255,3 +255,34 @@ def test_the_route_checks_the_tier_first_and_cites_each_figure(client, token):
     store.calls.clear()
     c.get(f"/v1/companies/{NVDA}/per-share", headers=token("alice"))
     assert store.calls == [NVDA]
+
+
+def test_a_filer_with_no_diluted_share_count_gets_its_fiscal_q4_and_ttm_from_basic_shares():
+    """Exxon (production's inputs, 2026-12-03) tags diluted EPS equal to basic and no diluted
+    weighted shares since 2014: its newest TTM diluted EPS was 2014-09-30 (7.9531), which the
+    Overview showed as its twelve-month EPS."""
+    xom = inputs("xom")
+    assert not [r for r in xom["quarters"]
+                if r["metric"] == "weighted_shares_diluted" and r["period_end"] >= "2014"]
+    q4 = at(compute(xom, "quarter")["rows"], "eps_diluted", "2025-12-31")
+    # FY2025 $6.70 (10-K 0000034088-26-000045) less Q1-Q3's 1.76 + 1.64 + 1.76 = 1.54
+    assert (q4["value"], q4["value_source"]) == ("1.5355", "derived")
+    assert q4["derivation"]["inputs"][1]["metric"] == "weighted_shares_basic"
+    assert "basic weighted shares are used" in q4["derivation"]["note"]
+    # no diluted share count is made from basic ones
+    assert not [r for r in compute(xom, "quarter")["rows"]
+                if r["metric"] == "weighted_shares_diluted" and r["period_end"] >= "2014"]
+    ttm = [r for r in compute(xom, "ttm")["rows"] if r["metric"] == "eps_diluted"]
+    assert (ttm[0]["period_end"], ttm[0]["value"]) == ("2026-09-30", "9.7355")
+    fy25 = at(ttm, "eps_diluted", "2025-12-31")
+    assert abs(Decimal(fy25["value"]) - Decimal("6.70")) < Decimal("0.01")
+
+
+def test_a_q4_from_basic_shares_needs_diluted_eps_equal_to_basic_everywhere():
+    xom = inputs("xom")
+    for r in xom["quarters"]:  # Q2 2025's diluted EPS a cent under basic: no Q4 for FY2025
+        if r["metric"] == "eps_diluted" and r["period_end"] == "2025-06-30":
+            r["value"] = "1.63"
+    rows = compute(xom, "quarter")["rows"]
+    assert not [r for r in rows if r["metric"] == "eps_diluted" and r["period_end"] == "2025-12-31"]
+    assert at(rows, "eps_diluted", "2024-12-31")["value_source"] == "derived"
