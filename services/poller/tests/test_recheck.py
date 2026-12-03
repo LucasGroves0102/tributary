@@ -1,5 +1,8 @@
 from datetime import date, datetime, timedelta
 
+import httpx
+import pytest
+
 from poller.daily_index import EASTERN
 from poller.edgar import parse_page
 from poller.recheck import previous_weekday, run, walk, window_start
@@ -38,6 +41,31 @@ def test_a_feed_that_ends_before_the_window_is_incomplete(feed):
     assert not listing.complete and listing.pages == 5  # the fifth page is empty: the end
     assert len(listing.filings) == 40 and listing.reached_back_to == at("20:07") + \
         timedelta(seconds=10)
+
+
+def test_a_walk_past_the_feeds_end_stops_there_as_edgar_answers_it(feed):
+    # EDGAR's feed holds ~5,100 rows, less than the window on most runs: past its last entry
+    # it answers 200 with an empty body (the recorded response), which once killed every such run
+    server = feed()
+    listing = walk(server.client(), at("19:00"), page_size=10)
+    assert server.requests[-1].params["start"] == "40"  # the empty answer was read...
+    assert listing.pages == 5 and len(listing.filings) == 40  # ...and ended the walk
+    assert not listing.complete and listing.error is None
+
+
+def test_a_failed_page_after_the_first_keeps_what_the_walk_listed(feed):
+    listing = walk(feed(fail={20: 503}).client(), at("19:00"), page_size=10)
+    assert (listing.pages, len(listing.filings), listing.complete) == (3, 20, False)
+    assert listing.error and "503" in listing.error
+    producer = FakeProducer()
+    result = run(feed(fail={20: 503}).client(), producer, at("19:00"), at("22:00"),
+                 lambda fs: list(fs), page_size=10)
+    assert len(producer.published) == 20 == result.listed  # republished, not lost
+
+
+def test_a_failed_first_page_fails_the_run(feed):
+    with pytest.raises(httpx.HTTPStatusError):
+        walk(feed(fail={0: 503}).client(), at("19:00"), page_size=10)
 
 
 def test_the_walk_stops_at_max_pages_or_a_feed_that_stops_paging(feed):

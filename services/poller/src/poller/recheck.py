@@ -23,6 +23,7 @@ import argparse
 import logging
 import os
 import time as clock_time
+import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -32,7 +33,7 @@ import psycopg
 
 from poller import completeness
 from poller.daily_index import EASTERN
-from poller.edgar import PAGE_SIZE, Filing, fetch_feed, parse_page
+from poller.edgar import PAGE_SIZE, Filing, fetch_page
 from poller.main import Publisher
 from poller.producer import FilingProducer
 from tributary_sec import sec_client
@@ -72,6 +73,7 @@ class Listing:
     pages: int = 0
     reached_back_to: datetime | None = None  # the oldest acceptance time listed
     complete: bool = False  # the walk reached `start`
+    error: str | None = None  # a page after the first failed: the walk stopped there
 
 
 @dataclass(frozen=True)
@@ -105,14 +107,23 @@ def window_start(conn: psycopg.Connection | None, now: datetime) -> datetime:
 
 def walk(client: httpx.Client, start: datetime, max_pages: int = MAX_PAGES,
          page_size: int = PAGE_SIZE) -> Listing:
-    """Every feed page until one lies wholly before `start`, the feed ends, it stops paging
-    (a page repeating the last) or `max_pages`."""
+    """Every feed page until one lies wholly before `start`, the feed ends (EDGAR's empty page
+    past its last entry: the feed holds ~5,100 filer rows, so a busy day's window is often
+    longer), it stops paging (a page repeating the last) or `max_pages`. A page after the first
+    that fails ends the walk with what it listed (`error`); a failed first page raises."""
     listing = Listing(start=start)
     found: dict[tuple[str, str], Filing] = {}
     last_keys: set[tuple[str, str]] = set()
     for n in range(max_pages):
-        page = parse_page(fetch_feed(client, start=n * page_size, count=page_size))
-        listing.pages += 1
+        listing.pages += 1  # SEC requests, a failed one included
+        try:
+            page = fetch_page(client, n, page_size)
+        except (httpx.HTTPError, ET.ParseError, ValueError) as e:
+            if not n:
+                raise
+            listing.error = f"page {n + 1}: {type(e).__name__}: {e}"
+            log.warning("feed page %d failed, the walk stops there: %s", n + 1, e)
+            break
         keys = {f.key for f in page.filings}
         if n and keys and keys <= last_keys:
             log.warning("feed page %d repeats the last: the feed stopped paging", n + 1)
@@ -135,9 +146,9 @@ def walk(client: httpx.Client, start: datetime, max_pages: int = MAX_PAGES,
 
 def run(client: httpx.Client, producer: Publisher, start: datetime, now: datetime,
         missing: Callable[[Sequence[Filing]], list[Filing]], max_pages: int = MAX_PAGES,
-        grace: timedelta = GRACE) -> Result:
+        grace: timedelta = GRACE, page_size: int = PAGE_SIZE) -> Result:
     """List the window, find the rows bronze lacks, publish them as `recheck`."""
-    listing = walk(client, start, max_pages)
+    listing = walk(client, start, max_pages, page_size)
     cutoff = now - grace
     listed = [f for f in listing.filings if start <= f.filed_at <= cutoff]
     absent = [replace(f, source="recheck") for f in missing(listed)]
@@ -145,6 +156,17 @@ def run(client: httpx.Client, producer: Publisher, start: datetime, now: datetim
         producer.publish(f)
     producer.flush()
     return Result(listing=listing, listed=len(listed), missing=absent)
+
+
+def recheck(conn: psycopg.Connection, client: httpx.Client, producer: Publisher,
+            now: datetime, max_pages: int = MAX_PAGES, grace: timedelta = GRACE) -> Result:
+    """One run, as `poller-recheck` runs it: the window, the walk, the republish, the record."""
+    start = window_start(conn, now)
+    result = run(client, producer, start, now,
+                 lambda filings: completeness.missing(conn, filings),
+                 max_pages=max_pages, grace=grace)
+    record(conn, now, result)
+    return result
 
 
 def record(conn: psycopg.Connection, now: datetime, result: Result) -> None:
@@ -169,22 +191,21 @@ def main() -> None:
     started = clock_time.monotonic()
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn, \
             sec_client(os.environ["SEC_USER_AGENT"]) as client:
-        now = datetime.now(UTC)
-        start = window_start(conn, now)
-        result = run(client, FilingProducer(), start, now,
-                     lambda filings: completeness.missing(conn, filings),
-                     max_pages=args.max_pages, grace=timedelta(minutes=args.grace_minutes))
-        record(conn, now, result)
+        result = recheck(conn, client, FilingProducer(), datetime.now(UTC),
+                         max_pages=args.max_pages,
+                         grace=timedelta(minutes=args.grace_minutes))
     listing = result.listing
     log.info("recheck since %s: %d pages, %d filer rows listed, %d missing (%d filings) "
              "republished; reached back to %s (%s) in %.0fs",
-             start.isoformat(), listing.pages, result.listed, len(result.missing),
+             listing.start.isoformat(), listing.pages, result.listed, len(result.missing),
              result.missing_accessions,
              listing.reached_back_to.isoformat() if listing.reached_back_to else "nothing",
-             "complete" if listing.complete else "INCOMPLETE",
+             "complete" if listing.complete else
+             f"INCOMPLETE: {listing.error}" if listing.error else "INCOMPLETE",
              clock_time.monotonic() - started,
              extra={"pages": listing.pages, "listed": result.listed,
-                    "missing": len(result.missing), "complete": listing.complete})
+                    "missing": len(result.missing), "complete": listing.complete,
+                    "error": listing.error})
 
 
 if __name__ == "__main__":

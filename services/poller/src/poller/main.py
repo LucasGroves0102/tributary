@@ -33,7 +33,7 @@ from typing import Protocol
 import httpx
 from prometheus_client import Counter, Gauge
 
-from poller.edgar import PAGE_SIZE, Filing, fetch_feed, parse_page
+from poller.edgar import PAGE_SIZE, Filing, fetch_page
 from poller.producer import FilingProducer
 from tributary_kafka import bootstrap_servers
 from tributary_sec import sec_client
@@ -131,8 +131,7 @@ class Walk:
         overlapped = False
         last_keys: set[tuple[str, str]] = set()
         for n in range(config.max_pages):
-            page = parse_page(fetch_feed(client, start=n * config.page_size,
-                                         count=config.page_size))
+            page = fetch_page(client, n, config.page_size)
             self.pages += 1
             newest = max((f.filed_at for f in page.filings), default=None)
             if newest is not None and (self.top is None or newest > self.top):

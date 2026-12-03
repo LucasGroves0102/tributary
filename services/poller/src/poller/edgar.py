@@ -64,6 +64,20 @@ def fetch_feed(client: httpx.Client, start: int = 0, count: int = PAGE_SIZE) -> 
     return resp.content
 
 
+def fetch_page(client: httpx.Client, page: int, page_size: int = PAGE_SIZE) -> FeedPage:
+    """Page `page` of the feed (0 = the newest), parsed.
+
+    EDGAR answers a `start` past its last entry with 200 and an empty body, not an empty Atom
+    page (recorded 2026-12-02, tests/fixtures/feed-past-end.xml: the feed held 5,100 filer
+    rows, less than a weekday's). Past the first page that is the feed's end: an empty page.
+    An empty first page is not (EDGAR always lists filings): it raises, as an unreadable page
+    does."""
+    xml = fetch_feed(client, start=page * page_size, count=page_size)
+    if page and not xml.strip():
+        return FeedPage(updated=None, filings=[], entries=0)
+    return parse_page(xml)
+
+
 def parse_page(xml: bytes) -> FeedPage:
     """Atom entries as Filing records in feed order (newest first). Malformed entries are
     skipped but counted in `entries`."""
