@@ -120,6 +120,14 @@ RETRIED = Counter("tributary_documents_live_retried_total",
                   ["outcome"])
 RETRY_QUEUED = Gauge("tributary_documents_live_retry_queued",
                      "Failed live fetches waiting for their next attempt")
+# At 0 from the start: a series that first appears at 1 shows no increase() in Prometheus, so
+# LiveDocumentFetchesFailing would miss the first failure of each form and reason (up to 18).
+for _form in FORMS:
+    DOCUMENTS.labels(_form)
+    for _reason in ("sec", "invalid", "db"):
+        LIVE_FAILED.labels(_form, _reason)
+for _outcome in ("done", "failed", "gave_up"):
+    RETRIED.labels(_outcome)
 # What a fetch can raise about one filing; anything else (a lost database connection, Kafka)
 # crashes the consumer, which restarts and reads the message again.
 FETCH_ERRORS = (ValueError, KeyError, httpx.HTTPError, psycopg.DataError, psycopg.IntegrityError)

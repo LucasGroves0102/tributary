@@ -493,3 +493,17 @@ def test_a_live_fetch_that_keeps_failing_is_left_to_the_crawl_after_four_retries
         (1, True), (2, True), (3, True), (4, True), (5, False)]
     assert not any(s.startswith("INSERT bronze") for s in conn.statements)
 
+
+
+def test_live_failure_series_read_zero_before_any_failure():
+    # LiveDocumentFetchesFailing reads increase(): a series that first appears at 1 has none, so
+    # without these the first failure of each form and reason would not count
+    from prometheus_client import REGISTRY
+
+    from doc_fetcher.main import FORMS
+    for form in FORMS:
+        for reason in ("sec", "invalid", "db"):
+            assert REGISTRY.get_sample_value("tributary_documents_live_failed_total",
+                                             {"form": form, "reason": reason}) is not None
+    assert REGISTRY.get_sample_value("tributary_documents_live_retried_total",
+                                     {"outcome": "gave_up"}) is not None
