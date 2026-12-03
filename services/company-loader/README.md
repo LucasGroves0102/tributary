@@ -64,8 +64,11 @@ Loads the SEC's nightly `submissions.zip` (~1.6 GB, one JSON per CIK plus
   per (accession, CIK), `source` = feed / daily-index / seed / submissions
 
 History is never published to `filings.raw`, so doc-fetcher and the ops freshness views only see
-live filings. The SEC's `acceptanceDateTime` is labelled UTC but runs ahead of it by the US
-Eastern offset; `accepted_at` stores the corrected time (`tributary_sec.acceptance_time`).
+live filings. The SEC's `acceptanceDateTime` is UTC, as labelled (checked 2026-12-02 against the
+live feed's own times); `accepted_at` stores it and `accepted_utc` marks the row. Rows loaded
+before 2026-12-02 are unmarked and 4-5 hours early (the loader used to shift the value by the
+Eastern offset): `silver.filings` reads them corrected (migration 170), and
+`bronze.correct_acceptance_times` rewrites them (db README, "Acceptance times").
 
 Each run downloads the zip through `libs/sec` to `--download-dir` (default `/tmp`;
 If-Modified-Since the last finished load, sent in UTC; a 304 ends the run), then loads at most `--max-ciks`

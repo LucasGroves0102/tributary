@@ -59,6 +59,30 @@ production.
 migrations that define those objects. [`research/`](research) holds read-only queries behind curated
 data (the re-registration search behind company-loader's `re_registrations.csv`); never run by a job.
 
+### Acceptance times
+
+Until 2026-12-02 every `bronze.submission_filings.accepted_at` was stored 4-5 hours early (the
+loader shifted the SEC's UTC value by the Eastern offset). Since migration 170 `silver.filings`,
+which every reader goes through, reads an unmarked row (`accepted_utc` NULL) through
+`bronze.submission_accepted_at`, and the loader writes marked rows, so nothing has to be rewritten
+for answers to be right. Rewriting the stored rows makes bronze itself right (a reader of the
+table must otherwise apply the rule); it is the owner's call, measured on hermes 2026-12-03:
+27,474,268 rows, heap 5,086 MB and indexes 3,505 MB at fillfactor 100, so nearly every row gets a
+new version and new index entries: up to ~8.6 GB more on disk until vacuum (the files don't
+shrink), WAL of the same order (watch `ReplicationSlotRetainingWal`), 995,580 CIKs in batches.
+Time one batch first, as the migrate login, then loop until it reports 0 CIKs:
+
+```bash
+sudo -u postgres psql -d tributary -q -c "SET ROLE tributary" -c "\timing on" \
+  -c "SELECT * FROM bronze.correct_acceptance_times(2000)"      # ~1/500 of the work
+while [ "$(sudo -u postgres psql -d tributary -qXAt -c 'SET ROLE tributary' \
+  -c 'SELECT ciks FROM bronze.correct_acceptance_times(2000)')" != 0 ]; do :; done
+sudo -u postgres psql -d tributary -c "VACUUM ANALYZE bronze.submission_filings"
+```
+
+Progress: `SELECT * FROM bronze.acceptance_correction` (last CIK, rows rewritten). Done when
+`SELECT count(*) FROM bronze.submission_filings WHERE accepted_utc IS NOT TRUE` is 0.
+
 ### Versions and catch-up
 
 Stored data records the version of the rule that built it, and the hourly jobs bring older data up
@@ -191,4 +215,5 @@ One line each; the full notes (what it changes, why, the measurements) are in [D
 - [`167_fact_gate.sql`](DESIGN.md#167_fact_gatesql): the proof layer, part 2, the gate: every silver fact of a filing with printed facts joined to its printed line and its printed value checked (`silver.fact_gates`, `silver.fact_disagreements`), the `gate` catch-up kind, the `printed_mismatch` finding (check version 167).
 - [`168_printed_lines.sql`](DESIGN.md#168_printed_linessql): the proof layer, part 3: `gold.printed_lines` (each figure's printed line through its source fact, read time, under RLS) and trust as a number (`ops.trust_runs`, `ops.refresh_trust`, `ops.public_trust` for the status page).
 - [`169_filing_recheck.sql`](DESIGN.md#169_filing_rechecksql): the hourly recheck's record (`ops.filing_rechecks`), the status page's split of how each filing was caught (`ops.public_catch()`: live, the hourly recheck, the nightly check), `via_recheck` in the coverage views; `silver.filings` trusts a recheck row's acceptance time.
+- [`170_acceptance_times.sql`](DESIGN.md#170_acceptance_timessql): acceptance times from the submissions data were 4-5 hours early, every one: `accepted_utc` marks rows the fixed loader writes, `bronze.submission_accepted_at` reads unmarked ones corrected (`silver.filings`), `bronze.correct_acceptance_times` rewrites them ([below](#acceptance-times)).
 - [`155_analyst_fixes_1.sql`](DESIGN.md#155_analyst_fixes_1sql): debt due within a year with short-term borrowings and commercial paper, a long-term debt of zero where the filings show none, a periodic report cited over an 8-K stating the same value, gross profit on net sales (Walmart, Costco); a lender's gross margin and growth over 400% read n/m; the confidence mark names a report the figures lack as Tributary's gap. Rules version 155.

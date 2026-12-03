@@ -1,17 +1,18 @@
 """SEC timestamp quirks."""
 
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-
-EASTERN = ZoneInfo("America/New_York")
+from datetime import UTC, datetime
 
 
 def acceptance_time(s: str | None) -> datetime | None:
-    """Submissions' acceptanceDateTime (data.sec.gov API and submissions.zip) is labelled UTC
-    but is ahead of UTC by the US Eastern offset: a filing accepted at 2026-10-16 21:56:48 EDT
-    (01:56:48Z) appears as 2026-10-17T05:56:48.000Z. Returns the real (UTC) time."""
+    """Submissions' acceptanceDateTime (data.sec.gov API and submissions.zip) as a UTC datetime.
+
+    It is UTC, as labelled: NVIDIA's Form 4 0001696841-26-000016 reads 2026-11-23T21:54:28.000Z,
+    and the latest-filings feed has it at 16:54:28 EST, the same instant (recorded 2026-12-02,
+    tests/fixtures/nvda-submissions-2026-12-02.json). Until 2026-12-02 this shifted it by the
+    US Eastern offset, after saved responses of 2026-10 that read 4-5 hours ahead of UTC; every
+    production load (from 2026-10-20) got UTC, so every stored time was 4-5 hours early
+    (migration 170 corrects them at read time)."""
     if not s:
         return None
-    shifted = datetime.fromisoformat(s)
-    offset = shifted.astimezone(EASTERN).utcoffset() or timedelta(0)
-    return shifted + offset
+    t = datetime.fromisoformat(s)
+    return t.replace(tzinfo=UTC) if t.tzinfo is None else t.astimezone(UTC)

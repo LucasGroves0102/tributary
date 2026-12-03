@@ -1294,3 +1294,23 @@ feed hourly back to the previous filing day and republishes what bronze lacks as
 - Only `feed` rows count in `ops.filing_latency` and `public_ingest` (unchanged). No stored row is
   re-processed and no version bumped; the views are replaced under `lock_timeout` (a brief ACCESS
   EXCLUSIVE each, no rewrite).
+
+### 170_acceptance_times.sql
+
+`tributary_sec.acceptance_time` shifted the SEC's `acceptanceDateTime` by the US Eastern offset,
+after saved responses of 2026-10 that read 4-5 hours ahead of UTC (fixtures since replaced by
+values recorded 2026-12-02). Every production load got UTC, so every stored time was the offset
+early: all 143,849 filer rows the live feed also caught, from every load day 10-24 to 12-02, were
+4 h (EDT) or 5 h (EST) early and none exact; the initial load's rows (2026-10-20) put 10.5% of
+acceptances at 01:00-05:59 ET, when EDGAR accepts nothing. Found 2026-11-28, fixed 2026-12-02.
+
+- `bronze.submission_filings.accepted_utc`: true on rows the fixed loader writes (an ADD COLUMN
+  without a default: catalog only). A reloaded CIK's rows all change (their time does), so a
+  CIK is never half marked.
+- `bronze.submission_accepted_at(t, utc)`: the one rule, inlinable. A shifted value holds the
+  Eastern wall clock in UTC digits, so `(t AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York'`
+  is the true instant (EDGAR accepts nothing near a DST change).
+- `silver.filings`: 169's view through the rule; every reader is right from the migration on.
+- `bronze.correct_acceptance_times(n)` and `bronze.acceptance_correction`: the optional rewrite,
+  n CIKs a call in CIK order, resuming; the owner runs it (README, "Acceptance times").
+

@@ -12,11 +12,12 @@ from tributary_sec import acceptance_time
 
 ENTRY = re.compile(r"^CIK(\d{10})(-submissions-\d+)?\.json$")
 
-# bronze.submission_filings columns, in COPY order
+# bronze.submission_filings columns, in COPY order. accepted_utc marks accepted_at as UTC
+# (migration 170): rows loaded before 2026-12-02 are 4-5 hours early and read corrected.
 FILING_COLUMNS = (
     "accession_no", "cik", "form", "filing_date", "accepted_at", "report_date",
     "primary_document", "primary_doc_description", "items", "file_number", "size_bytes",
-    "is_xbrl", "is_inline_xbrl",
+    "is_xbrl", "is_inline_xbrl", "accepted_utc",
 )
 
 
@@ -69,7 +70,7 @@ def filing_rows(cik: str, cols: dict[str, list]) -> Iterator[tuple]:
         yield (
             acc, cik, form, date.fromisoformat(filed), acceptance_time(accepted),
             _date(report), doc or None, desc or None, items or None, file_no or None,
-            size if isinstance(size, int) else None, _bool(xbrl), _bool(ixbrl),
+            size if isinstance(size, int) else None, _bool(xbrl), _bool(ixbrl), True,
         )
 
 
