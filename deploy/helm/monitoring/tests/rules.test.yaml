@@ -138,3 +138,36 @@ tests:
             exp_annotations:
               summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
 
+  # The poller succeeds every minute here (every 30 s on hermes) until minute 60, then every poll
+  # fails: 10 minutes later the gauge is stale, 5 minutes after that it fires. On a Saturday
+  # (day 2 from this Thursday) it stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_poller_last_success_timestamp_seconds{instance="poller"}'
+        values: '0+60x60 3600x3000'
+    alert_rule_test:
+      - eval_time: 70m  # 10 minutes since the last success: pending at most
+        alertname: PollerNotSucceeding
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: PollerNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
+      - eval_time: 49h
+        alertname: PollerNotSucceeding
+        exp_alerts: []
+  # No poller reports the gauge at all.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="doc-crawler"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PollerNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
+

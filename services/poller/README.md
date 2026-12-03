@@ -18,7 +18,7 @@ key. The event shape is in [streaming/topics.md](../../streaming/topics.md).
 |---|---|
 | Input | EDGAR latest-filings Atom feed (through [libs/sec](../../libs/sec)) |
 | Output | `filings.raw` (`source: feed`, exact acceptance time) |
-| Metrics | `tributary_poller_polls_total{result}`, `tributary_poller_last_success_timestamp_seconds`, `tributary_poller_feed_pages_total`, `tributary_poller_unsettled_polls_total` |
+| Metrics | `tributary_poller_polls_total{result}`, `tributary_poller_last_success_timestamp_seconds` (alert `PollerNotSucceeding`: none in 10 minutes, weekdays), `tributary_poller_feed_pages_total`, `tributary_poller_unsettled_polls_total` |
 
 ## Paging
 

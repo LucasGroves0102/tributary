@@ -65,6 +65,23 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "95% of live filings took up to {{`{{ $value | humanizeDuration }}`}} from EDGAR to Postgres in the last hour"
+        - alert: PollerNotSucceeding
+          # The live poller's last poll that fetched EDGAR's feed and published what was new
+          # (tributary_poller_last_success_timestamp_seconds). It polls every 30 s at all hours;
+          # EDGAR answers overnight too, with nothing new. Without this a dead poller showed only as
+          # FeedCatchRateLow, weekdays from 11 am ET, since the hourly recheck and the nightly check
+          # republish what it misses. 10 minutes is 20 polls in a row; also when nothing reports the
+          # gauge (the pod gone). Weekdays (UTC) only: EDGAR's maintenance is at weekends.
+          expr: |
+            (
+              time() - max(tributary_poller_last_success_timestamp_seconds) > 600
+              or absent(tributary_poller_last_success_timestamp_seconds)
+            )
+            and on () day_of_week() > 0 < 6
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
         - alert: FilingRecheckFindingMany
           # Rows the hourly recheck republished in an hour (one run): the poller is missing more
           # than bursts. Weekdays from 15:00 UTC, so the hour holds no 6 or 7 am ET run. Measured,
