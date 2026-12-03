@@ -14,11 +14,11 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: year_basis_172.sql,
--- release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql,
--- screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql,
--- rebuild_speed_063.sql, currency_speed_061.sql) and this one hasn't, and unless the login owns the
--- functions (the migrate login; header).
+-- nothing, unless every newer backout has run (newest first: share_scales_176.sql,
+-- year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql,
+-- revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql,
+-- revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql) and this one hasn't, and
+-- unless the login owns the functions (the migrate login; header).
 DO $guard$
 DECLARE
     w record;
@@ -56,6 +56,7 @@ BEGIN
         ('gold.not_meaningful(text,numeric,jsonb,numeric)', '472cb5abb2f6cb3ad0cbf64734468ee4'),
         ('gold.not_meaningful(text,numeric,jsonb,numeric,text)', '9f4c2cd4aeaefa663263efb806700f5d'),
         ('gold.not_meaningful_for(text,text)', NULL),
+        ('gold.per_share_originals(text,date)', '1bc9655eff3066cf7baf95feec027b2d'),
         ('gold.quarterly_recent(text,date)', '91ece4790c2b876518c6d2a4cf060286'),
         ('gold.quarterly_recent(text,date,date)', NULL),
         ('gold.quarterly_rows(text[],date)', NULL),
@@ -71,6 +72,7 @@ BEGIN
         ('gold.screen_backlog()', '7d5ea26e61bff2e3c0c610a7f5148a6f'),
         ('gold.screen_company(text)', '476ff18b646bc1ce48eb45d1980cac51'),
         ('gold.screen_reading(text,text,text,text,date,boolean,numeric,text,boolean)', 'd89336966fbcc1d5b3b7ddafa8e5432c'),
+        ('gold.share_scales(text[])', NULL),
         ('gold.usable_facts(text[])', '0b0c7a112a9761106084a4fd15dd2a56'),
         ('gold.usable_facts(text[],date)', NULL),
         ('ops.check_financials(text[])', 'eaa4c2a716277bbc35680d007b987eb5'),
@@ -91,7 +93,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql');
+                'changed.', w.fn, 'share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql');
         END IF;
     END LOOP;
 END

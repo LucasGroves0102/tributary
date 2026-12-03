@@ -1408,3 +1408,39 @@ fiscal label, so nothing is rebuilt. 095's results-release rule reads the month 
 puts a foreign filer's quarters where its year has them (Black Titan's July year), where an empty
 one read as December.
 
+### 176_share_scales.sql
+
+Some filers tag their weighted average share counts in the table's own unit, millions or thousands,
+without the scale the other figures carry: McDonald's 10-Qs tag diluted shares 708.3 for the
+quarter its table prints as 708.3 million, Nutanix 294,602 for 294.6 million. Gold read them as
+filed, so the Statements tab showed 708 shares, a quarter tagged at another scale sat beside them
+(NVIDIA's 2010 quarters: 590,997 next to 582,648,000), and `query_api/per_share.py`'s fiscal Q4 EPS,
+net income over a Q4 share count made from the year's and three quarters' counts, failed its check
+and was left out. On hermes (2026-12-03) 3,522 gold quarters at 418 companies were 1,000 times short
+and 222 at 40 a million times.
+
+`gold.share_scales(companies)` reads each filing's own evidence, per share tag: in every period it
+gives net income, EPS (one currency) and the count, net income / EPS is 1,000 or 1,000,000 times the
+count within a factor of 2 (EPS is rounded to the cent), and in none is it the count. It also needs
+every value of the count in the filing within 100 times of the others (one scale fits all: Fitness
+Champs tags 1 share for 2024 and 15,000,000 for 2025) and no shares outstanding in the filing at
+the count's own scale (then net income or EPS is the slip: Spectral Capital's Q4 2025 net income
+918,355,000 is a thousand times its year's, beside quarters whose ratio is 1). `usable_facts`,
+`annual_per_share` and `per_share_originals` multiply the count by it. The tag stays the filer's:
+the figure is the line the filing prints, and `gold.printed_lines` still finds it. Since 2025-07 it
+scales 237 filings at 103 CIKs by 1,000 and 15 at 7 by 1,000,000.
+
+The same migration reads `eps_growth` from one filing. Gold keeps each quarter as the latest filing
+to state it, so a quarter restated in the next year's 10-Q after a split sat beside a year-ago
+quarter last stated before it: NVIDIA's Q1 FY2025 read 0.60 (after the 10-for-1) against 0.82, -27%,
+where its own 10-Q says 5.98 against 0.82, +629%; Netflix's Q3 2025 read -89%. 1,063 eps_growth
+rows at 321 companies lay across a split. `derived_rows` now takes both quarters from the latest
+periodic filing to state them under gold's tag (one filing presents every period on one share
+basis), and gold's two quarters only where none does; the growth's inputs and citation are that
+filing's. In a 400-company sample a further 4% of rows change, where a recast for other reasons
+reached one quarter and not the other. A split-adjusted EPS is still only `per_share.py`'s.
+
+Inline on hermes, 24 companies: only weighted share counts (9 companies) and eps_growth (18) change;
+derived_rows for 8 companies 11.5 s against 172's 12.9 s. Rules version 176; the gold and known
+catch-ups are paused again, so one owner's unpause rebuilds both migrations' rules (172's budget).
+Backout: `db/backout/share_scales_176.sql`.

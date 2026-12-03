@@ -134,7 +134,10 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    [`test_year_basis.py`](test_year_basis.py) has its own for 172 (`fixtures/basis/`, trim_facts'
    rule, from bronze on hermes 2026-12-03: IFF, L3Harris, Comfort Systems, ASML with its 6-K
    release figures as hermes read them, Analog Devices, Parker-Hannifin, Apple), each expectation
-   checked against the new rules run inline on hermes.
+   checked against the new rules run inline on hermes;
+   [`test_share_scales.py`](test_share_scales.py) for 176 (`fixtures/scales/`, the same rule and
+   day: McDonald's and Nutanix's share counts without their scale, NVIDIA's and Netflix's EPS growth
+   across a split, Spectral Capital and Fitness Champs where no scale applies).
 
 ## Reference set
 
