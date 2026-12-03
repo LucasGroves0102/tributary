@@ -2084,3 +2084,22 @@ finding per company, metric and quarter (the table's key). 868 findings at 575 c
 hermes, 183 since 2025. Its version, 200, re-checks every company through the unpaused catch-up
 (41 s of reads for 3,848 companies). The rule change reaches stored segment gold only as companies
 refresh; the owner's one statement refreshes the 201 it can change (the 200 header).
+
+### 201_coverage_own_documents.sql
+
+EDGAR lists a combined filing under every co-registrant's CIK. doc-fetcher keeps the first event's
+filer and the crawl's plan the lowest CIK (the older subsidiary), so the filing is stored once, under
+one CIK, and every reader of documents (sections, search, What changed, business profiles) keys on
+that CIK's company. Corteva's 10-Ks sit under EIDP's CIK, Entergy's, Eversource's and Edison
+International's under their utilities'; PNM's 2025 10-K is diffed against its 2020 one because its
+2021-2024 10-Ks sit under TXNM's. Gold reads such a filing as the company its XBRL names (050);
+documents don't.
+
+Coverage didn't say so: 180's `documents_missing` asked only whether a document with the accession
+was stored. Now a filing counts as stored for a company only under one of its own CIKs, and the
+detail's `elsewhere` counts those stored under another company's (the company page says why). On
+hermes the listed companies with a `documents_missing` row go from 20 to 32; 451 filings at 13
+listed companies are stored under another company's CIK. Serving a combined filing to each filer
+(one document, several companies: the readers' joins, `ops.section_index`, `gold.section_search`,
+the diffs and profiles keyed by company, and their re-derivation for the companies involved) is the
+owner's design call; the write-up has its measured scope.

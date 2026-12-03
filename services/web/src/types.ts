@@ -1568,6 +1568,8 @@ export interface CoverageGap {
     metrics?: { metric: string; last: string }[];
     expected?: number;
     stored?: number;
+    /** documents_missing (201): filings combined with another company's, stored under its CIK */
+    elsewhere?: number;
     last_filed?: string;
     [key: string]: unknown;
   };

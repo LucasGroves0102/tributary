@@ -151,7 +151,11 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
     case "documents_missing":
       return {
         title: g.cause === "none" ? "Documents not stored yet" : "Some documents not stored yet",
-        text: `${d.stored ?? 0} of ${name}'s ${d.expected ?? "recent"} 10-K and 10-Q documents since 2016 are stored for reading and search; the figures don't depend on them.`,
+        text: `${d.stored ?? 0} of ${name}'s ${d.expected ?? "recent"} 10-K and 10-Q documents since 2016 are stored for reading and search; the figures don't depend on them.` +
+          // migration 201: a combined filing stored under the other company that filed it
+          ((d.elsewhere ?? 0) > 0
+            ? ` ${d.elsewhere === 1 ? "One more is" : `${d.elsewhere} more are`} combined with another company's filing and stored under that company, so ${name}'s pages don't show ${d.elsewhere === 1 ? "it" : "them"} yet.`
+            : ""),
       };
     default:
       return { title: "A gap in the data", text: `Something is missing from ${name}'s data here.` };

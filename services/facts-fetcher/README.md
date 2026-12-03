@@ -133,7 +133,9 @@ and a reason: `fixable`, `not_in_sec_data` or `out_of_scope` (the kinds and caus
 header). `ops.refresh_coverage` rebuilds `ops.coverage` after the extremes report (36 s on hermes; a
 failure is logged, never the job's); a gap keeps its `first_seen` while it lasts. Readers: the company's
 data notes (`coverage`), the status page (counts per kind and reason), `ops.coverage_report` for
-ops_reader (names companies: never public).
+ops_reader (names companies: never public). Documents count as stored for a company only under one of
+its own CIKs (201): a combined filing stored under a co-registrant's (Corteva's 10-Ks under EIDP's)
+is a documents gap for the other, `elsewhere` in its detail.
 
 ```bash
 make coverage                      # counts per kind, cause and reason

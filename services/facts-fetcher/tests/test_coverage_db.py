@@ -238,7 +238,8 @@ def test_documents_and_statements_in_an_exhibit(listed):
     filing(listed, JPM, "0000019617-24-000002", "10-Q", TODAY - timedelta(days=100))
     gaps = found(listed)
     assert gaps[(JPM, "documents_missing")] == ("none", "fixable", {
-        "expected": 2, "stored": 0, "last_filed": str(TODAY - timedelta(days=100))})
+        "expected": 2, "stored": 0, "elsewhere": 0,
+        "last_filed": str(TODAY - timedelta(days=100))})
     listed.execute(
         "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name, url,"
         " content_gzip, content_sha256, size_bytes) VALUES ('0000019617-24-000001', %s, '10-K',"
@@ -251,6 +252,26 @@ def test_documents_and_statements_in_an_exhibit(listed):
     gaps = found(listed)
     assert gaps[(JPM, "statements_exhibit")][:2] == ("ex13", "fixable")
     assert (JPM, "documents_missing") not in gaps  # one of two stored: not under half of 8+
+
+
+def test_a_combined_filing_stored_under_a_co_registrant_is_not_the_other_s(listed):
+    """201: Corteva's 10-K for 2025 (0001755672-26-000004, filed 2026-02-12) is EIDP's too: EDGAR
+    lists it under both CIKs, and the crawl stored it under EIDP's (0000030554), so every reader of
+    documents serves it to EIDP alone. Coverage counted it stored for Corteva: Corteva has a
+    documents_missing gap, one filing stored elsewhere; EIDP has none."""
+    ctva, eidp, acc = "0001755672", "0000030554", "0001755672-26-000004"
+    company(listed, ctva, "Corteva, Inc.", "2870")
+    company(listed, eidp, "EIDP, Inc.", "2870")
+    for cik in (ctva, eidp):
+        filing(listed, cik, acc, "10-K", date(2026, 2, 12), date(2025, 12, 31))
+    listed.execute(
+        "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name, url,"
+        " content_gzip, content_sha256, size_bytes) VALUES (%s, %s, '10-K', '2026-02-12',"
+        " 'a.htm', 'u', '\\x00', 'x', 1)", (acc, eidp))
+    gaps = found(listed)
+    assert gaps[(ctva, "documents_missing")] == ("none", "out_of_scope", {
+        "expected": 1, "stored": 0, "elsewhere": 1, "last_filed": "2026-02-12"})
+    assert (eidp, "documents_missing") not in gaps
 
 
 def test_refresh_keeps_first_seen_and_closes_gaps(listed):
