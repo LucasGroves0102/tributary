@@ -1,0 +1,672 @@
+{
+ "source": "ops.quality_findings restatement findings (share counts and EPS) on hermes, 2026-12-03; detail trimmed to the keys the split rule reads",
+ "california_resources": [
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2015-03-31",
+   "detail": {
+    "change": 999999.0,
+    "original_filed": "2015-05-07",
+    "restated_filed": "2016-05-05",
+    "restated_accession": "0001609253-16-000213"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2015-03-31",
+   "detail": {
+    "change": 999999.0,
+    "original_filed": "2015-05-07",
+    "restated_filed": "2016-05-05",
+    "restated_accession": "0001609253-16-000213"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2015-06-30",
+   "detail": {
+    "change": -8.8889,
+    "original_filed": "2015-08-07",
+    "restated_filed": "2016-08-04",
+    "restated_accession": "0001609253-16-000305"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2015-06-30",
+   "detail": {
+    "change": -8.8889,
+    "original_filed": "2015-08-07",
+    "restated_filed": "2016-08-04",
+    "restated_accession": "0001609253-16-000305"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2015-06-30",
+   "detail": {
+    "change": 100077.3904,
+    "original_filed": "2015-08-07",
+    "restated_filed": "2016-08-04",
+    "restated_accession": "0001609253-16-000305"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2015-06-30",
+   "detail": {
+    "change": 100077.3904,
+    "original_filed": "2015-08-07",
+    "restated_filed": "2016-08-04",
+    "restated_accession": "0001609253-16-000305"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2015-09-30",
+   "detail": {
+    "change": -9.0741,
+    "original_filed": "2015-11-06",
+    "restated_filed": "2016-11-03",
+    "restated_accession": "0001609253-16-000354"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2015-09-30",
+   "detail": {
+    "change": -9.0741,
+    "original_filed": "2015-11-06",
+    "restated_filed": "2016-11-03",
+    "restated_accession": "0001609253-16-000354"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2015-09-30",
+   "detail": {
+    "change": 99972.8972,
+    "original_filed": "2015-11-06",
+    "restated_filed": "2016-11-03",
+    "restated_accession": "0001609253-16-000354"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2015-09-30",
+   "detail": {
+    "change": 99972.8972,
+    "original_filed": "2015-11-06",
+    "restated_filed": "2016-11-03",
+    "restated_accession": "0001609253-16-000354"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "shares_outstanding",
+   "period_end": "2014-12-31",
+   "detail": {
+    "change": -0.9,
+    "original_filed": "2015-02-27",
+    "restated_filed": "2017-02-24",
+    "restated_accession": "0001609253-17-000047"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": -9.0,
+    "original_filed": "2016-05-05",
+    "restated_filed": "2017-05-04",
+    "restated_accession": "0001609253-17-000065"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": -9.0,
+    "original_filed": "2016-05-05",
+    "restated_filed": "2017-05-04",
+    "restated_accession": "0001609253-17-000065"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": -0.9001,
+    "original_filed": "2016-05-05",
+    "restated_filed": "2017-05-04",
+    "restated_accession": "0001609253-17-000065"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": -0.9001,
+    "original_filed": "2016-05-05",
+    "restated_filed": "2017-05-04",
+    "restated_accession": "0001609253-17-000065"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2016-09-30",
+   "detail": {
+    "change": -0.0305,
+    "original_filed": "2016-11-03",
+    "restated_filed": "2017-11-08",
+    "restated_accession": "0001609253-17-000160"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2016-09-30",
+   "detail": {
+    "change": -0.0239,
+    "original_filed": "2016-11-03",
+    "restated_filed": "2017-11-08",
+    "restated_accession": "0001609253-17-000160"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001609253",
+   "check_name": "restatement",
+   "metric": "shares_outstanding",
+   "period_end": "2015-12-31",
+   "detail": {
+    "change": -0.9,
+    "original_filed": "2016-02-29",
+    "restated_filed": "2018-02-27",
+    "restated_accession": "0001609253-18-000041"
+   },
+   "severity": "info"
+  }
+ ],
+ "ametek": [
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2010-03-31",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2010-05-05",
+    "restated_filed": "2011-05-05",
+    "restated_accession": "0000950123-11-045771"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2010-03-31",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2010-05-05",
+    "restated_filed": "2011-05-05",
+    "restated_accession": "0000950123-11-045771"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2010-06-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2010-08-05",
+    "restated_filed": "2011-08-04",
+    "restated_accession": "0000950123-11-072626"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2010-06-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2010-08-05",
+    "restated_filed": "2011-08-04",
+    "restated_accession": "0000950123-11-072626"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2010-09-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2010-11-04",
+    "restated_filed": "2011-11-03",
+    "restated_accession": "0001193125-11-294645"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2010-09-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2010-11-04",
+    "restated_filed": "2011-11-03",
+    "restated_accession": "0001193125-11-294645"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2010-03-31",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2010-05-05",
+    "restated_filed": "2012-02-23",
+    "restated_accession": "0001193125-12-074885"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2010-06-30",
+   "detail": {
+    "change": -0.3281,
+    "original_filed": "2010-08-05",
+    "restated_filed": "2012-02-23",
+    "restated_accession": "0001193125-12-074885"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2010-09-30",
+   "detail": {
+    "change": -0.3288,
+    "original_filed": "2010-11-04",
+    "restated_filed": "2012-02-23",
+    "restated_accession": "0001193125-12-074885"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2010-03-31",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2010-05-05",
+    "restated_filed": "2012-02-23",
+    "restated_accession": "0001193125-12-074885"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2010-06-30",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2010-08-05",
+    "restated_filed": "2012-02-23",
+    "restated_accession": "0001193125-12-074885"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2010-09-30",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2010-11-04",
+    "restated_filed": "2012-02-23",
+    "restated_accession": "0001193125-12-074885"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2011-06-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2011-08-04",
+    "restated_filed": "2012-08-02",
+    "restated_accession": "0001193125-12-331408"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2011-06-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2011-08-04",
+    "restated_filed": "2012-08-02",
+    "restated_accession": "0001193125-12-331408"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2011-09-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2011-11-03",
+    "restated_filed": "2012-11-01",
+    "restated_accession": "0001193125-12-445961"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2011-09-30",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2011-11-03",
+    "restated_filed": "2012-11-01",
+    "restated_accession": "0001193125-12-445961"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2011-03-31",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2011-05-05",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2011-06-30",
+   "detail": {
+    "change": -0.339,
+    "original_filed": "2011-08-04",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2011-09-30",
+   "detail": {
+    "change": -0.3279,
+    "original_filed": "2011-11-03",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2011-12-31",
+   "detail": {
+    "change": -0.3438,
+    "original_filed": "2012-02-23",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2011-03-31",
+   "detail": {
+    "change": -0.3393,
+    "original_filed": "2011-05-05",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2011-06-30",
+   "detail": {
+    "change": -0.3276,
+    "original_filed": "2011-08-04",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2011-09-30",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2011-11-03",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2011-12-31",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2012-02-23",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "shares_outstanding",
+   "period_end": "2011-12-31",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2012-02-23",
+    "restated_filed": "2013-02-21",
+    "restated_accession": "0001193125-13-069307"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2012-03-31",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2012-05-03",
+    "restated_filed": "2013-05-02",
+    "restated_accession": "0001193125-13-195466"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2012-03-31",
+   "detail": {
+    "change": 0.5,
+    "original_filed": "2012-05-03",
+    "restated_filed": "2013-05-02",
+    "restated_accession": "0001193125-13-195466"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2012-03-31",
+   "detail": {
+    "change": -0.3333,
+    "original_filed": "2012-05-03",
+    "restated_filed": "2014-02-26",
+    "restated_accession": "0001193125-14-069080"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001037868",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2012-03-31",
+   "detail": {
+    "change": -0.3382,
+    "original_filed": "2012-05-03",
+    "restated_filed": "2014-02-26",
+    "restated_accession": "0001193125-14-069080"
+   },
+   "severity": "info"
+  }
+ ],
+ "four_corners": [
+  {
+   "company_id": "0001650132",
+   "check_name": "restatement",
+   "metric": "weighted_shares_basic",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": -0.1914,
+    "original_filed": "2016-05-11",
+    "restated_filed": "2017-05-04",
+    "restated_accession": "0001650132-17-000004"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001650132",
+   "check_name": "restatement",
+   "metric": "weighted_shares_diluted",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": -0.0188,
+    "original_filed": "2016-05-11",
+    "restated_filed": "2017-05-04",
+    "restated_accession": "0001650132-17-000004"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001650132",
+   "check_name": "restatement",
+   "metric": "eps_basic",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": 0.2342,
+    "original_filed": "2016-05-11",
+    "restated_filed": "2019-02-20",
+    "restated_accession": "0001650132-19-000029"
+   },
+   "severity": "info"
+  },
+  {
+   "company_id": "0001650132",
+   "check_name": "restatement",
+   "metric": "eps_diluted",
+   "period_end": "2016-03-31",
+   "detail": {
+    "change": 0.0255,
+    "original_filed": "2016-05-11",
+    "restated_filed": "2019-02-20",
+    "restated_accession": "0001650132-19-000029"
+   },
+   "severity": "info"
+  }
+ ]
+}

@@ -661,7 +661,9 @@ per segment member, from `gold.segments` (migration 018; built by facts-fetcher'
 
 `notes.py` (migration 023): data-quality and freshness notes from `ops.check_financials` /
 `ops.check_segments` findings, filings companyfacts doesn't carry yet, derived quarters and stock
-splits. Findings are about values, so the routes need `financials`. Nothing is dropped: repeats are
+splits (one note per split, placed between the filings its restatements bracket: StoneX's four
+3-for-2s of 2024-2026 are four, not one; per-share figures and `/restatements` use the same
+rule). Findings are about values, so the routes need `financials`. Nothing is dropped: repeats are
 grouped into one note and every note has a `rank` (attention, note, minor) and a `summary`. The
 wording is the web app's. Kinds, dates and ranking: [DESIGN.md](DESIGN.md#data-notes).
 The company route also returns `coverage` (migration 076, `coverage_notes`): the nightly coverage

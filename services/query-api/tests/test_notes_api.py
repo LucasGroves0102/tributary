@@ -1,12 +1,14 @@
 """Data notes routes with fake layers: financials tier checked first, companies only from
 readable(), and the note shapes (kinds, filings, newest first)."""
 
+import json
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from query_api.app import create_app
-from query_api.notes import accessions_of, note_date, shape
+from query_api.notes import _split_events, accessions_of, note_date, shape
 
 from .conftest import SECRET
 from .test_api import NVDA, TSLA, FakeAuthorizer
@@ -262,6 +264,8 @@ def test_two_splits_of_one_company_are_two_notes():
     filing = ("0001045810-21-000131", "2021-08-20")
     four = [restated("eps_diluted", date(2020, 7, 26), -0.7475, *filing),
             restated("weighted_shares_diluted", date(2020, 7, 26), 3.0, *filing)]
+    for r in four:  # first filed in 2020 (a restatement's original always precedes it)
+        r["detail"]["original_filed"] = "2020-08-19"
     notes = shape([*four, *TEN_FOR_ONE], [], [], {})
     assert sorted(n["detail"]["split"] for n in notes) == ["10-for-1", "4-for-1"]
 
@@ -456,3 +460,71 @@ def test_a_mistagged_fact_is_dated_by_its_filing_not_its_period():
     from query_api.notes import note_date
     note = {"period_end": date(2033, 3, 31), "detail": {"filed": "2024-05-09"}}
     assert note_date(note) == date(2024, 5, 9)
+
+
+# production's share and EPS restatement findings (tests/fixtures/README.md)
+SPLITS = json.loads((Path(__file__).parent / "fixtures/splits/restatements.json").read_text())
+SNEX = json.loads((Path(__file__).parent / "fixtures/per_share/snex.json").read_text())["findings"]
+
+
+def split_dates(findings):
+    return [(e["label"], str(e["first_filed"])) for e in _split_events(findings)]
+
+
+def test_splits_of_one_ratio_a_year_apart_are_separate_splits():
+    """StoneX: four 3-for-2s, the last two inside one year's comparatives (Q2 2025's shares
+    restated x2.25 in August 2026). Until 2026-12-02 restatements up to 550 days apart were one
+    split: StoneX read one, dated 2024-02-06."""
+    assert split_dates(SNEX) == [("3-for-2", "2024-02-06"), ("3-for-2", "2025-05-07"),
+                                 ("3-for-2", "2026-05-06"), ("3-for-2", "2026-08-05")]
+    notes = only(shape(SNEX, [], [], {}), "stock_split")
+    assert len(notes) == 4
+    # Q2 2025's x2.25 restatement is explained by the two splits its filings bracket
+    q2 = [n for n in notes if n["detail"]["last_period_end"] == "2025-09-30"]
+    assert len(q2) == 2
+
+
+def test_two_splits_eighteen_months_apart_are_two_and_pair_across_filings():
+    """AMETEK's 3-for-2s of December 2010 and June 2012: the 2010 one's share counts were restated
+    in the 2011 10-Qs, its EPS only in the 2012 10-K (the same periods, another filing)."""
+    assert split_dates(SPLITS["ametek"]) == [("3-for-2", "2011-05-05"), ("3-for-2", "2012-08-02")]
+
+
+def test_a_split_is_dated_by_the_first_filing_on_its_basis():
+    """California Resources' 1-for-10 of May 2016: its first clean share restatement came in the
+    2017 10-K, but EPS was restated in the 10-Q of 2016-08-04, which every share count's window
+    allows. Its other share counts moved by the split and a unit change (x100,078): not counted."""
+    assert split_dates(SPLITS["california_resources"]) == [("1-for-10", "2016-08-04")]
+
+
+def test_a_period_whose_other_share_count_moved_otherwise_is_no_split():
+    """Four Corners' basic weighted shares for Q1 2016 restated x0.81, its diluted x0.98 in the
+    same filing: a split moves every share count, so this is a restatement."""
+    assert split_dates(SPLITS["four_corners"]) == []
+    kinds = {n["kind"] for n in shape(SPLITS["four_corners"], [], [], {})}
+    assert kinds == {"restatement"}
+
+
+def test_a_unit_change_is_never_several_splits_and_one_restatement_never_makes_two():
+    one = restated("weighted_shares_diluted", date(2023, 7, 30), 9.0)
+    unit = restated("weighted_shares_diluted", date(2023, 10, 29), 999.0,
+                    "0001045810-24-000316", "2024-11-20")  # x1,000: never three 10-for-1s
+    eps = restated("eps_diluted", date(2023, 7, 30), -0.9)
+    events = _split_events([one, unit, eps])
+    assert [len(e["findings"]) for e in events] == [2]
+    assert unit not in events[0]["findings"]
+    # shares x2.25 and EPS x0.444 across one window: two 3-for-2s only beside one placed there
+    twice = [restated("weighted_shares_diluted", date(2023, 7, 30), 1.25),
+             restated("eps_diluted", date(2023, 7, 30), -0.5556)]
+    earlier = [restated("weighted_shares_diluted", date(2021, 7, 30), 0.5,
+                        "0001045810-22-000100", "2022-08-30"),
+               restated("eps_diluted", date(2021, 7, 30), -0.3333,
+                        "0001045810-22-000100", "2022-08-30")]
+    for r in earlier:
+        r["detail"]["original_filed"] = "2021-08-30"
+    assert split_dates([*twice, *earlier]) == [("3-for-2", "2022-08-30")]
+    assert not any(r in e["findings"] for e in _split_events([*twice, *earlier]) for r in twice)
+    beside = restated("weighted_shares_diluted", date(2023, 4, 30), 0.5,
+                      "0001045810-24-000200", "2024-05-28")
+    assert split_dates([*twice, *earlier, beside]) == [
+        ("3-for-2", "2022-08-30"), ("3-for-2", "2024-05-28"), ("3-for-2", "2024-08-28")]

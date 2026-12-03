@@ -53,7 +53,8 @@ def check(as_of: date | None, today: date | None = None) -> date | None:
 
 
 def _finding(company_id: str, metric: str, period_end: Any, original: Decimal,
-             restated: Decimal, accession: str | None, filed: Any) -> dict | None:
+             restated: Decimal, accession: str | None, filed: Any,
+             original_filed: Any = None) -> dict | None:
     """A change as the notes' split rule reads a restatement finding (detail.change =
     (new - old) / |old|), or None when the original is zero."""
     if not original:
@@ -62,14 +63,20 @@ def _finding(company_id: str, metric: str, period_end: Any, original: Decimal,
             "period_end": period_end,
             "detail": {"change": float((restated - original) / abs(original)),
                        "restated_accession": accession,
-                       "restated_filed": filed.isoformat() if isinstance(filed, date) else filed}}
+                       "restated_filed": _iso(filed), "original_filed": _iso(original_filed)}}
+
+
+def _iso(d: Any) -> Any:
+    return d.isoformat() if isinstance(d, date) else d
 
 
 def kinds(company_id: str, changes: list[dict]) -> list[str]:
     """Each change's kind (module docstring, 3), in order. A change: {metric, period_end,
-    original, restated, same_line, restated_accession, restated_filed}."""
+    original, restated, same_line, restated_accession, restated_filed, original_filed}: the split
+    rule places a split between the original's filing and the restating one."""
     findings = [_finding(company_id, c["metric"], c["period_end"], c["original"], c["restated"],
-                         c.get("restated_accession"), c.get("restated_filed")) for c in changes]
+                         c.get("restated_accession"), c.get("restated_filed"),
+                         c.get("original_filed")) for c in changes]
     split = {id(r) for e in _split_events([f for f in findings if f is not None])
              for r in e["findings"]}
     return ["split" if f is not None and id(f) in split
@@ -88,7 +95,8 @@ def restatement_rows(company_id: str, rows: list[dict]) -> list[dict]:
     found = kinds(company_id, [
         {"metric": r["metric"], "period_end": r["period_end"], "original": r["original"],
          "restated": r["restated"], "same_line": r["same_line"],
-         "restated_accession": r["restated_accession"], "restated_filed": r["restated_filed"]}
+         "restated_accession": r["restated_accession"], "restated_filed": r["restated_filed"],
+         "original_filed": r["original_filed"]}
         for r in rows])
     return [{
         "metric": r["metric"], "span": r["span"], "period_start": r["period_start"],
@@ -122,7 +130,8 @@ def originals(company_id: str, view: str, rows: list[dict],
     found = kinds(company_id, [
         {"metric": r["metric"], "period_end": r["period_end"], "original": c["original"],
          "restated": r["value"], "same_line": c["original_tag"] == r["source_tag"],
-         "restated_accession": r["accession_no"], "restated_filed": r["filed"]}
+         "restated_accession": r["accession_no"], "restated_filed": r["filed"],
+         "original_filed": c["original_filed"]}
         for r, c in pairs])
     return {(r["metric"], r["period_end"]): {
         **_version(c["original"], c["original_tag"], c["original_accession"], c["original_form"],

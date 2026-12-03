@@ -42,3 +42,12 @@
   reads them.
 - `sic_codes.csv`: the 399 SIC codes the SEC assigns and their titles (2026-11-09);
   `test_sectors.py` checks every one falls in exactly one range of migration 046.
+- `per_share/{xom,snex}.json`: `Store.per_share_inputs` for Exxon Mobil and StoneX on hermes,
+  2026-12-03 (read-only: `gold.annual_per_share`'s body run as written, without its RLS line;
+  quarters from `gold.financials`, findings from `ops.quality_findings`). Exxon tags no diluted
+  share count since 2014 (diluted EPS equals basic); StoneX made four 3-for-2 splits from 2024 to
+  2026. `test_per_share.py` reads them, and `test_notes_api.py` StoneX's findings.
+- `splits/restatements.json`: production's share-count and EPS restatement findings
+  (`ops.quality_findings`, 2026-12-03, detail trimmed to what the split rule reads) for AMETEK (two
+  3-for-2s, December 2010 and June 2012), California Resources (1-for-10, May 2016, beside a unit
+  change) and Four Corners (a restatement that looks like a 4-for-5). `test_notes_api.py` reads it.

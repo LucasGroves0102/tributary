@@ -374,7 +374,8 @@ is unchanged); this route reads one company's gold quarters of EPS, weighted sha
 the 10-K's per-share facts (036) and its restatement findings, under RLS after `require(financials)`.
 
 - **Split-adjusted by default.** A stock split is what the data notes call one (restated shares at a
-  clean ratio, EPS at its reciprocal, in one filing); it applies to every figure filed before its first
+  clean ratio, EPS at its reciprocal, for one period; each split placed between the filings its
+  restatements bracket, [stock_split](#data-notes)); it applies to every figure filed before its first
   restating filing. The findings compare quarters, so a 10-K counts too: a year whose weighted shares a
   later 10-K states at the splits' ratio to its first filing's (`originals`) puts that 10-K on the new
   basis when it is within 200 days before the findings' first (Morgan, test 11, finding 1: Walmart's
@@ -398,8 +399,14 @@ the 10-K's per-share facts (036) and its restatement findings, under RLS after `
   diluted EPS after 2014-09-30 (2026-12-02; 93 companies had basic counts to use).
 - **TTM, derived** (`ttm_eps`, `ttm_shares`): EPS = the four quarters' EPS added (the market
   convention), shares = their day-weighted average; four quarters in a row, 350-380 days.
-- On hermes (2026-11-15) the split notes establish 1,603 splits at 1,061 companies (1,298 reverse; 1,234
-  since 2019), so those companies' per-share history now reads on one basis.
+- On hermes (2026-12-03) the split notes establish 1,766 splits at 1,156 companies (1,357 reverse;
+  1,288 since 2019; 104 companies with two or more of one ratio, which the 550-day clusters before
+  2026-12-02 read as one: 1,632 splits, StoneX's four as one). Scored on every pair of consecutive
+  quarters' first-filed diluted share counts at the 1,163 companies with a split under either rule
+  (33,745 pairs: the jump between two quarters' first filings should be the splits dated between
+  them, within 12%; acquisitions and issuance miss too): 6,850 misfits against the old rule's
+  6,940, better at 101 companies, worse at 26 by a pair or two (a split dated a filing off; HEICO's
+  5-for-4s came more often than yearly).
 
 `/annual-per-share` stays (the 10-K's own figures; MCP's tools read it).
 
@@ -1730,8 +1737,10 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   restating filing, `first_restated_accession` / `_filed` / `_form` / `_period_end` (its period of
   report from the filing index), the first on the new basis; NVIDIA's June 2024 10-for-1 reads
   "between Apr 28, 2024 and Jul 28, 2024", not May 28, 2025, its last restating filing). Needs a share count
-  restated by a clean ratio and EPS by its reciprocal in the same period and filing. Without the other
-  side a finding stays a `restatement`, with `may_be_split`; a factor of 1,000 or 1,000,000 gets
+  restated by a clean ratio and EPS by its reciprocal for the same period, and no other share count
+  of that period moved otherwise in the same filing; restatements of one ratio a year apart are
+  separate splits, placed and dated as `notes.py`'s docstring says (StoneX's four 3-for-2s, AMETEK's
+  two). Without the other side a finding stays a `restatement`, with `may_be_split`; a factor of 1,000 or 1,000,000 gets
   `unit_change`. An `outlier` the same quarter also has in two other years gets `seasonal` and
   severity info. No check is suppressed: every finding still reaches a note.
 - Every note has `date` (a split's first period on the new basis, else its first restating filing;

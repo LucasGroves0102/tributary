@@ -19,11 +19,24 @@ ops.quality_companies, gold.quarterly_financials) filters again.
 
 What a finding says is decided here, what it finds isn't: no check is suppressed, every finding
 still reaches a note (ops.check_financials' rule: fix causes, never hide findings).
-- A stock split isn't a restatement. Restated share counts and EPS move by reciprocal factors in the
-  same filing (NVIDIA's weighted shares x10 and EPS x0.1, filed 2024-08-28, for the quarter ending
-  2023-07-30). Those findings become one `stock_split` note, saying how many it covers. A clean
-  factor without the other side stays a restatement, with `may_be_split`: real restatements are
-  never folded into a split on a guess.
+- A stock split isn't a restatement. Restated share counts and EPS of one period move by reciprocal
+  factors (NVIDIA's weighted shares x10 and EPS x0.1, filed 2024-08-28, for the quarter ending
+  2023-07-30; AMETEK's 2010 shares in the 2011 10-Qs, its EPS in the 2012 10-K). Each split becomes
+  one `stock_split` note, saying how many findings it covers. A clean factor without the other side
+  stays a restatement, with `may_be_split`, and so does a period whose other share count moved by
+  something else in the same filing (Four Corners' basic x0.81, diluted x0.98): real restatements
+  are never folded into a split on a guess.
+  Which splits: each restatement brackets its splits between the period's original filing and the
+  restating one, k of them when its factor is a ratio to the k-th power (2.25: two 3-for-2s; never
+  a unit change, never a factor that is itself a ratio), the ratio being one a single restatement
+  of the company shows. Placed: the fewest split dates that give each single-split restatement
+  one, each at its restating filing; a k-split restatement adds one beside those, never two alone.
+  Dated: each moves back to the earliest restating filing (share count's or EPS's) that leaves
+  every share count's number of splits as it was. A finding belongs to the splits its window holds
+  when they number its k. StoneX's four 3-for-2s: 2024-02-06, 2025-05-07, 2026-05-06, 2026-08-05.
+  Until 2026-12-02 restatements up to 550 days apart were one split (StoneX's four read as one,
+  dated 2024-02-06; AMETEK's two as one). Splits closer together than the comparatives' year can
+  still merge or date a filing late (HEICO's 5-for-4s): the restatements alone can't tell.
   When it took effect, as far as the findings show (analyst test 4: the notes dated NVIDIA's
   June 2024 split by the restating filing of May 28, 2025): after `effective_after`, the newest
   period restated (every restated period was first reported on the old basis), and by the period of
@@ -69,7 +82,7 @@ series). No finding is dropped; what changes is how many notes they make and whi
   findings behind them, so a page can say "3 need attention" before listing 40 minor ones.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
@@ -95,7 +108,7 @@ SPLIT_RATIOS: tuple[tuple[float, str], ...] = (
 RATIO_TOLERANCE = 0.015  # a share count restated to within this of a clean ratio
 # EPS is rounded to cents, so its side of the pair is loose: $0.29 / 10 reads $0.03, 3% off.
 EPS_TOLERANCE = 0.15
-SPLIT_EVENT_DAYS = 550  # restatements of one split arrive with comparatives for about a year
+MAX_STEPS = 4  # a restatement's factor can be this many splits of one ratio (StoneX: 1.5 x 1.5)
 UNIT_FACTORS = (1e3, 1e6)
 PEAK = 3  # another year's quarter this many times its neighbours: the spike is that quarter's habit
 SEASON_YEARS = 2
@@ -236,8 +249,9 @@ def callouts(metric: str, series: list[tuple[date, float]]) -> list[dict]:
 
 def _split_events(findings: list[dict]) -> list[dict]:
     """Stock splits established by the findings themselves: for one company, restatements whose
-    share counts moved by a clean ratio and whose EPS moved by its reciprocal in the same period and
-    filing. Each event: {company_id, ratio, label, reverse, findings: every finding it explains}."""
+    share counts moved by a split ratio (or a power of one, module docstring) and whose EPS moved by
+    its reciprocal in the same period and filing. Each event, oldest first: {company_id, ratio,
+    label, reverse, first_filed, findings: every finding it explains}."""
     by_company: dict[str, list[dict]] = {}
     for r in findings:
         if r["check_name"] == "restatement" and r["metric"] in SHARE_METRICS | EPS_METRICS \
@@ -245,40 +259,94 @@ def _split_events(findings: list[dict]) -> list[dict]:
             by_company.setdefault(r["company_id"], []).append(r)
     events: list[dict] = []
     for company_id, rows in by_company.items():
-        groups: dict[tuple[float, bool], list[dict]] = {}
-        for r in rows:
-            if r["metric"] in SHARE_METRICS and (s := split_ratio(1 + _change(r))):  # type: ignore[operator]
-                groups.setdefault((s[0], s[2]), []).append(r)
-        for (ratio, reverse), shares in groups.items():
-            factor = 1 / ratio if reverse else ratio
-            label = next(s[1] for r in shares
-                         if (s := split_ratio(1 + _change(r))))  # type: ignore[operator]
-            eps = [r for r in rows if r["metric"] in EPS_METRICS
-                   and _eps_matches(_change(r), factor)]  # type: ignore[arg-type]
-            for cluster in _clusters([*shares, *eps]):
-                pairs = {(r["period_end"], r["detail"].get("restated_accession"))
-                         for r in cluster if r["metric"] in SHARE_METRICS}
-                if any((r["period_end"], r["detail"].get("restated_accession")) in pairs
-                       for r in cluster if r["metric"] in EPS_METRICS):
+        shares = [r for r in rows if r["metric"] in SHARE_METRICS]
+        single = {(s[0], s[1], s[2]) for r in shares
+                  if (s := split_ratio(1 + _change(r)))}  # type: ignore[operator]
+        for ratio, label, reverse in sorted(single):
+            step = 1 / ratio if reverse else ratio
+            counted: list[tuple[dict, set[int]]] = []
+            for r in shares:
+                change = _change(r)
+                k = _steps(1 + change, step)  # type: ignore[operator]
+                # a factor that is itself a split ratio is that split (4 is a 4-for-1, not two
+                # 2-for-1s); 1,000 is a unit change, never three 1-for-10s
+                if k and (k == 1 or not (split_ratio(1 + change)  # type: ignore[operator]
+                                         or _unit_change(change))):  # type: ignore[arg-type]
+                    counted.append((r, {k}))
+            eps = [(r, ks) for r in rows if r["metric"] in EPS_METRICS
+                   if (ks := {k for k in range(1, MAX_STEPS + 1)
+                              if _eps_matches(_change(r), step ** k)})]  # type: ignore[arg-type]
+            # a split moves every share count a filing restates: a period whose basic count moved
+            # by the ratio while its diluted count, in the same filing, moved by 2% is no split
+            others = {(r["period_end"], r["detail"].get("restated_accession")) for r in shares
+                      if all(r is not c for c, _ in counted)}
+            for at, explained in _placed(counted, eps):
+                # shares and EPS of one period both moved across it (the same filing, or
+                # AMETEK's 2010 split: shares restated in the 2011 10-Qs, EPS in the 2012 10-K)
+                periods = {r["period_end"] for r in explained if r["metric"] in SHARE_METRICS
+                           and (r["period_end"], r["detail"].get("restated_accession"))
+                           not in others}
+                if any(r["period_end"] in periods for r in explained if r["metric"] in EPS_METRICS):
                     events.append({"company_id": company_id, "ratio": ratio, "label": label,
-                                   "reverse": reverse, "findings": cluster})
-    return events
+                                   "reverse": reverse, "first_filed": at, "findings": explained})
+    return sorted(events, key=lambda e: e["first_filed"])
 
 
-def _clusters(rows: list[dict]) -> Iterable[list[dict]]:
-    """Restatements of one split: restating filings no more than SPLIT_EVENT_DAYS apart."""
-    ordered = sorted(rows, key=lambda r: str(r["detail"].get("restated_filed") or ""))
-    cluster: list[dict] = []
-    last: date | None = None
-    for r in ordered:
-        filed = _as_date(r["detail"].get("restated_filed"))
-        if cluster and filed and last and (filed - last).days > SPLIT_EVENT_DAYS:
-            yield cluster
-            cluster = []
-        cluster.append(r)
-        last = filed or last
-    if cluster:
-        yield cluster
+def _steps(factor: float, step: float) -> int | None:
+    """k when `factor` is `step` to the k-th power (1 <= k <= MAX_STEPS), within the tolerance."""
+    for k in range(1, MAX_STEPS + 1):
+        if abs(factor - step ** k) <= RATIO_TOLERANCE * step ** k:
+            return k
+    return None
+
+
+def _bracket(r: dict) -> tuple[date, date] | None:
+    """A restatement's (original filing, restating filing): its splits lie after the one, by the
+    other."""
+    o = _as_date(r["detail"].get("original_filed"))
+    f = _as_date(r["detail"].get("restated_filed"))
+    return (o, f) if o and f and o < f else None
+
+
+def _placed(counted: list[tuple[dict, set[int]]], eps: list[tuple[dict, set[int]]]
+            ) -> list[tuple[date, list[dict]]]:
+    """Split dates for restatements of one ratio (module docstring). Placed: single-split
+    restatements in the order of their restating filing each place a split there unless one
+    already lies in their window (the fewest dates); then a restatement of k splits whose window
+    lacks one adds it, only beside those already there (one restatement never makes two). Dated:
+    each moved back to the earliest restating filing, share count's or EPS's, that leaves every
+    share count's number of splits as it was (the first filing on the new basis). Each date with
+    the restatements it explains: their window holds as many dates as their factor has splits."""
+    brackets = [(b, ks) for r, ks in counted if (b := _bracket(r))]
+    dates: list[date] = []
+
+    def inside(b: tuple[date, date], ds: list[date]) -> int:
+        return sum(1 for d in ds if b[0] < d <= b[1])
+
+    for b, ks in sorted(brackets, key=lambda x: (min(x[1]) > 1, x[0][1])):
+        k, n = min(ks), inside(b, dates)
+        if (k == 1 and n == 0) or (k > 1 and n == k - 1):
+            dates.append(b[1])
+    dates.sort()
+    counts = [inside(b, dates) for b, _ in brackets]
+    candidates = sorted({b[1] for _, b, _ in _windows(counted, eps)})
+    for i, d in enumerate(dates):
+        for c in candidates:
+            if c >= d:
+                break
+            if i and c <= dates[i - 1]:
+                continue
+            trial = [*dates[:i], c, *dates[i + 1:]]
+            if [inside(b, trial) for b, _ in brackets] == counts and any(
+                    b[1] == c and inside(b, trial) in ks for _, b, ks in _windows(counted, eps)):
+                dates[i] = c
+                break
+    return [(d, [r for r, b, ks in _windows(counted, eps) if b[0] < d <= b[1]
+                 and inside(b, dates) in ks]) for d in dates]
+
+
+def _windows(*lists: list[tuple[dict, set[int]]]) -> list[tuple[dict, tuple[date, date], set[int]]]:
+    return [(r, b, ks) for rows in lists for r, ks in rows if (b := _bracket(r))]
 
 
 def _disagreeing(r: dict, figures: dict[tuple, dict]) -> dict:

@@ -286,3 +286,19 @@ def test_a_q4_from_basic_shares_needs_diluted_eps_equal_to_basic_everywhere():
     rows = compute(xom, "quarter")["rows"]
     assert not [r for r in rows if r["metric"] == "eps_diluted" and r["period_end"] == "2025-12-31"]
     assert at(rows, "eps_diluted", "2024-12-31")["value_source"] == "derived"
+
+
+def test_four_splits_of_one_ratio_put_stonex_on_one_share_basis():
+    """StoneX (production's inputs, 2026-12-03): four 3-for-2 splits from 2024 to 2026, read until
+    2026-12-02 as one dated 2024-02-06, so "split-adjusted" diluted shares went 31M, 47M, 74M,
+    112M, 54M, 124M quarter to quarter."""
+    snex = inputs("snex")
+    assert [(s["label"], str(s["first_filed"])) for s in splits(snex["findings"])] == [
+        ("3-for-2", "2024-02-06"), ("3-for-2", "2025-05-07"), ("3-for-2", "2026-05-06"),
+        ("3-for-2", "2026-08-05")]
+    rows = [r for r in compute(snex, "quarter")["rows"]
+            if r["metric"] == "weighted_shares_diluted" and r["period_end"] >= "2021-12-31"]
+    counts = [Decimal(r["value"]) for r in rows]  # newest first
+    assert all(abs(a / b - 1) < Decimal("0.07") for a, b in zip(counts, counts[1:], strict=False))
+    q2 = at(rows, "weighted_shares_diluted", "2025-12-31")
+    assert (q2["as_filed"], q2["value"]) == ("53654586", "120722818")  # x2.25: filed before two

@@ -10,10 +10,12 @@ filing to state that quarter), the 10-K's own per-share facts by fiscal year (go
 `originals`: each period's per-share figures as their first filing stated them (1 and 5).
 
 1. Splits. A stock split is what query_api.notes calls one (`_split_events`): restated share counts
-   at a clean ratio and EPS at its reciprocal, in the same period and filing. It takes effect for
-   the figures filed before its FIRST restating filing; a figure filed on or after it is already on
-   the new basis (a company restates every period it presents). NVIDIA: 4-for-1 (first restated in
-   the 10-Q filed 2021-08-20) and 10-for-1 (2024-08-28). The findings compare quarters only, so a
+   at a clean ratio and EPS at its reciprocal, for the same period, each split placed between the
+   filings its restatements bracket (StoneX's four 3-for-2s, two inside one year's comparatives).
+   It takes effect for the figures filed before its first restating filing (`first_filed`); a
+   figure filed on or after it is already on the new basis (a company restates every period it
+   presents). NVIDIA: 4-for-1 (first restated in the 10-Q filed 2021-08-20) and 10-for-1
+   (2024-08-28). The findings compare quarters only, so a
    10-K is evidence too (`_first_on_new_basis`): a year's weighted share count that a later 10-K
    states at the splits' ratio to its first filing's (`originals`, 5) is already restated, and that
    10-K is on the new basis, when it is earlier than the findings' first. Walmart's 3-for-1 (Feb
@@ -109,21 +111,15 @@ def splits(findings: list[dict]) -> list[dict]:
     first_filed,
     first_accession}. `factor` is what a share count filed before `first_filed` is multiplied by."""
     out = []
-    for e in _split_events(findings):
-        first = min(e["findings"], key=lambda r: str(r["detail"].get("restated_filed") or "9999"))
-        filed = _day(first["detail"].get("restated_filed"))
-        if filed is None:
-            continue
+    for e in _split_events(findings):  # one per split, two of one ratio a year apart included
+        first = next(r for r in e["findings"]
+                     if _day(r["detail"].get("restated_filed")) == e["first_filed"])
         ratio = Decimal(str(e["ratio"]))
         out.append({"label": e["label"], "ratio": float(ratio), "reverse": e["reverse"],
                     "factor": (1 / ratio) if e["reverse"] else ratio,
-                    "first_filed": filed,
+                    "first_filed": e["first_filed"],
                     "first_accession": first["detail"].get("restated_accession")})
-    # one event per split: the same split seen in two clusters (rare) keeps its first
-    seen: dict[tuple, dict] = {}
-    for s in sorted(out, key=lambda s: s["first_filed"]):
-        seen.setdefault((s["label"], s["first_filed"].year), s)
-    return sorted(seen.values(), key=lambda s: s["first_filed"])
+    return sorted(out, key=lambda s: s["first_filed"])
 
 
 def _first_on_new_basis(events: list[dict], annual: list[dict],
