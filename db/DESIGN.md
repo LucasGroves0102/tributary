@@ -2358,3 +2358,20 @@ Rules version 209, in the one rebuild the owner starts for 172 to 209. Backout:
 `db/backout/share_classes_209.sql`. Test: `tests/golden/test_share_counts.py` (Community West's and
 Canary's stored companyfacts beside 184's two).
 
+### 210_figures_outside.sql
+
+`figures_outside` (warning; the third re-survey): a 10-K or 10-Q (amendments too) with sections of
+its own whose printed facts (166), at least 50 and dei's aside, lie more than half outside them, on
+the served parser's rows. No stored section shows text a split left out, and `text_between` (199)
+measures only the gap after a core item: text before the first section, after the last, or after
+another item went unmeasured. The printed facts are the ruler. Found so: Expedia's contents lines
+read as its sections ("Part I. Item 1." headings, parser rule 21 in 185), AT&T's and Mastercard's
+10-Q statements before a section a running header began, and reports laid out by a cross-reference
+index at their end (Cardinal Health, Intel, Freddie Mac). Detail: the counts, and how many lie
+before the first section and after the last, never values. On hermes it fires on 4,768 stored
+documents (261 10-Ks; 2,268 filed since 2024; 190 filed 2026-10-15 to 11-20, 47 of those with no
+finding of any kind); 1.59M of their facts lie before the first section, 58,000 after the last and
+90,000 between. `invariants.figures_outside` is its twin. The check version stays 95 (as in 199):
+185's re-parse re-checks the documents whose sections change (Expedia's, scope (k)), and the owner
+checks the stored ones once after the deploy (write-up: one statement over the 4,768, 23.5 s of
+reads on hermes, about 8,900 finding rows and 4,768 `ops.section_checks` rows written).

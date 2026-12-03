@@ -18,7 +18,8 @@ from pathlib import Path
 import pytest
 
 from filing_parser import invariants
-from filing_parser.sections import Section, exhibit_section, parse
+from filing_parser import sections as rules
+from filing_parser.sections import PrintedFact, Section, exhibit_section, parse, parse_document
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MIGRATION = Path(__file__).parents[3] / "db" / "migrations" / "095_foreign_filers.sql"
@@ -85,6 +86,40 @@ def test_text_between_finds_an_item_a_part_line_ended():
     assert invariants.text_between("10-K/A", [cut("7", 0, 3000), cut("8", 9000, 9100)]) == []
     assert invariants.text_between("10-K/A", [cut("7", 0, 1000), cut("8", 9000, 9100)]) == ["7"]
     assert invariants.text_between("8-K", [cut("2.02", 0, 10), cut("9.01", 90000, 90100)]) == []
+
+
+@pytest.mark.parametrize(("name", "form"), FILINGS + [(f"contents/{n}", f) for n, f in CONTENTS])
+def test_most_figures_are_in_a_section(name, form):
+    raw = gzip.decompress((FIXTURES / f"{name}.htm.gz").read_bytes())
+    assert not invariants.figures_outside(form, parse_document(raw, form)[1])
+
+
+def test_figures_outside_finds_a_contents_read_as_the_body(monkeypatch):
+    """Expedia's 10-Q (0001324424-26-000062) as hermes' parser (version 9) split it, before rule
+    21: its contents lines were the sections and 474 of its 474 printed facts (dei aside) in
+    none."""
+    raw = gzip.decompress((FIXTURES / "contents" / "expe-10-Q.htm.gz").read_bytes())
+    monkeypatch.setattr(rules, "_part_line_items", lambda text, headings: [])
+    facts = parse_document(raw, "10-Q")[1]
+    assert sum(f.section is None for f in facts if not f.concept.startswith("dei:")) == 474
+    assert invariants.figures_outside("10-Q", facts)
+    assert invariants.figures_outside("10-Q/A", facts)
+    assert not invariants.figures_outside("8-K", facts)
+
+    def fact(concept: str, section: str | None) -> PrintedFact:
+        return PrintedFact(section, concept, "c1", None, None, None, "2026-09-30", None, None,
+                           None, None, "1", 0, 1)
+    out, dei = [fact("us-gaap:Revenues", None)] * 50, [fact("dei:EntityName", "I-1")] * 60
+    assert invariants.figures_outside("10-K", out + dei)  # dei's aside
+    assert not invariants.figures_outside("10-K", out[:49])  # under 50
+    assert not invariants.figures_outside("10-K", out + [fact("us-gaap:Revenues", "8")] * 50)
+
+
+def test_figures_outside_is_the_databases():
+    """ops.check_sections' figures_outside (210) uses the same threshold and share."""
+    sql = (MIGRATION.parent / "210_figures_outside.sql").read_text()
+    assert f"AND c.facts >= {invariants.FIGURES_MIN} AND c.outside * 2 > c.facts" in sql
+    assert "WHERE f->>'c' NOT LIKE 'dei:%'" in sql and "(d.form LIKE '10-K%' OR d.form LIKE" in sql
 
 
 def test_text_between_is_the_databases():

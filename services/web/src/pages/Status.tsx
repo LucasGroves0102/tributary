@@ -483,6 +483,7 @@ const PARSER_MEANING: Record<string, string> = {
   missing_core_item: "A 10-K without Item 1, 1A, 7 or 8, or a 10-Q without Part I Items 1 and 2",
   missing_listed_item: "An 8-K without a section for an item EDGAR's index lists for it (some filers' index names an item their 8-K doesn't have)",
   text_between: "A 10-K or 10-Q item that ends early, the text after it in no section (a page header or cross-reference read as a Part heading)",
+  figures_outside: "A 10-K or 10-Q most of whose printed figures lie in no section (its contents read as its items, statements before the first item, or a cross-reference index layout)",
   duplicate_section: "The same text under two items",
   empty_section: "An item with nothing past its heading",
 };

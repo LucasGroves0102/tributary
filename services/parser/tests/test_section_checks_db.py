@@ -1,4 +1,4 @@
-"""The parser-output checks in the database (migrations 072, 095, 182, 199: ops.check_sections,
+"""The parser-output checks in the database (migrations 072, 095, 182, 199, 210: ops.check_sections,
 run by section-index and the catch-up); skipped unless TEST_DATABASE_URL is set. Every test runs
 inside a transaction that is rolled back."""
 
@@ -10,8 +10,9 @@ from pathlib import Path
 import pytest
 
 from filing_parser import catchup, index
+from filing_parser import sections as rules
 from filing_parser.db import write_sections
-from filing_parser.sections import parse
+from filing_parser.sections import parse, parse_document
 
 psycopg = pytest.importorskip("psycopg")
 DSN = os.environ.get("TEST_DATABASE_URL")
@@ -162,7 +163,8 @@ def test_exhibits_alone_and_an_exhibit_left_out(conn):
     summary = {r[0]: r[1:] for r in conn.execute(
         "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
     assert summary["exhibit_unread"] == ("error", 1) and summary["no_sections"] == ("error", 3)
-    assert len(summary) == 8  # 182's six, 199's missing_listed_item and text_between
+    assert len(summary) == 9  # 182's six, 199's missing_listed_item and text_between, 210's
+    # figures_outside
 
 
 def test_an_8k_without_a_section_for_an_item_edgar_lists(conn):
@@ -286,3 +288,23 @@ def test_the_public_page_and_ops_read_counts_only(conn):
     assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (8,)
     with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
         conn.execute("SELECT 1 FROM ops.section_findings LIMIT 1")
+
+
+def test_most_printed_figures_in_no_section(conn, monkeypatch):
+    """210: Expedia's 10-Q (0001324424-26-000062) split as version 9 split it, before parser rule
+    21, and written as the parser writes it: its contents lines were the sections and all 474 of
+    its printed facts (dei aside) lie after them, in none: figures_outside, a warning, with the
+    counts. Split by rule 21 it has none."""
+    raw = gzip.decompress((FIXTURES / "contents" / "expe-10-Q.htm.gz").read_bytes())
+    doc(conn, "expe", "10-Q")
+    with monkeypatch.context() as m:
+        m.setattr(rules, "_part_line_items", lambda text, headings: [])
+        write_sections(conn, "expe", *parse_document(raw, "10-Q"))
+    assert check(conn, "expe") == 1
+    assert findings(conn) == {("expe", "figures_outside"): (
+        "warning", {"facts": 474, "outside": 474, "before": 0, "after": 474})}
+    summary = {r[0]: r[1:] for r in conn.execute(
+        "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
+    assert summary["figures_outside"] == ("warning", 1)
+    write_sections(conn, "expe", *parse_document(raw, "10-Q"))
+    assert check(conn, "expe") == 0
