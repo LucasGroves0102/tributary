@@ -38,7 +38,7 @@ from doc_fetcher import crawl_db
 from doc_fetcher.crawl_fetch import Fetched, Target, Unusable, fetch_target
 from tributary_kafka import client_config
 from tributary_sec import sec_client
-from tributary_telemetry import configure_logging, count_delivery, serve_metrics
+from tributary_telemetry import configure_logging, count_delivery, serve_metrics, watch_topic
 
 log = logging.getLogger("doc_fetcher.crawl")
 
@@ -426,6 +426,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     producer = Producer(client_config({"enable.idempotence": True}))
+    watch_topic(config.topic)
     user_agent = os.environ["SEC_USER_AGENT"]
     local = threading.local()
 

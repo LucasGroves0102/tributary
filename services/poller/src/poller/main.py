@@ -43,6 +43,8 @@ log = logging.getLogger("poller")
 
 POLLS = Counter("tributary_poller_polls_total",
                 "Feed polls by result (ok, http_error, failed, undelivered)", ["result"])
+for _result in ("ok", "http_error", "failed", "undelivered"):
+    POLLS.labels(_result)  # at 0 from the start, so increase() sees the first of each
 LAST_SUCCESS = Gauge("tributary_poller_last_success_timestamp_seconds",
                      "Unix time of the last poll that fetched the feed and published it")
 PAGES = Counter("tributary_poller_feed_pages_total", "Feed pages fetched")

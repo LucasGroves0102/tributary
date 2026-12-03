@@ -16,6 +16,14 @@ DELIVERY_FAILED = Counter("tributary_messages_delivery_failed_total",
                           "Produced messages Kafka did not accept", ["topic"])
 
 
+def watch_topic(topic: str) -> None:
+    """Export a producer's counters for `topic` at 0 from its start. A counter series that first
+    appears at 1 shows no increase() in Prometheus, so KafkaDeliveryFailing would miss a
+    producer's first failure."""
+    PRODUCED.labels(topic)
+    DELIVERY_FAILED.labels(topic)
+
+
 class _Message(Protocol):
     def topic(self) -> str | None: ...
 

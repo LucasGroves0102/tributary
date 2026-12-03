@@ -7,7 +7,7 @@ from confluent_kafka import Message, Producer
 
 from poller.edgar import Filing
 from tributary_kafka import client_config
-from tributary_telemetry import count_delivery
+from tributary_telemetry import count_delivery, watch_topic
 
 TOPIC = "filings.raw"
 
@@ -18,6 +18,7 @@ class FilingProducer:
     """Publishes filings; flush() says how many since the last flush Kafka did not take."""
 
     def __init__(self, producer: Producer | None = None) -> None:
+        watch_topic(TOPIC)
         self._failed = 0
         self._producer = producer or Producer(
             client_config(

@@ -73,7 +73,14 @@ from doc_fetcher.index import (
 from doc_fetcher.retry import Retries
 from tributary_kafka import client_config
 from tributary_sec import sec_client
-from tributary_telemetry import CONSUMED, SKIPPED, configure_logging, count_delivery, serve_metrics
+from tributary_telemetry import (
+    CONSUMED,
+    SKIPPED,
+    configure_logging,
+    count_delivery,
+    serve_metrics,
+    watch_topic,
+)
 
 IN_TOPIC = "filings.raw"
 OUT_TOPIC = "documents.fetched"
@@ -185,6 +192,7 @@ def main() -> None:
     }))
     consumer.subscribe([IN_TOPIC])
     producer = Producer(client_config({"enable.idempotence": True}))
+    watch_topic(OUT_TOPIC)
     serve_metrics()
 
     with psycopg.connect(dsn, autocommit=True) as conn, \
