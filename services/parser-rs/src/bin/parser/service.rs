@@ -105,6 +105,9 @@ pub fn parse_one(
     Ok(())
 }
 
+/// A filing's sections, its printed facts and the parts left out (rule 8).
+type Parts = (Vec<Section>, Vec<PrintedFact>, Vec<String>);
+
 /// Rule 8: the document and each exhibit on their own (Python's `main.parts`). A part whose
 /// error the consumer would skip (no Part or Item heading, text that isn't XML compatible) is
 /// left out and named; with no section left the first such error is returned. Any other error
@@ -114,7 +117,7 @@ fn sections(
     accession_no: &str,
     form: &str,
     content: &[u8],
-) -> Result<(Vec<Section>, Vec<PrintedFact>, Vec<String>), Failure> {
+) -> Result<Parts, Failure> {
     let mut first: Option<Failure> = None;
     let mut left_out: Vec<String> = Vec::new();
     let (mut sections, facts) = match parse_document(content, form) {
