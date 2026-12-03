@@ -1347,3 +1347,13 @@ accessions by filing day; 2,812 on 2026-11-16).
   own count where larger (12-01: 131, SEC correspondence released under 2022-2026 dates).
 - `ops.public_completeness` keeps its columns and sums the found counts.
 
+### 174_status_counts.sql
+
+Two public counts said more than they count (hermes, 2026-12-03): `ops.public_coverage`'s
+`companies_with_financials`, worded "with quarterly financials", counted every company with a gold
+row (6,666; 785 of them annual figures only), and `ops.quality_tiers.companies_checked` (the
+"companies checked" and the Share column's base) every checked company (8,136; 1,470 with no
+figures, none with a finding). They now count companies with a quarter (5,881) and with figures
+(6,666), so the status page's reconciling sentence holds. The quarter count adds one index probe
+per company to the skip scan (about 1 s; the route caches a minute).
+

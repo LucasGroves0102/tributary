@@ -639,10 +639,11 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         " ((now() AT TIME ZONE 'America/New_York')::date - 1, 100, 0, 0, 1, 2),"
         " ((now() AT TIME ZONE 'America/New_York')::date - 2, 50, 0, 0, 0, 0),"
         " ((now() AT TIME ZONE 'America/New_York')::date - 40, 9, 9, 9, 9, 9)")  # outside
-    conn.execute("INSERT INTO gold.quarterly_financials (company_id, metric, period_end, value,"
-                 " unit, value_source, source_tag, accession_no, filed, source_accessions,"
-                 " ingested_at) VALUES (%s, 'revenue', '2026-06-30', 1, 'USD', 'reported',"
-                 " 'us-gaap:Revenues', '9100000001-26-000002', '2026-07-30', '{}', now())", (C,))
+    conn.execute("INSERT INTO gold.quarterly_financials (company_id, metric, period_start,"
+                 " period_end, value, unit, value_source, source_tag, accession_no, filed,"
+                 " source_accessions, ingested_at) VALUES (%s, 'revenue', '2026-04-01',"
+                 " '2026-06-30', 1, 'USD', 'reported', 'us-gaap:Revenues',"
+                 " '9100000001-26-000002', '2026-07-30', '{}', now())", (C,))
     conn.execute("INSERT INTO bronze.filing_documents (accession_no, cik, form, filed,"
                  " document_name, url, content_gzip, content_sha256, size_bytes) VALUES"
                  " ('9100000001-26-000002', %s, '10-Q', '2026-07-30', 'q.htm', 'https://x', '',"
@@ -692,6 +693,31 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             with conn.transaction():
                 as_query_api(conn, f"SELECT 1 FROM {table} LIMIT 1")
+
+
+def test_status_counts_companies_with_quarters_and_figures(conn):
+    """174: hermes, 2026-12-03: 'with quarterly financials' counted 6,666 companies with any gold
+    row (785 with annual figures only: 5,881), and 'companies checked' 8,136 checked companies
+    (1,470 with no figures at all: 6,666)."""
+    before = as_query_api(conn, "SELECT companies_with_financials FROM ops.public_coverage()")[0]
+    checked = as_query_api(conn, "SELECT max(companies_checked) FROM ops.public_quality()")[0]
+    for cid, start in ((W, None), (S, "2026-04-01")):  # W: a year's balance sheet only
+        conn.execute("INSERT INTO gold.quarterly_financials (company_id, metric, period_start,"
+                     " period_end, value, unit, value_source, source_tag, accession_no, filed,"
+                     " source_accessions, ingested_at) VALUES (%s, %s, %s, '2026-06-30', 1, 'USD',"
+                     " 'reported', 'us-gaap:Assets', 'x', '2026-07-30', '{}', now())",
+                     (cid, "total_assets" if start is None else "revenue", start))
+    run = conn.execute("INSERT INTO ops.quality_runs (companies, findings) VALUES (2, 0)"
+                       " RETURNING run_id").fetchone()[0]
+    for cid, figures in ((W, 0), (S, 40)):
+        conn.execute("INSERT INTO ops.quality_companies (company_id, run_id, checked_at, errors,"
+                     " warnings, figures) VALUES (%s, %s, now(), 0, 0, %s)"
+                     " ON CONFLICT (company_id) DO UPDATE SET figures = EXCLUDED.figures",
+                     (cid, run, figures))
+    assert as_query_api(conn, "SELECT companies_with_financials FROM ops.public_coverage()")[0] \
+        == (before[0] + 1,)
+    assert as_query_api(conn, "SELECT max(companies_checked) FROM ops.public_quality()")[0] \
+        == ((checked[0] or 0) + 1,)
 
 
 def test_status_catch_splits_live_hourly_and_nightly(conn):
