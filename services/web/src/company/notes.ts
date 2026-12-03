@@ -314,6 +314,15 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `At ${pe}, ${m} times the quarter's share count matches net income in size but not in sign: a loss per share tagged as a profit, or the reverse, in the filing's XBRL. It is shown as filed; read its sign in the filing.`,
         };
       }
+      // 194: the total holds the cash; a warning when the two come from filings on different bases
+      if (rule === "cash > cash_and_restricted_cash") {
+        return {
+          title: "Cash exceeds cash and restricted cash",
+          text: n.severity === "warning"
+            ? `At ${pe}, cash is larger than cash and restricted cash, which holds it. The two come from different filings: the total from a later filing's comparative, on a basis that filing changed. Read both in the filings before using either.`
+            : `At ${pe}, cash is larger than cash and restricted cash, which holds it, so one of the two is tagged wrongly in the filing's XBRL, often a scale slip (thousands tagged as units). Check the filing before using either.`,
+        };
+      }
       if (rule && rule.includes(">")) {
         const [a, b] = rule.split(">").map((s) => metricLabel(s.trim()));
         return {

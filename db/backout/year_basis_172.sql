@@ -23,9 +23,9 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: cet1_193.sql, share_counts_184.sql,
--- coverage_180.sql, picks_177.sql, share_scales_176.sql) and this one hasn't, and unless the login
--- owns the functions (the migrate login; header).
+-- nothing, unless every newer backout has run (newest first: cash_194.sql, cet1_193.sql,
+-- share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql) and this one hasn't,
+-- and unless the login owns the functions (the migrate login; header).
 DO $guard$
 DECLARE
     w record;
@@ -82,7 +82,7 @@ BEGIN
         ('gold.share_scales(text[])', NULL),
         ('gold.usable_facts(text[])', NULL),
         ('gold.usable_facts(text[],date)', '1921c523694271afe6e2b05e8379c65d'),
-        ('ops.check_financials(text[])', '9a0ad71cbc7b7f134a3523bbcd16651d'),
+        ('ops.check_financials(text[])', 'a5015b2eac6f204c8b7d682a202fdbc2'),
         ('ops.company_backlog(text)', '4e4978be5644d784e226fceef84f81bb'),
         ('ops.company_rule_version(text)', 'c42c4ab6b3199df8659901cfcff470c4'),
         ('ops.coverage_found()', '42d34997f9cb8bd1a84481fa563a8bb7'),
@@ -100,7 +100,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql');
+                'changed.', w.fn, 'cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql');
         END IF;
     END LOOP;
 END

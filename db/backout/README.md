@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent ones last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`cash_194.sql`](cash_194.sql) | 194: `gold.usable_facts` back to 193's body (a total of cash and restricted cash including disposal groups read first even below the same filing's plain total). Its check has no file (as 191's): 193's body and version undo it. The rules version stays 194: list the companies built at 194 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 194 then this, `usable_facts` equal to 193's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`cet1_193.sql`](cet1_193.sql) | 193: `gold.usable_facts` back to 176's body (every CET1 fact read as filed: a percent written as a number stays 100 times its fraction, a regulatory threshold tagged as the ratio is read). `gold.cet1_ratio` stays: 193's check (no file, as 191's) calls it. The rules version stays 193: list the companies built at 193 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 193 then this, `usable_facts` equal to 176's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`share_counts_184.sql`](share_counts_184.sql) | 184: `gold.best_facts` back to 177's body (a share count of 0 read like any figure where another filing gives the date a count). The rules version stays 184: list the companies built at 184 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 184 then this, `best_facts` equal to 177's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`coverage_180.sql`](coverage_180.sql) | 180: `ops.coverage_found` back to 165's body (a company whose latest report gives no revenue is a `not_read`, `fixable` gap again). Same signature: no other image needed. Tested: 180 then this, the function equal to 165's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
@@ -43,34 +44,35 @@ in the order they run ([Order](#order)), the two independent ones last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `cet1_193.sql`
-2. `share_counts_184.sql`
-3. `coverage_180.sql`
-4. `picks_177.sql`
-5. `share_scales_176.sql`
-6. `year_basis_172.sql`
-7. `release_figures_165.sql`
-8. `analyst_fixes_155.sql`
-9. `point_in_time_085.sql`
-10. `revenue_fallbacks_080.sql`
-11. `screener_figures_078.sql`
-12. `net_income_077.sql`
-13. `readings_069.sql`
-14. `revenue_part_064.sql`
-15. `rebuild_speed_063.sql`
-16. `currency_speed_061.sql`
-17. `annual_currency_060.sql`
-18. `banks_058.sql`
-19. `currency_readings_057.sql`
-20. `ifrs_currencies_056.sql`
-21. `filing_xbrl_facts_055.sql`
-22. `filers_debt_050.sql`
-23. `kpis_049.sql`
-24. `bank_metrics_048.sql`
-25. `interest_expense_043.sql`
-26. `gold_rules_038_041.sql`
+1. `cash_194.sql`
+2. `cet1_193.sql`
+3. `share_counts_184.sql`
+4. `coverage_180.sql`
+5. `picks_177.sql`
+6. `share_scales_176.sql`
+7. `year_basis_172.sql`
+8. `release_figures_165.sql`
+9. `analyst_fixes_155.sql`
+10. `point_in_time_085.sql`
+11. `revenue_fallbacks_080.sql`
+12. `screener_figures_078.sql`
+13. `net_income_077.sql`
+14. `readings_069.sql`
+15. `revenue_part_064.sql`
+16. `rebuild_speed_063.sql`
+17. `currency_speed_061.sql`
+18. `annual_currency_060.sql`
+19. `banks_058.sql`
+20. `currency_readings_057.sql`
+21. `ifrs_currencies_056.sql`
+22. `filing_xbrl_facts_055.sql`
+23. `filers_debt_050.sql`
+24. `kpis_049.sql`
+25. `bank_metrics_048.sql`
+26. `interest_expense_043.sql`
+27. `gold_rules_038_041.sql`
 
-The checks since 072 (`ops.check_financials`, last 193's; 074's `ops.check_segments`) and 073's
+The checks since 072 (`ops.check_financials`, last 194's; 074's `ops.check_segments`) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
 `currency_readings_057.sql` puts back 050's `ops.check_financials` as before, and the older bodies
 named in each migration's header (with their versions) undo them by hand.

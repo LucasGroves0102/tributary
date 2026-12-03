@@ -52,14 +52,14 @@ def refreshed(conn) -> list[tuple]:
 
 
 def test_every_refresh_stamps_its_companies(loaded):
-    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 193)
+    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 194)
     assert {c: v[0] for c, v in stamps(loaded, "check_financials").items()} == \
-        dict.fromkeys(ALL, 193)
+        dict.fromkeys(ALL, 194)
 
 
 def test_first_deploy_counts_every_company_current(loaded):
     loaded.execute("DELETE FROM ops.company_builds")  # as on the day 071 lands
-    bump(loaded, "gold.rules_version", 64)  # 071's rules (077-193 bumped them since)
+    bump(loaded, "gold.rules_version", 64)  # 071's rules (077-194 bumped them since)
     results = catchup.run(loaded, 60)
     # current at 071's baseline, except the checks 072 changed: every company re-checked
     assert [(r.kind, r.done, r.behind, r.failed) for r in results] == [

@@ -1882,3 +1882,29 @@ survey (2026-12-03):
 version 193; the gold, known and check catch-ups stay paused for the one rebuild the owner starts
 (nothing measurable added). Backout `backout/cet1_193.sql` (176's `usable_facts`; `cet1_ratio` stays
 for the check). Test: `tests/golden/test_cet1.py` on the three banks' payloads.
+
+### 194_cash_restricted.sql
+
+Cash, cash equivalents and restricted cash holds cash and cash equivalents, so it is never the
+smaller (under US GAAP the cash flow statement's total reconciles to the balance sheet). Gold served
+it smaller in 1,217 quarters at 595 companies (142 since 2025-07), and no check said so (found by the
+final survey, 2026-12-03).
+
+- Gold's own cause: it reads `...IncludingDisposalGroupAndDiscontinuedOperations` first, and some
+  filers tag another line there. Consolidated Water's 10-Qs put their discontinued operations' cash
+  under it (45,947 at 2026-06-30) beside the plain total of 132,629,006. That total is never below
+  the one without disposal groups, so `gold.usable_facts` leaves it out where the same filing's plain
+  total for the date is more than it (by 1%), and reads the plain one: 300 of 40,662 gold quarters on
+  the tag at 93 companies (41 since 2025-07); 221 of the 226 below cash agree with it after.
+- The rest: `impossible_value`, rule `cash > cash_and_restricted_cash`. An error where both figures
+  come from one filing or are a scale apart (Zura Bio's 10-Qs since 2026-08 tag the total in
+  thousands beside cash in dollars; 30 quarters at 18 companies a thousand times apart), a warning
+  where they come from two filings, the total a later filing's comparative on a basis it changed
+  (Inhibikase's 2025-12-31: 178.8M of cash in the 10-K, 139.2M from a 2026 10-Q). Not an IFRS total,
+  which may net bank overdrafts. Detail: the total's filing and the cash's, never values. Choosing
+  the filing to read where one is a scale slip (a scale pair rule in `best_facts` for every metric)
+  is the owner's call.
+
+Rules version 194, check version 194; the gold, known and check catch-ups stay paused for the one
+rebuild the owner starts (nothing measurable added). Backout `backout/cash_194.sql` (193's
+`usable_facts`). Test: `tests/golden/test_cash_restricted.py` on the two companies' payloads.

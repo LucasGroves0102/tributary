@@ -150,7 +150,10 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    of its neighbours);
    [`test_cet1.py`](test_cet1.py) for 193 (`fixtures/cet1/`, fiscal 2021-2022: Alerus' and
    Catalyst's CET1 ratios tagged as percents, Catalyst's real 0.6351, First Hawaiian's 4.50%
-   minimum under the standard tag). Until 2026-12-03 `trim_facts.py` skipped every metric with a
+   minimum under the standard tag);
+   [`test_cash_restricted.py`](test_cash_restricted.py) for 194 (`fixtures/cash/`, the year to
+   2026-09-30: Consolidated Water's disposal-group total below its plain total, Zura Bio's total
+   tagged in thousands beside cash in dollars). Until 2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
 ## Reference set
