@@ -22,7 +22,7 @@ rules are off.
 - `templates/rules.yaml`: `KafkaConsumerLagGrowing`, `FilingsNotArriving` (no new
   `filings.raw` message in 2 hours, weekdays 14:00-21:00 UTC), the freshness alerts
   (`FeedCatchRateLow`, `FeedLatencyHigh`, `PollerNotSucceeding`, `FilingRecheckFindingMany`,
-  `FilingRecheckNotSucceeding`: [below](#freshness)), `CompanyFactsBehindEdgar` (needs `opsDatabase.enabled`), `PostgresDown`,
+  `FilingRecheckNotSucceeding`: [below](#freshness)), `CompanyFactsBehindEdgar` (doc-crawler reports its series hourly, migration 188), `PostgresDown`,
   `ReplicationSlotRetainingWal` (a slot holding over 10 GB of WAL), `PostgresConnectionsHigh`,
   `DiskUsageHigh`, `DiskSpaceUnder100GB` (a warning: runbook below), `DiskSpaceLow` (under 50
   GB free), `LiveDocumentFetchesFailing` (doc-fetcher's live fetch failed for 10 or more filings
@@ -49,10 +49,10 @@ rules are off.
   `ops.companyfacts_lag`, `tributary_financials_quality_*{check_name,severity}` from
   `ops.quality_summary` (one series per check and severity since 072), `tributary_doc_crawl_*{form}` from `ops.doc_crawl_progress`,
   `tributary_catchup_*{kind}` from `ops.catchup_status`, and `tributary_pipeline_output_*` from
-  `ops.pipeline_outputs` (the last two also from doc-crawler: the rules take `max by`).
-  `opsDatabase.enabled` is off in the chart and in hermes' release (it needs the `grafana_reader`
-  login and the `grafana-postgres` secret, below), so on hermes those panels are empty and
-  `CompanyFactsBehindEdgar` has no data. The public Data status page (Query API
+  `ops.pipeline_outputs` (`tributary_companyfacts_*` and the last two also from doc-crawler, the
+  companyfacts lag hourly since 188: the rules take `max by`). `opsDatabase.enabled` is off in the
+  chart and in hermes' release (it needs the `grafana_reader` login and the `grafana-postgres`
+  secret, below), so on hermes those panels are empty; the alerts read doc-crawler's series. The public Data status page (Query API
   `GET /v1/status/data`) reports freshness, coverage and data quality from the `ops` schema
   instead.
 

@@ -189,6 +189,15 @@ def pipeline_outputs(conn: psycopg.Connection) -> list[tuple[str, str, float | N
         "SELECT output, cronjob, age_seconds, stale FROM ops.pipeline_outputs").fetchall()
 
 
+def companyfacts_lag(conn: psycopg.Connection) -> list[tuple[str, str, int, float]]:
+    """(company id, name, 10-K/10-Qs on EDGAR its facts don't hold, seconds since the oldest's
+    acceptance) of each tracked company (ops.companyfacts_lag, 188: 0.3 s on hermes), for
+    CompanyFactsBehindEdgar."""
+    return conn.execute(
+        "SELECT company_id, company, missing_filings, behind_seconds FROM ops.companyfacts_lag"
+    ).fetchall()
+
+
 def report(conn: psycopg.Connection, state: str, disk_free: int | None,
            min_free: int) -> None:
     conn.execute(

@@ -80,6 +80,16 @@ OUTPUT_STALE = Gauge("tributary_pipeline_output_stale",
                      ["output", "cronjob"])
 OUTPUTS_READ = Gauge("tributary_pipeline_outputs_read_timestamp_seconds",
                      "Unix time ops.pipeline_outputs was last read")
+# Tracked companies' 10-K/10-Qs on EDGAR that silver's facts don't hold yet (ops.companyfacts_lag,
+# migration 188), hourly, for CompanyFactsBehindEdgar: ops-exporter's names and labels, which
+# hermes doesn't run (it needs a login and secret of its own).
+COMPANYFACTS_BEHIND = Gauge("tributary_companyfacts_behind_seconds",
+                            "Seconds since the oldest such filing was accepted, 0 when up to date",
+                            ["company_id", "company"])
+COMPANYFACTS_MISSING = Gauge("tributary_companyfacts_missing_filings",
+                             "10-K/10-Q filings on EDGAR that its facts don't reflect yet",
+                             ["company_id", "company"])
+COMPANYFACTS_EVERY = 3600.0  # seconds between reads of ops.companyfacts_lag
 
 
 @dataclass(frozen=True)
@@ -139,6 +149,7 @@ class Queue(Protocol):
     def control(self) -> crawl_db.Control: ...
     def catchup_status(self) -> list[tuple[str, int, int, int, bool, float]]: ...
     def pipeline_outputs(self) -> list[tuple[str, str, float | None, bool]]: ...
+    def companyfacts_lag(self) -> list[tuple[str, str, int, float]]: ...
     def report(self, state: str, disk_free: int | None, min_free: int) -> None: ...
 
 
@@ -190,6 +201,9 @@ class PgQueue:
     def pipeline_outputs(self) -> list[tuple[str, str, float | None, bool]]:
         return crawl_db.pipeline_outputs(self.conn)
 
+    def companyfacts_lag(self) -> list[tuple[str, str, int, float]]:
+        return crawl_db.companyfacts_lag(self.conn)
+
     def report(self, state: str, disk_free: int | None, min_free: int) -> None:
         crawl_db.report(self.conn, state, disk_free, min_free)
 
@@ -231,6 +245,7 @@ class Crawler:
         self.free_bytes, self.today, self.clock, self.wall = free_bytes, today, clock, wall
         self.stop = stop or threading.Event()
         self.planned_at: float | None = None
+        self.lag_read_at: float | None = None
         self.pool = ThreadPoolExecutor(max_workers=config.workers,
                                        thread_name_prefix="crawl-fetch")
 
@@ -247,6 +262,7 @@ class Crawler:
         c = self.config
         self._catchup()
         self._outputs()
+        self._companyfacts()
         if self.queue.control().paused:
             self._state("paused", None)
             return c.pause_seconds
@@ -377,6 +393,21 @@ class Crawler:
             OUTPUT_AGE.labels(output, job).set(math.nan if age is None else age)
             OUTPUT_STALE.labels(output, job).set(1 if stale else 0)
         OUTPUTS_READ.set(self.wall())
+
+    def _companyfacts(self) -> None:
+        if self.lag_read_at is not None and self.clock() - self.lag_read_at < COMPANYFACTS_EVERY:
+            return
+        try:
+            rows = self.queue.companyfacts_lag()
+        except psycopg.Error as e:  # reporting must never stop the crawl
+            log.warning("could not read ops.companyfacts_lag: %s", e)
+            return
+        self.lag_read_at = self.clock()
+        COMPANYFACTS_MISSING.clear()  # a company no longer tracked keeps no series
+        COMPANYFACTS_BEHIND.clear()
+        for company_id, company, missing, behind in rows:
+            COMPANYFACTS_MISSING.labels(company_id, company).set(missing)
+            COMPANYFACTS_BEHIND.labels(company_id, company).set(behind)
 
     def _state(self, state: str, free: int | None) -> None:
         for s in STATES:

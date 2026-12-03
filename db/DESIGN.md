@@ -1701,3 +1701,14 @@ per failed attempt to `ops.live_fetch_failures` (primary key accession and attem
 message's first attempt is recorded once), the error at most 500 characters; `retrying` is false
 on the last. About 10-100 rows a weekday, never purged at that size. Catalog only.
 
+### 188_companyfacts_lag.sql
+
+`CompanyFactsBehindEdgar` reads `tributary_companyfacts_behind_seconds`, which only ops-exporter
+exported; hermes doesn't run it (it needs the `grafana_reader` login and secret), so the alert
+had no data and could never fire. doc-crawler, which already reports `ops.catchup_status` and
+`ops.pipeline_outputs` for alerts, now reports the series hourly. 010's view took 23.3 s on hermes
+for its 22 rows: it ranked every company's latest 10-K/10-Q fact and grouped every company's
+10-K/10-Q in `bronze.filings` before keeping the tracked ones. 188 starts from the tracked
+companies' CIKs: 0.3 s, the same rows (all columns but `behind_seconds`, which reads `now()`,
+compared both ways with EXCEPT ALL). Same columns; catalog only.
+

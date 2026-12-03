@@ -171,3 +171,22 @@ tests:
             exp_annotations:
               summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
 
+
+  # doc-crawler's hourly read (188): a tracked company's 10-Q accepted 4 days ago that its facts
+  # don't hold. Before, only ops-exporter (not on hermes) reported the series: no data, no alert.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_companyfacts_behind_seconds{company_id="0000320193", company="Apple Inc.", instance="doc-crawler"}'
+        values: '345600x90'
+      - series: 'tributary_companyfacts_behind_seconds{company_id="0001045810", company="NVIDIA CORP", instance="doc-crawler"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CompanyFactsBehindEdgar
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: CompanyFactsBehindEdgar
+        exp_alerts:
+          - exp_labels: {severity: warning, company: Apple Inc.}
+            exp_annotations:
+              summary: "Apple Inc. has a 10-K/10-Q on EDGAR from 4d 0h 0m 0s ago that the SEC companyfacts API doesn't reflect"

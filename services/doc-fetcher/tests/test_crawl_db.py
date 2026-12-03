@@ -336,3 +336,18 @@ def test_a_failed_live_fetch_is_recorded_once_per_attempt(conn):
     with pytest.raises(psycopg.errors.CheckViolation):
         record_live_failure(conn, acc, 3, OPERATING, "8-K", "timeout", "?", False)
 
+
+def test_companyfacts_lag_reads_a_tracked_companys_filing_its_facts_lack(conn):
+    """188: the view doc-crawler reports hourly for CompanyFactsBehindEdgar; tracked only."""
+    conn.execute(
+        "INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at, payload,"
+        " kafka_partition, kafka_offset) VALUES"
+        " ('0009000201-26-000001', %s, '10-Q', now() - interval '4 days', '{}', 0, 0),"
+        " ('0009000202-26-000001', %s, '10-Q', now() - interval '4 days', '{}', 0, 1)",
+        (TRACKED, OPERATING))
+    rows = {r[0]: r[1:] for r in crawl_db.companyfacts_lag(conn)}
+    company, missing, behind = rows[TRACKED]
+    assert (company, missing) == (f"Test {TRACKED}", 1)
+    assert behind == pytest.approx(4 * 86400, abs=60)
+    assert OPERATING not in rows  # not tracked
+

@@ -20,6 +20,8 @@ from doc_fetcher.crawl import (
     CATCHUP_IN_FLIGHT,
     CATCHUP_PAUSED,
     CATCHUP_PROGRESS,
+    COMPANYFACTS_BEHIND,
+    COMPANYFACTS_MISSING,
     OUTPUT_AGE,
     OUTPUT_STALE,
     OUTPUTS_READ,
@@ -228,6 +230,8 @@ class FakeQueue:
         self.states: list[tuple[str, int | None]] = []
         self.catchup: list[tuple] = []
         self.outputs: list[tuple] = []
+        self.lag: list[tuple] = []
+        self.lag_reads = 0
 
     def plan(self, since, eight_k_items):
         self.plans.append((since, eight_k_items))
@@ -291,6 +295,10 @@ class FakeQueue:
 
     def pipeline_outputs(self):
         return self.outputs
+
+    def companyfacts_lag(self):
+        self.lag_reads += 1
+        return self.lag
 
 
 class FakeMessage:
@@ -482,6 +490,31 @@ def test_reports_every_jobs_output_every_round_even_paused():
     crawler(queue, wall=lambda: 1_764_740_000.0).round()
     assert queue.status == {"a1": "done"}
     assert OUTPUTS_READ._value.get() == 1_764_730_952.0
+
+
+def test_reports_tracked_companies_facts_behind_edgar_hourly():
+    """188: CompanyFactsBehindEdgar read ops-exporter's series, which hermes never ran: the alert
+    could not fire. doc-crawler reports the same series, once an hour."""
+    queue = FakeQueue([])
+    queue.lag = [("0001045810", "NVIDIA CORP", 0, 0.0),
+                 ("0000320193", "Apple Inc.", 1, 4 * 86400.0)]
+    now = [0.0]
+    c = crawler(queue)
+    c.clock = lambda: now[0]
+    c.round()
+    assert COMPANYFACTS_BEHIND.labels("0000320193", "Apple Inc.")._value.get() == 4 * 86400.0
+    assert COMPANYFACTS_MISSING.labels("0000320193", "Apple Inc.")._value.get() == 1
+    assert COMPANYFACTS_BEHIND.labels("0001045810", "NVIDIA CORP")._value.get() == 0
+    now[0] = 3599.0
+    c.round()
+    assert queue.lag_reads == 1  # an hour between reads: the view is a join over facts
+    now[0] = 3600.0
+    queue.lag = [("0000320193", "Apple Inc.", 0, 0.0)]
+    c.round()
+    assert queue.lag_reads == 2
+    assert COMPANYFACTS_BEHIND.labels("0000320193", "Apple Inc.")._value.get() == 0
+    # a company no longer tracked leaves no series behind to keep an alert firing
+    assert ("0001045810", "NVIDIA CORP") not in COMPANYFACTS_BEHIND._metrics
 
 
 def test_backs_off_when_every_fetch_fails():
