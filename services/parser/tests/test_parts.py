@@ -1,8 +1,8 @@
 """Rule 8 in the service (main.parts): a filing's document and exhibits are parsed on their own, so
 a part that can't be split or read loses only itself. Real filings as stored on hermes (recorded
-2026-12-03): Red River Bancshares heads its 8-K items "Item. 8.01" (no Item heading rule 2 reads),
-and Intellia's Q3 2026 release holds 104 "&#11;" (a character lxml refuses). Until then each lost
-the whole filing: 208 stored 8-Ks had no sections, their releases included."""
+2026-12-03): Sylvamo's 8-K of 2022-03-02 names Item 7.01 only in a sentence (no Item heading rules
+2 or 16 read), and Intellia's Q3 2026 release holds 104 "&#11;" (a character lxml refuses). Until
+then each lost the whole filing: 208 stored 8-Ks had no sections, their releases included."""
 
 import gzip
 from pathlib import Path
@@ -20,13 +20,14 @@ def read(name: str) -> bytes:
 
 
 def test_a_release_outlives_a_document_without_item_headings():
-    doc = read("rrbi-8-K-item-dot.htm.gz")
+    doc = read("slvm-8-K.htm.gz")
     with pytest.raises(ValueError, match="no Part or Item headings"):
         parse_document(doc, "8-K")
-    sections, facts, failed = parts("8-K", doc, [("EX-99.1", "Press release",
-                                                  read("rrbi-8-K-ex-99.1.htm.gz"))])
+    sections, facts, failed = parts("8-K", doc, [("EX-99.1", "News release",
+                                                  read("slvm-8-K-ex-99.1.htm.gz"))])
     assert [s.key for s in sections] == ["EX-99.1"]
-    assert sections[0].text.startswith("Exhibit 99.1\nRed River Bancshares, Inc. Announces")
+    assert sections[0].text.startswith("Exhibit 99.1\n6400 Poplar Ave.\nMemphis, TN 38197")
+    assert "Svetogorsk Mill May Curtail" in sections[0].text
     assert facts == []
     assert [(part, str(e)) for part, e in failed] == [("8-K", "no Part or Item headings")]
 

@@ -16,8 +16,11 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    back to a Part heading at most 50 characters before it). Headings before it are ignored.
    No repeat means no table of contents: the body is the whole document.
 4. Body pass, Part reset to none: a Part heading equal to the current Part is a running
-   page header and is skipped; so is an Item heading equal to the current section key whose
-   same-line title is empty or identical to the current heading's.
+   page header and is skipped; so is a cross-reference (rule 9's: the text after the numeral and
+   any of " .:-–—" starts with ",") naming an earlier Part than the current one, when one is
+   set (Parts run I, II, III, IV: "Part I, Item 1A of our Annual Report" inside Part II); so is
+   an Item heading equal to the current section key whose same-line title is empty or identical
+   to the current heading's.
    10-Q items seen before any Part heading in the body belong to Part I.
 5. For each section key keep the occurrence with the longest span (distance to the next
    kept heading of any kind), which skips line-leading cross-references like "Item 7 of".
@@ -169,6 +172,17 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    its title (and the line its title ends) the contents heading's. Rules 5-7 then apply to the
    body with these headings in text order (JPMorgan's 10-Q lists Item 1's statements and Item 2's
    "Consolidated Financial Highlights" in its contents and heads neither with an Item line).
+16. 8-K item headings written otherwise (forms starting "8-K"), only when rule 2 finds no Item
+   heading: a line that is, case-insensitively, an optional "Item" or "Items" with any whitespace,
+   one optional "." or ":" and any whitespace after it, then an 8-K item number (1.01-1.05,
+   2.01-2.06, 3.01-3.03, 4.01-4.02, 5.01-5.08, 6.01-6.10, 7.01, 8.01, 9.01: invariants.py's)
+   not followed by a digit, then any of " .:-–—" and the rest of the line ("Item. 2.02 Results",
+   "Item2.02", "Items 5.02 Departure", "5.02. Departure"). Its title is rule 2's (the rest
+   stripped, else the next line). Without "Item" (a bare number) it is a heading only when the
+   number is followed by one of " .:-–—" or the line's end, and that title starts with an ASCII
+   letter: "9.01" above "8.02" in a table is not, nor a sentence's "1.05x as required". These Item
+   headings join rule 2's Part headings in text order and rules 3-6 apply. Until 2026-12-03 such
+   8-Ks had no sections (477 stored; 372 read by this rule).
 """
 
 import re
@@ -177,12 +191,13 @@ from dataclasses import dataclass, field, replace
 
 from lxml import html
 
-# 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed
-# by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K /
-# 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item
-# 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings
-# (rule 9); 3: MD&A by reference, exhibits, SGML
-PARSER_VERSION = "python-9"
+# 10: 8-K item headings without "Item " (rule 16), a backward cross-reference Part heading
+# skipped (rule 4); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I
+# items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings
+# dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
+# text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
+# headings (rule 9); 3: MD&A by reference, exhibits, SGML
+PARSER_VERSION = "python-10"
 
 _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section"}
 _CELL = {"td", "th"}
@@ -203,6 +218,13 @@ _HEADING = re.compile(
     r"[ .:\-–—]*(?P<rest>.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
+_ITEM_8K = re.compile(  # rule 16
+    r"^(?P<word>items?\s*[.:]?\s*)?"
+    r"(?P<item>1\.0[1-5]|2\.0[1-6]|3\.0[1-3]|4\.0[12]|5\.0[1-8]|6\.0[1-9]|6\.10|7\.01|8\.01"
+    r"|9\.01)(?!\d)[ .:\-–—]*(?P<rest>.*)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_PARTS = ("I", "II", "III", "IV")
 
 
 _MDNA_TITLES = (
@@ -642,6 +664,10 @@ def find_sections(text: str, form: str) -> list[Section]:
         headings = [h for h in headings if not _sub_item_20f(h)]  # rule 12a
         if all(h.item is None for h in headings):
             return [_whole(text, form)]  # rule 12c
+    if form.startswith("8-K") and all(h.item is None for h in headings):
+        items = list(_items_8k(text))  # rule 16
+        if items:
+            headings = sorted(headings + items, key=lambda h: h.start)
     if form.startswith(("10-K", "10-Q")) and all(h.item is None for h in headings):
         titles = list(_title_headings(text, form))  # rule 9
         if titles:
@@ -844,15 +870,29 @@ def _headings(text: str):
             yield _Heading(m.start(), m.group("part").upper(), None, "",
                            xref=m.group("rest").startswith(","))
             continue
-        inline = title = m.group("rest").strip()
-        title_end = m.end()
         sub = "." not in m.group("item") and _SUB_ITEM.match(text, m.end("item")) is not None
-        if not title:  # title on the next line, as in many tables of contents
-            nxt = text.find("\n", m.end() + 1)
-            title_end = nxt if nxt != -1 else len(text)
-            title = text[m.end() + 1 : title_end].strip()
-        yield _Heading(m.start(), None, m.group("item").upper(), title[:200], inline,
-                       title_end=title_end, sub=sub)
+        yield _item_heading(text, m, sub)
+
+
+def _items_8k(text: str):
+    """Rule 16: 8-K item headings without "Item " ("Item. 2.02", "Item2.02", "5.02. Departure")."""
+    for m in _ITEM_8K.finditer(text):
+        h = _item_heading(text, m, False)
+        if m.group("word") or (m.end("item") < m.start("rest") or not m.group("rest")) \
+                and h.title[:1].isascii() and h.title[:1].isalpha():
+            yield h
+
+
+def _item_heading(text: str, m: re.Match, sub: bool) -> _Heading:
+    """An Item heading's title: the rest of its line, else the next line (rule 2)."""
+    inline = title = m.group("rest").strip()
+    title_end = m.end()
+    if not title:  # title on the next line, as in many tables of contents
+        nxt = text.find("\n", m.end() + 1)
+        title_end = nxt if nxt != -1 else len(text)
+        title = text[m.end() + 1 : title_end].strip()
+    return _Heading(m.start(), None, m.group("item").upper(), title[:200], inline,
+                    title_end=title_end, sub=sub)
 
 
 def _title_headings(text: str, form: str):
@@ -944,7 +984,8 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
     part, current = None, None
     for h in headings[start:]:
         if h.item is None:
-            if h.part == part:
+            if h.part == part or (h.xref and part
+                                  and _PARTS.index(h.part) < _PARTS.index(part)):
                 continue
             part = h.part
             body.append(h)

@@ -40,6 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10) |
 
 ## Run
 
@@ -103,6 +104,32 @@ else changes: a re-parse that yields the same sections keeps their rows and `par
 only this row. Migration 167 joins these to silver's facts (the gate). Measured on 173 stored
 documents (2026-11-28): 437 kept facts a 10-Q, 654 a 10-K, 679 a 20-F; ~2.6 GB for every stored
 iXBRL document ([DESIGN.md](DESIGN.md#printed-facts-and-contents-placed-items-parser-v9)).
+
+## 8-K items written otherwise, and backward cross-references (`python-10` / `rust-10`)
+
+Rule 16: 477 stored 8-Ks had no sections because rule 2 reads only "Item <n>": Red River Bancshares
+heads its items "Item. 2.02", Cullinan "Item2.02", Valvoline "Items 5.02", Hawkins a bare "5.02."
+with its title on the next line. When an 8-K has no Item heading rule 2 reads, such lines are its
+item headings: an 8-K item number (invariants.py's list) after an optional "Item"/"Items" and "." or
+":"; a bare number only before a separator or the line's end and a title starting with a letter, so
+Murphy Oil's table ("9.01" above "8.02") and Mega Matrix's wrapped "1.05x as required" stay none.
+372 of the 477 are read (every key a valid item); of the 105 left, 72 head their items in still
+other ways ("Item 502"), 28 filed their release as the 8-K document (its text is lost: the check's
+`no_sections` says so), 5 are empty.
+
+Rule 4: Stereotaxis' 10-Q ends Part II Item 1 "... included in" and starts the next line "Part I,
+Item 1 of this report": that line set Part I, so Item 1's last sentence was in no section, Part
+II's risk factors read I-1A and took in items 2-4 (I-2 to I-4 being Part I's), and items 5 and 6
+read I-5 and I-6. A Part heading that is a cross-reference (rule 9's: "," after the numeral) and
+names an earlier Part than the current one is skipped. Measured on recorded documents: 23 of 120 10-Qs with an `invalid_key`
+finding change, 3 of 200 random 10-Qs, none of 100 random 10-Ks or 400 8-Ks with sections. The
+other 10-Q `invalid_key` shapes (contents leftovers keyed I-5/I-6 before the body; a body whose
+Part II heading runs into its title, "PART IIOTHER INFORMATION"; rule 3 taking Part I as contents)
+are unchanged.
+
+Re-parse (migration 185, scoped as 166 was): below 10 only the 8-Ks with a `no_sections` finding
+and the 10-Qs with a Part I section after a Part II section: 1,136 documents on hermes, under an
+hour. The parser kind ships paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
 
 ## A 10-Q's Part I items placed by its contents (rule 15, `python-9` / `rust-9`)
 
@@ -298,7 +325,10 @@ UPDATE ops.catchup SET paused = false WHERE kind = 'parser';   -- `true` pauses 
 Version 9 (rules 14 and 15) is scoped (migration 166): `ops.parser_catchup` re-queues a document
 below 9 only when version 9 changes it (inline XBRL, a 20-F, or a 10-Q with a `missing_core_item`
 finding); 135,135 of 666,263 on hermes (2026-11-28), ~45 hours. Migration 166 ships the parser kind
-paused (the owner's OK of the measured budget first).
+paused (the owner's OK of the measured budget first). Version 10 (rules 16 and 4) is scoped too
+(migration 185): an 8-K with a `no_sections` finding and no sections, or a 10-Q with a Part I
+section after a Part II one; 1,136 documents (2026-12-03). A document no version gave sections now
+counts as parsed by the version before the current one, so an unscoped version re-queues it.
 
 From the next `section-index` run (hourly at :40) it re-queues 3,000 documents an hour, which
 `doc-crawler` publishes within about 30 minutes and `parser-backfill` parses: on 2026-11-16, 595,775

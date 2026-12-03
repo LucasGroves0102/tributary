@@ -5,7 +5,11 @@ checks.
 
 cvr-8-K is Chicago Rivet & Machine's 8-K of 2024-07-01 (0001193125-24-173280, from production's
 bronze): "Item 7.01Regulation FD Disclosure", the title run into the item number. Before rule 2's
-fix (PARSER_VERSION 6) both parsers keyed it "7"; that fails test_every_key_is_one_the_form_has."""
+fix (PARSER_VERSION 6) both parsers keyed it "7"; that fails test_every_key_is_one_the_form_has.
+
+stxs-10-Q is Stereotaxis' 10-Q of 2026-11 (0001493152-26-052157): a line in Part II beginning
+"Part I, Item 1 of this report" set Part I until rule 4's fix (PARSER_VERSION 10): Part II's items
+read I-1A, I-5 and I-6, which fails test_every_key_is_one_the_form_has."""
 
 import gzip
 import re

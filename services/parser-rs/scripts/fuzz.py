@@ -72,6 +72,12 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         " OPERATIONS (“MD&A”)\n", "\nPart I, Item 2\n", "\nPART II—OTHER INFORMATION\n",
         "\nRİSK FACTORS\n", "\nFORM 10-K SUMMARY\n", "\nUnregistered Sales of Equity Securities"
         " and Use of Proceeds (a list longer than twenty)\n", "\nExhibits (a))\n", "Risk Factors",
+        # rule 16: 8-K item headings without "Item " (and numbers that are none); rule 4: a
+        # backward cross-reference Part heading
+        "\nItem. 2.02 Results\n", "\nItem2.02\n", "\nItems 5.02 x\n", "\n5.02. Departure\n",
+        "\n9.01\n8.02\n", "\n1.05x as\n", "\nITEM:\n7.01\n", "\n6.10 Alt\n", "\n6.07 -\n",
+        "\nİtems 8.01\n", "\nItemſ 1.01\n", "\n2.02\u2014Results\n", "\n4.02(a)\n",
+        "\nPart I, Item 1A of\n", "\nPART I,\n", "\nPart II, Item 1\n", "\nPart IV , x\n",
         # rule 11: table fragments (rows, cells, spans, head rows, nesting, spacer cells)
         "<table><tr><td>Revenue</td><td>$</td><td>1,234</td></tr><tr><td> </td></tr>",
         "<tr><td>a</td><td colspan=2> b  c </td></tr>", "<tr><th>x</th><th></th></tr>",

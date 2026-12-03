@@ -116,6 +116,98 @@ fn a_decimal_item_run_into_its_title_keeps_its_number() {
     assert_eq!(keys(&find_sections(&text, "8-K").unwrap()), ["7"]);
 }
 
+fn items(name: &str) -> Option<Vec<Section>> {
+    parse(&named_fixture(&format!("items/{name}")), "8-K").ok()
+}
+
+/// Rule 16: stored 8-Ks that had no sections until version 10 (recorded from hermes 2026-12-03):
+/// Red River's "Item. 2.02", Cullinan's "Item2.02", Valvoline's "Items 5.02", Hawkins' bare
+/// "5.02." with its title on the next line. (sections.py's
+/// test_8k_item_headings_written_otherwise.)
+#[test]
+fn eight_k_item_headings_written_otherwise() {
+    let results = "Results of Operations and Financial Condition";
+    let departure = "Departure of Directors or Certain Officers; Election of Directors; \
+                     Appointment of Certain Officers; Compensatory Arrangements of Certain \
+                     Officers.";
+    let s = items("rrbi-8-K-item-dot").unwrap();
+    assert_eq!(keys(&s), ["2.02", "9.01"]);
+    assert_eq!(s[0].title, format!("{results}."));
+    let s = items("cgem-8-K-no-space").unwrap();
+    assert_eq!(keys(&s), ["2.02", "9.01"]);
+    assert_eq!(s[0].title, results);
+    let s = items("vvv-8-K-items").unwrap();
+    assert_eq!(keys(&s), ["5.02"]);
+    assert_eq!(s[0].title, departure);
+    let s = items("hwkn-8-K-bare").unwrap();
+    assert_eq!(keys(&s), ["5.02"]);
+    assert_eq!(s[0].title, departure);
+}
+
+/// Murphy Oil's release prints "9.01" above "8.02" in a table; Mega Matrix's 8-K wraps a sentence
+/// onto "1.05x as required by Section 6.15.3": neither is an item heading.
+#[test]
+fn a_bare_number_that_is_no_heading_stays_none() {
+    assert!(items("mur-8-K-table").is_none());
+    assert!(items("mpu-8-K-sentence").is_none());
+}
+
+#[test]
+fn rule_16_only_without_an_item_heading() {
+    let text = [
+        "Item 2.02 Results of Operations",
+        &"Revenue grew. ".repeat(5),
+        "5.02 Departure of Directors",
+        &"A director left. ".repeat(5),
+    ]
+    .join("\n");
+    assert_eq!(keys(&find_sections(&text, "8-K").unwrap()), ["2.02"]);
+    let bare = text.strip_prefix("Item ").unwrap();
+    let s = find_sections(bare, "8-K").unwrap();
+    assert_eq!(keys(&s), ["2.02", "5.02"]);
+    let text = "2.02 Results\nRevenue.\n5.02x\nNo.";
+    assert_eq!(keys(&find_sections(text, "8-K").unwrap()), ["2.02"]);
+}
+
+/// Rule 4: Stereotaxis' Q3 2026 10-Q (0001493152-26-052157). Its Part II Item 1 ends "...
+/// included in" and the next line begins "Part I, Item 1 of this report", which set Part I until
+/// version 10. (sections.py's test_a_cross_reference_to_part_i_inside_part_ii_keeps_part_ii.)
+#[test]
+fn a_cross_reference_to_part_i_inside_part_ii_keeps_part_ii() {
+    let sections = parse(&named_fixture("stxs-10-Q"), "10-Q").unwrap();
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let legal = section(&sections, "II-1").text.replace('\n', " ");
+    assert!(legal.contains("Part I, Item 1 of this"));
+    let risk = &section(&sections, "II-1A").text;
+    assert!(risk.starts_with("ITEM\n1A. RISK FACTORS\nExcept"));
+}
+
+#[test]
+fn a_backward_part_heading_that_is_no_cross_reference_still_counts() {
+    let text = [
+        "PART I",
+        "Item 2. MD&A",
+        &"Revenue grew. ".repeat(20),
+        "PART II",
+        "Item 1A. Risk Factors",
+        &"Risky. ".repeat(20),
+        "Part I, Item 1A of our Annual Report lists them.", // a cross-reference: skipped
+        "Item 6. Exhibits",
+        "31.1 Certification",
+        "PART I", // a Part heading: kept
+        "Item 4. Controls",
+        &"Effective. ".repeat(20),
+    ]
+    .join("\n");
+    assert_eq!(
+        keys(&find_sections(&text, "10-Q").unwrap()),
+        ["I-2", "II-1A", "II-6", "I-4"]
+    );
+}
+
 #[test]
 fn hidden_inline_xbrl_header_is_dropped() {
     let raw = b"<html><body><div style='display: none'><ix:header>Item 1. Hidden</ix:header></div>\

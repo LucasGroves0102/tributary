@@ -1642,3 +1642,21 @@ later split or scale. A 0 no other filing contradicts stays (409 rows: shells, S
 offering, trusts). As of a day, only what was filed by then: a zero filed before any count is read
 until a count is filed. Rules version 184; the gold and known catch-ups stay paused (one rebuild
 with 172, 176, 177 and 179; nothing measurable added). Backout: `share_counts_184.sql`.
+
+### 185_parser_10.sql
+
+Parser version 10 adds rule 16 (an 8-K whose items are headed "Item. 2.02", "Item2.02", "Items
+5.02" or a bare "5.02.", when rule 2 reads no Item heading in it) and amends rule 4 (a
+cross-reference Part heading naming an earlier Part, "Part I, Item 1A of our Annual Report" inside
+Part II, no longer sets it). Each changes few stored documents, so its re-parse is scoped as 166's
+was: `ops.parser_catchup` re-queues below 10 only (a) an 8-K with a `no_sections` finding and no
+sections, and (b) a 10-Q with a Part I section after a Part II section. Measured on recorded
+documents run through both versions: all 26 changed 10-Qs (of 320) are in (b), with 2 unchanged
+ones; no 10-K (of 100) or 8-K with sections (of 400) changes; 372 of the 477 8-Ks gain sections. On
+hermes the selection holds 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs, 1.6 GB of HTML) and
+takes 7 s; the catch-up re-queues them within an hour once the owner unpauses the parser kind.
+
+The catch-up only ever listed documents with section rows, so a document no version split was never
+retried. It now counts as parsed by the version before the current one: a scoped version re-queues
+it when its scope says so, an unscoped one always. An 8-K that still yields none is `failed` in
+`ops.catchup_status` (tried at this version), not `behind`, so `CatchupStalled` stays quiet.

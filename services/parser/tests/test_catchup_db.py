@@ -106,8 +106,8 @@ def test_each_document_is_requeued_once_per_version(conn):
 
 def test_version_9_requeues_only_the_documents_it_changes(conn):
     """Migration 166: below 9, a document is due only when version 9 changes it (inline XBRL,
-    a 20-F, a 10-Q missing Part I items); anything below 8 stays due; a later version scopes
-    nothing."""
+    a 20-F, a 10-Q missing Part I items); anything below 8 stays due; version 11 scopes nothing
+    (10 scopes itself, 185: the test below)."""
     for acc in ("ix", "plain", "twenty", "missing", "old"):
         doc(conn, acc, "2024-05-01", version="rust-6" if acc == "old" else "rust-8")
     conn.execute("UPDATE bronze.filing_documents SET form = '20-F' WHERE accession_no = 'twenty'")
@@ -122,7 +122,33 @@ def test_version_9_requeues_only_the_documents_it_changes(conn):
         "ix", "twenty", "missing", "old"}
     published(conn)
     parsed(conn, "rust-9")
-    assert catchup.parser(conn, per_run=10, version=10).done == 5
+    assert catchup.parser(conn, per_run=10, version=11).done == 5
+
+
+def test_version_10_requeues_only_the_documents_it_changes(conn):
+    """Migration 185: below 10, a document is due only when version 10 changes it: an 8-K with a
+    no_sections finding and no sections (rule 16; the catch-up never listed one before), a 10-Q
+    with a Part I section after a Part II section (rule 4). Another form without sections waits;
+    version 11 scopes nothing, the 8-K still without sections included."""
+    for acc in ("plain", "backward"):
+        doc(conn, acc, "2024-05-01", version="rust-9")
+    conn.execute("UPDATE silver.filing_sections SET char_start = 500"
+                 " WHERE accession_no = 'backward' AND section_key = 'I-2'")
+    for acc, form in (("item-dot", "8-K"), ("amended", "10-K/A")):
+        conn.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
+            " '2019-07-29', 'd.htm', %s, '\\x00', 'x', 1, '2026-01-01')",
+            (acc, CO, form, f"https://e/{acc}"))
+        conn.execute("INSERT INTO ops.section_findings (accession_no, check_name, severity,"
+                     " detail) VALUES (%s, 'no_sections', 'error', '{}')", (acc,))
+    r = catchup.parser(conn, per_run=10, version=10)
+    assert (r.done, r.behind) == (2, 0)
+    assert {a for a, (_, waiting, _) in targets(conn).items() if waiting} == {
+        "item-dot", "backward"}
+    published(conn)
+    parsed(conn, "rust-10")  # the 8-K still has no sections
+    assert catchup.parser(conn, per_run=10, version=11).done == 4
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):

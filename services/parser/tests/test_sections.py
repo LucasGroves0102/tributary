@@ -75,6 +75,71 @@ def test_8k_decimal_items():
     assert sections[0].title == "Other Events."
 
 
+def items(name: str) -> bytes:
+    return gzip.decompress((FIXTURES / "items" / f"{name}.htm.gz").read_bytes())
+
+
+@pytest.mark.parametrize(("name", "keys", "title"), [
+    # rule 16, stored 8-Ks that had no sections until version 10 (recorded from hermes 2026-12-03)
+    ("rrbi-8-K-item-dot", ["2.02", "9.01"], "Results of Operations and Financial Condition."),
+    ("cgem-8-K-no-space", ["2.02", "9.01"], "Results of Operations and Financial Condition"),
+    ("vvv-8-K-items", ["5.02"], "Departure of Directors or Certain Officers; Election of"
+                                " Directors; Appointment of Certain Officers; Compensatory"
+                                " Arrangements of Certain Officers."),
+    ("hwkn-8-K-bare", ["5.02"], "Departure of Directors or Certain Officers; Election of"
+                                " Directors; Appointment of Certain Officers; Compensatory"
+                                " Arrangements of Certain Officers."),
+])
+def test_8k_item_headings_written_otherwise(name, keys, title):
+    """Red River's "Item. 2.02", Cullinan's "Item2.02", Valvoline's "Items 5.02", Hawkins' bare
+    "5.02." with its title on the next line."""
+    sections = parse(items(name), "8-K")
+    assert [s.key for s in sections] == keys
+    assert sections[0].title == title
+
+
+@pytest.mark.parametrize("name", ["mur-8-K-table", "mpu-8-K-sentence"])
+def test_a_bare_number_that_is_no_heading_stays_none(name):
+    """Murphy Oil's release prints "9.01" above "8.02" in a table, Mega Matrix's 8-K wraps a
+    sentence onto "1.05x as required by Section 6.15.3": neither is an item heading."""
+    with pytest.raises(ValueError, match="no Part or Item headings"):
+        parse(items(name), "8-K")
+
+
+def test_rule_16_only_without_an_item_heading():
+    text = "\n".join(["Item 2.02 Results of Operations", "Revenue grew. " * 5,
+                      "5.02 Departure of Directors", "A director left. " * 5])
+    assert [s.key for s in find_sections(text, "8-K")] == ["2.02"]
+    assert [s.key for s in find_sections(text.removeprefix("Item "), "8-K")] == ["2.02", "5.02"]
+    assert [s.key for s in find_sections("2.02 Results\nRevenue.\n5.02x\nNo.", "8-K")] == [
+        "2.02"]
+
+
+def test_a_cross_reference_to_part_i_inside_part_ii_keeps_part_ii():
+    """Stereotaxis' Q3 2026 10-Q (0001493152-26-052157): its Part II Item 1 ends "... included in"
+    and the next line begins "Part I, Item 1 of this report". Until version 10 that line set Part I:
+    Item 1's last sentence was in no section, Part II's risk factors read I-1A and took in items 2-4
+    (I-2 to I-4 being Part I's), its items 5 and 6 read I-5 and I-6."""
+    sections = parse(gzip.decompress((FIXTURES / "stxs-10-Q.htm.gz").read_bytes()), "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-3", "I-4", "II-1", "II-1A", "II-2",
+                                         "II-3", "II-4", "II-5", "II-6"]
+    legal = next(s for s in sections if s.key == "II-1")
+    assert "Part I, Item 1 of this" in legal.text.replace("\n", " ")
+    risk = next(s for s in sections if s.key == "II-1A")
+    assert risk.text.startswith("ITEM\n1A. RISK FACTORS\nExcept\nas set forth")
+
+
+def test_a_backward_part_heading_that_is_no_cross_reference_still_counts():
+    text = "\n".join([
+        "PART I", "Item 2. MD&A", "Revenue grew. " * 20,
+        "PART II", "Item 1A. Risk Factors", "Risky. " * 20,
+        "Part I, Item 1A of our Annual Report lists them.",   # a cross-reference: skipped
+        "Item 6. Exhibits", "31.1 Certification",
+        "PART I", "Item 4. Controls", "Effective. " * 20,      # a Part heading: kept
+    ])
+    assert [s.key for s in find_sections(text, "10-Q")] == ["I-2", "II-1A", "II-6", "I-4"]
+
+
 def test_hidden_inline_xbrl_header_is_dropped():
     raw = (b"<html><body><div style='display: none'><ix:header>Item 1. Hidden</ix:header></div>"
            b"<p>Visible</p></body></html>")

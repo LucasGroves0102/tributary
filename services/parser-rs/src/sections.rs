@@ -11,12 +11,13 @@ use crate::pystr::{
     CharIndex, char_len, fold_letter, is_decimal, is_space, is_word, py_strip, upper,
 };
 
-pub const PARSER_VERSION: &str = "rust-9"; // 9: printed facts beside the text (rule 14; the
-// text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8: 20-F items
-// with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7:
-// tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2);
-// 5: clean titles (rule 10); 4: title headings (rule 9); 3: MD&A by reference, exhibits, SGML
-// envelope
+pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "Item " (rule
+// 16), a backward cross-reference Part heading skipped (rule 4); 9: printed facts beside the text
+// (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15);
+// 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents
+// (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is
+// 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3: MD&A by reference,
+// exhibits, SGML envelope
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Section {
@@ -128,6 +129,13 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         return whole(text, form); // rule 13
     }
     let mut headings = headings(text);
+    if form.starts_with("8-K") && headings.iter().all(|h| h.item.is_none()) {
+        let items = items_8k(text); // rule 16
+        if !items.is_empty() {
+            headings.extend(items);
+            headings.sort_by_key(|h| h.start);
+        }
+    }
     if form.starts_with("20-F") {
         headings.retain(|h| !sub_item_20f(h)); // rule 12a
         if headings.iter().all(|h| h.item.is_none()) {
@@ -569,40 +577,139 @@ fn headings(text: &str) -> Vec<Heading> {
                 title_end: 0,
                 sub: false,
             },
-            Number::Item(item) => {
-                let inline = py_strip(m.rest).to_string();
-                let mut title = inline.as_str();
-                let mut title_end = end;
-                if title.is_empty() && end < text.len() {
-                    // title on the next line, as in many tables of contents
-                    let next = &text[end + 1..];
-                    let line = next.find('\n').unwrap_or(next.len());
-                    title = py_strip(&next[..line]);
-                    title_end = end + 1 + line;
-                }
-                let title = match title.char_indices().nth(200) {
-                    Some((i, _)) => title[..i].to_string(),
-                    None => title.to_string(),
-                };
-                Heading {
-                    start,
-                    cstart,
-                    part: None,
-                    item: Some(upper(item)),
-                    title,
-                    inline_title: inline,
-                    key: String::new(),
-                    span: 0,
-                    title_part: None,
-                    xref: false,
-                    title_end,
-                    sub: m.sub,
-                }
-            }
+            Number::Item(item) => item_heading(text, (start, cstart, end), item, m.rest, m.sub),
         };
         out.push(heading);
     }
     out
+}
+
+/// An Item heading at byte `start` (character `cstart`) whose match ends at byte `end`: its title
+/// is the rest of its line, else the next line (rule 2).
+fn item_heading(
+    text: &str,
+    (start, cstart, end): (usize, usize, usize),
+    item: &str,
+    rest: &str,
+    sub: bool,
+) -> Heading {
+    let inline = py_strip(rest).to_string();
+    let mut title = inline.as_str();
+    let mut title_end = end;
+    if title.is_empty() && end < text.len() {
+        // title on the next line, as in many tables of contents
+        let next = &text[end + 1..];
+        let line = next.find('\n').unwrap_or(next.len());
+        title = py_strip(&next[..line]);
+        title_end = end + 1 + line;
+    }
+    let title = match title.char_indices().nth(200) {
+        Some((i, _)) => title[..i].to_string(),
+        None => title.to_string(),
+    };
+    Heading {
+        start,
+        cstart,
+        part: None,
+        item: Some(upper(item)),
+        title,
+        inline_title: inline,
+        key: String::new(),
+        span: 0,
+        title_part: None,
+        xref: false,
+        title_end,
+        sub,
+    }
+}
+
+/// Rule 16: `_ITEM_8K.finditer(text)`, a bare number kept only when a separator or the line's
+/// end follows it and its title starts with an ASCII letter.
+fn items_8k(text: &str) -> Vec<Heading> {
+    let mut out = Vec::new();
+    let mut idx = CharIndex::new(text);
+    let mut resume = 0;
+    for start in line_starts(text) {
+        if start < resume {
+            continue;
+        }
+        let Some(m) = match_item_8k(&text[start..]) else {
+            continue;
+        };
+        let end = start + m.end;
+        resume = end;
+        let h = item_heading(text, (start, idx.at(start), end), m.item, m.rest, false);
+        let first = h.title.chars().next();
+        let lettered = first.is_some_and(|c| c.is_ascii_alphabetic());
+        if m.word || ((m.separated || m.rest.is_empty()) && lettered) {
+            out.push(h);
+        }
+    }
+    out
+}
+
+/// Rule 16's item numbers.
+const ITEMS_8K: [&str; 37] = [
+    "1.01", "1.02", "1.03", "1.04", "1.05", "2.01", "2.02", "2.03", "2.04", "2.05", "2.06", "3.01",
+    "3.02", "3.03", "4.01", "4.02", "5.01", "5.02", "5.03", "5.04", "5.05", "5.06", "5.07", "5.08",
+    "6.01", "6.02", "6.03", "6.04", "6.05", "6.06", "6.07", "6.08", "6.09", "6.10", "7.01", "8.01",
+    "9.01",
+];
+
+struct Item8kMatch<'a> {
+    item: &'a str,
+    rest: &'a str,
+    end: usize,
+    word: bool,      // "Item" or "Items" before the number
+    separated: bool, // one of " .:-–—" after the number
+}
+
+/// `^(?P<word>items?\s*[.:]?\s*)?(?P<item>...)(?!\d)[ .:\-–—]*(?P<rest>.*)$`, IGNORECASE, at the
+/// start of `s` (rule 16).
+fn match_item_8k(s: &str) -> Option<Item8kMatch<'_>> {
+    let (word, at) = match item_word(s) {
+        Some(n) if item_8k(&s[n..]) => (true, n),
+        _ => (false, 0),
+    };
+    if !item_8k(&s[at..]) {
+        return None;
+    }
+    let tail = &s[at + 4..];
+    let punct = tail
+        .char_indices()
+        .find(|&(_, c)| !matches!(c, ' ' | '.' | ':' | '-' | '\u{2013}' | '\u{2014}'))
+        .map_or(tail.len(), |(i, _)| i);
+    let rest = &tail[punct..];
+    let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+    Some(Item8kMatch {
+        item: &s[at..at + 4],
+        rest,
+        end: at + 4 + punct + rest.len(),
+        word,
+        separated: punct > 0,
+    })
+}
+
+/// `items?\s*[.:]?\s*`, IGNORECASE: the byte offset after it.
+fn item_word(s: &str) -> Option<usize> {
+    let mut chars = s.char_indices().peekable();
+    for w in "item".chars() {
+        let (_, c) = chars.next()?;
+        if fold_letter(c) != Some(w) {
+            return None;
+        }
+    }
+    let _ = chars.next_if(|&(_, c)| fold_letter(c) == Some('s'));
+    while chars.next_if(|&(_, c)| is_space(c)).is_some() {}
+    let _ = chars.next_if(|&(_, c)| matches!(c, '.' | ':'));
+    while chars.next_if(|&(_, c)| is_space(c)).is_some() {}
+    Some(chars.peek().map_or(s.len(), |&(i, _)| i))
+}
+
+/// An 8-K item number at the start of `s` not followed by a digit.
+fn item_8k(s: &str) -> bool {
+    s.get(..4).is_some_and(|item| ITEMS_8K.contains(&item))
+        && !s[4..].chars().next().is_some_and(is_decimal)
 }
 
 enum Number<'a> {
@@ -790,7 +897,7 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
     let mut current: Option<(String, String)> = None; // key and inline title
     for mut h in headings.drain(start..) {
         let Some(item) = h.item.clone() else {
-            if h.part == part {
+            if h.part == part || (h.xref && earlier(h.part.as_deref(), part.as_deref())) {
                 continue;
             }
             part = h.part.clone();
@@ -816,6 +923,12 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
         body.push(h);
     }
     body
+}
+
+/// Rule 4: whether Part `a` comes before Part `b` (Parts run I, II, III, IV).
+fn earlier(a: Option<&str>, b: Option<&str>) -> bool {
+    let rank = |p: Option<&str>| ["I", "II", "III", "IV"].iter().position(|r| Some(*r) == p);
+    matches!((rank(a), rank(b)), (Some(a), Some(b)) if a < b)
 }
 
 /// Rule 9: lines that are a standard item title.

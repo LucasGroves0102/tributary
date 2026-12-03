@@ -126,6 +126,13 @@ include headers, contexts, units, facts and rule 15's contents). Written without
 clippy, fmt, `test_rust_service.py` (both services' printed facts rows on the NVIDIA fixtures) and
 fuzz check it.
 
+Rules 16 and 4 (2026-12-03, `rust-10` / `python-10`, migration 185): `items_8k` (`match_item_8k`,
+`item_word`, `item_8k` over `ITEMS_8K`) reads an 8-K's item headings without "Item " when
+`headings` finds no Item heading, merged by start with its Part headings; `item_heading` is rule 2's
+title reading, shared. `body_from` skips a cross-reference Part heading that names an earlier Part
+(`earlier`). Written without a local build: `tests/sections.rs` copies the Python tests (the
+recorded 8-Ks in `fixtures/items/`, Stereotaxis' 10-Q), and `fuzz.py` has rule 16's and 4's tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.

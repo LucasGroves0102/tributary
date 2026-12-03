@@ -36,9 +36,9 @@ EXHIBIT = (b"<html><body><p>NVIDIA Announces Financial Results</p><p>Revenue gre
 ROWS = ("SELECT accession_no, section_key, parser, parser_version, part, item, title, text,"
         " char_start, char_end FROM silver.filing_sections ORDER BY accession_no, section_key")
 NO_HEADINGS = "9999999999-26-000000"
-# rule 8 in the services: an 8-K without Item headings keeps its release (Red River), an 8-K keeps
+# rule 8 in the services: an 8-K without Item headings keeps its release (Sylvamo), an 8-K keeps
 # its items without its unreadable release (Intellia's, "&#11;"); recorded from hermes 2026-12-03
-PARTS = {"9999999999-26-000004": ("rrbi-8-K-item-dot.htm.gz", "rrbi-8-K-ex-99.1.htm.gz",
+PARTS = {"9999999999-26-000004": ("slvm-8-K.htm.gz", "slvm-8-K-ex-99.1.htm.gz",
                                   "2026-11-19"),
          "9999999999-26-000005": ("ntla-8-K.htm.gz", "ntla-8-K-ex-99.1-vt.htm.gz", "2026-11-20")}
 TABLES = ("SELECT accession_no, section_key, parser, table_no, char_start, char_end, rows"
