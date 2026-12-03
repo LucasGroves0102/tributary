@@ -1768,3 +1768,36 @@ so it is idempotent; the migration calls it once (140 rows, under a second). Fil
 submissions and were right; only acceptance times move. The 45 exact rows keep no source (read as
 feed): their times are right and they are older than every window that counts feed rows.
 
+### 191_check_rules.sql
+
+Three kinds of figure `ops.check_financials` let through, found by the final survey (2026-12-03):
+
+- EPS of the wrong sign. Filers tag a "loss per share ... $ 0.73" as 0.73: DarioHealth's Q3 2026
+  10-Q beside a net loss of 8,849,000 on 12,060,332 shares, Ivanhoe Electric's 0.19 on a 30.8M
+  loss. Gold keeps EPS as filed (it never flips a metric's sign), so the check says it:
+  `impossible_value`, rule `sign`, an error, where EPS times the quarter's weighted count is net
+  income to within 5% but of the other sign. The 5% keeps out preferred dividends and two-class
+  EPS, which move the magnitude; EPS under 10 cents is left out, where rounding to the cent moves
+  the product more. On hermes before the rebuild: 339 basic and 331 diluted quarters at 110
+  companies, 37 and 39 since 2025-07.
+- Debt above every liability: `impossible_value`, rule `debt > total_liabilities`, the quarter's
+  long-term debt and its current portion more than total liabilities (by 1%). 176's debt rule reads
+  the common case (a total that holds its portion, on a balance sheet without current
+  liabilities); what is left is tagged wrongly: Jefferson Capital's LongTermDebt 1,753.8M beside
+  liabilities of 1,611.2M. 498 quarters at 230 companies (57 at 33 since 2025-07), 26 of them
+  176's.
+- A quarter a thousandth of its neighbours. 041's outlier test only looked up (10 times the
+  quarters beside it), and a restating filing's comparative tagged without its scale is a
+  restatement finding, info: Digital Realty's 10-K for 2025 tags its 2024-12-31 shares outstanding
+  336,637, which gold serves as the latest filing's. Now `outlier`, rule `scale`: the two quarters
+  beside it agree within 2 times and the smaller is 1,000 or 1,000,000 times it, to within 10%
+  (warning; info on the lines that swing by nature). `vs_neighbours` is the quarter over the
+  smaller neighbour. 1,156 quarters at 477 companies (28 since 2025-07), 860 of them share counts,
+  and 42 on lumpy lines. A band of 500-2,000 found 1,788: the wider band took real swings near
+  break-even. The data notes never call a scale dip seasonal, and the statement callouts place the
+  same rule on the statement's cells (`query_api/notes.py` `is_scale_dip`, its constants tested
+  against this file).
+
+Check version 191; the `check_financials` catch-up stays paused with 178's and 181's (one re-check
+of every company, about 0.5 s a company). No backout (a check): 181's body and version undo it; the
+backouts' guards expect this body.

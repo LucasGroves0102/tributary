@@ -1,0 +1,88 @@
+"""Migration 191's three check rules on real payloads: the companies' companyfacts as stored in
+bronze on hermes (2026-12-03), trimmed by trim_facts.py's rule (fixtures/checks/), through bronze
+-> silver -> gold with their real SICs, once for the module; gold's refresh runs the checks.
+
+- DarioHealth's Q3 2026 10-Q (0001104659-26-125567) tags its loss per share as 0.73 beside a net
+  loss of 8,849,000 on 12,060,332 shares: impossible_value, rule 'sign', an error. Gold keeps EPS
+  as filed (the sign rule), so the finding is what tells a reader.
+- Jefferson Capital's 10-K for 2025 (0001104659-26-027199) tags LongTermDebt 1,753,800,000 beside
+  total liabilities of 1,611,238,000: impossible_value, rule 'debt > total_liabilities'.
+- Digital Realty's 10-K for 2025 (0001104659-26-015365) tags its 2024-12-31 shares outstanding
+  336,637 (its earlier filings 336,637,000), which gold serves as the latest filing's: outlier,
+  rule 'scale', a warning, where 041's outlier test only looked up.
+
+Skipped unless TEST_DATABASE_URL is set; rolled back."""
+
+import gzip
+import os
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+psycopg = pytest.importorskip("psycopg")
+pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
+                                reason="TEST_DATABASE_URL not set")
+
+HERE = Path(__file__).parent / "fixtures" / "checks"
+DARIO, DLR, JEFFERSON = "0001533998", "0001297996", "0002046042"
+COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
+    (DARIO, "DarioHealth Corp.", "3841", "1231"),
+    (DLR, "DIGITAL REALTY TRUST, INC.", "6798", "1231"),
+    (JEFFERSON, "Jefferson Capital, Inc. / DE", "6153", "1231"),
+]
+
+
+@pytest.fixture(scope="module")
+def gold():
+    from facts_fetcher.db import refresh_gold, refresh_silver, store_payload
+
+    with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as conn, \
+            conn.transaction(force_rollback=True):
+        conn.execute("TRUNCATE gold.quarterly_financials, gold.derived_financials,"
+                     " gold.segment_financials, ops.quality_findings, ops.quality_companies,"
+                     " silver.financial_facts, bronze.company_facts, silver.company_aliases,"
+                     " silver.company_ciks, silver.companies")
+        for company, name, sic, year_end in COMPANIES:
+            conn.execute("INSERT INTO silver.companies (company_id, name, current_cik, tracked,"
+                         " sic, fiscal_year_end) VALUES (%s, %s, %s, true, %s, %s)",
+                         (company, name, company, sic, year_end))
+            conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
+                         (company, company))
+            store_payload(conn, company,
+                          gzip.decompress((HERE / f"CIK{company}.json.gz").read_bytes()))
+            refresh_silver(conn, [company])
+        refresh_gold(conn, [c[0] for c in COMPANIES])
+        yield conn
+
+
+def findings(conn, company: str, check: str, end: str) -> dict[str, tuple[str, dict]]:
+    return {m: (s, d) for m, s, d in conn.execute(
+        "SELECT metric, severity, detail FROM ops.quality_findings WHERE company_id = %s"
+        " AND check_name = %s AND period_end = %s", (company, check, date.fromisoformat(end)))}
+
+
+def test_a_loss_per_share_tagged_as_a_profit_is_an_error(gold):
+    found = findings(gold, DARIO, "impossible_value", "2026-09-30")
+    assert found["eps_basic"] == ("error", {"rule": "sign"})
+    assert found["eps_diluted"] == ("error", {"rule": "sign"})
+    # the nine months' 2.46 on a 25,022,000 loss is the year-to-date figure, not a quarter
+
+
+def test_debt_above_every_liability_is_an_error(gold):
+    found = findings(gold, JEFFERSON, "impossible_value", "2025-12-31")
+    assert found["long_term_debt"] == ("error", {"rule": "debt > total_liabilities"})
+
+
+def test_a_quarter_a_thousand_times_short_of_its_neighbours_is_a_scale_outlier(gold):
+    found = findings(gold, DLR, "outlier", "2024-12-31")
+    severity, detail = found["shares_outstanding"]
+    assert severity == "warning"
+    assert detail["rule"] == "scale"
+    assert detail["accession_no"] == "0001104659-26-015365"
+    assert float(detail["vs_neighbours"]) == pytest.approx(336_637 / 331_347_000, rel=1e-3)
+
+
+def test_the_neighbours_of_a_scale_slip_are_no_findings(gold):
+    for end in ("2024-09-30", "2025-03-31"):
+        assert "shares_outstanding" not in findings(gold, DLR, "outlier", end)

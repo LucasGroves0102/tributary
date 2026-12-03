@@ -625,9 +625,10 @@ Design, limits' reasons, organisation sharing and own files (next): [DESIGN.md](
 ## Statement callouts
 
 `/financials?callouts=true` (view `quarter`; `notes.py` `callouts`, its docstring is the spec) adds
-`callouts`: quarters far outside their neighbours (`outlier`, with `seasonal`) or of the other sign
-(`sign`), tested as `ops.check_financials` (041) tests them, plus the newest quarter against the two
-before it (`edge`). Without the flag the answer is unchanged. Details:
+`callouts`: quarters far outside their neighbours (`outlier`, with `seasonal`; a `factor` under 1 is
+191's scale dip, a thousandth or a millionth of them) or of the other sign (`sign`), tested as
+`ops.check_financials` (041, 191) tests them, plus the newest quarter against the two before it
+(`edge`). Without the flag the answer is unchanged. Details:
 [DESIGN.md](DESIGN.md#statement-callouts).
 
 ## Reported vs standardised

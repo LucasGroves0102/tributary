@@ -71,7 +71,7 @@ BEGIN
         ('gold.share_scales(text[])', '219096518e7bde2301c78c953392503f'),
         ('gold.usable_facts(text[])', NULL),
         ('gold.usable_facts(text[],date)', '57948b9bd2b06a9ce93f8f9e0387c420'),
-        ('ops.check_financials(text[])', 'bf63a23e5742499344dd95d3acf1c46d'),
+        ('ops.check_financials(text[])', 'fc22ea7f0255ed37a6c733bc0aaa4c48'),
         ('ops.company_backlog(text)', '4e4978be5644d784e226fceef84f81bb'),
         ('ops.company_rule_version(text)', 'c42c4ab6b3199df8659901cfcff470c4'),
         ('ops.coverage_found()', '930600c6b49b9b20de4f1e525ce1c679'),

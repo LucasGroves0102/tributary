@@ -26,13 +26,13 @@ export const EXCHANGES = ["NYSE", "Nasdaq", "CBOE", "OTC"] as const;
  * screener's "with a finding of this check" filter, and which status-page rows link to it (the page
  * words its rows itself, by check and severity). */
 export const CHECKS: Record<string, string> = {
-  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, or a part larger than its total",
+  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, a part larger than its total, or EPS of the wrong sign",
   overlapping_quarters: "A quarter starting before the previous one ended",
   calendar_collision: "Two quarters of a metric in one calendar quarter",
   annual_sum: "Four quarters differing from the reported year by more than 1%",
   series_gap: "A quarter missing after four contiguous ones",
   sign_flip: "An expense or outflow whose sign differs from both neighbouring quarters",
-  outlier: "A one-quarter spike of 10× or more: seasonal, a one-off, or a scale error in the filing",
+  outlier: "A one-quarter spike of 10× or more, or a drop to a thousandth: seasonal, a one-off, or a scale error in the filing",
   tag_disagreement: "Two tags of one line in one filing that can't both be right: one figure in two scales, or a total under a fifth of its own part",
   statement_mismatch: "A filing's own statement table printing another revenue, net income or total assets than the figure shown",
   printed_mismatch: "A figure whose XBRL value differs from the number its filing prints at that line",

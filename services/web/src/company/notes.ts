@@ -299,6 +299,13 @@ function explainOne(n: DataNote, now: number): Explained {
     }
     case "impossible_value": {
       const rule = str(d.rule);
+      // 191: EPS times the quarter's share count is net income in size, not in sign
+      if (rule === "sign") {
+        return {
+          title: `${m}: the sign contradicts net income`,
+          text: `At ${pe}, ${m} times the quarter's share count matches net income in size but not in sign: a loss per share tagged as a profit, or the reverse, in the filing's XBRL. It is shown as filed; read its sign in the filing.`,
+        };
+      }
       if (rule && rule.includes(">")) {
         const [a, b] = rule.split(">").map((s) => metricLabel(s.trim()));
         return {
@@ -325,6 +332,14 @@ function explainOne(n: DataNote, now: number): Explained {
       };
     case "outlier": {
       const x = num(d.vs_neighbours);
+      // 191: a quarter a thousandth (or a millionth) of the quarters around it
+      if (str(d.rule) === "scale") {
+        const share = x !== null && Math.abs(x) < 0.00001 ? "a millionth" : "a thousandth";
+        return {
+          title: `${m}: one quarter at another scale`,
+          text: `${m} for ${pe} is about ${share} of the quarters around it: almost always a scale slip in the filing's XBRL (thousands tagged as units), not a real change. Check the filing before using it.`,
+        };
+      }
       const size = `${x !== null ? `${Math.abs(x).toFixed(1)}×` : "many times"} the size of the quarters around it`;
       // 072: a line that swings by nature (a debt raise, an acquisition, a special dividend, a tax charge)
       if (str(d.rule) === "lumpy" && d.seasonal !== true) {

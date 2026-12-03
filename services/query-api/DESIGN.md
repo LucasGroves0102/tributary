@@ -1665,7 +1665,10 @@ tests it:
 
 - `outlier`: at least 10 times the larger of the quarters either side, which agree (same sign, within
   2x of each other); `seasonal` when the same quarter peaks in two other years too (the data notes'
-  rule). NVIDIA's dividends: 6,047M after 243M and 242M (`factor` 24.9).
+  rule). NVIDIA's dividends: 6,047M after 243M and 242M (`factor` 24.9). Or, by 191's rule
+  `scale`, a thousandth or a millionth of the smaller of them, to within 10% (`factor` under 1,
+  never `seasonal`): Digital Realty's 2024-12-31 shares outstanding 336,637 between 331,347,000 and
+  336,743,000 (`factor` 0.001). The data notes never call such a dip seasonal either.
 - `sign`: the other sign from both quarters beside it, on 041's sign_flip metrics (costs) and operating
   cash flow (JPMorgan's swings between -$251.8B and +$147.8B). Never on the cash flow subtotals or the
   change in cash: they change sign as a matter of course.

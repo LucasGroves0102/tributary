@@ -22,7 +22,9 @@ export interface CalloutLine {
   cells: { label: string; cell: TableCell }[];
 }
 
-const times = (f: number | null) => (f === null ? "" : `${f >= 10 ? Math.round(f) : f.toFixed(1)} times`);
+// a factor under 1 is 191's scale dip: a thousandth (or a millionth) of the smaller quarter beside it
+const times = (f: number | null) =>
+  f === null ? "" : f < 1 ? `about ${f < 0.00001 ? "a millionth" : "a thousandth"} of` : `${f >= 10 ? Math.round(f) : f.toFixed(1)} times`;
 
 /** One callout as a sentence, for the cell's hover and the list under the table. `sign` is the row's
  * display sign (-1 on an outflow line). */

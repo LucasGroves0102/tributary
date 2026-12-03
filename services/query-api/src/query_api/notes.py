@@ -47,14 +47,16 @@ still reaches a note (ops.check_financials' rule: fix causes, never hide finding
 - A factor of exactly 1,000 or 1,000,000 is the filing's unit changing (NVIDIA's 2011 shares), said
   as `unit_change`.
 - A one-quarter spike is `seasonal` when the same quarter peaks in another year too (Deckers'
-  December operating cash flow), instead of being called a scale error, and drops to info.
+  December operating cash flow), instead of being called a scale error, and drops to info. A
+  quarter a thousandth of its neighbours (191's rule 'scale') is never seasonal.
 
 Statement callouts (F5, `callouts`, on /financials with callouts=true): the same tests placed on
 the statement's own cells, so a figure far outside its series is said where it is read. A quarter
 is called out when, against the quarters beside it, it is
 - an `outlier`: ops.check_financials' (041) outlier test, OUTLIER_FACTOR times the larger of the two
   quarters beside it, which agree (same sign, within NEIGHBOUR_SPREAD of each other); `seasonal`
-  when it is the company's habit, by the test above;
+  when it is the company's habit, by the test above; or, by 191's rule 'scale', a thousandth (or a
+  millionth) of the smaller, to within SCALE_TOLERANCE (`factor` under 1, never seasonal);
 - a `sign` change: 041's sign_flip test (the quarters beside it share a sign, it has the other), on
   041's cost metrics and operating cash flow, where a change of sign is news. Not on the cash flow
   subtotals or the change in cash, which change sign as a matter of course.
@@ -116,6 +118,9 @@ SEASON_YEARS = 2
 # OUTLIER_FACTOR times the larger of the quarters beside it, which agree within NEIGHBOUR_SPREAD
 OUTLIER_FACTOR = 10
 NEIGHBOUR_SPREAD = 2
+# 191's outlier rule 'scale': the smaller of the quarters beside it is UNIT_FACTORS times this one,
+# to within this share
+SCALE_TOLERANCE = 0.1
 # 041's sign_flip metrics (costs, where the sign is a convention) and operating cash flow (F5)
 SIGN_METRICS = frozenset({
     "cost_of_revenue", "research_and_development", "sga", "interest_expense", "capex",
@@ -213,6 +218,16 @@ def is_outlier(value: float, a: float, b: float) -> bool:
     return big <= NEIGHBOUR_SPREAD * small and abs(value) >= OUTLIER_FACTOR * big
 
 
+def is_scale_dip(value: float, a: float, b: float) -> bool:
+    """191's outlier rule 'scale': the quarters beside it agree as in is_outlier and the smaller is
+    a thousand (or a million) times this one, to within SCALE_TOLERANCE."""
+    if value == 0 or a == 0 or b == 0 or (a > 0) != (b > 0):
+        return False
+    big, small = max(abs(a), abs(b)), min(abs(a), abs(b))
+    return big <= NEIGHBOUR_SPREAD * small and any(
+        abs(small / abs(value) / u - 1) <= SCALE_TOLERANCE for u in UNIT_FACTORS)
+
+
 def is_sign_change(value: float, a: float, b: float) -> bool:
     """041's sign_flip test: none is zero, the quarters beside it share a sign, it has the other."""
     return value != 0 and a != 0 and b != 0 and (a > 0) == (b > 0) and (value > 0) != (a > 0)
@@ -231,18 +246,20 @@ def callouts(metric: str, series: list[tuple[date, float]]) -> list[dict]:
         else:
             continue
         a, b = beside[0][1], beside[1][1]
+        factor: float | None = None
         if is_outlier(value, a, b):
-            kind = "outlier"
+            kind, factor = "outlier", round(abs(value) / max(abs(a), abs(b)), 1)
+        elif is_scale_dip(value, a, b):
+            kind, factor = "outlier", float(f"{abs(value) / min(abs(a), abs(b)):.2g}")
         elif metric in SIGN_METRICS and is_sign_change(value, a, b):
             kind = "sign"
         else:
             continue
         out.append({
             "metric": metric, "period_end": end, "kind": kind, "edge": edge,
-            "value": value,
-            "factor": round(abs(value) / max(abs(a), abs(b)), 1) if kind == "outlier" else None,
+            "value": value, "factor": factor,
             "beside": [{"period_end": d, "value": v} for d, v in beside],
-            "seasonal": kind == "outlier" and _is_outlier_seasonal(series, end),
+            "seasonal": factor is not None and factor >= 1 and _is_outlier_seasonal(series, end),
         })
     return out
 
@@ -439,7 +456,8 @@ def shape(findings: list[dict], derived: list[dict], behind: list[dict],
             n["detail"].update(_plain_restatement(r))
         elif n["kind"] == "tag_disagreement" and figures is not None:
             n["detail"].update(_disagreeing(r, figures))
-        elif n["kind"] == "outlier" and series and _is_outlier_seasonal(
+        elif n["kind"] == "outlier" and n["detail"].get("rule") != "scale" and series \
+                and _is_outlier_seasonal(
                 series.get((r["company_id"], r["metric"]), []), r["period_end"]):
             n["detail"]["seasonal"] = True
             n["severity"] = "info"

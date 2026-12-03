@@ -272,13 +272,13 @@ export const TIERS: { tier: QualityTier; label: string; meaning: string }[] = [
  * have findings of two: an outlier on a lumpy line is information). Falls back to the screener's
  * description (companies/screen.ts CHECKS). */
 const MEANING: Record<string, string> = {
-  impossible_value: "Negative revenue, assets or share counts, or a part larger than its total (gross profit above revenue): one of the figures is tagged wrongly in the filing",
+  impossible_value: "Negative revenue, assets or share counts, a part larger than its total (gross profit above revenue, debt above total liabilities), or EPS whose sign contradicts net income: one of the figures is tagged wrongly in the filing",
   overlapping_quarters: "A quarter that starts before the previous one ends, usually a change of fiscal calendar: comparisons across it may be off",
   "tag_disagreement:warning": "The filing tags one line two ways that can't both be right (one figure in two scales, a total under a fifth of its own part, two names of a line 5× apart); the figure shown is one of them",
   "statement_mismatch:warning": "The filing's own statement table prints another revenue, net income or total assets than the figure shown, which its XBRL states: one of the two is mistagged, or the table was misread",
   "printed_mismatch:warning": "A figure's XBRL value differs from the number its own filing prints at that line (the filing's inline XBRL, read to the printed precision): the data and the page disagree, so the line is shown, not trusted",
-  "outlier:warning": "A quarter 10× or more the quarters around it: a one-off, or a scale slip in the filing",
-  "outlier:info": "A 10× swing on a line that swings by nature (cash flow subtotals, the change in cash, buybacks, dividends, income tax)",
+  "outlier:warning": "A quarter 10× or more the quarters around it, or a thousandth of them: a one-off, or a scale slip in the filing",
+  "outlier:info": "A 10× swing, or a thousandth, on a line that swings by nature (cash flow subtotals, the change in cash, buybacks, dividends, income tax)",
   "sign_flip:warning": "A cost or outflow with the opposite sign to the quarters around it, usually a sign slip in the filing",
   "sign_flip:info": "Negative stock-based compensation that the filing's own year to date confirms: a benefit, not a slip",
   "annual_sum:warning": "Four quarters more than 1% off the year's reported figure, with no restatement to explain it",

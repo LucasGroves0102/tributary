@@ -343,6 +343,14 @@ def test_a_spike_only_this_quarter_has_stays_a_warning():
     assert "seasonal" not in shape([spike(date(2015, 12, 31))], [], [], {})[0]["detail"]
 
 
+def test_a_scale_dip_is_never_seasonal():
+    # Deckers' Decembers peak every year; a December a thousandth of its neighbours is a slip
+    dip = spike(date(2024, 12, 31), 0.0010164)
+    dip["detail"]["rule"] = "scale"
+    n = shape([dip], [], [], {}, {(NVDA, "operating_cash_flow"): DECK})[0]
+    assert n["severity"] == "warning" and "seasonal" not in n["detail"]
+
+
 def test_one_other_year_is_a_coincidence_not_a_season():
     # a buyback in two Decembers out of four
     lumpy = [(date(2022, 9, 30), 1.0), (date(2022, 12, 31), 1.0), (date(2023, 3, 31), 1.0),
