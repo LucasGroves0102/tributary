@@ -367,10 +367,19 @@ fn rule_12b_reads_3d_headings_split_over_short_lines() {
         ("D.\nRISK\nFACTORS", Some(("D. RISK FACTORS", "D.\n"))),
         ("D. RISK\nFACTORS", Some(("D. RISK FACTORS", "D. "))),
         ("3.D.\nRisk\nFactors", Some(("3.D. Risk Factors", "3.D."))),
-        ("Item 3.D\nRisk\nFactors", Some(("Item 3.D Risk Factors", "Item"))),
+        (
+            "Item 3.D\nRisk\nFactors",
+            Some(("Item 3.D Risk Factors", "Item")),
+        ),
         ("3.\nD.\nRisk\nFactors", Some(("3. D. Risk Factors", "3."))),
-        ("Item\n3.\nD.\nRisk\nFactors", Some(("3. D. Risk Factors", "3."))),
-        ("D.\nRISK\nFACTORS\n(continued)", Some(("D. RISK FACTORS", "D."))),
+        (
+            "Item\n3.\nD.\nRisk\nFactors",
+            Some(("3. D. Risk Factors", "3.")),
+        ),
+        (
+            "D.\nRISK\nFACTORS\n(continued)",
+            Some(("D. RISK FACTORS", "D.")),
+        ),
         ("(D) RISK FACTORS", Some(("(D) RISK FACTORS", "(D)"))),
         ("D.\nRisk Factors", Some(("Risk Factors", "Risk"))),
         ("D.\nRisk\nFactors of ours", None),
