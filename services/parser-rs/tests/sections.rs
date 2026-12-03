@@ -244,8 +244,8 @@ fn an_item_repeated_after_another_still_ends_the_contents() {
         &"Revenue grew. ".repeat(20),
     ]
     .join("\n");
-    let got = keys(&find_sections(&text, "10-K").unwrap());
-    assert_eq!(got, ["1", "1A", "7"]);
+    let sections = find_sections(&text, "10-K").unwrap();
+    assert_eq!(keys(&sections), ["1", "1A", "7"]);
 }
 
 #[test]
@@ -301,8 +301,8 @@ fn rule_17_titles() {
         .join("\n");
         // dropped, or a repeat of item 1 that ends rule 3's contents
         let want: &[&str] = if statements { &["1", "8"] } else { &["1"] };
-        let got = keys(&find_sections(&text, "10-K").unwrap());
-        assert_eq!(got, want, "{title}");
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(keys(&sections), want, "{title}");
     }
 }
 
