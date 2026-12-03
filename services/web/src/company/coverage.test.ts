@@ -38,6 +38,9 @@ describe("coverage notes", () => {
       "Figures behind its latest report", "Figures run to Dec 31, 2024; Church & Dwight's 20-F for the period ending Dec 31, 2025, filed Apr 16, 2026, isn't in them yet."],
     [gap("statements_exhibit", "ex13", "fixable"), "Statements in an exhibit", "(Exhibit 13)"],
     [gap("documents_missing", "partial", "fixable", { expected: 40, stored: 12 }), "Some documents not stored yet", "12 of Church & Dwight's 40"],
+    // Ferguson's 10-KT for the five months to 2025-12-31, never stored (migration 204)
+    [gap("documents_missing", "latest_annual", "fixable", { expected: 10, stored: 9, latest_annual: "0002011641-26-000006" }), "Latest annual report not stored yet",
+      "latest annual report (0002011641-26-000006) isn't stored"],
     [gap("documents_missing", "none", "fixable", { expected: 31, stored: 0, elsewhere: 30 }), "Documents not stored yet",
       "30 more are combined with another company's filing and stored under that company"],
     [gap("no_figures", "filed_with_parent", "out_of_scope", { parent: "0000065984" }), "Figures filed with its parent", "part of Entergy's combined filing"],

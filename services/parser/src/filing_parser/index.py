@@ -39,7 +39,8 @@ from tributary_telemetry.logs import configure_logging
 
 log = logging.getLogger("parser_index")
 
-# Sections compared per form: Risk Factors and MD&A.
+# Sections compared per form: Risk Factors and MD&A. A transition report (10-KT, 10-QT) reads
+# as its family's (migration 204: ops.section_index_priors pairs within the family)
 DIFF_SECTIONS = {"10-K": ("1A", "7"), "10-Q": ("I-2", "II-1A")}
 LIMIT = 5000
 BATCH = 25
@@ -145,7 +146,7 @@ def process(conn: psycopg.Connection, accessions: list[str], reindex: set[str],
                 for basis, other in (("prior", prior), ("year_ago", year_ago)):
                     if other is None:
                         continue
-                    for key in DIFF_SECTIONS[form]:
+                    for key in DIFF_SECTIONS[form[:4]]:  # 204: 10-KT as 10-K
                         new, old = sections.get((accession_no, key)), sections.get((other, key))
                         if new is None or old is None:
                             continue

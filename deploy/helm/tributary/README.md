@@ -52,7 +52,7 @@ with the Flux release's overrides:
 |---|---|---|---|
 | `poller` | poller | 1 | EDGAR's latest-filings feed every 30 s, paged back to the last poll (up to 20 pages) → `filings.raw` |
 | `bronze-loader` | bronze-loader | 1 | `filings.raw` → `bronze.filings` |
-| `doc-fetcher` | doc-fetcher | 1 | tracked companies' 10-K/10-Q/8-K, every operating company's new 10-K, 10-Q and material 8-K, and Forms 3/4/5 → bronze, `documents.fetched` |
+| `doc-fetcher` | doc-fetcher | 1 | tracked companies' 10-K/10-Q/8-K, every operating company's new 10-K, 10-Q (and 10-KT/10-QT) and material 8-K, and Forms 3/4/5 → bronze, `documents.fetched` |
 | `parser` | parser-rs | 1 | `documents.fetched` → `silver.filing_sections` |
 | `doc-crawler` | doc-fetcher (`doc-crawler`) | 1 (chart default 0) | the document crawl (below) → bronze, `documents.backfill` |
 | `parser-backfill` | parser-rs | 1 (chart default 0) | `documents.backfill` → `silver.filing_sections` |

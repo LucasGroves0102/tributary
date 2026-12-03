@@ -274,6 +274,34 @@ def test_a_combined_filing_stored_under_a_co_registrant_is_not_the_other_s(liste
     assert (eidp, "documents_missing") not in gaps
 
 
+def test_a_latest_annual_report_not_stored_is_a_gap_and_a_transition_report_counts(listed):
+    """201: Ferguson's latest annual report is a 10-KT (0002011641-26-000006, the five months to
+    2025-12-31, filed 2026-02-27) that doc-fetcher and the crawl never stored; its 10-Qs were. One
+    missing filing of ten never crossed `partial`'s threshold, and coverage counted no 10-KT."""
+    fergn = "0002011641"
+    company(listed, fergn, "Ferguson Enterprises Inc. /DE/", "5070")
+    tenkt = "0002011641-26-000006"
+    filing(listed, fergn, tenkt, "10-KT", date(2026, 2, 27), date(2025, 12, 31))
+    for i, (filed, report) in enumerate(((date(2026, 6, 9), date(2026, 4, 30)),
+                                         (date(2026, 9, 9), date(2026, 7, 31)),
+                                         (date(2026, 11, 9), date(2026, 9, 30)))):
+        acc = f"0002011641-26-00002{i}"
+        filing(listed, fergn, acc, "10-Q", filed, report)
+        listed.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes) VALUES (%s, %s, '10-Q', %s, 'q.htm',"
+            " 'u', '\\x00', 'x', 1)", (acc, fergn, filed))
+    gaps = found(listed)
+    assert gaps[(fergn, "documents_missing")] == ("latest_annual", "out_of_scope", {
+        "expected": 4, "stored": 3, "elsewhere": 0, "last_filed": "2026-11-09",
+        "latest_annual": tenkt})
+    listed.execute(
+        "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name, url,"
+        " content_gzip, content_sha256, size_bytes) VALUES (%s, %s, '10-KT', '2026-02-27',"
+        " 'k.htm', 'u', '\\x00', 'x', 1)", (tenkt, fergn))
+    assert (fergn, "documents_missing") not in found(listed)
+
+
 def test_a_successor_issuer_without_reports_of_its_own_is_unlinked_not_out_of_the_sec(listed):
     """201: Brookfield Infrastructure Partners Inc. (0002155396) filed its 8-K12B on 2026-11-19,
     succeeding BIP L.P.'s registration, and no report of its own since; BIP L.P.'s reports are in

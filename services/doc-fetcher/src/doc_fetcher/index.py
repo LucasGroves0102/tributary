@@ -19,7 +19,8 @@ EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # a 6-K's press release and a 40-F's annual information form, MD&A and statements (EX-99.x,
 # migration 095: a 40-F's own document is a cover).
 EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": EXHIBIT,
-            "40-F": EXHIBIT, "40-F/A": EXHIBIT}
+            "40-F": EXHIBIT, "40-F/A": EXHIBIT,
+            "10-KT": re.compile(r"EX-13(\.\d{1,2})?")}  # 204: a transition report's, as a 10-K's
 
 
 @dataclass(frozen=True)

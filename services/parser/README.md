@@ -242,7 +242,8 @@ sections into:
   snippets from `silver.filing_sections`.
 - **What changed** (`gold.section_diffs`, `gold.section_changes`): Risk Factors and MD&A (10-K
   `1A`, `7`; 10-Q `II-1A`, `I-2`) compared with the previous 10-K / 10-Q and, for a 10-Q, the
-  same quarter a year earlier. Paragraph-level, focused on substance: new, removed and rewritten
+  same quarter a year earlier. A transition report is its family's (204): a 10-KT among the 10-Ks,
+  a 10-QT among the 10-Qs, so the 10-K after a fiscal-year change is compared with the 10-KT. Paragraph-level, focused on substance: new, removed and rewritten
   paragraphs (with word-diff opcodes) are stored; unchanged ones, minor edits and number-only
   updates are counted. The algorithm and thresholds are specified in `filing_parser/diff.py`'s
   docstring (bump `ALGORITHM`, now `diff-1`, with any change: every diff is recomputed, oldest

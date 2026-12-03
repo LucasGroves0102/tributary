@@ -152,8 +152,11 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
         : { title: "Statements outside Item 8", text: `${name}'s latest 10-K keeps its financial statements outside Item 8, where Tributary looks for them; the figures come from the filing's structured data.` };
     case "documents_missing":
       return {
-        title: g.cause === "none" ? "Documents not stored yet" : "Some documents not stored yet",
-        text: `${d.stored ?? 0} of ${name}'s ${d.expected ?? "recent"} 10-K and 10-Q documents since 2016 are stored for reading and search; the figures don't depend on them.` +
+        title: g.cause === "none" ? "Documents not stored yet"
+          : g.cause === "latest_annual" ? "Latest annual report not stored yet" : "Some documents not stored yet",
+        text: (g.cause === "latest_annual" // migration 201: the latest 10-K (or 10-KT) has no document
+          ? `${name}'s latest annual report${d.latest_annual ? ` (${d.latest_annual})` : ""} isn't stored for reading and search yet, so its sections, search and What changed run on the report before it. `
+          : "") + `${d.stored ?? 0} of ${name}'s ${d.expected ?? "recent"} 10-K and 10-Q documents since 2016 are stored for reading and search; the figures don't depend on them.` +
           // migration 201: a combined filing stored under the other company that filed it
           ((d.elsewhere ?? 0) > 0
             ? ` ${d.elsewhere === 1 ? "One more is" : `${d.elsewhere} more are`} combined with another company's filing and stored under that company, so ${name}'s pages don't show ${d.elsewhere === 1 ? "it" : "them"} yet.`

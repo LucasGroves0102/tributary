@@ -1572,6 +1572,8 @@ export interface CoverageGap {
     /** documents_missing (201): filings combined with another company's, stored under its CIK */
     elsewhere?: number;
     last_filed?: string;
+    /** documents_missing cause latest_annual (201): the latest 10-K or 10-KT, not stored */
+    latest_annual?: string;
     [key: string]: unknown;
   };
 }

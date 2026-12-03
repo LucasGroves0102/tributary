@@ -41,7 +41,9 @@ never on a normal day, both incident days).
 
 Which filings (`main.py` `Coverage`):
 
-- **tracked companies**: every 10-K, 10-Q and 8-K event, from any source (feed, daily index, seed);
+- **tracked companies**: every 10-K, 10-Q and 8-K event (and 20-F, 40-F, results 6-K, and since
+  204 the 10-KT and 10-QT transition reports a fiscal-year change brings), from any source (feed,
+  daily index, seed);
 - **every other operating company** (gold financials, the document crawl's ~6,000): new filings
   from the live feed (`source: feed`, or `recheck`: one the poller missed, found by the hourly
   recheck within the hour), so their documents and sections arrive within minutes. 8-Ks
@@ -227,8 +229,10 @@ requests, about 4 GB stored and about 18 GB with sections and search passages (d
 ## Document crawl
 
 `doc-crawler` (`crawl.py`, `crawl_fetch.py`, `crawl_db.py`; migration `020_doc_crawl.sql`, plan
-replaced in 095) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 20-F/A, 40-F, 40-F/A and
-results-release 6-K primary documents, 8-K, 6-K and 40-F EX-99.x and 10-K EX-13 exhibits (a 10-K,
+replaced in 095 and 204) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 20-F/A, 40-F, 40-F/A and
+results-release 6-K primary documents (and the 10-KT, 10-KT/A, 10-QT and 10-QT/A transition reports
+once the owner sets `ops.doc_crawl_control.transition_reports`: 167 on hermes, about 37 MB; until
+then none was ever stored), 8-K, 6-K and 40-F EX-99.x and 10-K EX-13 exhibits (a 10-K,
 6-K or 40-F reads its index first: one more request) of
 every company with gold financials (the operating companies, ~6,000) for the last `CRAWL_YEARS`
 years (or since `CRAWL_SINCE`, a date, when that is earlier: a backfill's fixed start), into the same

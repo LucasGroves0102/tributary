@@ -28,6 +28,16 @@
 -- (VersaBank's), Cadeler plc (Cadeler A/S's), WISeQey, CBAK Energy Technology Ltd and Goldgroup
 -- Mining (Gold Resource's 10-Ks, a CIK that is no company here).
 --
+-- Transition reports (the edit marked 201 at pf): a 10-KT or 10-QT counts as the 10-K or 10-Q it
+-- stands for, among the reports expected and stored, a company's first and last, and its latest
+-- for figures_behind (whose detail names the 10-KT). Coverage counted 10-K and 10-Q only, so the
+-- 167 transition reports doc-fetcher and the crawl never stored (204) were nobody's gap. And one
+-- missing report never crossed `partial`'s threshold (half of 8 or more), so a company whose
+-- latest annual report has no document read as covered: documents_missing cause `latest_annual`
+-- where the latest 10-K (or 10-KT) filed a week or more ago isn't stored under the company's own
+-- CIKs, detail latest_annual its accession. On hermes 52 listed companies (12 a 10-KT: Ferguson,
+-- Greif, AnaptysBio; 13 a combined filing stored under a co-registrant; 27 not stored at all).
+--
 -- Locks on hermes: one function (catalog only); the nightly coverage job writes the rows.
 -- Backout: db/backout/coverage_201.sql (180's body).
 
@@ -48,10 +58,13 @@ LANGUAGE sql STABLE AS $$
     ),
     -- the periodic reports and successor-issuer filings of every listed company's CIKs
     pf AS MATERIALIZED (
-        SELECT ck.company_id, f.cik, f.accession_no, f.form, f.filing_date, f.report_date,
-               f.is_xbrl
+        SELECT ck.company_id, f.cik, f.accession_no,
+               -- 201: a transition report as the report it stands for (204 stores them)
+               CASE f.form WHEN '10-KT' THEN '10-K' WHEN '10-QT' THEN '10-Q' ELSE f.form END
+                   AS form,
+               f.form AS form_filed, f.filing_date, f.report_date, f.is_xbrl
         FROM ck JOIN bronze.submission_filings f ON f.cik = ck.cik
-        WHERE f.form IN ('10-K', '10-Q', '20-F', '40-F', '8-K12B', '8-K12G3')
+        WHERE f.form IN ('10-K', '10-Q', '10-KT', '10-QT', '20-F', '40-F', '8-K12B', '8-K12G3')
     ),
     rep AS MATERIALIZED (
         SELECT pf.company_id,
@@ -158,7 +171,8 @@ LANGUAGE sql STABLE AS $$
 
     -- figures_behind ---------------------------------------------------------------------------
     latest AS (
-        SELECT DISTINCT ON (pf.company_id) pf.company_id, pf.accession_no, pf.form,
+        SELECT DISTINCT ON (pf.company_id) pf.company_id, pf.accession_no,
+               pf.form_filed AS form,  -- 201: a 10-KT says so
                pf.filing_date, pf.report_date, pf.is_xbrl, pf.form IN ('20-F', '40-F') AS foreign_form
         FROM pf
         WHERE pf.form IN ('10-K', '10-Q', '20-F', '40-F') AND pf.report_date IS NOT NULL
@@ -368,7 +382,10 @@ LANGUAGE sql STABLE AS $$
                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM bronze.filing_documents d
                                               WHERE d.accession_no = pf.accession_no))
                    AS stored_any,  -- 201
-               max(pf.filing_date) AS last_filed
+               max(pf.filing_date) AS last_filed,
+               -- 201: the latest annual report (a 10-K, or a 10-KT standing for one)
+               (array_agg(pf.accession_no ORDER BY pf.filing_date DESC, pf.accession_no DESC)
+                   FILTER (WHERE pf.form = '10-K'))[1] AS latest_annual
         FROM pf
         WHERE pf.form IN ('10-K', '10-Q') AND pf.filing_date >= '2016-01-01'
           AND pf.filing_date <= current_date - 7
@@ -376,14 +393,26 @@ LANGUAGE sql STABLE AS $$
     ),
     docs_found AS (
         SELECT d.company_id, 'documents_missing'::text AS kind,
-               CASE WHEN d.stored = 0 THEN 'none' ELSE 'partial' END AS cause,
+               CASE WHEN d.stored = 0 THEN 'none'
+                    WHEN d.expected >= 8 AND d.stored < d.expected / 2 THEN 'partial'
+                    ELSE 'latest_annual' END AS cause,  -- 201
                CASE WHEN fg.any_figures THEN 'fixable' ELSE 'out_of_scope' END AS reason,
                jsonb_build_object('expected', d.expected, 'stored', d.stored,
                                   'elsewhere', d.stored_any - d.stored,  -- 201
-                                  'last_filed', d.last_filed) AS detail
+                                  'last_filed', d.last_filed)
+               || CASE WHEN d.stored > 0 AND NOT (d.expected >= 8 AND d.stored < d.expected / 2)
+                       THEN jsonb_build_object('latest_annual', d.latest_annual)
+                       ELSE '{}'::jsonb END AS detail  -- 201: the latest_annual cause's
         FROM docs d
         JOIN figs fg ON fg.company_id = d.company_id
+        -- 201: is the latest annual report stored under the company's own CIKs?
+        CROSS JOIN LATERAL (SELECT d.latest_annual IS NULL OR EXISTS (
+                                SELECT 1 FROM bronze.filing_documents x
+                                JOIN silver.company_ciks k ON k.cik = x.cik
+                                WHERE x.accession_no = d.latest_annual
+                                  AND k.company_id = d.company_id) AS stored) a
         WHERE d.stored = 0 OR (d.expected >= 8 AND d.stored < d.expected / 2)
+           OR NOT a.stored  -- 201
     ),
 
     -- statements_exhibit -----------------------------------------------------------------------

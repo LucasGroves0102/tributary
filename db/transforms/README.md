@@ -69,7 +69,7 @@ the parser image's `parser-peers` job, not in SQL.
 
 | Function | Latest definition |
 |---|---|
-| `ops.doc_crawl_plan(date, text[])` (the document crawl's targets: 10-K, 10-Q, 8-K by item, 20-F, 40-F and their amendments, results-release 6-Ks, of companies with gold financials) | `095_foreign_filers.sql` (before: `020_doc_crawl.sql`) |
+| `ops.doc_crawl_plan(date, text[])` (the document crawl's targets: 10-K, 10-Q, 8-K by item, 20-F, 40-F and their amendments, results-release 6-Ks, of companies with gold financials; 10-KT and 10-QT once `ops.doc_crawl_control.transition_reports` is set) | `204_transition_reports.sql` (before: `095_foreign_filers.sql`, `020_doc_crawl.sql`) |
 | `ops.results_release(period, filed, fiscal year end, document, description)` (whether a 6-K is a results release, from the filing index; the crawl plan and doc-fetcher's live path both call it) | `095_foreign_filers.sql` |
 
 ## Catch-up

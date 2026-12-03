@@ -126,6 +126,22 @@ def test_prior_arriving_later_triggers_a_new_diff(conn):
     assert set(summary(conn, K26[0])) == {("1A", "prior"), ("7", "prior")}
 
 
+def test_a_10k_after_a_transition_report_is_compared_with_it(conn):
+    """204: What changed paired a 10-K with the 10-K before a fiscal-year change, past the 10-KT
+    between (Greif's FY2026 10-K against its FY2024 one); a transition report is its family's.
+    NVIDIA's documents stand in: the 2025 one stored as a 10-KT, arriving after the 10-K."""
+    kt = (K25[0], "10-KT", *K25[2:])
+    store(conn, K26)
+    index.run(conn)
+    assert state(conn, K26[0])[:2] == (None, None)
+    store(conn, kt)  # the crawl's backfill stores it later
+    stats = index.run(conn)
+    assert stats.completed and stats.errors == 0
+    assert state(conn, K26[0])[:2] == (kt[0], None)
+    assert set(summary(conn, K26[0])) == {("1A", "prior"), ("7", "prior")}
+    assert state(conn, kt[0])[:2] == (None, None)  # nothing before it
+
+
 def test_reparse_reindexes_the_filing_and_its_successors(conn):
     for f in (K25, K26):
         store(conn, f)

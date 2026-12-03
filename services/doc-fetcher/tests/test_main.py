@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from doc_fetcher import crawl_db, db
-from doc_fetcher.index import parse_items
+from doc_fetcher.index import EXHIBITS, parse_items
 from doc_fetcher.main import MATERIAL_8K_ITEMS, Config, Coverage, fetch_live, handle, sweep
 from doc_fetcher.retry import Retries
 
@@ -359,6 +359,17 @@ def test_scope_takes_foreign_forms_from_the_live_feed():
         assert cov.scope(event(cik=OTHER, form=form)) == "live"
     assert cov.scope(event(cik=OTHER, form="20-F/A")) is None  # amendments: the crawl's
     assert cov.scope(event(cik=OTHER, form="6-K/A")) is None
+
+
+def test_scope_takes_transition_reports_from_the_live_feed():
+    """204: a 10-KT (Ferguson's for the five months to 2025-12-31) or 10-QT is the company's
+    annual or quarterly report for the period between two fiscal years; none was stored."""
+    cov = Coverage(tracked=frozenset({NVDA}), operating=frozenset({OTHER}))
+    for form in ("10-KT", "10-QT"):
+        assert cov.scope(event(cik=OTHER, form=form)) == "live"
+        assert cov.scope(event(cik=NVDA, form=form, source="daily-index")) == "all"
+    assert cov.scope(event(cik=OTHER, form="10-KT/A")) is None  # amendments: the crawl's
+    assert EXHIBITS["10-KT"].fullmatch("EX-13")  # its annual report exhibit, as a 10-K's
 
 
 def foreign_client(requests: list[str], index: bytes) -> httpx.Client:

@@ -2179,3 +2179,27 @@ The notes API cites both filings of a pair (`other_accession_no`, and 194's `cas
 which it didn't). No rebuild: the check_financials catch-up re-checks every company (paused for the
 owner, as 196's).
 
+### 204_transition_reports.sql
+
+A 10-KT is a company's annual report for the period between two fiscal years, with a 10-K's items;
+after a fiscal-year change it is the latest annual report (Ferguson's five months to 2025-12-31,
+Greif's, AnaptysBio's, Starz's). doc-fetcher's live forms and the crawl's plan listed 10-K and 10-Q
+only, so none was ever stored, while gold cites them for 5,057 figures at about 150 companies;
+the reader, search and the gate had no latest annual report, and What changed compared the next
+10-K with the one before the gap (92 of its 10-K diffs skip a 10-KT). The parser already reads them
+(forms starting "10-K"/"10-Q").
+
+- doc-fetcher takes 10-KT and 10-QT from the live feed (about a dozen a year), with a 10-KT's EX-13
+  as a 10-K's.
+- The crawl's backfill (125 10-KT, 16 10-KT/A, 25 10-QT, 1 10-QT/A in its 11 years on hermes; about
+  37 MB of gzip documents and 48 MB of section text, minutes of requests and parsing) waits for the
+  owner: `ops.doc_crawl_control.transition_reports`, false until set.
+- What changed pairs within a form family (`ops.section_index_priors`, `section_index_pending`,
+  index.py `DIFF_SECTIONS[form[:4]]`): once a 10-KT is stored the next 10-K's prior changes and the
+  hourly job re-diffs it. Nothing moves at the deploy (no transition report is stored).
+- Coverage (201) counts a transition report as the report it stands for and says when a listed
+  company's latest annual report has no document (`latest_annual`).
+- Not done: the statement reader (`silver.statement_reads`, the statement check) and peers by
+  business still read 10-K and 10-Q only; a transition period's statements have no gold period to
+  compare with, and peers' business text comes from the 10-K before.
+

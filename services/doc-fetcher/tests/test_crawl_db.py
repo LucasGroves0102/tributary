@@ -343,6 +343,22 @@ def test_plan_adds_foreign_annual_reports_and_results_releases(conn):
                    "tc-6k-q3": "6-K", "tc-6k-rns": "6-K"}
 
 
+def test_plan_adds_transition_reports_once_the_owner_turns_them_on(conn):
+    """204: 10-KT, 10-QT and their amendments (Ferguson's, Greif's, AnaptysBio's annual reports
+    for the period between two fiscal years) were never planned; the backfill (167 on hermes)
+    waits for the owner's switch, ops.doc_crawl_control.transition_reports."""
+    for acc, form in (("tc-10kt", "10-KT"), ("tc-10kta", "10-KT/A"), ("tc-10qt", "10-QT"),
+                      ("tc-10qta", "10-QT/A")):
+        submission(conn, acc, OPERATING, form, date(2026, 2, 27))
+    crawl_db.plan(conn, SINCE, ITEMS)
+    assert not {"tc-10kt", "tc-10kta", "tc-10qt", "tc-10qta"} & set(queued(conn))
+    conn.execute("UPDATE ops.doc_crawl_control SET transition_reports = true")
+    crawl_db.plan(conn, SINCE, ITEMS)
+    got = {a: f for a, (_, f, _, _) in queued(conn).items() if a.startswith("tc-10")}
+    assert got == {"tc-10kt": "10-KT", "tc-10kta": "10-KT/A", "tc-10qt": "10-QT",
+                   "tc-10qta": "10-QT/A"}
+
+
 def test_a_failed_live_fetch_is_recorded_once_per_attempt(conn):
     """187: one row per attempt; a replayed message's first attempt is recorded once."""
     from doc_fetcher.db import record_live_failure

@@ -1,4 +1,5 @@
-"""Consume filings.raw → fetch 10-K/10-Q/8-K/20-F/40-F/6-K documents → bronze → documents.fetched.
+"""Consume filings.raw → fetch 10-K/10-Q/8-K/20-F/40-F/6-K documents (and 10-KT/10-QT transition
+reports) → bronze → documents.fetched.
 
 Which filings (`Coverage.scope`):
 - tracked companies: every FORMS event, whatever its source (feed, daily index, seed);
@@ -85,7 +86,9 @@ from tributary_telemetry import (
 IN_TOPIC = "filings.raw"
 OUT_TOPIC = "documents.fetched"
 GROUP_ID = "doc-fetcher"
-FORMS = {"10-K", "10-Q", "8-K", "20-F", "40-F", "6-K"}
+# 204: transition reports (the annual or quarterly report for the period between two fiscal
+# years) too; the parser reads them as 10-Ks and 10-Qs
+FORMS = {"10-K", "10-Q", "8-K", "20-F", "40-F", "6-K", "10-KT", "10-QT"}
 TRACKED_REFRESH_SECONDS = 300
 OUTBOX_SWEEP_SECONDS = 60      # republish documents.fetched events Kafka didn't confirm
 INSIDER_IDLE_BUDGET = 10.0     # seconds of queued insider filings per idle poll

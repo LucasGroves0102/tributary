@@ -165,7 +165,7 @@ def measure_gates(conn: psycopg.Connection, r: Result) -> Result:
 def measure_diffs(conn: psycopg.Connection, r: Result) -> Result:
     r.behind, r.oldest = conn.execute(  # type: ignore[misc]
         "SELECT count(*), min(filed) FROM ops.section_index"
-        " WHERE form IN ('10-K', '10-Q') AND algorithm IS DISTINCT FROM %s",
+        " WHERE form IN ('10-K', '10-Q', '10-KT', '10-QT') AND algorithm IS DISTINCT FROM %s",
         (ALGORITHM,)).fetchone()
     return r
 
