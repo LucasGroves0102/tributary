@@ -1414,8 +1414,13 @@ EPS ended 2022-03-31. 211 more held none, 202 of them filers since 2025-06 (174 
 `silver.fiscal_year_end_of(sec, report)` keeps the SEC's value within 7 days of the latest annual
 report's (10-K, 10-KT, 20-F, 40-F) period end, in its year or the next or last (a 52/53-week year:
 Apple's "0925" against 2026-09-26, J&J's "0103" against 2025-12-28), and otherwise takes the
-report's month and day; with no annual report, the SEC's. `silver.refresh_company_metadata` applies
-it on every nightly load, and the migration to every company (266 rows, 7.7 s). Nothing stores a
+report's month and day; with no annual report, the SEC's. An annual report filed within 14 days of
+its period end doesn't count: a shell company report (the 20-F a company files dated at its business
+combination's closing: General Fusion's to 2026-07-10, filed six days later beside a 10-K for its
+December year) or an old shell's. Since 2020 97 20-Fs and 12 10-Ks were filed within 14 days, none
+from 15 to 21 days but 16 fast filers' 10-Ks; the first measurement (55 corrected) counted 12 such
+companies, which keep the SEC's value. `silver.refresh_company_metadata` applies it on every nightly
+load, and the migration to every company (254 rows: 43 corrected, 211 filled; 7.7 s). Nothing stores a
 fiscal label, so nothing is rebuilt. 095's results-release rule reads the month too: a filled one
 puts a foreign filer's quarters where its year has them (Black Titan's July year), where an empty
 one read as December.

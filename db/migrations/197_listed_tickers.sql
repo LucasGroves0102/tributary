@@ -95,6 +95,7 @@ BEGIN
         FROM bronze.submission_filings f
         WHERE f.cik = s.cik AND f.form IN ('10-K', '10-KT', '20-F', '40-F')
           AND f.report_date IS NOT NULL
+          AND f.filing_date - f.report_date >= 15  -- not a shell company report (175)
         ORDER BY f.filing_date DESC, f.report_date DESC
         LIMIT 1
     ) a ON true

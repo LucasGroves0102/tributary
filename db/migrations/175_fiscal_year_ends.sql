@@ -3,9 +3,8 @@
 -- the fiscal period labels read it (014's gold.fiscal_year_end, so gold.financials' fiscal_year
 -- and fiscal_quarter, 087's reads, 018's segments), so do query_api/per_share.py's fiscal Q4 and
 -- TTM EPS (from those labels) and 095's results-release rule. Measured on hermes 2026-12-03,
--- read-only: of 8,136 companies, 6,503 have an annual report; 55 of those hold a value more than 7
--- days from the latest one's period end (36 filed it since 2025-06), and 211 hold none (202 filed
--- since 2025-06). The SEC's value is the wrong one: CACI's and Amcor's "1231" against 10-Ks ending
+-- read-only: of 8,136 companies, 6,503 have an annual report; 43 of those hold a value more than 7
+-- days from the latest one's period end, and 211 hold none (202 filed since 2025-06). The SEC's value is the wrong one: CACI's and Amcor's "1231" against 10-Ks ending
 -- 2026-06-30, Brown & Brown's "0119" against 2025-12-31, Gaming & Leisure's "1207", Sun
 -- Communities' "0513" (042 took it for a changed fiscal year: its 10-Ks end in December),
 -- Lifecore's "0525" after its 10-KT to 2025-12-31. CACI's quarter to 2026-09-30 (its FY2027 Q1)
@@ -14,18 +13,24 @@
 --
 -- 1. silver.fiscal_year_end_of(sec, report): the latest annual report's (10-K, 10-KT, 20-F, 40-F)
 --    month and day, unless the SEC's lies within 7 days of it (a 52/53-week year: J&J's "0103",
---    Disney's "1003" stay); the SEC's where there is no annual report.
+--    Disney's "1003" stay); the SEC's where there is no annual report. An annual report filed
+--    within 14 days of its period end is no year end's: a shell company report, the 20-F a company
+--    files dated at its business combination's closing (General Fusion's 20-F to 2026-07-10 filed
+--    2026-07-16, beside its 10-K for the year to 2025-12-31), or an old shell's. Real ones take 15
+--    days or more: since 2020, 97 20-Fs and 12 10-Ks within 14 days, none from 15 to 21 days but
+--    16 10-Ks (fast filers). 12 companies keep the SEC's value so (NorthStar Earth & Space,
+--    General Fusion, Pasqal, SL Science, WISeSat).
 -- 2. silver.refresh_company_metadata (013's body, the edits marked 175) sets it so, from the
 --    current CIK's latest annual report in bronze.submission_filings: every nightly load.
--- 3. Applied now to every company: 266 change (55 corrected, 211 filled), 7.7 s on hermes.
+-- 3. Applied now to every company: 254 change (43 corrected, 211 filled), 7.7 s on hermes.
 --
 -- Read time only: the labels and per-share Q4 and TTM follow at once; nothing stored is
 -- re-processed and no version is bumped (no table but silver.companies holds a fiscal label or
 -- year end). A company that changes its fiscal year reads its old year end until its transition
--- report or first annual report at the new one. The report counts whatever its age: 19 of the 55
--- last filed one before 2025 (CACI's are 2026's).
+-- report or first annual report at the new one. The report counts whatever its age (CACI's are
+-- 2026's).
 --
--- Locks on hermes: a new function, CREATE OR REPLACE of one, UPDATE of 266 silver.companies rows
+-- Locks on hermes: a new function, CREATE OR REPLACE of one, UPDATE of 254 silver.companies rows
 -- (the nightly companies load writes it; lock_timeout so the migration fails rather than waits).
 
 SET LOCAL lock_timeout = '3s';
@@ -85,6 +90,7 @@ BEGIN
         FROM bronze.submission_filings f
         WHERE f.cik = s.cik AND f.form IN ('10-K', '10-KT', '20-F', '40-F')
           AND f.report_date IS NOT NULL
+          AND f.filing_date - f.report_date >= 15  -- not a shell company report (header, 1)
         ORDER BY f.filing_date DESC, f.report_date DESC
         LIMIT 1
     ) a ON true
@@ -139,6 +145,7 @@ FROM (
         FROM bronze.submission_filings f
         WHERE f.cik = s.cik AND f.form IN ('10-K', '10-KT', '20-F', '40-F')
           AND f.report_date IS NOT NULL
+          AND f.filing_date - f.report_date >= 15  -- not a shell company report (header, 1)
         ORDER BY f.filing_date DESC, f.report_date DESC
         LIMIT 1
     ) a ON true

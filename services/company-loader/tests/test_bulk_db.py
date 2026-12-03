@@ -151,6 +151,27 @@ def test_the_year_end_is_the_latest_annual_report_s_where_the_sec_s_is_off(conn,
                         (CACI,)).fetchone() == ("0630",)
 
 
+GENERAL_FUSION = "0002074850"
+
+
+def test_a_shell_company_report_is_no_year_end(conn, tmp_path):
+    """General Fusion's 20-F with period 2026-07-10 (filed 2026-07-16) is the shell company report
+    of its business combination's closing, not an annual report: its 10-K's year ends 2025-12-31
+    and its 10-Qs end in March, June and September, as the SEC's "1231" says. 175 read the 20-F's
+    period as the year end ("0710"). fixtures/fye: bronze's payload on hermes (2026-12-03) and every
+    filing row bronze holds for it, in the SEC's column shape."""
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
+                 " VALUES (%s, 'General Fusion Group Ltd.', %s)", (GENERAL_FUSION, GENERAL_FUSION))
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
+                 (GENERAL_FUSION, GENERAL_FUSION))
+    fusion = (FIXTURES / "fye" / f"CIK{GENERAL_FUSION}.json").read_bytes()
+    assert json.loads(fusion)["filings"]["recent"]["form"][0] == "20-F"
+    load_zip(conn, write_zip(tmp_path / "fusion.zip", {f"CIK{GENERAL_FUSION}.json": fusion}),
+             NIGHT1)
+    assert conn.execute("SELECT fiscal_year_end FROM silver.companies WHERE company_id = %s",
+                        (GENERAL_FUSION,)).fetchone() == ("1231",)
+
+
 @pytest.mark.parametrize("sec, report, expected", [
     ("1231", date(2026, 6, 30), "0630"),   # CACI, Amcor: the SEC's is another month
     ("0119", date(2025, 12, 31), "1231"),  # Brown & Brown

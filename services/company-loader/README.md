@@ -64,7 +64,8 @@ Loads the SEC's nightly `submissions.zip` (~1.6 GB, one JSON per CIK plus
   year end (MMDD), state of incorporation, filer categories; former names as aliases
   (`silver.refresh_company_metadata`). The fiscal year end is the latest annual report's (10-K,
   10-KT, 20-F, 40-F) period end where the SEC's `fiscalYearEnd` is more than 7 days from it or
-  missing (`silver.fiscal_year_end_of`, migration 175: CACI's "1231" against its June 10-Ks).
+  missing (`silver.fiscal_year_end_of`, migration 175: CACI's "1231" against its June 10-Ks); one
+  filed within 14 days of its period end is a shell company report and doesn't count.
   Tickers and exchanges are the submissions' that the SEC's daily company_tickers.json still lists,
   each with its paired exchange, plus open tickers the submissions lack (`silver.trading_tickers`,
   migration 197): a company that delisted and stopped filing has none, so coverage's listed
