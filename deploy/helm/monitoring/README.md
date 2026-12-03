@@ -22,7 +22,9 @@ rules are off.
 - `templates/rules.yaml`: `KafkaConsumerLagGrowing`, `FilingsNotArriving` (no new
   `filings.raw` message in 2 hours, weekdays 14:00-21:00 UTC), the freshness alerts
   (`FeedCatchRateLow`, `FeedLatencyHigh`, `PollerNotSucceeding`, `FilingRecheckFindingMany`,
-  `FilingRecheckNotSucceeding`: [below](#freshness)), `CompanyFactsBehindEdgar` (doc-crawler reports its series hourly, migration 188), `PostgresDown`,
+  `FilingRecheckNotSucceeding`: [below](#freshness)), `CompanyFactsBehindEdgar` (doc-crawler reports its series hourly, migration 188),
+  `AuthzCatalogNotLoaded` (authz-sync accepted no catalog read in 30 minutes: a company that got
+  its first data stays unreadable; services/authz-sync README), `PostgresDown`,
   `ReplicationSlotRetainingWal` (a slot holding over 10 GB of WAL), `PostgresConnectionsHigh`,
   `DiskUsageHigh`, `DiskSpaceUnder100GB` (a warning: runbook below), `DiskSpaceLow` (under 50
   GB free), `LiveDocumentFetchesFailing` (doc-fetcher's live fetch failed for 10 or more filings

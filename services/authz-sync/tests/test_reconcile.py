@@ -139,3 +139,19 @@ def test_catalog_companies_have_gold_rows_or_documents(conn):
         " '\\x00', 'x', 1)")
     got = {c for c in load_catalog(conn) if c.startswith("91000000")}
     assert got == {"9100000001", "9100000002"}  # 3 has neither
+
+
+def test_a_catalog_load_on_a_terminated_connection_ends_the_process():
+    """As on hermes 2026-12-03 after Postgres restarted: the server ends authz-sync's session.
+    The next catalog load must not be logged and forgotten (main.Catalog's docstring)."""
+    from authz_sync.main import Catalog
+
+    with psycopg.connect(DSN, autocommit=True) as conn, \
+            psycopg.connect(DSN, autocommit=True) as admin:
+        catalog = Catalog(lambda: load_catalog(conn), every=600, broken=lambda: conn.broken)
+        catalog.refresh()
+        assert not conn.broken
+        admin.execute("SELECT pg_terminate_backend(%s)", (conn.info.backend_pid,))
+        with pytest.raises(psycopg.OperationalError):
+            catalog.refresh()
+        assert conn.broken

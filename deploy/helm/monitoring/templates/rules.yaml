@@ -138,6 +138,18 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "{{`{{ $labels.company }}`}} has a 10-K/10-Q on EDGAR from {{`{{ $value | humanizeDuration }}`}} ago that the SEC companyfacts API doesn't reflect"
+        - alert: AuthzCatalogNotLoaded
+          # authz-sync re-reads catalog membership every 10 minutes; a company that gets its first
+          # figures or document is readable (catalog open: authz.public_access) only after that
+          # read. On 2026-12-03 Postgres restarted and every read failed on the dead connection,
+          # only logged, for hours (it now exits instead). Three missed reads, or nothing reporting.
+          expr: |
+            time() - max(tributary_authz_catalog_loaded_timestamp_seconds) > 1800
+            or absent(tributary_authz_catalog_loaded_timestamp_seconds)
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "authz-sync hasn't read the catalog in 30 minutes: companies that got their first data stay unreadable"
         # No backup alerts: hermes runs without backups since 2026-11-24 (deploy/host README).
         - alert: PostgresDown
           expr: pg_up == 0

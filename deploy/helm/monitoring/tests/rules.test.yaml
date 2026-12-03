@@ -190,3 +190,30 @@ tests:
           - exp_labels: {severity: warning, company: Apple Inc.}
             exp_annotations:
               summary: "Apple Inc. has a 10-K/10-Q on EDGAR from 4d 0h 0m 0s ago that the SEC companyfacts API doesn't reflect"
+
+  # authz-sync's catalog reads stop (hermes 2026-12-03: a dead connection after Postgres
+  # restarted): the last read's time stands still while time goes on.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_authz_catalog_loaded_timestamp_seconds{instance="authz-sync"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: AuthzCatalogNotLoaded
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: AuthzCatalogNotLoaded
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "authz-sync hasn't read the catalog in 30 minutes: companies that got their first data stay unreadable"
+
+  # Reads every 10 minutes: never fires.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_authz_catalog_loaded_timestamp_seconds{instance="authz-sync"}'
+        values: '0x9 600x9 1200x9 1800x9 2400x9 3000x9'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: AuthzCatalogNotLoaded
+        exp_alerts: []
