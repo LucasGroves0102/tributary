@@ -1950,3 +1950,29 @@ The rule now also fires where the quarter before the hole followed its own prede
 contiguous quarters before it), except a hole repeated_gap reports once. Same detail and tier
 (info, coverage): no confidence or error count moves. Check version 196, no rebuild; no backout
 (195's body and version undo it). Test: `tests/golden/test_check_rules.py` (Geron's payload).
+
+### 197_listed_tickers.sql
+
+A company's tickers and exchanges (013, 175) were the submissions JSON's, which the SEC rewrites
+only when the company files again. A company that delists (Form 25) and deregisters (15-12B/G)
+files nothing more, so it kept its last ticker and exchange for good, although the SEC's daily
+company_tickers.json, which company-loader reads into `silver.company_aliases` (source
+`sec_tickers`), had dropped the ticker. On hermes (2026-12-03): 23 of the 6,065 companies with an
+NYSE, Nasdaq, Cboe or TXSE exchange had no open ticker (Kenvue `{KVUE}` `{NYSE}`, its ticker closed
+2026-11-14 after its 25-NSE and 15-12G; Arcosa, Roku, CBIZ), and 5 kept a listed exchange only
+through a ticker the snapshot had dropped (Children's Place, Karyopharm and Mercer trade as OTC "Q"
+tickers after bankruptcy). Coverage counted them in its listed universe (the README's and the
+status page's "exchange-listed" count); the screener and the profile showed them trading. The
+other way, 60 companies held an open ticker their submissions lacked (PBT Land & Minerals after
+its 8-K12B), so the screener's ticker search missed them.
+
+`silver.trading_tickers(company, payload)` keeps the SEC's tickers the company holds open in the
+snapshot, each with the exchange the SEC pairs it with (the arrays are always paired), then adds
+its other open tickers (no exchange: the snapshot names none); before any snapshot is loaded (a
+new database) it keeps the SEC's. `silver.refresh_company_metadata` reads it on every companies
+load (after the snapshot's tickers open and close) and submissions load. Applied at once: 244
+companies change (134 lose every ticker, 60 gain one, 50 some), and the listed universe goes from
+6,065 to 6,037. A successor whose submissions name no exchange yet stays outside the listed
+universe until they do. No version, no rebuild, no backout (175's function body undoes it). Test:
+company-loader `test_bulk_db.py` (Kenvue's, Karyopharm's and PBT Land's stored payloads).
+

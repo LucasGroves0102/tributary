@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from company_loader.build import build
+from company_loader.build import TickerRow, build
 from company_loader.bulk import run
 from company_loader.db import load
 
@@ -161,3 +161,49 @@ def test_the_year_end_is_the_latest_annual_report_s_where_the_sec_s_is_off(conn,
 def test_fiscal_year_end_of(conn, sec, report, expected):
     assert conn.execute("SELECT silver.fiscal_year_end_of(%s, %s)",
                         (sec, report)).fetchone() == (expected,)
+
+
+KENVUE, KARYOPHARM, PBT_LAND = "0001944048", "0001503802", "0002142855"
+LISTED = "{Nasdaq,NYSE,CBOE,TXSE}"  # ops.coverage's listed universe (076)
+
+
+def listing(conn, company_id):
+    return conn.execute("SELECT tickers, exchanges, exchanges && %s::text[]"
+                        " FROM silver.companies WHERE company_id = %s",
+                        (LISTED, company_id)).fetchone()
+
+
+def test_a_company_keeps_only_the_tickers_the_sec_still_lists(conn, tmp_path, inputs):
+    """Migration 197. fixtures/listing: bronze's submissions payloads on hermes (2026-12-03; bronze
+    keeps no filings in them, so none here). Kenvue's still say KVUE on NYSE after its 25-NSE and
+    15-12G; company_tickers.json dropped KVUE on 2026-11-14. Karyopharm's say KPTIQ (OTC) and KPTI
+    (Nasdaq); the snapshot dropped KPTI on 2026-11-25. PBT Land & Minerals (8-K12B 2026-12-01) has
+    PBT in the snapshot from 2026-12-03 and no ticker in its submissions."""
+    def snapshot(*rows):
+        return {**inputs, "submissions": {}, "tickers": [*inputs["tickers"], *rows]}
+
+    before = snapshot(TickerRow(KENVUE, "KVUE", "Kenvue Inc."),
+                      TickerRow(KARYOPHARM, "KPTI", "Karyopharm Therapeutics Inc."),
+                      TickerRow(KARYOPHARM, "KPTIQ", "Karyopharm Therapeutics Inc."))
+    load(conn, build(**before), date(2026, 11, 13))
+    entries = {}
+    for cik in (KENVUE, KARYOPHARM, PBT_LAND):
+        payload = json.loads((FIXTURES / "listing" / f"CIK{cik}.json").read_text())
+        entries[f"CIK{cik}.json"] = json.dumps({**payload, "filings": {"recent": {}, "files": []}}
+                                               ).encode()
+    load_zip(conn, write_zip(tmp_path / "listing.zip", entries), NIGHT1)
+    assert listing(conn, KENVUE) == (["KVUE"], ["NYSE"], True)
+    assert listing(conn, KARYOPHARM) == (["KPTIQ", "KPTI"], ["OTC", "Nasdaq"], True)
+
+    # the SEC's snapshot after both left their exchange, with PBT Land's new ticker
+    after = snapshot(TickerRow(KARYOPHARM, "KPTIQ", "Karyopharm Therapeutics Inc."),
+                     TickerRow(PBT_LAND, "PBT", "PBT Land & Minerals, Inc."))
+    load(conn, build(**after), date(2026, 12, 3))
+    assert listing(conn, KENVUE) == ([], [], False)
+    assert listing(conn, KARYOPHARM) == (["KPTIQ"], ["OTC"], False)
+    # searchable by its ticker; outside the listed universe until the SEC names its exchange
+    assert listing(conn, PBT_LAND) == (["PBT"], [], False)
+    # the nightly submissions load reads the same rule
+    load_zip(conn, write_zip(tmp_path / "again.zip", {
+        k: v.replace(b'"Kenvue Inc."', b'"Kenvue Inc"') for k, v in entries.items()}), NIGHT2)
+    assert listing(conn, KENVUE) == ([], [], False)
