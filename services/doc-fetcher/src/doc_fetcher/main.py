@@ -310,15 +310,5 @@ def exhibit_bodies(client: httpx.Client, index_html: bytes,
     return bodies
 
 
-def fetch_exhibits(conn: psycopg.Connection, client: httpx.Client, accession: str,
-                   index_html: bytes) -> int:
-    """A stored 8-K's exhibits (`doc-fetcher-exhibits`): all fetched, then stored together."""
-    bodies = exhibit_bodies(client, index_html)
-    with conn.transaction():
-        for exhibit, content in bodies:
-            insert_exhibit(conn, accession, exhibit, content)
-    return len(bodies)
-
-
 if __name__ == "__main__":
     main()

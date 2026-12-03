@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 import httpx
 
-SECTION_KEY = re.compile(r"(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?|EX-99\.[0-9]{1,2}")
+SECTION_KEY = re.compile(r"(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?|EX-99(?:\.[0-9]{1,2})?")
 ACCESSION = re.compile(r"\d{10}-\d{2}-\d{6}")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 COMPANY_ID = {"type": "string", "pattern": r"^\d{10}$",

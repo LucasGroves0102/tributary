@@ -440,6 +440,19 @@ jobs:
     env:
       INSIDERS_DAYS: "7"
       INSIDERS_LIMIT: "5000"
+  # Stored filings' missing exhibits (services/doc-fetcher README "Exhibits back-fill"): earnings
+  # 8-Ks since 2016 whose release is typed plain EX-99 (8,590 on 2026-12-03, ~17,000-20,000 SEC
+  # requests at the bulk class, ~0.2 GB), each queued for parser-backfill. By hand:
+  # kubectl create job --from=cronjob/exhibits-backfill exhibits-1. A run cut off loses nothing:
+  # the next takes only filings still without exhibits.
+  exhibits-backfill:
+    image: doc-fetcher
+    command: [doc-fetcher-exhibits, --items, "2.02", --since, "2016-01-01"]
+    schedule: "0 0 1 1 *"
+    suspend: true
+    timeoutSeconds: 43200
+    uses: [postgres, sec]
+    secClass: bulk
   # Run once to fill a new database: kubectl create job --from=cronjob/seed-documents seed-1
   seed-documents:
     image: doc-fetcher

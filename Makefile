@@ -108,9 +108,8 @@ seed-documents: ## publish tracked companies' recent 10-K/10-Q/8-K filings to fi
 crawl:     ## document backfill for every operating company (doc-crawler + parser-backfill)
 	$(COMPOSE) --profile crawl up -d --build doc-crawler parser-backfill
 
-exhibits:  ## fetch EX-99.x exhibits for stored 8-Ks, then re-parse
-	@set -a; . ./.env; set +a; $(BIN)doc-fetcher-exhibits
-	$(MAKE) reparse
+exhibits:  ## stored filings' missing exhibits, queued for parser-backfill: make exhibits ARGS="--items 2.02"
+	@set -a; . ./.env; set +a; $(BIN)doc-fetcher-exhibits $(ARGS)
 
 reparse:   ## re-parse every stored document (after changing the parser)
 	$(COMPOSE) --profile app build parser

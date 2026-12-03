@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 from dataclasses import dataclass
+from datetime import date
 
 import psycopg
 
@@ -135,14 +136,58 @@ def owed_events(conn: psycopg.Connection, limit: int, older_than_seconds: int = 
     return [dict(zip(keys, r[:7], strict=True)) for r in sorted(rows, key=lambda r: r[7])]
 
 
-def eight_ks_without_exhibits(conn: psycopg.Connection) -> list[tuple[str, str]]:
-    """(accession_no, cik) of stored 8-Ks with no exhibits fetched yet."""
+def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
+                             items: list[str] | None = None, since: date | None = None,
+                             coverage: bool = False,
+                             limit: int | None = None) -> list[tuple[str, str, str]]:
+    """(accession_no, cik, form) of stored filings of the form with no exhibit stored, oldest
+    first: those filed since `since`, those the submissions data lists with one of `items` (8-K
+    items), those an ops.coverage statements_exhibit gap names (`coverage`: a 10-K whose Item 8
+    points to its EX-13)."""
     return conn.execute(
         """
-        SELECT d.accession_no, d.cik FROM bronze.filing_documents d
-        WHERE d.form = '8-K'
+        SELECT d.accession_no, d.cik, d.form FROM bronze.filing_documents d
+        WHERE d.form = %(form)s
           AND NOT EXISTS (SELECT 1 FROM bronze.filing_exhibits e
                           WHERE e.accession_no = d.accession_no)
-        ORDER BY d.filed
-        """
+          AND (%(since)s::date IS NULL OR d.filed >= %(since)s::date)
+          AND (%(items)s::text[] IS NULL OR EXISTS (
+                SELECT 1 FROM bronze.submission_filings s
+                WHERE s.accession_no = d.accession_no AND s.cik = d.cik
+                  AND string_to_array(replace(s.items, ' ', ''), ',') && %(items)s::text[]))
+          AND (NOT %(coverage)s OR d.accession_no IN (
+                SELECT c.detail ->> 'accession_no' FROM ops.coverage c
+                WHERE c.kind = 'statements_exhibit'))
+        ORDER BY d.filed, d.accession_no
+        LIMIT %(limit)s
+        """,
+        {"form": form, "items": items, "since": since, "coverage": coverage, "limit": limit},
     ).fetchall()
+
+
+def queue_parse(conn: psycopg.Connection, accession_no: str) -> None:
+    """Ask parser-backfill to parse a stored filing again (its exhibits changed): the crawl sends
+    documents.backfill for a done target with no published_at (ops.parser_catchup's way). A target
+    the crawl still has pending or claimed is left alone: it is published when done."""
+    conn.execute(
+        """
+        WITH requeued AS (
+            UPDATE ops.doc_crawl_targets t SET status = 'done', published_at = NULL
+            WHERE t.accession_no = %(a)s AND t.status NOT IN ('pending', 'claimed')
+            RETURNING t.accession_no
+        )
+        INSERT INTO ops.doc_crawl_targets AS t
+            (accession_no, cik, company_id, form, filing_date, report_date, primary_document,
+             items, priority, status, finished_at, published_at, last_error, files)
+        SELECT d.accession_no, d.cik, k.company_id, d.form, d.filed, d.period_of_report,
+               d.document_name, h.items, CASE WHEN c.tracked THEN 0 ELSE 1 END, 'done',
+               d.fetched_at, NULL, 'already stored', 0
+        FROM bronze.filing_documents d
+        JOIN silver.company_ciks k ON k.cik = d.cik
+        JOIN silver.companies c ON c.company_id = k.company_id
+        LEFT JOIN bronze.submission_filings h ON h.accession_no = d.accession_no AND h.cik = d.cik
+        WHERE d.accession_no = %(a)s AND NOT EXISTS (SELECT 1 FROM requeued)
+        ON CONFLICT (accession_no) DO NOTHING
+        """,
+        {"a": accession_no},
+    )

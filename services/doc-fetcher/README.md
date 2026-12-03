@@ -4,7 +4,8 @@ FR2b, week 1. Consumes `filings.raw`; for 10-K, 10-Q and 8-K filings, and foreig
 40-F and results-release 6-Ks (migration 095, [below](#foreign-filers)), fetches the filing index
 page, then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
 publishes `documents.fetched` for the [parser](../parser). For 8-Ks and 6-Ks it also stores the
-EX-99.x exhibits (press releases), for 40-Fs the EX-99.x (annual information form, MD&A,
+EX-99 and EX-99.x exhibits (press releases; Target, Pfizer and Eaton type theirs plain `EX-99`, which
+was not stored until 2026-12-03), for 40-Fs the EX-99.x (annual information form, MD&A,
 statements), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
 others print their statements, Item 8 only pointing to it; 076), in `bronze.filing_exhibits`
 (`index.EXHIBITS`). Each accession is fetched once. Forms 3, 4
@@ -65,9 +66,29 @@ over Kafka's default 1 MB message limit. Event shapes are in
 |---|---|---|
 | `doc-fetcher` | `make up-all` | the consumer above |
 | `doc-fetcher-seed` | `make seed-documents` | publishes each tracked company's last 2 10-Ks and last 4 10-Qs (within 2 years) and last 180 days of 8-Ks to `filings.raw` with `source: seed` and the SEC's acceptance time (UTC, `tributary_sec.acceptance_time`), so history flows through the same path as live filings without counting as live in the freshness views |
-| `doc-fetcher-exhibits` | `make exhibits` | fetches EX-99.x exhibits for stored 8-Ks that have none, then `make exhibits` re-parses |
+| `doc-fetcher-exhibits` | `make exhibits` | the [exhibits back-fill](#exhibits-back-fill): a stored filing's exhibits where it has none, then queues it for re-parsing |
 | `doc-crawler` | `make crawl` | the document crawl below: every operating company's filings, not just tracked ones |
 | `doc-fetcher-insiders` | (Helm `insiders-backfill`, `insiders-catchup`) | the bounded insider backfill below, and its daily 7-day catch-up |
+
+### Exhibits back-fill
+
+`doc-fetcher-exhibits` (`exhibits.py`) reads the index of each stored filing of a form (`--form`:
+8-K by default, 10-K, 6-K, 40-F) with no exhibit stored, oldest first, optionally only 8-Ks the
+submissions data lists with one of `--items` (`2.02`), filed `--since` a day, or 10-Ks an
+`ops.coverage` `statements_exhibit` gap names (`--coverage`), and stores the exhibits the form keeps
+(`index.EXHIBITS`) with a parse request in one transaction: a done crawl target with no
+`published_at` (`db.queue_parse`), so the crawl sends `documents.backfill` and parser-backfill
+re-parses it with its exhibits, behind no live filing. One index request a filing plus one per
+exhibit, through the shared SEC limit.
+
+On 2026-12-03, 8,590 stored earnings 8-Ks (item 2.02) had no exhibit, about 700 a year since 2016:
+all six indexes read (Target, Pfizer, Eaton, Best Buy, Synaptics, Hawaiian Electric) type the release
+plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filling them is about
+17,000-20,000 SEC requests and, at 14.5 KB a release stored and 10.7 KB a parsed section, about
+0.2 GB; 14 10-Ks whose Item 8 points to an EX-13 (IBM, Wells Fargo) are 14 index requests more:
+
+    doc-fetcher-exhibits --items 2.02 --since 2016-01-01
+    doc-fetcher-exhibits --form 10-K --coverage
 
 On k3s, `seed-documents` is a suspended CronJob for filling a new database
 (`kubectl -n tributary create job --from=cronjob/seed-documents seed-1`).

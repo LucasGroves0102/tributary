@@ -7,7 +7,10 @@ from datetime import date
 from lxml import html
 
 SEC_BASE = "https://www.sec.gov"
-EXHIBIT = re.compile(r"EX-99\.\d{1,2}")
+# A press release is typed EX-99.1, EX-99.01 or plain EX-99 (Target, Pfizer, Eaton, Best Buy:
+# about 3% of earnings 8-Ks, a few even described "EX-99.1"). Until 2026-12-03 only the numbered
+# types were stored, so 8,590 stored earnings 8-Ks had no release.
+EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # The exhibits stored with each form: an 8-K's press releases and similar (EX-99.x); a 10-K's
 # annual report to shareholders (EX-13), where IBM, Wells Fargo and others print their financial
 # statements, Item 8 only pointing to it (the coverage sweep's statements_exhibit, migration 076);

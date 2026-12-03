@@ -56,3 +56,28 @@ def test_index_url():
     assert index_url("0001045810", "0001045810-26-000073") == (
         "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000073/"
         "0001045810-26-000073-index.htm")
+
+
+def test_a_press_release_typed_plain_ex99_is_stored():
+    """Target's Q3 2026 earnings 8-K (0000027419-26-000051) types its release plain "EX-99";
+    Synaptics' (0000817720-26-000104) too, described "EX-99.1". Until 2026-12-03 neither was
+    stored: 8,590 stored earnings 8-Ks had no release. Real index pages, recorded 2026-12-03."""
+    from doc_fetcher.index import parse_exhibits
+
+    fixtures = Path(__file__).parent / "fixtures"
+    target = parse_exhibits((fixtures / "tgt-8-K-index-ex99.htm").read_bytes(), "8-K")
+    assert [(e.exhibit_type, e.description, e.document_name) for e in target] == [
+        ("EX-99", None, "a2026q3ex-99.htm")]
+    synaptics = parse_exhibits((fixtures / "syna-8-K-index-ex99.htm").read_bytes(), "6-K")
+    assert [(e.exhibit_type, e.description, e.document_name) for e in synaptics] == [
+        ("EX-99", "EX-99.1", "syna-q1278kexx991.htm")]
+
+
+def test_ibms_10k_lists_its_annual_report():
+    """IBM's FY2025 10-K (0000051143-26-000010), whose Item 8 points to its EX-13: the real index,
+    recorded 2026-12-03 (its exhibit was never fetched: the back-fill took 8-Ks only)."""
+    from doc_fetcher.index import parse_exhibits
+
+    raw = (Path(__file__).parent / "fixtures" / "ibm-10-K-index-ex13.htm").read_bytes()
+    assert [(e.exhibit_type, e.document_name) for e in parse_exhibits(raw, "10-K")] == [
+        ("EX-13", "ibm-20251231_d2.htm")]

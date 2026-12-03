@@ -39,6 +39,7 @@ kubectl -n tributary create job --from=cronjob/companies companies-1
 kubectl -n tributary create job --from=cronjob/financials financials-1
 kubectl -n tributary create job --from=cronjob/seed-documents seed-documents-1
 kubectl -n tributary create job --from=cronjob/insiders-backfill insiders-backfill-1  # Forms 3/4/5, last 90 days
+kubectl -n tributary create job --from=cronjob/exhibits-backfill exhibits-backfill-1  # earnings 8-Ks' EX-99
 ```
 
 ## Deployments and CronJobs
@@ -79,6 +80,7 @@ CronJob schedules are New York time (`timeZone`). Every job has `concurrencyPoli
 | `alerts` | query-api (`query-api-alerts`) | every 10 minutes | on | filing alerts and webhooks (app migration 016); watched screens, each once after the nightly figures land (app 024, tributary 110) |
 | `business-peers` | parser (`parser-peers`) | Sundays 05:30 | on | peers by business (047, 160) |
 | `financials-rebuild` | facts-fetcher (`facts-fetcher --rebuild`) | suspended | emergency only | re-derives silver and gold from bronze, all at once (the `segments` catch-up does it by itself) |
+| `exhibits-backfill` | doc-fetcher (`doc-fetcher-exhibits --items 2.02 --since 2016-01-01`) | suspended | by hand | stored earnings 8-Ks' missing releases → `bronze.filing_exhibits`, queued for parser-backfill |
 | `insiders-backfill` | doc-fetcher (`doc-fetcher-insiders`, 90 days) | suspended | by hand | Forms 3/4/5 history |
 | `seed-documents` | doc-fetcher (`doc-fetcher-seed`) | suspended | by hand | tracked companies' recent 10-K/10-Q/8-K → `filings.raw` |
 | `section-passages` | parser (`parser-index --passages`) | suspended | emergency only | rebuilds older search passages all at once; no diffs (the `section-index` catch-up does it by itself) |
