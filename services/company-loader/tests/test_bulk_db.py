@@ -165,7 +165,8 @@ def test_a_shell_company_report_is_no_year_end(conn, tmp_path):
     conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
                  (GENERAL_FUSION, GENERAL_FUSION))
     fusion = (FIXTURES / "fye" / f"CIK{GENERAL_FUSION}.json").read_bytes()
-    assert json.loads(fusion)["filings"]["recent"]["form"][0] == "20-F"
+    recent = json.loads(fusion)["filings"]["recent"]
+    assert ("20-F", "2026-07-10") in zip(recent["form"], recent["reportDate"], strict=True)
     load_zip(conn, write_zip(tmp_path / "fusion.zip", {f"CIK{GENERAL_FUSION}.json": fusion}),
              NIGHT1)
     assert conn.execute("SELECT fiscal_year_end FROM silver.companies WHERE company_id = %s",
