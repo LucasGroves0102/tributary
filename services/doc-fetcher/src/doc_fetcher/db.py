@@ -213,6 +213,17 @@ def record_cover(conn: psycopg.Connection, accession_no: str, results: bool) -> 
                  " checked_at = now()", (accession_no, results))
 
 
+def record_live_failure(conn: psycopg.Connection, accession_no: str, attempt: int, cik: str,
+                        form: str, reason: str, error: str, retrying: bool) -> None:
+    """One failed live fetch (migration 187). A replayed message's first attempt is recorded
+    once (keyed by accession and attempt)."""
+    conn.execute(
+        "INSERT INTO ops.live_fetch_failures (accession_no, attempt, cik, form, reason, error,"
+        " retrying) VALUES (%s, %s, %s, %s, %s, left(%s, 500), %s)"
+        " ON CONFLICT (accession_no, attempt) DO NOTHING",
+        (accession_no, attempt, cik, form, reason, error, retrying))
+
+
 def queue_parse(conn: psycopg.Connection, accession_no: str) -> None:
     """Ask parser-backfill to parse a stored filing again (its exhibits changed): the crawl sends
     documents.backfill for a done target with no published_at (ops.parser_catchup's way). A target

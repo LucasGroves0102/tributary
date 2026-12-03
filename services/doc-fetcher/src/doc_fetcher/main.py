@@ -12,14 +12,18 @@ Which filings (`Coverage.scope`):
   ops.results_cover on index.cover_material: one more request, the document); a 6-K's and a
   40-F's EX-99.x exhibits are stored.
 
-Everything else (amendments, the daily index's late filings, the 8-Ks left out here, anything a
-fetch error dropped) is the document crawl's, which skips whatever this stored first.
+Everything else (amendments, the daily index's late filings, the 8-Ks left out here) is the
+document crawl's, which skips whatever this stored first.
+
+A filing in scope whose fetch fails is recorded (ops.live_fetch_failures, migration 187) and
+retried here after 2 min, 10 min, 30 min and an hour (`retry.Retries`); after that, or if the
+consumer restarts, the crawl's next plan takes it.
 
 A filing is stored whole or not at all (review B2): the index, the document and an 8-K's exhibits
 are fetched first; then the document, the exhibits and an ops.document_outbox row commit in one
 transaction; the outbox row goes only when Kafka confirms documents.fetched. An unconfirmed event
 is republished (`sweep`, at start and every OUTBOX_SWEEP_SECONDS), so a stored document is never
-left unannounced; a fetch error stores nothing, and the crawl plans the filing like any other.
+left unannounced; a fetch error stores nothing, and the filing is retried.
 
 Insider filings (Forms 3/4/5, #117; `ownership.py`, FETCH_INSIDERS): each one in the live feed
 under an operating or tracked company's CIK as issuer is queued (ops.insider_queue) and fetched
@@ -41,7 +45,7 @@ from dataclasses import dataclass
 import httpx
 import psycopg
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
-from prometheus_client import Counter
+from prometheus_client import Counter, Gauge
 
 from doc_fetcher import ownership
 from doc_fetcher.db import (
@@ -53,6 +57,7 @@ from doc_fetcher.db import (
     owe_event,
     owed_events,
     paid_events,
+    record_live_failure,
     results_cover,
     results_release,
     tracked_ciks,
@@ -65,6 +70,7 @@ from doc_fetcher.index import (
     parse_index,
     parse_items,
 )
+from doc_fetcher.retry import Retries
 from tributary_kafka import client_config
 from tributary_sec import sec_client
 from tributary_telemetry import CONSUMED, SKIPPED, configure_logging, count_delivery, serve_metrics
@@ -97,6 +103,19 @@ INSIDERS = Counter("tributary_insider_filings_fetched_total",
                    "Insider filings (Forms 3/4/5) fetched from the live feed and stored", ["form"])
 REPUBLISHED = Counter("tributary_documents_republished_total",
                       "documents.fetched events sent again because Kafka hadn't confirmed them")
+LIVE_FAILED = Counter("tributary_documents_live_failed_total",
+                      "Filings in scope whose first live fetch failed (then retried), by form and"
+                      " reason: sec (HTTP), invalid (a page or event it can't read), db",
+                      ["form", "reason"])
+RETRIED = Counter("tributary_documents_live_retried_total",
+                  "Retries of failed live fetches, by outcome: done (stored, passed or stored"
+                  " already), failed (retried again) or gave_up (left to the crawl's plan)",
+                  ["outcome"])
+RETRY_QUEUED = Gauge("tributary_documents_live_retry_queued",
+                     "Failed live fetches waiting for their next attempt")
+# What a fetch can raise about one filing; anything else (a lost database connection, Kafka)
+# crashes the consumer, which restarts and reads the message again.
+FETCH_ERRORS = (ValueError, KeyError, httpx.HTTPError, psycopg.DataError, psycopg.IntegrityError)
 
 
 def _on(env: Mapping[str, str], name: str) -> bool:
@@ -176,8 +195,13 @@ def main() -> None:
                  len(coverage.tracked), len(coverage.operating))
         sweep(conn, producer)
         swept = drained = time.monotonic()
+        retries = Retries()
         try:
             while not stop.is_set():
+                for failed in retries.due():  # failed live fetches whose next attempt is due
+                    fetch_live(conn, client, producer, failed.event, failed.eight_k_items,
+                               retries, attempt=failed.attempts + 1)
+                RETRY_QUEUED.set(len(retries))
                 now = time.monotonic()
                 if now - refreshed > TRACKED_REFRESH_SECONDS:
                     coverage, refreshed = Coverage.load(conn, config), now
@@ -199,28 +223,63 @@ def main() -> None:
                         continue  # topic not created yet: nothing has been produced to it
                     raise KafkaException(msg.error())
                 CONSUMED.labels(IN_TOPIC).inc()
+                scope = None
                 try:
                     event = json.loads(msg.value())
                     if ownership.wanted(event, issuers):
                         ownership.enqueue(conn, event)  # fetched when idle: 10-K/Q/8-K first
                     scope = coverage.scope(event)
-                    if scope is not None:
-                        handle(conn, client, producer, event,
-                               eight_k_items=config.eight_k_items if scope == "live" else None)
-                except (ValueError, KeyError, httpx.HTTPError, psycopg.DataError,
-                        psycopg.IntegrityError) as e:
-                    # TODO: route to a dead-letter topic instead of dropping. A database error
-                    # here is about this event's data (a lost connection still crashes and
-                    # restarts): nothing was stored, so the crawl plans the filing later.
-                    reason = ("sec" if isinstance(e, httpx.HTTPError)
-                              else "db" if isinstance(e, psycopg.Error) else "invalid")
-                    SKIPPED.labels(IN_TOPIC, reason).inc()
+                    if scope is not None and not isinstance(event.get("accession_no"), str):
+                        raise ValueError("an event without an accession number")
+                except FETCH_ERRORS as e:
+                    # an event it can't read, or a database error on its data (a lost
+                    # connection still crashes and restarts)
+                    SKIPPED.labels(IN_TOPIC, reason_of(e)).inc()
                     log.error("skipping %d:%d: %s", msg.partition(), msg.offset(), e)
+                if scope is not None:
+                    fetch_live(conn, client, producer, event,
+                               config.eight_k_items if scope == "live" else None, retries)
                 consumer.commit(msg, asynchronous=False)
         finally:
             producer.flush(10)
             consumer.close()
     log.info("stopped")
+
+
+def reason_of(error: Exception) -> str:
+    return ("sec" if isinstance(error, httpx.HTTPError)
+            else "db" if isinstance(error, psycopg.Error) else "invalid")
+
+
+def fetch_live(conn: psycopg.Connection, client: httpx.Client, producer: Producer, event: dict,
+               eight_k_items: frozenset[str] | None, retries: Retries, attempt: int = 1) -> None:
+    """`handle` one filing in scope. A failure stores nothing; it is recorded (one row per
+    attempt in ops.live_fetch_failures) and queued in `retries` for its next attempt, until
+    retries are used up and the crawl's next plan takes it."""
+    accession, cik, form = event["accession_no"], event["cik"], event["form_type"]
+    try:
+        handle(conn, client, producer, event, eight_k_items=eight_k_items)
+    except FETCH_ERRORS as e:
+        reason = reason_of(e)
+        if attempt == 1:
+            LIVE_FAILED.labels(form, reason).inc()
+            SKIPPED.labels(IN_TOPIC, reason).inc()
+        retrying = retries.failed(event, eight_k_items, attempt)
+        if attempt > 1:
+            RETRIED.labels("failed" if retrying else "gave_up").inc()
+        try:
+            record_live_failure(conn, accession, attempt, cik, form, reason,
+                                f"{type(e).__name__}: {e}", retrying)
+        except (psycopg.DataError, psycopg.IntegrityError) as recording:
+            log.error("%s: failure not recorded: %s", accession, recording)
+        log.error("%s %s %s: attempt %d failed (%s): %s; %s", cik, form, accession, attempt,
+                  reason, e, "retrying" if retrying else "left to the crawl's plan",
+                  extra={"cik": cik, "form": form, "accession_no": accession})
+        return
+    if attempt > 1:
+        RETRIED.labels("done").inc()
+        log.info("%s %s %s: attempt %d succeeded", cik, form, accession, attempt,
+                 extra={"cik": cik, "form": form, "accession_no": accession})
 
 
 def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, event: dict,

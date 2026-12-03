@@ -88,3 +88,53 @@ tests:
           - exp_labels: {severity: warning}
             exp_annotations:
               summary: "Nothing has read ops.pipeline_outputs in an hour: overdue jobs would go unseen"
+
+  # Hermes, 2026-11-23 from 4 pm ET (minute 60 here): doc-fetcher's live fetch failed for 67 of
+  # about 110 filings in an hour (the crawl stored them 1-6 hours later). Fetched one a minute
+  # throughout, passed none; the failures one a minute for 67 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_documents_live_failed_total{form="8-K", reason="sec"}'
+        values: '0x60 1+1x66 67x60'
+      - series: 'tributary_documents_fetched_total{form="8-K"}'
+        values: '0+1x190'
+    alert_rule_test:
+      - eval_time: 75m  # 15 failed, 60 fetched: a fifth
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts: []
+      - eval_time: 100m  # over a quarter from about minute 81, then 10 minutes pending
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
+      - eval_time: 185m  # an hour after the last failure: quiet again
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts: []
+
+  # A normal day's worst hour (2026-11-13): 11 failed of about 200. And after a restart in which
+  # every fetch fails, no fetched or passed series exists: it still fires.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_documents_live_failed_total{form="10-Q", reason="invalid"}'
+        values: '0x30 1+1x10 11x80'
+      - series: 'tributary_documents_fetched_total{form="8-K"}'
+        values: '0+3x120'
+      - series: 'tributary_documents_passed_total{form="8-K"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'tributary_documents_live_failed_total{form="10-K", reason="sec"}'
+        values: '0x5 1+1x40'
+    alert_rule_test:
+      - eval_time: 30m  # 10 by minute 15, then 10 minutes pending: none fetched, so all failed
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
+

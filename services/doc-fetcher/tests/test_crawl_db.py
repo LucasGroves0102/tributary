@@ -315,3 +315,21 @@ def test_plan_adds_foreign_annual_reports_and_results_releases(conn):
     got = {a: f for a, (_, f, _, _) in queued(conn).items()}
     assert got == {"tc-20f": "20-F", "tc-20fa": "20-F/A", "tc-40f": "40-F", "tc-40fa": "40-F/A",
                    "tc-6k-q3": "6-K", "tc-6k-rns": "6-K"}
+
+
+def test_a_failed_live_fetch_is_recorded_once_per_attempt(conn):
+    """187: one row per attempt; a replayed message's first attempt is recorded once."""
+    from doc_fetcher.db import record_live_failure
+
+    acc = "0009000202-26-000001"
+    for _ in range(2):
+        record_live_failure(conn, acc, 1, OPERATING, "8-K", "sec",
+                            "HTTPStatusError: Server error '503 Service Unavailable'", True)
+    record_live_failure(conn, acc, 2, OPERATING, "8-K", "invalid", "x" * 600, False)
+    rows = conn.execute("SELECT attempt, reason, length(error), retrying FROM"
+                        " ops.live_fetch_failures WHERE accession_no = %s ORDER BY 1",
+                        (acc,)).fetchall()
+    assert rows == [(1, "sec", 55, True), (2, "invalid", 500, False)]
+    with pytest.raises(psycopg.errors.CheckViolation):
+        record_live_failure(conn, acc, 3, OPERATING, "8-K", "timeout", "?", False)
+

@@ -183,6 +183,26 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "Catch-up of {{`{{ $labels.kind }}`}} has made no progress in a day (ops.catchup_status)"
+        - alert: LiveDocumentFetchesFailing
+          # doc-fetcher's live fetches failing for many filings at once
+          # (tributary_documents_live_failed_total: a filing's first attempt; each is retried after 2,
+          # 10, 30 and 60 minutes and every attempt's error is in ops.live_fetch_failures, migration
+          # 187): 10 or more in an hour and over a quarter of the hour's filings in scope (stored,
+          # passed or failed; a series not there yet counts 0). Measured on hermes, weekday listing
+          # hours 2026-11-10 to 2026-12-01 (167), from the filings the crawl stored instead: normal
+          # days' worst hour 11 of about 200 (5%); 67 of about 110 on 2026-11-23 at 4 pm ET, and 11 or
+          # 12 an hour (up to 85%) for three hours on 2026-11-24.
+          expr: |
+            sum(increase(tributary_documents_live_failed_total[1h])) >= 10
+            and on () sum(increase(tributary_documents_live_failed_total[1h]))
+              / (sum(increase(tributary_documents_live_failed_total[1h]))
+                 + (sum(increase(tributary_documents_fetched_total[1h])) or vector(0))
+                 + (sum(increase(tributary_documents_passed_total[1h])) or vector(0)))
+              > 0.25
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
         - alert: DocCrawlStalled
           # Work left, not paused (by hand or for disk), and nothing finished for 30 minutes:
           # SEC errors, everything left in retry backoff, Postgres or a hung fetch.

@@ -1683,3 +1683,18 @@ created (its OUT columns change) with 028's REVOKE and GRANT. The sign-in page a
 filings within listing hours and say so; the status page gives the all-hours p95 beside it, as
 EDGAR's hold. Catalog only; nothing stored changes.
 
+### 187_live_fetch_failures.sql
+
+doc-fetcher dropped a filing in scope whose live fetch failed (an SEC error, a page it couldn't
+read, a database error on its data) after a log line; the crawl's next plan, every 6 hours, took
+it. Over the 14 weekdays from 2026-11-10 to 2026-12-01, of 4,359 10-Ks, 10-Qs and material 8-Ks
+accepted in EDGAR's listing hours, 201 were stored by the crawl instead, a median 2.6 hours after
+acceptance: 1-3.4% a normal day, 81 of 265 on 2026-11-23 and 42 of 190 on 2026-11-24, failing one
+by one between filings stored on time. The shared SEC bucket recorded no throttle, and no error
+was kept, so the cause can't be read now.
+
+doc-fetcher now retries a failed fetch itself (2, 10, 30 and 60 minutes later) and writes one row
+per failed attempt to `ops.live_fetch_failures` (primary key accession and attempt: a replayed
+message's first attempt is recorded once), the error at most 500 characters; `retrying` is false
+on the last. About 10-100 rows a weekday, never purged at that size. Catalog only.
+

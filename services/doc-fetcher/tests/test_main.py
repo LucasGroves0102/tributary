@@ -13,7 +13,8 @@ import pytest
 
 from doc_fetcher import crawl_db, db
 from doc_fetcher.index import parse_items
-from doc_fetcher.main import MATERIAL_8K_ITEMS, Config, Coverage, handle, sweep
+from doc_fetcher.main import MATERIAL_8K_ITEMS, Config, Coverage, fetch_live, handle, sweep
+from doc_fetcher.retry import Retries
 
 FIXTURES = Path(__file__).parent / "fixtures"
 INDEX_8K = (FIXTURES / "nvda-8-K-index.htm").read_bytes()
@@ -77,9 +78,12 @@ class FakeConn:
         self.cover = cover
         self.asked: list[tuple] = []
         self.covers: list[str] = []
+        self.failures: list[tuple] = []
         self._depth = 0
 
     def execute(self, sql, params=()):
+        if "ops.live_fetch_failures" in sql:
+            self.failures.append(params)
         if "ops.results_release" in sql:
             self.asked.append(params)
             return FakeResult((self.results,))
@@ -436,3 +440,56 @@ def test_a_20f_is_its_document_and_a_40f_has_its_exhibits():
                   event(form_type="40-F"))
     assert requests[-2:] == ["q2fy27pr.htm", "q2fy27cfocommentary.htm"]
     assert conn.in_tx.count("INSERT bronze.filing_exhibits") == 2
+
+
+INDEX_NAME = "0001045810-26-000073-index.htm"
+
+
+def test_a_failed_live_fetch_is_recorded_and_retried_until_stored():
+    """187: the index page failed at first. Before, the filing waited for the crawl's next plan
+    (a median 2.6 hours on hermes, 201 filings in 14 weekdays) and nothing recorded why. Now the
+    failure is recorded and the consumer itself tries again 2 minutes later."""
+    now = [0.0]
+    retries = Retries(clock=lambda: now[0])
+    conn, producer = FakeConn(), FakeProducer()
+    items = frozenset(MATERIAL_8K_ITEMS)
+    fetch_live(conn, client([], failing=INDEX_NAME), producer, event(), items, retries)
+    [(accession, attempt, cik, form, reason, error, retrying)] = conn.failures
+    assert (accession, attempt, cik, form, reason, retrying) == (
+        "0001045810-26-000073", 1, NVDA, "8-K", "sec", True)
+    assert error.startswith("HTTPStatusError: Server error '503 Service Unavailable'")
+    assert not any(s.startswith("INSERT bronze") for s in conn.statements)
+    assert producer.events == []
+    now[0] = 119.0
+    assert retries.due() == []
+    now[0] = 120.0
+    [failed] = retries.due()
+    requests: list[str] = []
+    fetch_live(conn, client(requests), producer, failed.event, failed.eight_k_items, retries,
+               attempt=failed.attempts + 1)
+    assert requests == [INDEX_NAME, "nvda-20260826.htm", "q2fy27pr.htm", "q2fy27cfocommentary.htm"]
+    assert conn.statements.count("INSERT bronze.filing_exhibits") == 2
+    assert [e["topic"] for e in producer.events] == ["documents.fetched"]
+    assert len(retries) == 0 and len(conn.failures) == 1
+
+
+def test_a_live_fetch_that_keeps_failing_is_left_to_the_crawl_after_four_retries():
+    now = [0.0]
+    retries = Retries(clock=lambda: now[0])
+    conn, producer = FakeConn(), FakeProducer()
+    failing = client([], failing=INDEX_NAME)
+    fetch_live(conn, failing, producer, event(), None, retries)
+    waits = []
+    while len(retries):
+        [failed] = retries.due() or [None]
+        if failed is None:
+            waits.append(min(f.due for f in retries._waiting.values()) - now[0])
+            now[0] += waits[-1]
+            continue
+        fetch_live(conn, failing, producer, failed.event, failed.eight_k_items, retries,
+                   attempt=failed.attempts + 1)
+    assert waits == [120.0, 600.0, 1800.0, 3600.0]
+    assert [(f[1], f[6]) for f in conn.failures] == [
+        (1, True), (2, True), (3, True), (4, True), (5, False)]
+    assert not any(s.startswith("INSERT bronze") for s in conn.statements)
+

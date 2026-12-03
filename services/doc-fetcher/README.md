@@ -18,11 +18,26 @@ transaction. The outbox row is deleted when Kafka confirms `documents.fetched`; 
 event (Kafka down, a crash in between) is sent again at start and every minute
 (`tributary_documents_republished_total`). The oldest owed rows are taken among those whose
 document is still there, and a row whose document was deleted is cleared, so no number of those
-can hold the others back. A fetch error stores nothing, so the
-[document crawl](#document-crawl) plans the filing like any other. (Before, an 8-K whose exhibit
+can hold the others back. A fetch error stores nothing; the filing is retried (below). (Before, an 8-K whose exhibit
 fetch failed was committed without exhibits or an event, and the crawl then counted it as
 published: it was never parsed.) A database error about one event's data skips that event
 (`SKIPPED{reason="db"}`) instead of crash-looping the consumer; a lost connection still restarts it.
+
+**Failed fetches are retried and recorded** (migration 187, `retry.py`). A filing in scope whose
+fetch fails (an SEC error, a page it can't read, a database error on its data) is retried by the
+consumer itself after 2 minutes, 10, 30 and 60 (between messages, through the same path and the
+`live` class), and every failed attempt is a row in `ops.live_fetch_failures` with the error;
+`retrying = false` on the last, which the crawl's next plan takes. The queue is in memory: a restart
+leaves its filings to the crawl. Before, a failure was a log line and the filing waited for the
+crawl's plan, every 6 hours: over the 14 weekdays from 2026-11-10 to 2026-12-01, of 4,359 10-Ks,
+10-Qs and material 8-Ks accepted in EDGAR's listing hours, 201 were stored by the crawl instead, a
+median 2.6 hours after acceptance, 1-3.4% on a normal day and 81 of 265 on 2026-11-23 (42 of 190
+the next day), and no error was kept to say why. Alert `LiveDocumentFetchesFailing`: 10 or more
+first attempts failing in an hour and over a quarter of the hour's filings in scope (measured:
+never on a normal day, both incident days).
+
+    SELECT attempt, reason, left(error, 80), count(*) FROM ops.live_fetch_failures
+    WHERE failed_at > now() - interval '7 days' GROUP BY 1, 2, 3 ORDER BY 4 DESC;
 
 Which filings (`main.py` `Coverage`):
 
@@ -36,7 +51,7 @@ Which filings (`main.py` `Coverage`):
   items is fetched. `FETCH_OPERATING=false` goes back to tracked companies only.
 
 The [document crawl](#document-crawl) still takes everything else (amendments, daily-index
-filings, the 8-Ks left out here, anything a fetch error dropped) at its next plan, and skips what
+filings, the 8-Ks left out here, a filing whose retries all failed) at its next plan, and skips what
 this stored first. Before 2026-11-09 untracked companies waited for that plan: over the week to
 2026-11-09 (feed 10-K/10-Q/8-K of operating companies), the median document arrived 138 minutes after
 acceptance for 10-Qs (90th percentile 323) and 140 for 8-Ks (322), against 1-2 minutes for tracked
@@ -44,7 +59,10 @@ companies; sections followed within a minute either way. After the change went l
 from 3 pm ET to the day's last filing at 5:19 pm), 413 of the feed's 428 10-K/10-Q/8-Ks were
 stored and parsed, the median 53 s after acceptance and the 95th percentile 77 s (at most 139 s),
 including the 4 pm hour's 363 filings; the other 15 were 8-Ks with none of the items or filings of
-companies without financials. This costs 2-3 SEC requests per filing
+companies without financials. Over the 14 days to 2026-12-03, of the 1,446 10-Ks, 10-Qs and
+material 8-Ks accepted weekdays 6 am-5:30 pm ET, sections followed a median 58 s after acceptance,
+1,194 within 2 minutes, and the 95th percentile was 2.1 hours: the failed fetches above, 146 over an
+hour (127 on 2026-11-23 and -24); without those two days, 991 filings, 56 s and 15.6 minutes. This costs 2-3 SEC requests per filing
 (index, document, exhibits) at the `live` class of the shared limit: ~3,800 filings a week. The
 busiest 10 minutes of that fortnight (2026-11-05, 16:00 ET) brought 244 filings, ~1.2 requests/s;
 one consumer takes 1-2 s a filing, so the end of such a burst waits 5-15 minutes, a quiet hour's
@@ -54,8 +72,8 @@ filing a minute or two.
 |---|---|
 | Input | `filings.raw` (consumer group `doc-fetcher`); tracked CIKs (`silver.companies.tracked`) and operating CIKs (companies with `gold.quarterly_financials`) via `silver.company_ciks`, re-read every 5 minutes |
 | Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.fetched`; insider filings: `bronze.ownership_documents` → `silver.insider_filings`, `silver.insider_transactions` (below) |
-| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_insider_filings_fetched_total{form}`, shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
-| Ops tables | `ops.document_outbox` (events owed), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
+| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_documents_live_failed_total{form,reason}` (first attempts that failed), `tributary_documents_live_retried_total{outcome}` (done, failed, gave_up), `tributary_documents_live_retry_queued`, `tributary_insider_filings_fetched_total{form}`, shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
+| Ops tables | `ops.document_outbox` (events owed), `ops.live_fetch_failures` (every failed live attempt and its error, 187), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
 
 Documents are referenced, not embedded, in `documents.fetched`: a 10-K is ~2 MB of HTML,
 over Kafka's default 1 MB message limit. Event shapes are in
@@ -236,7 +254,7 @@ How it runs:
   takes days, Kubernetes restarts it after a crash or node reboot, Prometheus scrapes it the whole
   time (CronJobs here aren't scraped), and `Recreate` keeps it to one pod. When the queue is
   empty it idles and re-plans every `CRAWL_PLAN_HOURS` (6), so it keeps catching what the live
-  doc-fetcher leaves (amendments, daily-index filings, other 8-Ks, fetch errors) after the nightly
+  doc-fetcher leaves (amendments, daily-index filings, other 8-Ks, fetches whose retries failed) after the nightly
   `submissions` load. Since 2026-11-09 the live doc-fetcher stores every operating company's new
   10-K, 10-Q and material 8-K from the feed; scaling the crawler to 0 would stop the rest.
 - **Queue and checkpoint** in `ops.doc_crawl_targets`, one row per filing. A round claims

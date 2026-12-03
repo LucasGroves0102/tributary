@@ -25,8 +25,11 @@ rules are off.
   [below](#freshness)), `CompanyFactsBehindEdgar` (needs `opsDatabase.enabled`), `PostgresDown`,
   `ReplicationSlotRetainingWal` (a slot holding over 10 GB of WAL), `PostgresConnectionsHigh`,
   `DiskUsageHigh`, `DiskSpaceUnder100GB` (a warning: runbook below), `DiskSpaceLow` (under 50
-  GB free), and for the document crawl
-  `DocCrawlPausedForDisk` and `DocCrawlStalled` (its `tributary_doc_crawl_*` metrics), and
+  GB free), `LiveDocumentFetchesFailing` (doc-fetcher's live fetch failed for 10 or more filings
+  in an hour, over a quarter of the hour's; each is retried and its error is in
+  `ops.live_fetch_failures`, migration 187: `SELECT attempt, reason, left(error, 80), count(*) FROM
+  ops.live_fetch_failures WHERE failed_at > now() - interval '1 day' GROUP BY 1, 2, 3`), and for the
+  document crawl `DocCrawlPausedForDisk` and `DocCrawlStalled` (its `tributary_doc_crawl_*` metrics), and
   `CatchupStalled` (a kind of stored data an older rule built hasn't moved in a day, a paused kind
   never; migration 071;
   `tributary_catchup_*{kind}`, which doc-crawler reports from `ops.catchup_status`),
