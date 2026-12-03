@@ -71,7 +71,7 @@ class Listing:
     start: datetime
     filings: list[Filing] = field(default_factory=list)
     pages: int = 0
-    reached_back_to: datetime | None = None  # the oldest acceptance time listed
+    reached_back_to: datetime | None = None  # how far back the feed's order reached (walk)
     complete: bool = False  # the walk reached `start`
     error: str | None = None  # a page after the first failed: the walk stopped there
 
@@ -110,10 +110,17 @@ def walk(client: httpx.Client, start: datetime, max_pages: int = MAX_PAGES,
     """Every feed page until one lies wholly before `start`, the feed ends (EDGAR's empty page
     past its last entry: the feed holds ~5,100 filer rows, so a busy day's window is often
     longer), it stops paging (a page repeating the last) or `max_pages`. A page after the first
-    that fails ends the walk with what it listed (`error`); a failed first page raises."""
+    that fails ends the walk with what it listed (`error`); a failed first page raises.
+
+    `reached_back_to` is the oldest acceptance time among entries listed in the feed's order:
+    EDGAR now and then re-lists an old filing among today's (2026-12-02: Goldman Sachs' 424B2
+    accepted 2026-11-24, both filer rows, within the first 40 pages), and an entry older than
+    one listed after it is such a re-listing, not how far back the walk got. Taking the oldest
+    of all entries marked 3 of 9 runs complete that hadn't reached their window."""
     listing = Listing(start=start)
     found: dict[tuple[str, str], Filing] = {}
     last_keys: set[tuple[str, str]] = set()
+    times: list[datetime] = []  # every entry's acceptance time, in the feed's order
     for n in range(max_pages):
         listing.pages += 1  # SEC requests, a failed one included
         try:
@@ -131,17 +138,28 @@ def walk(client: httpx.Client, start: datetime, max_pages: int = MAX_PAGES,
         last_keys = keys
         for f in page.filings:
             found.setdefault(f.key, f)
-            if listing.reached_back_to is None or f.filed_at < listing.reached_back_to:
-                listing.reached_back_to = f.filed_at
+            times.append(f.filed_at)
         if page.filings and all(f.filed_at < start for f in page.filings):
             listing.complete = True
             break
         if page.entries < page_size:  # the feed's end
             break
+    listing.reached_back_to = in_order(times)
     listing.complete = listing.complete or (
         listing.reached_back_to is not None and listing.reached_back_to <= start)
     listing.filings = list(found.values())
     return listing
+
+
+def in_order(times: Sequence[datetime]) -> datetime | None:
+    """The oldest of `times` (newest first, the feed's order) that no later one is newer than:
+    an entry older than one listed after it was re-listed out of order (walk)."""
+    oldest, newest_after = None, None
+    for t in reversed(times):
+        if newest_after is None or t >= newest_after:
+            oldest = t if oldest is None else min(oldest, t)
+        newest_after = t if newest_after is None else max(newest_after, t)
+    return oldest
 
 
 def run(client: httpx.Client, producer: Publisher, start: datetime, now: datetime,

@@ -65,8 +65,10 @@ so hourly runs overlap.
 
 Each run is a row of `ops.filing_rechecks` (migration 169, `ops.filing_recheck_status` for
 `ops_reader`): pages read (SEC requests), rows listed, missing, republished, and how far back the
-feed reached (`complete` is false when it ended, stopped paging, failed or hit `--max-pages`
-(400) before the window's start: routine from mid-morning on a busy day). A run that records
+feed reached in its own order (`complete` is false when it ended, stopped paging, failed or hit
+`--max-pages` (400) before the window's start: routine from mid-morning on a busy day). An old
+filing EDGAR re-lists among new ones (an entry older than one listed after it) is not the reach:
+until 2026-12-03 it marked runs complete that weren't (3 of 9 recorded). A run that records
 nothing failed on its first page or the database. Requests: one per page, at the `batch` class;
 at most ~52 a run (the feed's depth), ~900 a day. The nightly daily-index check (below) stays
 the final word.

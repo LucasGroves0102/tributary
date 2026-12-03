@@ -5,7 +5,7 @@ import pytest
 
 from poller.daily_index import EASTERN
 from poller.edgar import parse_page
-from poller.recheck import previous_weekday, run, walk, window_start
+from poller.recheck import in_order, previous_weekday, run, walk, window_start
 
 
 class FakeProducer:
@@ -51,6 +51,31 @@ def test_a_walk_past_the_feeds_end_stops_there_as_edgar_answers_it(feed):
     assert server.requests[-1].params["start"] == "40"  # the empty answer was read...
     assert listing.pages == 5 and len(listing.filings) == 40  # ...and ended the walk
     assert not listing.complete and listing.error is None
+
+
+def test_an_old_entry_relisted_among_new_ones_is_not_how_far_the_walk_got(feed):
+    """2026-12-02 12:05 UTC: 40 pages, `reached_back_to` 2026-11-24 19:05:37 and `complete`, the
+    time of Goldman's 424B2 (both filer rows) that EDGAR re-listed among 12-02's entries; the walk
+    had not reached its window (12-01 05:00 UTC). Here the recorded feed's oldest entry is
+    re-listed after the 15th, twice (two filers), and the feed ends at the 20th."""
+    es = entries(feed)
+    start = es[30].filed_at
+    server = feed(listed=list(range(15)) + [39, 39] + list(range(15, 20)))
+    listing = walk(server.client(), start, page_size=10)
+    assert listing.reached_back_to == es[19].filed_at > start
+    assert not listing.complete  # it was, on the oldest of all the entries listed
+    # in the feed's own order nothing changes: the oldest entry listed (the tests above)
+    assert walk(feed().client(), at("21:01"), page_size=10).reached_back_to == es[29].filed_at
+
+
+def test_reach_in_the_feed_s_order():
+    t = [datetime(2026, 12, 2, h) for h in (12, 11, 10, 9)]
+    old = datetime(2026, 11, 24, 19, 5, 37)
+    assert in_order(t) == t[-1]
+    assert in_order([t[0], old, old, t[1], t[2]]) == t[2]  # re-listed: not the reach
+    assert in_order([t[0], t[1], old]) == old  # listed last: nothing tells it from the reach
+    assert in_order([t[0], t[0], t[1]]) == t[1]  # two filers' rows of one filing
+    assert in_order([]) is None
 
 
 def test_a_failed_page_after_the_first_keeps_what_the_walk_listed(feed):
