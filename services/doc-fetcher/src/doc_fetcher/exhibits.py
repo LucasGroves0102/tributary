@@ -4,6 +4,7 @@ none yet, and queue each one that gained exhibits for re-parsing (make exhibits;
     doc-fetcher-exhibits                                # every stored 8-K without exhibits
     doc-fetcher-exhibits --items 2.02 --since 2016-01-01  # earnings 8-Ks only
     doc-fetcher-exhibits --form 10-K --coverage         # 10-Ks ops.coverage says lack their EX-13
+    doc-fetcher-exhibits --form 40-F --cover-only       # 40-Fs stored as their cover (211)
 
 Each filing costs one index request plus one per exhibit, through the shared SEC limit. A filing
 that gained exhibits is queued for documents.backfill (doc_fetcher.db.queue_parse), never
@@ -59,13 +60,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--since", type=date.fromisoformat, default=None, help="filed on or after")
     ap.add_argument("--coverage", action="store_true",
                     help="only filings an ops.coverage statements_exhibit gap names")
+    ap.add_argument("--cover-only", action="store_true",
+                    help="only filings an ops.section_findings cover_only finding names (40-Fs"
+                         " stored as their cover), whether or not an exhibit is stored")
     ap.add_argument("--limit", type=int, default=None)
     args = ap.parse_args(argv)
     configure_logging()
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn, \
             sec_client(os.environ["SEC_USER_AGENT"]) as client:
         pending = filings_without_exhibits(conn, args.form, items=args.items, since=args.since,
-                                           coverage=args.coverage, limit=args.limit)
+                                           coverage=args.coverage, cover_only=args.cover_only,
+                                           limit=args.limit)
         log.info("%d %s filings without exhibits", len(pending), args.form)
         filings, stored = backfill(conn, client, pending)
         log.info("%d filings gained %d exhibits, queued for re-parsing", filings, stored)

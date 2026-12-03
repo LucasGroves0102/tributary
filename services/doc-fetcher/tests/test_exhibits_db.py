@@ -1,6 +1,7 @@
 """The exhibits back-fill (doc_fetcher.exhibits) against Postgres, with real index pages recorded
 on 2026-12-03 served by a fake SEC: Target's earnings 8-K, whose release is typed plain "EX-99",
-and IBM's 10-K, whose statements are in its EX-13. Skipped unless TEST_DATABASE_URL is set;
+IBM's 10-K, whose statements are in its EX-13, and TransCanada PipeLines' 40-F, whose annual
+report is EX-13.1 to 13.3. Skipped unless TEST_DATABASE_URL is set;
 every test is rolled back."""
 
 import os
@@ -23,7 +24,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 TARGET, IBM = "0000027419", "0000051143"
 TGT_8K, TGT_OLD, TGT_OFFICER = "0000027419-26-000051", "0000027419-15-000001", "tx-officer"
 IBM_10K = "0000051143-26-000010"
-INDEXES = {TGT_8K: "tgt-8-K-index-ex99.htm", IBM_10K: "ibm-10-K-index-ex13.htm"}
+TRP, TRP_40F, TRP_OLD = "0000099070", "0001232384-26-000015", "trp-old"
+INDEXES = {TGT_8K: "tgt-8-K-index-ex99.htm", IBM_10K: "ibm-10-K-index-ex13.htm",
+           TRP_40F: "forty-f/trp-40-F-index.htm"}
 
 
 def document(conn, acc, cik, form, filed, items=None):
@@ -67,7 +70,7 @@ def sec() -> httpx.Client:
 
 def pending(conn, form, **kw):
     return [r[0] for r in filings_without_exhibits(conn, form, **kw)
-            if r[0] in (TGT_8K, TGT_OLD, TGT_OFFICER, IBM_10K)]
+            if r[0] in (TGT_8K, TGT_OLD, TGT_OFFICER, IBM_10K, TRP_40F, TRP_OLD)]
 
 
 def test_selects_by_items_date_and_coverage(conn):
@@ -94,6 +97,34 @@ def test_ibms_annual_report_is_stored(conn):
     assert exhibits.backfill(conn, sec(), [(IBM_10K, IBM, "10-K")]) == (1, 1)
     assert conn.execute("SELECT exhibit_type FROM bronze.filing_exhibits WHERE accession_no = %s",
                         (IBM_10K,)).fetchall() == [("EX-13",)]
+
+
+def test_a_40f_stored_as_its_cover_gains_its_annual_report(conn):
+    """211: TransCanada PipeLines' 40-F (0001232384-26-000015) was stored with its code of ethics
+    (EX-99.1) alone; its annual information form, MD&A and statements are EX-13.1 to 13.3. A
+    cover_only finding selects it, exhibit or not (--cover-only); the back-fill stores the three
+    beside the one it had and queues the 40-F for re-parsing."""
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik, tracked)"
+                 " VALUES (%s, 'TRANSCANADA PIPELINES LTD', %s, false)", (TRP, TRP))
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)", (TRP, TRP))
+    document(conn, TRP_40F, TRP, "40-F", date(2026, 2, 13))
+    document(conn, TRP_OLD, TRP, "40-F", date(2016, 2, 12))
+    conn.execute(
+        "INSERT INTO bronze.filing_exhibits (accession_no, exhibit_type, description,"
+        " document_name, url, content_gzip, content_sha256, size_bytes) VALUES (%s, 'EX-99.1',"
+        " 'CODE OF BUSINESS ETHICS POLICY, AS AMENDED', 'exhibit_991xtcextcpl-jul.htm', 'u',"
+        " '\\x00', 'x', 1)", (TRP_40F,))
+    conn.execute("INSERT INTO ops.section_findings (accession_no, check_name, severity, detail)"
+                 " VALUES (%s, 'cover_only', 'warning', '{}')", (TRP_40F,))
+    assert pending(conn, "40-F", cover_only=True) == [TRP_40F]
+    assert pending(conn, "40-F") == [TRP_OLD]  # the one with no exhibit at all
+    assert exhibits.backfill(conn, sec(), [(TRP_40F, TRP, "40-F")]) == (1, 4)
+    assert conn.execute("SELECT exhibit_type, document_name FROM bronze.filing_exhibits"
+                        " WHERE accession_no = %s ORDER BY 1", (TRP_40F,)).fetchall() == [
+        ("EX-13.1", "a12312025tceaifenglish.htm"), ("EX-13.2", "trp-12312025xmda.htm"),
+        ("EX-13.3", "trp-20251231_d2.htm"), ("EX-99.1", "exhibit_991xtcextcpl-jul.htm")]
+    assert conn.execute("SELECT status, published_at FROM ops.doc_crawl_targets"
+                        " WHERE accession_no = %s", (TRP_40F,)).fetchone() == ("done", None)
 
 
 def test_queue_parse_republishes_a_published_target_and_leaves_a_pending_one(conn):

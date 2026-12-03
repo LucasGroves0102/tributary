@@ -115,6 +115,24 @@ def test_figures_outside_finds_a_contents_read_as_the_body(monkeypatch):
     assert not invariants.figures_outside("10-K", out + [fact("us-gaap:Revenues", "8")] * 50)
 
 
+def test_cover_only_finds_a_40f_stored_as_its_cover():
+    """Royal Bank of Canada's 40-F (0001193125-26-485878) as stored before doc-fetcher kept its
+    EX-1 and EX-2: one section, its cover, 14,023 characters."""
+    def cut(key: str, chars: int) -> Section:
+        return Section(key, None, key, "", "x" * chars, 0, chars)
+    assert invariants.cover_only("40-F", [cut("40-F", 14_023)])
+    assert invariants.cover_only("40-F", [cut("40-F", 14_023), cut("EX-99.1", 35_976)])
+    assert not invariants.cover_only("40-F", [cut("40-F", 14_023), cut("EX-1", 35_977)])
+    assert not invariants.cover_only("40-F/A", [cut("40-F", 3_000)])
+    assert not invariants.cover_only("6-K", [cut("6-K", 3_000)])
+
+
+def test_cover_only_is_the_databases():
+    """ops.check_sections' cover_only (211) uses the same threshold and form."""
+    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
+    assert f"WHERE d.form = '40-F' AND c.chars < {invariants.COVER_CHARS}" in sql
+
+
 def test_figures_outside_is_the_databases():
     """ops.check_sections' figures_outside (210) uses the same threshold and share."""
     sql = (MIGRATION.parent / "210_figures_outside.sql").read_text()

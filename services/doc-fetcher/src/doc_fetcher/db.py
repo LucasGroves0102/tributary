@@ -147,18 +147,23 @@ def owed_events(conn: psycopg.Connection, limit: int, older_than_seconds: int = 
 
 def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
                              items: list[str] | None = None, since: date | None = None,
-                             coverage: bool = False,
+                             coverage: bool = False, cover_only: bool = False,
                              limit: int | None = None) -> list[tuple[str, str, str]]:
     """(accession_no, cik, form) of stored filings of the form with no exhibit stored, oldest
     first: those filed since `since`, those the submissions data lists with one of `items` (8-K
     items), those an ops.coverage statements_exhibit gap names (`coverage`: a 10-K whose Item 8
-    points to its EX-13)."""
+    points to its EX-13); `cover_only`: instead those an ops.section_findings cover_only finding
+    names (211: a 40-F stored as its cover, with or without an exhibit such as TransCanada's code
+    of ethics)."""
     return conn.execute(
         """
         SELECT d.accession_no, d.cik, d.form FROM bronze.filing_documents d
         WHERE d.form = %(form)s
-          AND NOT EXISTS (SELECT 1 FROM bronze.filing_exhibits e
-                          WHERE e.accession_no = d.accession_no)
+          AND (%(cover_only)s OR NOT EXISTS (SELECT 1 FROM bronze.filing_exhibits e
+                                             WHERE e.accession_no = d.accession_no))
+          AND (NOT %(cover_only)s OR d.accession_no IN (
+                SELECT f.accession_no FROM ops.section_findings f
+                WHERE f.check_name = 'cover_only'))
           AND (%(since)s::date IS NULL OR d.filed >= %(since)s::date)
           AND (%(items)s::text[] IS NULL OR EXISTS (
                 SELECT 1 FROM bronze.submission_filings s
@@ -170,7 +175,8 @@ def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
         ORDER BY d.filed, d.accession_no
         LIMIT %(limit)s
         """,
-        {"form": form, "items": items, "since": since, "coverage": coverage, "limit": limit},
+        {"form": form, "items": items, "since": since, "coverage": coverage,
+         "cover_only": cover_only, "limit": limit},
     ).fetchall()
 
 

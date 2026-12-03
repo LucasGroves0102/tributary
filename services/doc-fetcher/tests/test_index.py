@@ -51,6 +51,41 @@ def test_a_10k_stores_its_annual_report_exhibit_only():
     assert parse_exhibits((fixtures / "nvda-8-K-index.htm").read_bytes(), "10-K") == []
 
 
+FORTY_F = Path(__file__).parent / "fixtures" / "forty-f"
+
+
+def test_a_40f_stores_its_annual_report_however_numbered():
+    """The 40-F indexes of Royal Bank of Canada (0001193125-26-485878), FirstService
+    (0001171843-26-000985), Pan American Silver (0000771992-26-000019) and TransCanada PipeLines
+    (0001232384-26-000015) as the SEC served them on 2026-12-03: the annual information form, MD&A
+    and statements typed EX-1, EX-2, EX-1.1 to 1.3, EX-13.1 to 13.3, never stored before; consents,
+    certifications and clawback policies left out. CIBC (0001193125-26-485997) types them
+    "EX-99.B3(A)", no section key: none. CAE's is as the SEC served it on the same day."""
+    from doc_fetcher.index import parse_exhibits
+
+    def stored(name: str, form: str = "40-F") -> list[tuple[str, str | None]]:
+        raw = (FORTY_F / f"{name}-40-F-index.htm").read_bytes()
+        return [(e.exhibit_type, e.description) for e in parse_exhibits(raw, form)]
+
+    assert stored("ry") == [
+        ("EX-1", "EX-1 ANNUAL INFORMATION FORM"), ("EX-2", "EX-2 FINANCIAL REVIEW"),
+        ("EX-3", "EX-3 CONSENT OF INDEPENDENT REGISTERED PUBLIC ACCOUNTING FIRM"),
+        ("EX-4", "EX-4 CODE OF CONDUCT"), ("EX-5", "EX-5 RETURN ON EQUITY AND ASSETS RATIOS")]
+    assert stored("fsv") == [("EX-1", "EXHIBIT 1"), ("EX-2", "EXHIBIT 2"), ("EX-3", "EXHIBIT 3")]
+    assert stored("paas") == [("EX-1.1", None), ("EX-1.2", None), ("EX-1.3", None)]
+    assert stored("trp") == [
+        ("EX-13.1", "ANNUAL INFORMATION FORM"), ("EX-13.2", "MANAGEMENT'S DISCUSSION AND ANALYSIS"),
+        ("EX-13.3", "ANNUAL FINANCIAL STATEMENTS"),
+        ("EX-99.1", "CODE OF BUSINESS ETHICS POLICY, AS AMENDED")]
+    assert stored("cm") == []
+    # CAE's (0001173382-18-000021) Type column adds a word: "EX-99.1 AIF", "EX-99.3 2018 MD&A"
+    assert [k for k, _ in stored("cae")] == [
+        "EX-99.1", "EX-99.2", "EX-99.3", "EX-99.4", "EX-99.5", "EX-99.6", "EX-99.7", "EX-99.8",
+        "EX-99.10"]
+    assert stored("trp", "40-F/A") == stored("trp")
+    assert stored("trp", "6-K") == [("EX-99.1", "CODE OF BUSINESS ETHICS POLICY, AS AMENDED")]
+
+
 def test_index_url():
     from doc_fetcher.index import index_url
 

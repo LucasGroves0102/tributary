@@ -16,10 +16,19 @@ EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # The exhibits stored with each form: an 8-K's press releases and similar (EX-99.x); a 10-K's
 # annual report to shareholders (EX-13), where IBM, Wells Fargo and others print their financial
 # statements, Item 8 only pointing to it (the coverage sweep's statements_exhibit, migration 076);
-# a 6-K's press release and a 40-F's annual information form, MD&A and statements (EX-99.x,
-# migration 095: a 40-F's own document is a cover).
+# a 6-K's press release; and a 40-F's annual information form, MD&A and statements (migration
+# 095: a 40-F's own document is a cover, FORTY_F).
+# A 40-F's exhibits are numbered as the filer likes: EX-99.x most often, but EX-1 and EX-2 (Royal
+# Bank of Canada, FirstService), EX-1.1 to 1.3 (Pan American Silver) or EX-13.1 to 13.3
+# (TransCanada PipeLines), which until 2026-12-03 were never stored: 121 stored 40-Fs held only
+# their cover. Every exhibit typed as a section key can be (parser rule 8, ops.section_key_valid:
+# "EX-" 1-3 digits, an optional "." and 1-3 digits, an optional letter) is kept, but those typed
+# as consents (EX-23), certifications (EX-31, EX-32) and clawback policies (EX-97). CIBC's
+# "EX-99.B3(A)" is no such key (left out: the owner's call; ops.check_sections' cover_only shows
+# its 40-Fs).
+FORTY_F = re.compile(r"EX-(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?")
 EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": EXHIBIT,
-            "40-F": EXHIBIT, "40-F/A": EXHIBIT,
+            "40-F": FORTY_F, "40-F/A": FORTY_F,
             "10-KT": re.compile(r"EX-13(\.\d{1,2})?")}  # 204: a transition report's, as a 10-K's
 
 
@@ -111,8 +120,14 @@ def parse_exhibits(raw: bytes, form: str = "8-K", page_url: str | None = None) -
     return [Exhibit(exhibit_type=kind,
                     description=description if description and description != kind else None,
                     document_name=name, url=url)
-            for description, kind, name, url in _rows(raw, page_url)
+            for description, kind, name, url in _typed(_rows(raw, page_url))
             if pattern.fullmatch(kind) and name.lower().endswith((".htm", ".html"))]
+
+
+def _typed(rows: list[tuple[str, str, str, str]]) -> list[tuple[str, str, str, str]]:
+    """Each row's type as its first word: CAE's 40-F index types its annual information form
+    "EX-99.1 AIF" (0001173382-18-000021)."""
+    return [(d, k.split(maxsplit=1)[0] if k.strip() else k, n, u) for d, k, n, u in rows]
 
 
 ITEM = re.compile(r"Item\s+(\d{1,2}\.\d{2})")

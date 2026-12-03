@@ -20,6 +20,9 @@ migration's, character for character.
 - Most of a 10-K's or 10-Q's printed facts (amendments too; at least 50, dei aside) lie in a
   section (ops.check_sections' figures_outside, migration 210): Expedia's "Part I. Item 1."
   headings (parser rule 21) left all but its contents lines in none.
+- An original 40-F's sections, its exhibits' included, hold at least 50,000 characters
+  (ops.check_sections' cover_only, migration 211): its annual information form, MD&A and
+  statements are exhibits, and a 40-F stored as its cover holds about 15,000.
 - An original 10-K has items 1, 1A, 7 and 8, an original 10-Q Part I items 1 and 2, and an
   original 20-F items 3.D, 4, 5 and 18 (an amendment carries only what it amends; a 10-K or 20-F
   laid out by a cross-reference index numbers none, which the database check allows for: a 20-F
@@ -78,6 +81,15 @@ def text_between(form: str, sections: Iterable) -> list[str]:
     own = sorted((s for s in sections if not s.key.startswith("EX-")), key=lambda s: s.char_start)
     return [a.key for a, b in zip(own, own[1:], strict=False) if a.key in core
             and b.char_start - a.char_end > max(GAP_CHARS, GAP_TIMES * (a.char_end - a.char_start))]
+
+
+COVER_CHARS = 50_000  # cover_only's threshold (migration 211)
+
+
+def cover_only(form: str, sections: Iterable) -> bool:
+    """Whether an original 40-F's sections (its own and its exhibits', with text) hold under
+    COVER_CHARS characters: its cover alone (an amendment may carry one consent)."""
+    return form == "40-F" and sum(len(s.text) for s in sections) < COVER_CHARS
 
 
 FIGURES_MIN = 50  # figures_outside's threshold (migration 210)

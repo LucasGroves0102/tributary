@@ -1,4 +1,4 @@
-"""The parser-output checks in the database (migrations 072, 095, 182, 199, 210: ops.check_sections,
+"""The parser-output checks in the database (072, 095, 182, 199, 210, 211: ops.check_sections,
 run by section-index and the catch-up); skipped unless TEST_DATABASE_URL is set. Every test runs
 inside a transaction that is rolled back."""
 
@@ -163,8 +163,8 @@ def test_exhibits_alone_and_an_exhibit_left_out(conn):
     summary = {r[0]: r[1:] for r in conn.execute(
         "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
     assert summary["exhibit_unread"] == ("error", 1) and summary["no_sections"] == ("error", 3)
-    assert len(summary) == 9  # 182's six, 199's missing_listed_item and text_between, 210's
-    # figures_outside
+    assert len(summary) == 10  # 182's six, 199's missing_listed_item and text_between, 210's
+    # figures_outside, 211's cover_only
 
 
 def test_an_8k_without_a_section_for_an_item_edgar_lists(conn):
@@ -308,3 +308,16 @@ def test_most_printed_figures_in_no_section(conn, monkeypatch):
     assert summary["figures_outside"] == ("warning", 1)
     write_sections(conn, "expe", *parse_document(raw, "10-Q"))
     assert check(conn, "expe") == 0
+
+
+def test_a_40f_stored_as_its_cover(conn):
+    """211: Royal Bank of Canada's 40-F (0001193125-26-485878) as stored before doc-fetcher kept
+    its EX-1 and EX-2: its cover alone, 14,023 characters: cover_only, a warning, with the
+    characters and the exhibit sections. With its annual information form stored it has none,
+    nor has a small 40-F/A."""
+    doc(conn, "ry", "40-F", {"40-F": "x" * 14_023})
+    doc(conn, "ry-whole", "40-F", {"40-F": "x" * 14_023, "EX-1": "y" * 400_000})
+    doc(conn, "ry-amended", "40-F/A", {"40-F": "z" * 3_000})
+    assert check(conn, "ry", "ry-whole", "ry-amended") == 1
+    assert findings(conn) == {("ry", "cover_only"): (
+        "warning", {"characters": 14_023, "exhibits": 0})}

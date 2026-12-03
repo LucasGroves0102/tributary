@@ -6,8 +6,11 @@ page (where EDGAR's lists no documents, its `-index-headers.html`, which does: W
 earnings 8-K, `index.fetch_index`), then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
 publishes `documents.fetched` for the [parser](../parser). For 8-Ks and 6-Ks it also stores the
 EX-99 and EX-99.x exhibits (press releases; Target, Pfizer and Eaton type theirs plain `EX-99`, which
-was not stored until 2026-12-03), for 40-Fs the EX-99.x (annual information form, MD&A,
-statements), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
+was not stored until 2026-12-03), for 40-Fs the annual information form, MD&A and statements
+however numbered (`index.FORTY_F`: every exhibit typed like a section key, EX-1, EX-1.1, EX-13.1 or
+EX-99.1, but consents, certifications and clawback policies; until 2026-12-03 only EX-99.x, so 121
+stored 40-Fs of 22 filers, Royal Bank of Canada's and TransCanada's among them, held only their
+cover: `cover_only`, migration 211), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
 others print their statements, Item 8 only pointing to it; 076), in `bronze.filing_exhibits`
 (`index.EXHIBITS`). Each accession is fetched once. Forms 3, 4
 and 5 in the same feed are queued and stored as [insider filings](#insider-filings-forms-3-4-5).
@@ -97,7 +100,8 @@ over Kafka's default 1 MB message limit. Event shapes are in
 `doc-fetcher-exhibits` (`exhibits.py`) reads the index of each stored filing of a form (`--form`:
 8-K by default, 10-K, 6-K, 40-F) with no exhibit stored, oldest first, optionally only 8-Ks the
 submissions data lists with one of `--items` (`2.02`), filed `--since` a day, or 10-Ks an
-`ops.coverage` `statements_exhibit` gap names (`--coverage`), and stores the exhibits the form keeps
+`ops.coverage` `statements_exhibit` gap names (`--coverage`), or (`--cover-only`) the 40-Fs an
+`ops.section_findings` `cover_only` finding names, exhibit or not, and stores the exhibits the form keeps
 (`index.EXHIBITS`) with a parse request in one transaction: a done crawl target with no
 `published_at` (`db.queue_parse`), so the crawl sends `documents.backfill` and parser-backfill
 re-parses it with its exhibits, behind no live filing. One index request a filing plus one per
@@ -111,6 +115,7 @@ plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filli
 
     doc-fetcher-exhibits --items 2.02 --since 2016-01-01
     doc-fetcher-exhibits --form 10-K --coverage
+    doc-fetcher-exhibits --form 40-F --cover-only   # 211: 121 40-Fs, about 700 requests, 0.2 GB
 
 ### Results 6-Ks by their covers
 
@@ -233,7 +238,7 @@ requests, about 4 GB stored and about 18 GB with sections and search passages (d
 replaced in 095 and 204) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 20-F/A, 40-F, 40-F/A and
 results-release 6-K primary documents (and the 10-KT, 10-KT/A, 10-QT and 10-QT/A transition reports
 once the owner sets `ops.doc_crawl_control.transition_reports`: 167 on hermes, about 37 MB; until
-then none was ever stored), 8-K, 6-K and 40-F EX-99.x and 10-K EX-13 exhibits (a 10-K,
+then none was ever stored), 8-K and 6-K EX-99.x, 40-F `index.FORTY_F` and 10-K EX-13 exhibits (a 10-K,
 6-K or 40-F reads its index first: one more request) of
 every company with gold financials (the operating companies, ~6,000) for the last `CRAWL_YEARS`
 years (or since `CRAWL_SINCE`, a date, when that is earlier: a backfill's fixed start), into the same

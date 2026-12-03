@@ -2375,3 +2375,27 @@ finding of any kind); 1.59M of their facts lie before the first section, 58,000 
 185's re-parse re-checks the documents whose sections change (Expedia's, scope (k)), and the owner
 checks the stored ones once after the deploy (write-up: one statement over the 4,768, 23.5 s of
 reads on hermes, about 8,900 finding rows and 4,768 `ops.section_checks` rows written).
+
+### 211_cover_only.sql
+
+`cover_only` (warning; the third re-survey): a 40-F (not an amendment, which may carry one consent)
+with sections of its own whose sections, its exhibits' included, hold under 50,000 characters on
+the served parser's rows. A 40-F's own document is a cover (095); its annual information form, MD&A
+and statements are exhibits, numbered as the filer likes, and doc-fetcher kept only EX-99.x until
+2026-12-03: Royal Bank of Canada types them EX-1 and EX-2, FirstService EX-1 to EX-3, Pan American
+Silver EX-1.1 to 1.3, TransCanada PipeLines EX-13.1 to 13.3 (`index.FORTY_F` now keeps every
+exhibit typed like a section key but consents, certifications and clawback policies, and reads a
+Type cell's first word: CAE's "EX-99.1 AIF"). Nothing reported it: 095's 40-F core-key rule is met
+by the cover alone. On hermes it fires on 121 of 1,199 stored 40-Fs (22 filers, 96 with no exhibit,
+12 filed since 2025), all under 35,000 characters; the next stored 40-F holds 96,835. Of the 22
+filers' latest such indexes (read 2026-12-03) 21 list exhibits doc-fetcher now keeps. Left: CIBC's
+"EX-99.B3(A)" types are no section key (the agent, MCP and report tools' key patterns too: the
+owner's call); five filers (Precision Drilling, Descartes, Baytex, Quarterhill, Flutter) type
+several exhibits plain "EX-99", of which only the first is stored, `bronze.filing_exhibits` being
+keyed by type; Orion Digital's and BriaCell's 2021 40-Fs hold only certifications and consents,
+their annual report incorporated from earlier 6-Ks, so they stay findings, as the filings say.
+`invariants.cover_only` is its twin. The check version stays 95: the owner checks the stored 40-Fs
+once (1,335 with the amendments, 2.2 s of reads on hermes, 129 finding rows) and runs
+`doc-fetcher-exhibits --form 40-F --cover-only` (121 index requests and about 600 exhibits; at
+0.35 MB stored and 0.63 MB of parsed text a 40-F's exhibits, about 0.2 GB); each 40-F that gains
+exhibits is re-parsed and re-checked.

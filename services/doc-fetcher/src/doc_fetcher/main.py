@@ -11,7 +11,8 @@ Which filings (`Coverage.scope`):
   plan's rule (migration 095, ops.results_release) on the index page's period of report and the
   primary document's name and description, or else by what its cover says it carries (183,
   ops.results_cover on index.cover_material: one more request, the document); a 6-K's and a
-  40-F's EX-99.x exhibits are stored.
+  40-F's exhibits are stored (a 6-K's EX-99.x; a 40-F's numbered ones but consents,
+  certifications and clawback policies: index.FORTY_F).
 
 Everything else (amendments, the daily index's late filings, the 8-Ks left out here) is the
 document crawl's, which skips whatever this stored first.
@@ -392,9 +393,9 @@ def drain_insiders(conn: psycopg.Connection, client: httpx.Client, budget: float
 
 def exhibit_bodies(client: httpx.Client, index_html: bytes, form: str = "8-K",
                    page_url: str | None = None) -> list[tuple[Exhibit, bytes]]:
-    """Every exhibit of an index the form stores (index.EXHIBITS: an 8-K's, 6-K's or 40-F's
-    EX-99.x, a 10-K's EX-13), fetched; an HTTP error raises (nothing is stored). `page_url`:
-    index.fetch_index's, for a headers page's relative links."""
+    """Every exhibit of an index the form stores (index.EXHIBITS: an 8-K's or 6-K's EX-99.x, a
+    40-F's numbered ones, a 10-K's EX-13), fetched; an HTTP error raises (nothing is stored).
+    `page_url`: index.fetch_index's, for a headers page's relative links."""
     bodies = []
     for exhibit in parse_exhibits(index_html, form, page_url):
         resp = client.get(exhibit.url)
