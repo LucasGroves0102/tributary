@@ -218,6 +218,22 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
       first item, its title rule 2's. "Items 10, 11, 12, 13 and 14 of Part III" is none.
    These headings join rule 2's in text order before rule 17. California Resources' 10-Ks and
    10-Qs (since 2024) stored their contents' items only, and Norfolk Southern's 10-Ks no Business.
+19. 8-K item cross-references (forms starting "8-K"): an Item heading (rule 2's or rule 16's) is
+   a sentence wrapped onto a line starting "Item", not a heading, when its same-line text (rule
+   2's rest, stripped), once a combined item and then any of ",", ";" and " " are skipped, starts
+   with an ASCII lower-case letter and the run of ASCII letters it starts, lower-cased, is not the
+   first word of the item's title (FIRST_WORDS_8K, Form 8-K's titles; an item not in it has none),
+   ignoring one trailing "s" on either ("Item 2.02 results of operations" is a heading). The
+   combined item, case-insensitively: "and" or "&", any whitespace, optionally "Item" or "Items"
+   with rule 16's whitespace and "." or ":", an "<n>.<nn>" number not followed by a digit, and any
+   of " .:-–—" ("Item 2.02 and 7.01. Results of Operations" is a heading of 2.02, "Item 2.02 and
+   Item 7.01 of this Current Report" is not; "Item 3.02, Unregistered Sales" is a heading, "Item
+   7.01, including Exhibit 99.1, shall not be deemed" is not). Such headings are dropped from rule
+   2's headings before rule 3 (rule 16 then applies when no Item heading is left) and from rule
+   16's. ESCO's 8-K wraps "... furnished pursuant to Item 2.02 and" / "Item 7.01, including
+   Exhibit 99.1, ...": rule 3 took the line for a contents repeat and the body began there, so
+   its items 2.02, 5.02, 7.01 and 9.01 were stored as one 7.01 from that line; elsewhere rule 5
+   kept such a line over the item's own heading (7 of 500 random 8-Ks of June-November 2026).
 """
 
 import re
@@ -226,10 +242,11 @@ from dataclasses import dataclass, field, replace
 
 from lxml import html
 
-# 10: 8-K item headings without "Item " (rule 16), a backward cross-reference Part heading
-# skipped (rule 4), no repeat for an item's own next heading and a 10-Q's Part-less contents
-# items as Part I (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings
-# run into their title or combined ("Items 1 and 2") read (rule 18); 9: printed
+# 10: 8-K item headings without "Item " (rule 16), 8-K cross-references read as none (rule 19),
+# a backward cross-reference Part heading skipped (rule 4), no repeat for an item's own next
+# heading and a 10-Q's Part-less contents items as Part I (rule 3), a 10-K's statements headed
+# "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2")
+# read (rule 18); 9: printed
 # facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its
 # contents (rule 15); 8: 20-F items with 3.D and sub-item headings
 # dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
@@ -743,6 +760,8 @@ def find_sections(text: str, form: str) -> list[Section]:
     if form.startswith(("6-K", "40-F")):
         return [_whole(text, form)]  # rule 13
     headings = list(_headings(text))
+    if form.startswith("8-K"):
+        headings = [h for h in headings if not _xref_8k(h)]  # rule 19
     if form.startswith(("10-K", "10-Q")):
         unread = _unread_headings(text, form)  # rule 18
         if unread:
@@ -754,7 +773,7 @@ def find_sections(text: str, form: str) -> list[Section]:
         if all(h.item is None for h in headings):
             return [_whole(text, form)]  # rule 12c
     if form.startswith("8-K") and all(h.item is None for h in headings):
-        items = list(_items_8k(text))  # rule 16
+        items = [h for h in _items_8k(text) if not _xref_8k(h)]  # rules 16, 19
         if items:
             headings = sorted(headings + items, key=lambda h: h.start)
     if form.startswith(("10-K", "10-Q")) and all(h.item is None for h in headings):
@@ -1068,6 +1087,40 @@ def _items_8k(text: str):
         if m.group("word") or (m.end("item") < m.start("rest") or not m.group("rest")) \
                 and h.title[:1].isascii() and h.title[:1].isalpha():
             yield h
+
+
+# rule 19: a combined item before the same-line text ("and Item 7.01. ", "and 7.01 ")
+_COMBINED_8K = re.compile(
+    r"(?:and|&)\s*(?:items?\s*[.:]?\s*)?\d{1,2}\.\d{2}(?!\d)[ .:\-–—]*", re.IGNORECASE)
+# rule 19: the first word of each 8-K item's title (Form 8-K)
+FIRST_WORDS_8K = {
+    "1.01": "entry", "1.02": "termination", "1.03": "bankruptcy", "1.04": "mine",
+    "1.05": "material", "2.01": "completion", "2.02": "results", "2.03": "creation",
+    "2.04": "triggering", "2.05": "costs", "2.06": "material", "3.01": "notice",
+    "3.02": "unregistered", "3.03": "material", "4.01": "changes", "4.02": "non",
+    "5.01": "changes", "5.02": "departure", "5.03": "amendments", "5.04": "temporary",
+    "5.05": "amendments", "5.06": "change", "5.07": "submission", "5.08": "shareholder",
+    "6.01": "abs", "6.02": "change", "6.03": "change", "6.04": "failure", "6.05": "securities",
+    "6.06": "static", "6.10": "alternative", "7.01": "regulation", "8.01": "other",
+    "9.01": "financial",
+}
+_LETTERS = re.compile(r"[A-Za-z]+")
+
+
+def _xref_8k(h: _Heading) -> bool:
+    """Rule 19: an 8-K Item heading that is a sentence's cross-reference ("Item 7.01, including
+    Exhibit 99.1, shall not be deemed", "Item 2.05 of this Current Report")."""
+    if h.item is None:
+        return False
+    rest = h.inline_title
+    combined = _COMBINED_8K.match(rest)
+    if combined:
+        rest = rest[combined.end():]
+    rest = rest.lstrip(",; ")
+    if not "a" <= rest[:1] <= "z":
+        return False
+    word, title = _LETTERS.match(rest).group().lower(), FIRST_WORDS_8K.get(h.item)
+    return title is None or word.removesuffix("s") != title.removesuffix("s")
 
 
 def _item_heading(text: str, m: re.Match, sub: bool) -> _Heading:

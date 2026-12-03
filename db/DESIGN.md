@@ -1732,6 +1732,19 @@ section 3 split where its 3.D starts), so about nothing more stored, but 1.57G c
 rewritten (about 3.4 GB at 2.2 bytes, dead until autovacuum; hermes had 183 GB free on
 2026-12-03) and 0.05 GB of printed facts.
 
+8-K cross-references (rule 19, the re-survey): a sentence wrapped onto a line "Item 7.01,
+including Exhibit 99.1, shall not be deemed ..." read as an item heading. Rule 3 took ESCO's for a
+contents repeat (its 8-K was one 7.01 section from that line, items 2.02 and 5.02 stored nowhere);
+elsewhere rule 5 kept it over the item's own heading. The scope adds (g) an 8-K with a section, not
+an exhibit, whose title starts with a lower-case letter or "&": rule 10 drops the ", " of "Item
+7.01, including", so such a heading's title is "including Exhibit 99.1 ...". A first test on the
+sections' text was 20 times slower (30-80 s against 3.4 s, for every hourly run while documents
+are below 10) and caught "Item 9.01Financial" too. On 500 random 8-Ks of June-November 2026 and
+the 238 whose section text starts with such a line, all 217 that change are in (g), and 217 of the
+230 in (g) since June change. On hermes 4,067 8-Ks (143 MB of HTML): about 16,800
+documents in all, 5.6 hours. Their section rows rewritten (83M characters, about 0.2 GB) and about
+2,900 characters gained by an 8-K that changes (about 11M characters, 0.03 GB).
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of

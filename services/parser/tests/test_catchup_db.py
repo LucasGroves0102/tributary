@@ -131,9 +131,11 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
     with a Part I section after a Part II section (rule 4), a 10-K or 10-Q with a missing_core_item
     finding (rule 3), a 10-K whose section 1 is titled as the statements (rule 17), a 20-F whose
     section 3 holds a 3.D heading split over lines or "(D) Risk Factors" (rule 12b) or with a title
-    that is the start of its item's (rule 10d, a common wording's too, curly apostrophe and all).
-    Another form without sections waits, a 10-K whose Item 1 is its Business and a 20-F whose
-    titles are whole; version 11 scopes nothing, the 8-K still without sections included."""
+    that is the start of its item's (rule 10d, a common wording's too, curly apostrophe and all),
+    an 8-K with a section headed by a cross-reference, its title lower-case (rule 19). Another form
+    without sections waits, a 10-K whose Item 1 is its Business, a 20-F whose titles are whole and
+    an 8-K titled as its items; version 11 scopes nothing, the 8-K still without sections
+    included."""
     for acc in ("plain", "backward"):
         doc(conn, acc, "2024-05-01", version="rust-9")
     conn.execute("UPDATE silver.filing_sections SET char_start = 500"
@@ -158,7 +160,10 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
             ("cut-20f", "20-F", "4", "INFORMATION ON THE", TEXT),
             ("quote-20f", "20-F", "16F", "Changes in  Registrant’s", TEXT),
             ("whole-20f", "20-F", "3", "Key Information",
-             "D. Risk Factors\nRisk factors\n" + TEXT)):
+             "D. Risk Factors\nRisk factors\n" + TEXT),
+            # rule 19: an 8-K section headed "Item 7.01, including Exhibit 99.1, shall not ..."
+            ("xref-8k", "8-K", "7.01", "including Exhibit 99.1, shall not be deemed", TEXT),
+            ("titled-8k", "8-K", "2.02", "Results of Operations and Financial Condition", TEXT)):
         conn.execute(
             "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
             " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
@@ -174,13 +179,13 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
                      " detail) VALUES (%s, 'missing_core_item', 'warning',"
                      " '{\"missing\": [\"1\"]}')", (acc,))
     r = catchup.parser(conn, per_run=20, version=10)
-    assert (r.done, r.behind) == (9, 0)
+    assert (r.done, r.behind) == (10, 0)
     assert {a for a, (_, waiting, _) in targets(conn).items() if waiting} == {
         "item-dot", "backward", "missing-q", "missing-k", "statements", "risk-20f", "paren-20f",
-        "cut-20f", "quote-20f"}
+        "cut-20f", "quote-20f", "xref-8k"}
     published(conn)
     parsed(conn, "rust-10")  # the 8-K still has no sections
-    assert catchup.parser(conn, per_run=20, version=11).done == 13
+    assert catchup.parser(conn, per_run=20, version=11).done == 15
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):

@@ -152,6 +152,57 @@ fn a_bare_number_that_is_no_heading_stays_none() {
     assert!(items("mpu-8-K-sentence").is_none());
 }
 
+/// Rule 19 (recorded from hermes 2026-12-03): ESCO's 8-K wraps "... Item 2.02 and" / "Item 7.01,
+/// including Exhibit 99.1, shall not be deemed ..." and ABVC's the same; S&P Global's "Item 2.02
+/// and 7.01. Results", Virtu's "Item 2.02 results of operations" and TOP Financial's "Item 3.02,
+/// Unregistered Sales" are headings. (sections.py's test_an_8k_cross_reference_is_no_heading.)
+#[test]
+fn an_8k_cross_reference_is_no_heading() {
+    let cases: [(&str, &[&str]); 5] = [
+        ("esco-8-K-xref", &["2.02", "5.02", "7.01", "9.01"]),
+        ("abvc-8-K-xref", &["1.01", "1.02", "2.03", "3.02", "5.07", "7.01", "9.01"]),
+        ("spgi-8-K-combined", &["2.02", "9.01"]),
+        ("virt-8-K-lower-title", &["2.02", "8.01", "9.01"]),
+        ("top-8-K-comma-title", &["3.02", "7.01", "9.01"]),
+    ];
+    for (name, want) in cases {
+        let s = items(name).unwrap();
+        assert_eq!(keys(&s), want, "{name}");
+        for x in &s {
+            assert!(!x.text.starts_with("Item 7.01,"), "{name}");
+            assert!(!x.text.starts_with("Item 7.01 of"), "{name}");
+        }
+    }
+}
+
+/// An 8-K of these lines, each followed by a paragraph: its section keys.
+fn eight_k_keys(lines: &[&str]) -> Vec<String> {
+    let body = "Text. ".repeat(20);
+    let text: Vec<&str> = lines.iter().flat_map(|l| [*l, body.as_str()]).collect();
+    let s = find_sections(&text.join("\n"), "8-K").unwrap();
+    s.into_iter().map(|x| x.key).collect()
+}
+
+/// sections.py's test_rule_19_cases.
+#[test]
+fn rule_19_cases() {
+    let lines = [
+        "Item 2.02 Results of Operations",
+        "Item 2.02 of this Current Report is",
+        "Item 9.01 Financial Statements",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["2.02", "9.01"]);
+    let lines = ["Item 7.01, including Exhibit 99.1, shall not", "Item 8.01 Other Events"];
+    assert_eq!(eight_k_keys(&lines), ["8.01"]);
+    let lines = ["Item 2.02 and Item 7.01 of this report", "Item 8.01 other events"];
+    assert_eq!(eight_k_keys(&lines), ["8.01"]);
+    let lines = ["Item 5.05 amendment to the code", "Item 1A of our Annual Report"];
+    assert_eq!(eight_k_keys(&lines), ["5.05"]);
+    // none left: rule 16 reads the bare number
+    let lines = ["Item 1.01 above is incorporated", "2.03 Creation of a Direct Obligation"];
+    assert_eq!(eight_k_keys(&lines), ["2.03"]);
+}
+
 #[test]
 fn rule_16_only_without_an_item_heading() {
     let text = [

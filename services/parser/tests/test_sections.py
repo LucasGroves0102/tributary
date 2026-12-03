@@ -107,6 +107,42 @@ def test_a_bare_number_that_is_no_heading_stays_none(name):
         parse(items(name), "8-K")
 
 
+@pytest.mark.parametrize(("name", "keys"), [
+    # rule 19 (recorded from hermes 2026-12-03): a sentence wrapped onto a line "Item 7.01, ..."
+    ("esco-8-K-xref", ["2.02", "5.02", "7.01", "9.01"]),
+    ("abvc-8-K-xref", ["1.01", "1.02", "2.03", "3.02", "5.07", "7.01", "9.01"]),
+    # headings that stay: combined without a second "Item", a lower-case title, a comma first
+    ("spgi-8-K-combined", ["2.02", "9.01"]),
+    ("virt-8-K-lower-title", ["2.02", "8.01", "9.01"]),
+    ("top-8-K-comma-title", ["3.02", "7.01", "9.01"]),
+])
+def test_an_8k_cross_reference_is_no_heading(name, keys):
+    """ESCO's 8-K 0001104659-26-130152 wraps "... furnished pursuant to Item 2.02 and" / "Item
+    7.01, including Exhibit 99.1, shall not be deemed ...": rule 3 read that line as a contents
+    repeat, so the 8-K was one 7.01 section from it; ABVC's 0001213900-26-114729 kept 7.01 and
+    9.01 only. S&P Global's "Item 2.02 and 7.01. Results", Virtu's "Item 2.02 results of
+    operations" and TOP Financial's "Item 3.02, Unregistered Sales" are headings."""
+    sections = parse(items(name), "8-K")
+    assert [s.key for s in sections] == keys
+    assert all(not s.text.startswith(("Item 7.01,", "Item 7.01 of")) for s in sections)
+
+
+def test_rule_19_cases():
+    body = "Text. " * 20
+    def keys(*lines: str) -> list[str]:
+        return [s.key for s in find_sections("\n".join(x for line in lines for x in (line, body)),
+                                             "8-K")]
+    assert keys("Item 2.02 Results of Operations", "Item 2.02 of this Current Report is",
+                "Item 9.01 Financial Statements") == ["2.02", "9.01"]
+    assert keys("Item 7.01, including Exhibit 99.1, shall not", "Item 8.01 Other Events") == [
+        "8.01"]
+    assert keys("Item 2.02 and Item 7.01 of this report", "Item 8.01 other events") == ["8.01"]
+    assert keys("Item 5.05 amendment to the code", "Item 1A of our Annual Report") == ["5.05"]
+    # none left: rule 16 reads the bare number
+    assert keys("Item 1.01 above is incorporated", "2.03 Creation of a Direct Obligation") == [
+        "2.03"]
+
+
 def test_rule_16_only_without_an_item_heading():
     text = "\n".join(["Item 2.02 Results of Operations", "Revenue grew. " * 5,
                       "5.02 Departure of Directors", "A director left. " * 5])

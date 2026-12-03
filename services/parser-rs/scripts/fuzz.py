@@ -92,6 +92,13 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "\nItems 1 and 2. Business\n", "\nITEMS 1 & 2\nBUSINESS\n", "\nItems 1, 2 Risk\n",
         "\nItems 1and 2 Business\n", "\nItems 1A and 1B Risk\n", "\nİtems 2 AND 3. Management\n",
         "\nItems 10, 11 and 12 of\n", "\nItems 1 \u212and 2 Business\n", "\nItems 1 & 2.02 x\n",
+        # rule 19: 8-K cross-references, combined items, lower-case titles (and traps)
+        "\nItem 7.01, including\n", "\nItem 2.02 and 7.01. Results\n", "\nItem 2.02 result of\n",
+        "\nItem 2.02 and Item 7.01 of\n", "\nItem 2.02 results\n", "\nItem 3.02, Unregistered\n",
+        "\nItem 1A of our\n", "\nItem 5.05 amendment\n", "\nItem 8.01 & Item\u017f 9.01; other\n",
+        "\nItem 2.02 ANDitems:7.0\u0661 of\n", "\nItem 7.01 \u00e9xhibit\n", "\n2.02 of this\n",
+        "\nItem 7.01 ,; regulations\n", "\nItem 6.07 changes\n", "\nItem 9.01 and\n",
+        "\nItem 4.02 non-reliance\n",
         # rule 11: table fragments (rows, cells, spans, head rows, nesting, spacer cells)
         "<table><tr><td>Revenue</td><td>$</td><td>1,234</td></tr><tr><td> </td></tr>",
         "<tr><td>a</td><td colspan=2> b  c </td></tr>", "<tr><th>x</th><th></th></tr>",

@@ -12,7 +12,8 @@ use crate::pystr::{
 };
 
 pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "Item " (rule
-// 16), a backward cross-reference Part heading skipped (rule 4), no repeat for an item's own next
+// 16), 8-K cross-references read as none (rule 19), a backward cross-reference Part heading
+// skipped (rule 4), no repeat for an item's own next
 // heading and a 10-Q's Part-less contents items as Part I (rule 3), a 10-K's statements headed
 // "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2")
 // read (rule 18); 9: printed facts beside the text
@@ -132,6 +133,9 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         return whole(text, form); // rule 13
     }
     let mut headings = headings(text);
+    if form.starts_with("8-K") {
+        headings.retain(|h| !xref_8k(h)); // rule 19
+    }
     if form.starts_with("10-K") || form.starts_with("10-Q") {
         let unread = unread_headings(text, form); // rule 18
         if !unread.is_empty() {
@@ -143,7 +147,8 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         headings = without_statements_item_1(headings); // rule 17
     }
     if form.starts_with("8-K") && headings.iter().all(|h| h.item.is_none()) {
-        let items = items_8k(text); // rule 16
+        let mut items = items_8k(text); // rule 16
+        items.retain(|h| !xref_8k(h)); // rule 19
         if !items.is_empty() {
             headings.extend(items);
             headings.sort_by_key(|h| h.start);
@@ -893,6 +898,92 @@ fn items_8k(text: &str) -> Vec<Heading> {
     out
 }
 
+/// Rule 19: the first word of each 8-K item's title (Form 8-K): `FIRST_WORDS_8K` in sections.py.
+const FIRST_WORDS_8K: [(&str, &str); 34] = [
+    ("1.01", "entry"),
+    ("1.02", "termination"),
+    ("1.03", "bankruptcy"),
+    ("1.04", "mine"),
+    ("1.05", "material"),
+    ("2.01", "completion"),
+    ("2.02", "results"),
+    ("2.03", "creation"),
+    ("2.04", "triggering"),
+    ("2.05", "costs"),
+    ("2.06", "material"),
+    ("3.01", "notice"),
+    ("3.02", "unregistered"),
+    ("3.03", "material"),
+    ("4.01", "changes"),
+    ("4.02", "non"),
+    ("5.01", "changes"),
+    ("5.02", "departure"),
+    ("5.03", "amendments"),
+    ("5.04", "temporary"),
+    ("5.05", "amendments"),
+    ("5.06", "change"),
+    ("5.07", "submission"),
+    ("5.08", "shareholder"),
+    ("6.01", "abs"),
+    ("6.02", "change"),
+    ("6.03", "change"),
+    ("6.04", "failure"),
+    ("6.05", "securities"),
+    ("6.06", "static"),
+    ("6.10", "alternative"),
+    ("7.01", "regulation"),
+    ("8.01", "other"),
+    ("9.01", "financial"),
+];
+
+/// Rule 19: an 8-K Item heading that is a sentence's cross-reference ("Item 7.01, including
+/// Exhibit 99.1, shall not be deemed", "Item 2.05 of this Current Report").
+fn xref_8k(h: &Heading) -> bool {
+    let Some(item) = h.item.as_deref() else {
+        return false;
+    };
+    let mut rest = h.inline_title.as_str();
+    if let Some(n) = combined_8k(rest) {
+        rest = &rest[n..];
+    }
+    let rest = rest.trim_start_matches([',', ';', ' ']);
+    if !rest.starts_with(|c: char| c.is_ascii_lowercase()) {
+        return false;
+    }
+    let word: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let word = word.strip_suffix('s').unwrap_or(&word);
+    match FIRST_WORDS_8K.iter().find(|&&(i, _)| i == item) {
+        Some(&(_, title)) => word != title.strip_suffix('s').unwrap_or(title),
+        None => true,
+    }
+}
+
+/// Rule 19: `(?:and|&)\s*(?:items?\s*[.:]?\s*)?\d{1,2}\.\d{2}(?!\d)[ .:\-–—]*`, IGNORECASE, at
+/// the start of `s`: the byte offset after it.
+fn combined_8k(s: &str) -> Option<usize> {
+    let t = match s.strip_prefix('&') {
+        Some(t) => t,
+        None => strip_folded(s, "and")?,
+    };
+    let t = t.trim_start_matches(is_space);
+    let t = match item_word(t) {
+        Some(n) if decimal_item(&t[n..]).is_some() => &t[n..],
+        _ => t,
+    };
+    let t = &t[decimal_item(t)?..];
+    let t = t.trim_start_matches(separator);
+    Some(s.len() - t.len())
+}
+
+/// One of " .:-–—", what rule 2 skips after a number.
+fn separator(c: char) -> bool {
+    matches!(c, ' ' | '.' | ':' | '-' | '\u{2013}' | '\u{2014}')
+}
+
 /// Rule 16's item numbers.
 const ITEMS_8K: [&str; 37] = [
     "1.01", "1.02", "1.03", "1.04", "1.05", "2.01", "2.02", "2.03", "2.04", "2.05", "2.06", "3.01",
@@ -1076,6 +1167,11 @@ fn roman(s: &str) -> Option<usize> {
 /// `\d{1,2}\.\d{2}(?!\d)|\d{1,2}[a-z]?\b`: the item number's length in bytes. A decimal item ends
 /// before anything but a digit, so "7.01Regulation" is 7.01 (rule 2).
 fn item_number(s: &str) -> Option<usize> {
+    decimal_item(s).or_else(|| number_letter(s))
+}
+
+/// `\d{1,2}\.\d{2}(?!\d)`: the item number's length in bytes.
+fn decimal_item(s: &str) -> Option<usize> {
     let a = Ahead::new(s);
     let digits = (0..2).take_while(|&n| a.is(n, is_decimal)).count();
     for d in (1..=digits).rev() {
@@ -1087,7 +1183,7 @@ fn item_number(s: &str) -> Option<usize> {
             return Some(a.offset(d + 3));
         }
     }
-    number_letter(s)
+    None
 }
 
 /// `\d{1,2}[a-z]?\b`, IGNORECASE: the number's length in bytes.

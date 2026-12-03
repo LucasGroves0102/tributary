@@ -146,6 +146,13 @@ and 2."), each kept when `titled` (rule 9's titles' first words); `number_letter
 `item_number`'s `\d{1,2}[a-z]?\b`, shared. Tests on California Resources' and Emerson's recorded
 10-Qs; `fuzz.py` has its tokens.
 
+Rule 19 (2026-12-03, version 10 still): `xref_8k` drops an 8-K's Item heading whose same-line text,
+after `combined_8k` ("and Item 7.01.") and any ", ; ", starts lower-case with a word that is not
+its item's title's first word (`FIRST_WORDS_8K`), from `headings` before rule 3 and from
+`items_8k`; `decimal_item` is `item_number`'s `\d{1,2}\.\d{2}(?!\d)`, shared. Tests on the recorded
+8-Ks in `fixtures/items/` (ESCO, ABVC, and S&P Global's, Virtu's and TOP Financial's headings that
+stay); `fuzz.py` has its tokens.
+
 Rules 12b and 10d for hard-wrapped 20-Fs (2026-12-03, version 10 still): `heading_3d` joins up to
 three more lines of at most `JOINED_3D` (20) characters, `wanted_titles` reads `TITLES_20F`
 (item, wording) pairs, the same list as sections.py and migration 185's scope. Tests on Tian'an
