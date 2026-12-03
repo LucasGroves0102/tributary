@@ -413,6 +413,93 @@ fn a_page_header_naming_the_items_part_ends_no_item() {
     );
 }
 
+/// Rule 21 (sections.py's test_an_item_after_a_part_headings_numeral_is_read).
+#[test]
+fn an_item_after_a_part_headings_numeral_is_read() {
+    let sections = contents("expe-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let measured = (
+        statements.char_start,
+        statements.text.chars().count(),
+        mdna.char_start,
+        mdna.text.chars().count(),
+    );
+    assert_eq!(measured, (3961, 66614, 70576, 54438));
+    let start = "Item 1. Consolidated Financial Statements\nEXPEDIA GROUP";
+    assert!(statements.text.starts_with(start));
+    let text = [
+        "PART I - FINANCIAL INFORMATION",
+        "Item 1. Financial Statements",
+        "Item 2. MD&A",
+        "PART II - OTHER INFORMATION",
+        "Item 1A. Risk Factors",
+        "PART I - ITEM 1. FINANCIAL STATEMENTS",
+        &"Revenue. ".repeat(20),
+        &"Part I, Item 1A of our Annual Report describes risks. ".repeat(3),
+        "Part I. Item 2. Management's Discussion",
+        &"We grew. ".repeat(20),
+        "PART II - ITEM 1A. RISK FACTORS",
+        &"Risks. ".repeat(20),
+        "Part II. Item 1.01 Entry into an agreement",
+        &"More. ".repeat(5),
+    ]
+    .join("\n");
+    let synthetic = find_sections(&text, "10-Q").unwrap();
+    let found: Vec<(&str, &str)> = synthetic
+        .iter()
+        .map(|s| (s.key.as_str(), s.title.as_str()))
+        .collect();
+    let want = [
+        ("I-1", "FINANCIAL STATEMENTS"),
+        ("I-2", "Management's Discussion"),
+        ("II-1A", "RISK FACTORS"),
+    ];
+    assert_eq!(found, want);
+    // with a table of contents found nothing changes
+    let text = [
+        "Part I - Item 1. Financial Statements",
+        "Part II - Item 6. Exhibits",
+        "Item 1. Financial Statements",
+        "Item 6. Exhibits",
+        "Item 1. Financial Statements",
+        &"Revenue. ".repeat(20),
+        "Item 6. Exhibits",
+        &"Exhibit. ".repeat(20),
+    ]
+    .join("\n");
+    let amended = find_sections(&text, "10-Q/A").unwrap();
+    let found: Vec<(&str, usize)> = amended
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start))
+        .collect();
+    assert_eq!(found, [("I-1", 111), ("I-6", 321)]);
+    // nor without a capital: an index entry or a page header
+    let text = [
+        "PART I - ITEM 1. FINANCIAL STATEMENTS",
+        &"Revenue. ".repeat(20),
+        "Part I Item 1A and 1B",
+        &"More revenue. ".repeat(20),
+        "Part II Item 5",
+        "EXHIBITS",
+        &"Text. ".repeat(20),
+        "Part II. Item 7. 1",
+        &"Page. ".repeat(20),
+    ]
+    .join("\n");
+    let untitled = find_sections(&text, "10-Q").unwrap();
+    let found: Vec<(&str, usize, usize)> = untitled
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("I-1", 9, 522)]);
+    let statements = &untitled[0].text;
+    assert!(statements.contains("Part I Item 1A and 1B\nMore revenue."));
+}
+
 /// Rule 20 (sections.py's test_a_part_line_that_reads_as_a_sentence_is_no_heading).
 #[test]
 fn a_part_line_that_reads_as_a_sentence_is_no_heading() {

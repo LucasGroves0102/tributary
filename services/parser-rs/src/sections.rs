@@ -15,7 +15,8 @@ pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "It
 // cross-references read as none (rule 19), a backward cross-reference Part heading skipped (rule
 // 4), no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and no
 // 8-K contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings run
-// into their title or combined ("Items 1 and 2") read (rule 18); 9: printed facts beside the text
+// into their title or combined ("Items 1 and 2") read (rule 18), an Item after a Part heading's
+// numeral read (rule 21); 9: printed facts beside the text
 // (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8:
 // 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule
 // 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule
@@ -148,6 +149,15 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
     }
     if form.starts_with("10-K") {
         headings = without_statements_item_1(headings); // rule 17
+    }
+    if (form.starts_with("10-K") || form.starts_with("10-Q"))
+        && contents_end(&headings, form) == 0
+    {
+        let items = part_line_items(text, &headings); // rule 21
+        if !items.is_empty() {
+            headings.extend(items);
+            headings.sort_by_key(|h| h.start);
+        }
     }
     if form.starts_with("8-K") && headings.iter().all(|h| h.item.is_none()) {
         let mut items = items_8k(text); // rule 16
@@ -789,6 +799,32 @@ fn unread_headings(text: &str, form: &str) -> Vec<Heading> {
         if titled(&h.title, &upper(item), titles) {
             out.push(h);
         }
+    }
+    out
+}
+
+/// Rule 21: "Part I. Item 1. Business" is Part I's heading and Item 1's (`_part_line_items`).
+fn part_line_items(text: &str, headings: &[Heading]) -> Vec<Heading> {
+    let mut out = Vec::new();
+    let mut idx = CharIndex::new(text);
+    for h in headings.iter().filter(|h| h.item.is_none() && !h.xref) {
+        let Some(m) = match_heading(&text[h.start..]) else {
+            continue;
+        };
+        let start = h.start + m.end - m.rest.len();
+        let Some(i) = match_heading(&text[start..]) else {
+            continue;
+        };
+        let Number::Item(item) = i.number else {
+            continue;
+        };
+        if item.contains('.') || !i.rest.starts_with(|c: char| c.is_ascii_uppercase()) {
+            continue;
+        }
+        let cstart = idx.at(start);
+        let end = start + i.end;
+        let heading = item_heading(text, (start, cstart, end), item, i.rest, false);
+        out.push(heading);
     }
     out
 }

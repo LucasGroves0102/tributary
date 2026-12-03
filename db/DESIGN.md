@@ -1770,6 +1770,20 @@ rule-20 change of the samples. Together 3,327 documents (9.9 GB of HTML; selecti
 27,000 in all, 9 hours; their section rows rewritten (755M characters, about 1.7 GB) and at most
 the 114M characters they now leave between sections gained (0.25 GB).
 
+The third re-survey (2026-12-03) found Expedia's 10-Ks and 10-Qs read as their contents' lines:
+every body item is headed "Part I. Item 1. Consolidated Financial Statements", which rule 2 reads
+as a Part heading only, so rule 3 found no repeat and the contents lines were the sections (1,069
+of a 10-Q's 130,851 characters). Rule 21: when rule 3 finds no table of contents, such a line is
+the Item's heading too if its title starts with a capital (not an index entry, "Part II Item 5" or
+"Part II. Item 7. 1", nor a page header, "Part I Item 1A and 1B"). No stored section can show a
+document's text in no section, so the printed facts are the ruler: (k) a 10-K or 10-Q whose
+sections hold under 20,000 characters while more than half its printed facts (at least 50, dei
+aside) lie in none, 2,219 documents (4.6 GB of HTML, selection 20 s) with Expedia's 30; on 150 of
+them 3 change, all Expedia's, and on 620 others none. About 29,200 documents in all, 9.7 hours;
+Expedia's text gained (about 6.9M characters, 0.015 GB) and the scope's printed facts rewritten
+(0.03 GB). Documents without inline XBRL (before 2019) have no printed facts: a later unscoped
+version re-parses them.
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of

@@ -70,6 +70,13 @@
 --    (FirstBank, 0001057706-26-000007) keeps a cross-reference's span as Item 1. On 250 random
 --    10-Ks it changes one (a "Part III of this Annual Report" line no longer ends Item 5), on 470
 --    random 10-Qs none.
+-- 10. Rule 21 (the third re-survey): when rule 3 finds no table of contents in a 10-K or 10-Q, a
+--    Part line whose numeral is followed by an Item and a capitalised title ("Part I. Item 1.
+--    Consolidated Financial Statements") is that Item's heading too. Expedia heads every body
+--    item so: its contents' lines were the sections (1,069 of a 10-Q's 130,851 characters, 3,723
+--    of a 10-K's 388,093) and the rest was in no section, with no finding. On 500 random 10-Ks and
+--    10-Qs since 2024 and 120 with most printed facts in no section none changes; on 150 of (k)
+--    below 3 change, all Expedia's.
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
@@ -94,20 +101,23 @@
 -- between two Part I sections, or a 10-K between a Part-less section and the next of its item's
 -- Part (1,346); (i) and (j), rule 20: over 2,000 characters between two sections (2,211), a 10-Q
 -- whose II-3 or II-4 comes before its II-1 (381): together 3,327 (1,274 10-Ks, 2,053 10-Qs; 9.9
--- GB of HTML), their selection 14 s, with every changed document of the samples. About 27,000
--- documents: 9 hours at the catch-up's 3,000 an hour. Storage, against the parser hermes runs: 15%
--- of (c) change (9 of 40 10-Ks, +30,000 characters a scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped
--- 10-Q) and all of (d) (+40,000): about 140M characters of new section text, at hermes' 2.2 bytes a
--- character of sections, search passages and tables about 0.3 GB more, with about 1 GB of rows
--- rewritten (dead until autovacuum) for the ~1,500 that change and 0.17 GB of printed-facts rows
--- rewritten for every one; (e) and (f) move no text (titles, and section 3 split at its 3.D), so
--- about nothing more, but their 1.57G characters' rows rewritten, about 3.4 GB, and 0.05 GB of
--- printed facts; plus (a)'s 372 8-Ks' new sections (0.9 MB of text on the recorded copies) and
--- their search passages; (g) rewrites its 8-Ks' section rows (265M characters, about 0.6 GB) and
--- adds about 3,200 characters an 8-K that changes (the items rule 3 left out: about 31M characters,
--- 0.07 GB); (h)-(j) add at most the 114M characters their documents leave between sections (0.25
--- GB) and rewrite those documents' section rows (755M characters, about 1.7 GB, dead until
--- autovacuum).
+-- GB of HTML), their selection 14 s, with every changed document of the samples; (k), rule 21: a
+-- 10-K or 10-Q whose sections hold under 20,000 characters while more than half its printed facts
+-- (at least 50, dei aside) lie in none (2,219: 69 10-Ks; 4.6 GB of HTML; selection 20 s), with
+-- Expedia's 30 stored reports. About 29,200 documents: 9.7 hours at the catch-up's 3,000 an hour.
+-- Storage, against the parser hermes runs: 15% of (c) change (9 of 40 10-Ks, +30,000 characters a
+-- scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d) (+40,000): about 140M characters
+-- of new section text, at hermes' 2.2 bytes a character of sections, search passages and tables
+-- about 0.3 GB more, with about 1 GB of rows rewritten (dead until autovacuum) for the ~1,500 that
+-- change and 0.17 GB of printed-facts rows rewritten for every one; (e) and (f) move no text
+-- (titles, and section 3 split at its 3.D), so about nothing more, but their 1.57G characters' rows
+-- rewritten, about 3.4 GB, and 0.05 GB of printed facts; plus (a)'s 372 8-Ks' new sections (0.9 MB
+-- of text on the recorded copies) and their search passages; (g) rewrites its 8-Ks' section rows
+-- (265M characters, about 0.6 GB) and adds about 3,200 characters an 8-K that changes (the items
+-- rule 3 left out: about 31M characters, 0.07 GB); (h)-(j) add at most the 114M characters their
+-- documents leave between sections (0.25 GB) and rewrite those documents' section rows (755M
+-- characters, about 1.7 GB, dead until autovacuum); (k) adds Expedia's text (7 10-Ks and 23
+-- 10-Qs: about 6.9M characters, 0.015 GB) and rewrites its documents' printed facts (0.03 GB).
 -- An 8-K that still yields none is `failed` in ops.catchup_status (requested over a day ago, still
 -- behind), not `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd
@@ -276,6 +286,19 @@ LANGUAGE sql AS $$
         GROUP BY s.accession_no, s.parser
         HAVING min(s.char_start) FILTER (WHERE s.section_key IN ('II-3', 'II-4'))
                < min(s.char_start) FILTER (WHERE s.section_key IN ('II-1', 'II-1A', 'II-2'))
+        UNION
+        -- rule 21: a 10-K or 10-Q whose sections (exhibits aside) hold under 20,000 characters
+        -- while more than half its printed facts (at least 50, dei aside) lie in none
+        SELECT p.accession_no
+        FROM silver.printed_facts p
+        JOIN bronze.filing_documents d ON d.accession_no = p.accession_no
+        WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%')
+          AND (SELECT count(*) >= 50 AND count(*) FILTER (WHERE NOT f ? 'k') * 2 > count(*)
+               FROM jsonb_array_elements(p.facts) f
+               WHERE f->>'c' NOT LIKE 'dei:%')
+          AND coalesce((SELECT sum(s.char_end - s.char_start) FROM silver.filing_sections s
+                        WHERE s.accession_no = p.accession_no AND s.parser = p.parser
+                          AND s.section_key NOT LIKE 'EX-%'), 0) < 20000
     ), due AS MATERIALIZED (
         SELECT o.accession_no FROM old o
         WHERE o.version < 8 OR p_version > 10

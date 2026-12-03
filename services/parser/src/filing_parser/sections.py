@@ -253,6 +253,20 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    heading, and is dropped from rule 2's headings before rule 3. "Part II, Item 1A of this
    Quarterly Report" inside MD&A set Part II: MD&A ended there and Items 3 and 4 read II-3 and
    II-4 (the real ones lost to rule 5); "Part II of the SERENITY III study" ended a Business item.
+21. An Item after a Part heading's numeral (forms starting "10-K" or "10-Q"), only when rule 3
+   finds no table of contents in the headings rules 2, 20, 18 and 17 leave: a Part heading among
+   them, not a cross-reference, whose rest (rule 2's) starts with rule 2's Item number ("item",
+   whitespace, "<n>[letter]" at a word boundary; never "<n>.<nn>") followed on the line, after
+   any of " .:-–—", by an ASCII capital letter (A-Z), is also that Item's heading, starting at
+   the rest: its number, and the rest of the line its title. They join those headings in text
+   order; rule 3 and the rest then apply to all. Expedia's 10-Ks and 10-Qs head every body item
+   "Part I. Item 1. Consolidated Financial Statements": rule 2 read Part headings only, its
+   contents' lines were the sections (1,069 of a 10-Q's 130,851 characters) and the rest was in
+   no section. With a table of contents found nothing changes (an amendment's note listing "Part
+   I - Item 1. Financial Statements" among the items it restates would make a contents before
+   the real one), nor without a capital: a cross-reference index's entry ("Part II Item 5" then
+   the next entry's "EXHIBITS", Edison International's; "Part II. Item 7. 1", a page number,
+   Entergy's) or a running page header ("Part I Item 1A and 1B", Entergy's).
 """
 
 import re
@@ -266,7 +280,8 @@ from lxml import html
 # a Part line reading as a sentence dropped (rule 20), no repeat for an item's own next heading,
 # a 10-Q's Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements
 # headed "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and
-# 2") read (rule 18); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I
+# 2") read (rule 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts
+# beside the text (rule 14; the text is 8's), a 10-Q's Part I
 # items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings
 # dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
 # text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
@@ -790,6 +805,10 @@ def find_sections(text: str, form: str) -> list[Section]:
             headings = sorted(headings + unread, key=lambda h: h.start)
     if form.startswith("10-K"):
         headings = _without_statements_item_1(headings)  # rule 17
+    if form.startswith(("10-K", "10-Q")) and _contents_end(headings, form) == 0:
+        items = _part_line_items(text, headings)  # rule 21
+        if items:
+            headings = sorted(headings + items, key=lambda h: h.start)
     if form.startswith("20-F"):
         headings = [h for h in headings if not _sub_item_20f(h)]  # rule 12a
         if all(h.item is None for h in headings):
@@ -1080,6 +1099,26 @@ _COMBINED = re.compile(
     r"^items\s+(?P<item>\d{1,2}[a-z]?)\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b[ .:\-–—]*(?P<rest>.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
+
+
+# rule 21: an Item heading after a Part heading's numeral, on its line
+_PART_ITEM = re.compile(
+    r"item\s+(?P<item>\d{1,2}\.\d{2}(?!\d)|\d{1,2}[a-z]?\b)[ .:\-–—]*(?P<rest>.*)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _part_line_items(text: str, headings: list[_Heading]) -> list[_Heading]:
+    """Rule 21: "Part I. Item 1. Business" is Part I's heading and Item 1's."""
+    out = []
+    for h in headings:
+        if h.item is not None or h.xref:
+            continue
+        m = _HEADING.match(text, h.start)
+        i = _PART_ITEM.match(text, m.start("rest")) if m else None
+        if i and "." not in i.group("item") and "A" <= i.group("rest")[:1] <= "Z":
+            out.append(_item_heading(text, i, False))
+    return out
 
 
 def _titled(title: str, item: str, titles: dict[str, tuple[str, str]]) -> bool:

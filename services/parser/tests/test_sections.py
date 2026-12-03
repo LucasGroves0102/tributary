@@ -265,6 +265,49 @@ def test_a_page_header_naming_the_items_part_ends_no_item():
     assert statements.text.startswith("Item 1.\nFinancial Statements\nPART I. FINANCIAL")
 
 
+def test_an_item_after_a_part_headings_numeral_is_read():
+    """Expedia's 10-Q (0001324424-26-000062) heads every body item "Part I. Item 1. Consolidated
+    Financial Statements": rule 2 read Part headings only, its contents' lines were the sections
+    and 126,898 of its 130,851 characters were in no section (its 10-Ks and 10-Qs since 2024).
+    Rule 21 reads the Item after the Part heading's numeral (version 10)."""
+    sections = contents_fixture("expe-10-Q", "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-3", "I-4", "II-1", "II-1A", "II-2",
+                                         "II-5", "II-6"]
+    statements, mdna = sections[0], sections[1]
+    assert (statements.char_start, len(statements.text), mdna.char_start, len(mdna.text)) == (
+        3961, 66614, 70576, 54438)
+    assert statements.text.startswith("Item 1. Consolidated Financial Statements\nEXPEDIA GROUP")
+    text = "\n".join([
+        "PART I - FINANCIAL INFORMATION", "Item 1. Financial Statements", "Item 2. MD&A",
+        "PART II - OTHER INFORMATION", "Item 1A. Risk Factors",
+        "PART I - ITEM 1. FINANCIAL STATEMENTS", "Revenue. " * 20,
+        "Part I, Item 1A of our Annual Report describes risks. " * 3,  # a cross-reference
+        "Part I. Item 2. Management's Discussion", "We grew. " * 20,
+        "PART II - ITEM 1A. RISK FACTORS", "Risks. " * 20,
+        "Part II. Item 1.01 Entry into an agreement", "More. " * 5,  # never an 8-K's number
+    ])
+    assert [(s.key, s.title) for s in find_sections(text, "10-Q")] == [
+        ("I-1", "FINANCIAL STATEMENTS"), ("I-2", "Management's Discussion"),
+        ("II-1A", "RISK FACTORS")]
+    # with a table of contents found nothing changes: an amendment's note listing the items it
+    # restates (0002013745-25-000019) would make a contents before the real one
+    text = "\n".join([
+        "Part I - Item 1. Financial Statements", "Part II - Item 6. Exhibits",  # the note
+        "Item 1. Financial Statements", "Item 6. Exhibits",  # contents
+        "Item 1. Financial Statements", "Revenue. " * 20, "Item 6. Exhibits", "Exhibit. " * 20])
+    assert [(s.key, s.char_start) for s in find_sections(text, "10-Q/A")] == [
+        ("I-1", 111), ("I-6", 321)]
+    # nor without a capital: an index entry (Edison International's "Part II Item 5" then
+    # "EXHIBITS"; Entergy's "Part II. Item 7. 1") or a page header (Entergy's "and 1B")
+    text = "\n".join([
+        "PART I - ITEM 1. FINANCIAL STATEMENTS", "Revenue. " * 20, "Part I Item 1A and 1B",
+        "More revenue. " * 20, "Part II Item 5", "EXHIBITS", "Text. " * 20, "Part II. Item 7. 1",
+        "Page. " * 20])
+    sections = find_sections(text, "10-Q")
+    assert [(s.key, s.char_start, s.char_end) for s in sections] == [("I-1", 9, 522)]
+    assert "Part I Item 1A and 1B\nMore revenue." in sections[0].text
+
+
 def test_a_later_part_heading_still_ends_the_items_before_any_part():
     text = "\n".join([
         "Item 1. Business", "Item 7. MD&A",  # contents

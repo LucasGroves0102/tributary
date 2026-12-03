@@ -11,6 +11,7 @@ import pytest
 from filing_parser import catchup, index
 
 psycopg = pytest.importorskip("psycopg")
+Jsonb = pytest.importorskip("psycopg.types.json").Jsonb
 DSN = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
 
@@ -220,6 +221,40 @@ def test_version_10_requeues_items_a_running_part_header_cut(conn):
     r = catchup.parser(conn, per_run=20, version=10)
     assert (r.done, r.behind) == (2, 0)
     assert set(targets(conn)) == {"cut-k", "cut-q"}
+
+
+def test_version_10_requeues_documents_a_part_line_item_left_in_no_section(conn):
+    """Migration 185 (k), rule 21: a 10-K or 10-Q whose sections hold under 20,000 characters while
+    more than half its printed facts (at least 50, dei aside) lie in none is due (Expedia's 10-Q
+    0001324424-26-000062: 1,069 characters in sections, its statements' facts in none); one with
+    half its facts in a section, one with under 50, one whose sections hold 20,000 characters and
+    an 8-K are not."""
+    outside = [{"a": i, "b": i + 1, "c": "us-gaap:Revenues"} for i in range(60)]
+    inside = [dict(f, k="I-1") for f in outside]
+    dei = [{"a": i, "b": i + 1, "c": "dei:EntityCommonStockSharesOutstanding", "k": "I-1"}
+           for i in range(80)]
+    for acc, form, key, end, facts in (
+            ("expe-q", "10-Q", "I-1", 1069, outside + dei),
+            ("half-q", "10-Q", "I-1", 1069, inside + outside),
+            ("few-q", "10-Q", "I-1", 1069, outside[:49]),
+            ("long-k", "10-K", "1", 20000, outside),
+            ("eight-k", "8-K", "2.02", 1069, outside)):
+        conn.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
+            " '2026-02-01', 'd.htm', %s, '\\x00', 'x', 1, '2026-01-01')",
+            (acc, CO, form, f"https://e/{acc}"))
+        conn.execute(
+            "INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
+            " parser_version, part, item, title, text, char_start, char_end) VALUES (%s, %s,"
+            " 'rust', 'rust-9', NULL, %s, 'Results', %s, 0, %s)",
+            (acc, key, key.removeprefix("I-"), TEXT, end))
+        conn.execute(
+            "INSERT INTO silver.printed_facts (accession_no, parser, parser_version, facts)"
+            " VALUES (%s, 'rust', 'rust-9', %s)", (acc, Jsonb(facts)))
+    r = catchup.parser(conn, per_run=20, version=10)
+    assert (r.done, r.behind) == (1, 0)
+    assert set(targets(conn)) == {"expe-q"}
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):
