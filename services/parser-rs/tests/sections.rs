@@ -160,7 +160,10 @@ fn a_bare_number_that_is_no_heading_stays_none() {
 fn an_8k_cross_reference_is_no_heading() {
     let cases: [(&str, &[&str]); 5] = [
         ("esco-8-K-xref", &["2.02", "5.02", "7.01", "9.01"]),
-        ("abvc-8-K-xref", &["1.01", "1.02", "2.03", "3.02", "5.07", "7.01", "9.01"]),
+        (
+            "abvc-8-K-xref",
+            &["1.01", "1.02", "2.03", "3.02", "5.07", "7.01", "9.01"],
+        ),
         ("spgi-8-K-combined", &["2.02", "9.01"]),
         ("virt-8-K-lower-title", &["2.02", "8.01", "9.01"]),
         ("top-8-K-comma-title", &["3.02", "7.01", "9.01"]),
@@ -181,11 +184,21 @@ fn an_8k_cross_reference_is_no_heading() {
 /// 5.03 of this Current Report". (sections.py's test_an_8k_has_no_table_of_contents.)
 #[test]
 fn an_8k_has_no_table_of_contents() {
-    let kvue = ["1.02", "2.01", "3.01", "3.03", "5.01", "5.02", "5.03", "8.01", "9.01"];
+    let kvue = [
+        "1.02", "2.01", "3.01", "3.03", "5.01", "5.02", "5.03", "8.01", "9.01",
+    ];
     let cases: [(&str, &[&str]); 4] = [
         ("onct-8-K-see-item", &["1.01", "2.03", "3.02", "9.01"]),
-        ("tmgi-8-K-repeat", &["1.01", "3.02", "3.03", "5.01", "5.02", "5.03", "9.01"]),
-        ("kplt-8-K-label", &["1.01", "2.01", "2.03", "3.02", "5.01", "5.02", "8.01", "9.01"]),
+        (
+            "tmgi-8-K-repeat",
+            &["1.01", "3.02", "3.03", "5.01", "5.02", "5.03", "9.01"],
+        ),
+        (
+            "kplt-8-K-label",
+            &[
+                "1.01", "2.01", "2.03", "3.02", "5.01", "5.02", "8.01", "9.01",
+            ],
+        ),
         ("kvue-8-K-item-list", &kvue),
     ];
     for (name, want) in cases {
@@ -219,14 +232,26 @@ fn rule_19_cases() {
         "Item 9.01 Financial Statements",
     ];
     assert_eq!(eight_k_keys(&lines), ["2.02", "9.01"]);
-    let lines = ["Item 7.01, including Exhibit 99.1, shall not", "Item 8.01 Other Events"];
+    let lines = [
+        "Item 7.01, including Exhibit 99.1, shall not",
+        "Item 8.01 Other Events",
+    ];
     assert_eq!(eight_k_keys(&lines), ["8.01"]);
-    let lines = ["Item 2.02 and Item 7.01 of this report", "Item 8.01 other events"];
+    let lines = [
+        "Item 2.02 and Item 7.01 of this report",
+        "Item 8.01 other events",
+    ];
     assert_eq!(eight_k_keys(&lines), ["8.01"]);
-    let lines = ["Item 5.05 amendment to the code", "Item 1A of our Annual Report"];
+    let lines = [
+        "Item 5.05 amendment to the code",
+        "Item 1A of our Annual Report",
+    ];
     assert_eq!(eight_k_keys(&lines), ["5.05"]);
     // none left: rule 16 reads the bare number
-    let lines = ["Item 1.01 above is incorporated", "2.03 Creation of a Direct Obligation"];
+    let lines = [
+        "Item 1.01 above is incorporated",
+        "2.03 Creation of a Direct Obligation",
+    ];
     assert_eq!(eight_k_keys(&lines), ["2.03"]);
     // a list of items, a label, a parenthesis
     let lines = [
@@ -237,7 +262,10 @@ fn rule_19_cases() {
         "Item 9.01(d) Exhibits",
     ];
     assert_eq!(eight_k_keys(&lines), ["2.01", "9.01"]);
-    let lines = ["Item 2.02 and Item 7.01. Results", "Item 8.01; 9.01 other events"];
+    let lines = [
+        "Item 2.02 and Item 7.01. Results",
+        "Item 8.01; 9.01 other events",
+    ];
     assert_eq!(eight_k_keys(&lines), ["2.02", "8.01"]);
 }
 
