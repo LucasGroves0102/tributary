@@ -8,7 +8,8 @@ with their real SICs, once for the module.
 - A figure ranks after the others of its period when its own filing gives a part of it more than
   5 times larger: McDonald's DepreciationDepletionAndAmortization (111M a quarter, beside its cash
   flow statement's DepreciationAndAmortization 565M), Hooker's CostOfRevenue (4,269,000 beside
-  CostOfGoodsAndServicesSold 43,151,000).
+  CostOfGoodsAndServicesSold 43,151,000), Johnson & Johnson's total of cash and restricted cash
+  with its disposal group (1,225M and 0 beside 21-25B); a total of zero beside a positive part too.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -25,11 +26,13 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 
 HERE = Path(__file__).parent / "fixtures" / "picks"
 QUETTA, SMARTKEM, MCD, HOOKER = "0001978528", "0001817760", "0000063908", "0001077688"
+JNJ = "0000200406"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (QUETTA, "Quetta Acquisition Corp", "6770", "1231"),
     (SMARTKEM, "SmartKem, Inc.", "3674", "1231"),
     (MCD, "MCDONALDS CORP", "5812", "1231"),
     (HOOKER, "HOOKER FURNISHINGS Corp", "2510", "0131"),
+    (JNJ, "JOHNSON & JOHNSON", "2834", "0103"),
 ]
 
 
@@ -112,3 +115,18 @@ def test_a_cost_of_revenue_a_tenth_of_its_part_gives_way(gold):
     CostOfGoodsAndServicesSold 43,151,000."""
     q = quarter(gold, HOOKER, "cost_of_revenue", "2026-08-02")
     assert (q["value"], q["source_tag"]) == (43_151_000, "us-gaap:CostOfGoodsAndServicesSold")
+
+
+def test_a_total_with_the_disposal_group_below_the_total_without_it_gives_way(gold):
+    """Johnson & Johnson's Q2 2024 10-Q (0000200406-24-000075) tags 2023-07-02's cash, equivalents
+    and restricted cash including its disposal group 1,225M, beside 21,183M without it."""
+    q = quarter(gold, JNJ, "cash_and_restricted_cash", "2023-07-02")
+    assert q["value"] == 21_183_000_000
+
+
+def test_a_total_of_zero_beside_a_positive_part_gives_way(gold):
+    """Its Q1 2024 10-Q (0000200406-24-000049) tags the same total 0 for 2024-03-31, beside
+    25,473M: gold read 0."""
+    q = quarter(gold, JNJ, "cash_and_restricted_cash", "2024-03-31")
+    assert (q["value"], q["source_tag"]) == (
+        25_473_000_000, "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")

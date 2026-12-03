@@ -139,8 +139,8 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    day: McDonald's and Nutanix's share counts without their scale, NVIDIA's and Netflix's EPS growth
    across a split, Spectral Capital and Fitness Champs where no scale applies);
    [`test_gold_picks.py`](test_gold_picks.py) for 177 (`fixtures/picks/`: Quetta's and SmartKem's
-   own 10-Qs over their merger statements, McDonald's D&A and Hooker's cost of revenue over a
-   sub-line tagged as the whole).
+   own 10-Qs over their merger statements, McDonald's D&A, Hooker's cost of revenue and Johnson &
+   Johnson's cash over a sub-line or a zero tagged as the whole).
 
 ## Reference set
 

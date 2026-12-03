@@ -26,20 +26,27 @@
 --    Sold 43,151,000; Bunker Hill's InterestExpense 304 beside InterestExpenseDebt 2,293,643. 064
 --    already did this for revenue alone. ops.check_financials found it as tag_disagreement's
 --    total_below_part: 1,945 findings at 501 companies, one per company, metric and period end
---    (D&A 650, interest 199, receivables 402, cost of revenue 242, cash 197).
+--    (D&A 650, interest 199, receivables 402, cost of revenue 242, cash 197). A total of zero or
+--    less beside a positive part counts too (no metric with parts is ever negative): Johnson &
+--    Johnson's 10-Qs tag cash with restricted cash including its disposal group 0 at 6 period ends
+--    after the Kenvue separation, beside 19.7-25.5B, and gold read 0; SPACs tag cash and
+--    equivalents 0 beside Cash. In gold, 420 figures at 126 companies (195 since 2025).
 -- 3. gold.rules_version() 177. The gold and known catch-ups pause again: one rebuild for 172, 176
 --    and 177, on the owner's word.
 --
 -- Checked on hermes, the new body run inline beside 172's (both over 176's usable_facts; read-only):
 -- all 68 companies with a merger statement's facts: 18 change, 125 quarters now read the company's
 -- own report (or a Q4 derived from it), and 10 at 2 SPACs read nothing (above); every other figure
--- that cited a merger statement still does. 28 companies (8 citing a merger statement, 8 with a
--- total_below_part finding since 2025, 12 at random) change at 14, only where a merger statement or
--- a part is (53 quarters). 21 large companies (Apple, Microsoft, JPMorgan, Exxon, Chevron, Walmart,
--- Bank of America, Berkshire, Alphabet, Amazon, Duke, Prologis, Kroger, Invesco, NVIDIA, Johnson &
--- Johnson, Procter & Gamble, Coca-Cola, PepsiCo, AT&T, Pfizer): only Johnson & Johnson's cash at 6
--- period ends (21,183M at 2023-07-02, not the 1,225M it tagged as the total with its disposal
--- group's) and 3 fiscal Q4s of R&D now derived. Each 7-company batch ran both bodies in 1-14 s.
+-- that cited a merger statement still does. All 149 companies with a total of zero or less beside a
+-- positive part in one filing: 136 change, 677 figures (420 from zero to the part; the rest a Q4
+-- or quarter derived from them, or the part rule's own sub-lines). 28 companies (8 citing a merger
+-- statement, 8 with a total_below_part finding since 2025, 12 at random) change at 14, only where a
+-- merger statement or a part is (53 quarters). 21 large companies (Apple, Microsoft, JPMorgan,
+-- Exxon, Chevron, Walmart, Bank of America, Berkshire, Alphabet, Amazon, Duke, Prologis, Kroger,
+-- Invesco, NVIDIA, Johnson & Johnson, Procter & Gamble, Coca-Cola, PepsiCo, AT&T, Pfizer): only
+-- Johnson & Johnson: cash with restricted cash at 12 period ends (6 the size of its disposal
+-- group's line, 21,183M at 2023-07-02 for 1,225M; 6 the zeros above), 5 fiscal Q4s of R&D. Each
+-- 7- to 10-company batch ran both bodies in 1-20 s.
 --
 -- Rebuild budget: 172's (its header). The owner's one unpause rebuilds 172, 176 and 177 together.
 --
@@ -379,14 +386,18 @@ LANGUAGE sql STABLE AS $$
              -- 177 (2): a figure under a fifth of a part of it (ops.tag_relations) that its own
              -- filing gives for the period is a sub-line tagged as the whole (McDonald's 10-Qs:
              -- DepreciationDepletionAndAmortization 111M beside the cash flow statement's
-             -- DepreciationAndAmortization 566M), unless the two are one figure in two scales
+             -- DepreciationAndAmortization 566M), unless the two are one figure in two scales;
+             -- a total of zero or less beside a positive part too (SPACs' 10-Qs: cash and
+             -- equivalents 0 beside Cash 971,702); every metric with parts is never negative
              EXISTS (SELECT 1
                      FROM ops.tag_relations r
                      CROSS JOIN LATERAL (SELECT (x.filing_values ->> r.other)::numeric AS part) p
                      WHERE r.metric = x.metric AND r.tag = x.tag AND r.relation = 'part'
-                       AND x.value > 0 AND p.part > 5 * x.value
-                       AND abs(p.part / x.value - 1000) > 5
-                       AND abs(p.part / x.value - 1000000) > 5000),
+                       AND p.part > 0 AND p.part > 5 * x.value
+                       AND CASE WHEN x.value > 0
+                                THEN abs(p.part / x.value - 1000) > 5
+                                     AND abs(p.part / x.value - 1000000) > 5000
+                                ELSE true END),
              x.merger_statement,  -- 177 (1): after any other filing's figure of another tag
              x.rank, x.filed DESC, x.accession_no DESC, x.cik  -- 077: rank, not priority
 $$;

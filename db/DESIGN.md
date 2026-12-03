@@ -1472,14 +1472,20 @@ Hooker's CostOfRevenue 4,269,000 beside CostOfGoodsAndServicesSold 43,151,000. 0
 figure last for revenue alone; now any metric's figure ranks after the others of its period when
 the same filing gives a part of it (`ops.tag_relations` 'part', 072) more than 5 times larger,
 unless the two are one figure in two scales (1,000 or 1,000,000 times, within 0.5%). The check
-already found these as `tag_disagreement`'s `total_below_part`: 1,945 findings at 501 companies.
+already found these as `tag_disagreement`'s `total_below_part`: 1,945 findings at 501 companies. A
+total of zero or less beside a positive part counts too, since no metric with parts is ever
+negative: Johnson & Johnson's 10-Qs tag cash with restricted cash including its disposal group 0
+at 6 period ends after the Kenvue separation, beside 19.7-25.5B, and gold read 0; SPACs tag cash
+and equivalents 0 beside Cash (420 such figures in gold, at 126 companies).
 
 Inline on hermes beside 172's body (both over 176's `usable_facts`): of the 68 companies with any
-merger statement's facts 18 change (125 quarters to the company's own report, 10 to nothing); of 28
-companies (8 citing a merger statement, 8 with a recent `total_below_part`, 12 at random) 14 change,
-53 quarters, each where a merger statement or a part is; of 21 large companies only Johnson &
-Johnson, whose cash at 6 period ends was the 1,225M it tagged as the total with its disposal group
-(21,183M at 2023-07-02); 7-company batches ran both bodies in 1-14 s. Rules version 177; the gold
-and known catch-ups stay paused: the owner's one unpause rebuilds 172's, 176's and 177's rules
-together, within 172's budget.
+merger statement's facts 18 change (125 quarters to the company's own report, 10 to nothing); of
+the 149 with a total of zero or less beside a positive part 136 change (677 figures, 420 from zero
+to the part, the rest quarters derived from them or sub-lines); of 28 companies (8 citing a merger
+statement, 8 with a recent `total_below_part`, 12 at random) 14 change, 53 quarters; of 21 large
+companies only Johnson & Johnson (cash with restricted cash at 12 period ends: 6 the size of its
+disposal group's line, 21,183M at 2023-07-02 for 1,225M, and 6 the zeros; 5 fiscal Q4s of R&D).
+Batches of 7-10 companies ran both bodies in 1-20 s. Rules version 177; the gold and known
+catch-ups stay paused: the owner's one unpause rebuilds 172's, 176's and 177's rules together,
+within 172's budget.
 Backout: `db/backout/picks_177.sql`.
