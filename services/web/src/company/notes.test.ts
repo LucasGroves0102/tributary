@@ -276,6 +276,36 @@ describe("ranked and grouped notes (M2)", () => {
   });
 });
 
+describe("203: the newest quarter, EPS pairs and gross profit", () => {
+  it("words the latest quarter against the two before it, either way", () => {
+    // Guided Therapeutics' shares outstanding at 2026-09-30: 98,188 after 96,537,000
+    const down = explain(note("outlier", { vs_neighbours: 0.0010171, rule: "scale", side: "before" }, { metric: "shares_outstanding", period_end: "2026-09-30" }));
+    expect(down.title).toBe("Shares outstanding: the latest quarter at another scale");
+    expect(down.text).toContain("about a thousandth of the two quarters before it");
+    // Geron's weighted shares: 672,293,000 after 670,696 and 669,375 (the two before slipped)
+    const up = explain(note("outlier", { vs_neighbours: 1002.38, rule: "scale", side: "before" }, { metric: "weighted_shares_basic", period_end: "2026-09-30" }));
+    expect(up.text).toContain("about a thousand times the two quarters before it");
+    expect(up.text).toContain("one side is a scale slip");
+  });
+  it("words an EPS pair from two filings and diluted above basic", () => {
+    // PAVmed's Q3 2025: diluted -0.29 (the quarter's 10-Q) beside basic -8.81 (restated a year on)
+    const basis = explain(note("impossible_value", { rule: "basis", factor: 0.0329 }, { metric: "eps_diluted", period_end: "2025-09-30" }));
+    expect(basis.title).toBe("EPS (diluted): from an earlier filing than basic EPS");
+    expect(basis.text).toContain("30.4 times smaller than the basic EPS a later filing gives");
+    const own = explain(note("impossible_value", { rule: "eps_diluted > eps_basic" }, { metric: "eps_diluted", period_end: "2026-06-30", severity: "info" }));
+    expect(own.title).toBe("Diluted EPS above basic, as filed");
+    expect(own.text).toContain("opposite signs");
+    const two = explain(note("impossible_value", { rule: "eps_diluted > eps_basic" }, { metric: "eps_diluted", period_end: "2026-03-31" }));
+    expect(two.title).toBe("Diluted EPS above basic, from two filings");
+  });
+  it("words gross profit that isn't revenue less cost of revenue (LendingTree's segment profit)", () => {
+    const g = explain(note("impossible_value", { rule: "gross_identity", factor: 0.2896 }, { metric: "gross_profit", period_end: "2026-09-30" }));
+    expect(g.title).toBe("Gross profit isn't revenue less cost of revenue");
+    expect(g.text).toContain("gross profit is 29% of revenue less cost of revenue");
+    expect(g.title).not.toContain(">");
+  });
+});
+
 describe("072: checks that say what they mean", () => {
   it("words a tag disagreement by its rule, with both tags and their ratio, never a figure", () => {
     const filed = { form: "10-Q", filed: "2026-08-14", accession_no: "x" };

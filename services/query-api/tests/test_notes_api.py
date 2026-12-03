@@ -180,6 +180,12 @@ def test_accessions_and_dates_from_detail():
     assert accessions_of(n) == [("source", "a"), ("annual", "b"), ("quarter", "c"),
                                 ("quarter", "d")]
     assert note_date(n) == date(2026, 1, 1)
+    # 203's EPS pair (PAVmed's Q3 2025) and 194's cash pair cite both filings
+    assert accessions_of({"detail": {"rule": "basis", "accession_no": "0001493152-25-022017",
+                                     "other_accession_no": "0001437749-26-037174"}}) == [
+        ("source", "0001493152-25-022017"), ("source", "0001437749-26-037174")]
+    assert accessions_of({"detail": {"accession_no": "x", "cash_accession_no": "y"}}) == [
+        ("source", "x"), ("source", "y")]
     assert note_date({"detail": {"restated_filed": "2026-02-25"}}) == date(2026, 2, 25)
     assert note_date({"detail": {}, "period_end": None}) is None
 

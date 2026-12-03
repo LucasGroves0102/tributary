@@ -2127,3 +2127,42 @@ sorted them as returns. 161 of the 5,906 latest TTM ROE figures on hermes (2026-
 Now ROE whose inputs' year-ago equity is zero or less reads not meaningful, with the reason; the
 figure stays in gold (CSV and charts show it as computed). Read time only.
 
+### 203_check_rules_2.sql
+
+Three checks gold's figures lacked, from the second re-survey (hermes, 2026-12-03):
+
+- **The newest quarter.** 041's outlier test and 191's scale dip compare a quarter with the ones on
+  each side, so the newest quarter, the one the Overview, TTM and screener read, was never checked
+  until the next was filed. The statement callouts (query_api/notes.py `edge`) already tested it
+  at read time; the stored check, the data notes, the confidence mark and the status page didn't.
+  40 series end on a quarter 1,000 or 1,000,000 times off the two before it (those two within 2x
+  of each other), 33 in 2026, none with a finding: Guided Therapeutics' shares outstanding at
+  2026-09-30 98,188 after 96,537,000, Artelo's cash 4,198 after 4,198,000. Now `outlier` rule
+  `scale`, side `before`. Only the scale, not 041's 10x: a newest quarter ten times the last two is
+  as often a real step (NVIDIA's dividends). Up, the two before may be the slip (Geron's weighted
+  shares 670,696 then 672,293,000); the words say one side slipped.
+- **The EPS pair.** best_facts picks each metric's latest filing, so a filing that restates a
+  quarter and tags only one of basic and diluted EPS leaves the two on different share bases:
+  PAVmed's Q3 2025 basic -8.81 (the Q3 2026 10-Q, after its reverse split) beside diluted -0.29
+  (the quarter's own 10-Q). Rule `basis`, a warning on the earlier filing's figure, where the two
+  are from two filings 1.5x or more apart (one sign, 10 cents or more; under that rounding to the
+  cent moves the ratio that far). Otherwise diluted above basic by over 1.5 cents is rule
+  `eps_diluted > eps_basic`: a warning from two filings (Optimum's Q1 2026, basic from the 10-Q,
+  diluted from its 10-Q/A), info where one filing prints both (Etsy's Q2 2026 10-Q: -0.49 and
+  -0.36, which its statement prints and the gate agrees with). That one is the filing's own
+  figures and may be the control-number exception (continuing operations a profit, net income a
+  loss), so it is info, not a finding against Tributary's pick.
+- **Gross profit.** Nothing compared gross profit with revenue less cost of revenue (014 only
+  caught gross profit above revenue). Under ASU 2023-07 a single-segment company's segment profit,
+  tagged GrossProfit without an axis, reads as gross profit: LendingTree's 96M beside revenue 344M
+  and cost of revenue 12M from one 10-Q, a served gross margin of 28% for 97%, and the gate agrees
+  because the number is printed (in the segment note). Rule `gross_identity` where all three come
+  from one filing more than 5% of revenue apart: a warning over 20% (698 quarters), info under (a
+  cost of revenue before depreciation, or one of its parts; 439). 1,137 quarters at about 300
+  companies of 111,111 with gross profit. Gold's pick doesn't change: preferring revenue less cost,
+  or refusing a GrossProfit the statement doesn't print, is a gold rule with a rebuild (the owner's).
+
+The notes API cites both filings of a pair (`other_accession_no`, and 194's `cash_accession_no`,
+which it didn't). No rebuild: the check_financials catch-up re-checks every company (paused for the
+owner, as 196's).
+

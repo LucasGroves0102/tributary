@@ -128,9 +128,11 @@ SIGN_METRICS = frozenset({
     "operating_cash_flow"})
 
 # detail keys that name a filing, and the role the UI shows for each
+# 194's cash pair and 203's EPS pair name the other figure's filing too: a source as well
 FILING_KEYS = {"accession_no": "source", "annual_accession": "annual",
                "original_accession": "original", "restated_accession": "restated",
-               "total_accession": "total"}
+               "total_accession": "total", "cash_accession_no": "source",
+               "other_accession_no": "source"}
 FILING_LIST_KEYS = {"quarter_accessions": "quarter"}
 
 

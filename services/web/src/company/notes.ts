@@ -330,6 +330,35 @@ function explainOne(n: DataNote, now: number): Explained {
             : `At ${pe}, cash is larger than cash and restricted cash, which holds it, so one of the two is tagged wrongly in the filing's XBRL, often a scale slip (thousands tagged as units). Check the filing before using either.`,
         };
       }
+      // 203: one quarter's basic and diluted EPS from two filings on two share bases
+      if (rule === "basis") {
+        const other = n.metric === "eps_basic" ? "diluted EPS" : "basic EPS";
+        const x = num(d.factor);
+        return {
+          title: `${m}: from an earlier filing than ${other}`,
+          text: `At ${pe}, ${m} is an earlier filing's figure${x !== null ? `, ${Math.abs(x) < 1 ? `${(1 / Math.abs(x)).toFixed(1)} times smaller than` : `${Math.abs(x).toFixed(1)} times`}` : `, far from`} the ${other} a later filing gives for the quarter. The later filing restated the quarter (for a reverse split, or in an amendment) and tagged only ${other}, so the two are on different share bases. Read both in the later filing before comparing them.`,
+        };
+      }
+      // 203: diluted EPS above basic, which anti-dilution rules out but for one exception
+      if (rule === "eps_diluted > eps_basic") {
+        return n.severity === "info"
+          ? {
+              title: "Diluted EPS above basic, as filed",
+              text: `At ${pe}, the filing prints diluted EPS above basic EPS. Dilution can't raise earnings per share, except when continuing operations and net income have opposite signs (one is a profit, the other a loss), or when the filing computes one of them wrongly. Both are shown as filed; read the filing's per-share note.`,
+            }
+          : {
+              title: "Diluted EPS above basic, from two filings",
+              text: `At ${pe}, diluted EPS is above basic EPS, which dilution can't do. The two come from different filings: a later one (often an amendment) restated one of them and not the other. Read both in the later filing before using either.`,
+            };
+      }
+      // 203: gross profit isn't revenue less cost of revenue in the filing's own figures
+      if (rule === "gross_identity") {
+        const x = num(d.factor);
+        return {
+          title: `${m} isn't revenue less cost of revenue`,
+          text: `At ${pe}, ${m.toLowerCase()} is ${x !== null ? `${(x * 100).toFixed(0)}% of` : "far from"} revenue less cost of revenue, all three from the same filing. One of them is another measure: a segment's profit tagged as gross profit, or a cost of revenue that leaves out depreciation or covers only part of the costs. The gross margin may not be what it seems; check the filing's income statement.`,
+        };
+      }
       if (rule && rule.includes(">")) {
         const [a, b] = rule.split(">").map((s) => metricLabel(s.trim()));
         return {
@@ -357,6 +386,19 @@ function explainOne(n: DataNote, now: number): Explained {
     case "outlier": {
       const x = num(d.vs_neighbours);
       // 191: a quarter a thousandth (or a millionth) of the quarters around it
+      // 203: the newest quarter, against the two before it (none after it yet)
+      if (str(d.rule) === "scale" && d.side === "before") {
+        const up = x !== null && Math.abs(x) > 1;
+        const size = up
+          ? (Math.abs(x!) > 100000 ? "about a million times" : "about a thousand times")
+          : x !== null && Math.abs(x) < 0.00001 ? "about a millionth of" : "about a thousandth of";
+        return {
+          title: `${m}: the latest quarter at another scale`,
+          text: up
+            ? `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it, which agree with each other: one side is a scale slip in the filings' XBRL (thousands tagged as units, or the reverse). Check the filings before using either.`
+            : `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it: almost always a scale slip in the filing's XBRL (thousands tagged as units), not a real change. Check the filing before using it.`,
+        };
+      }
       if (str(d.rule) === "scale") {
         const share = x !== null && Math.abs(x) < 0.00001 ? "a millionth" : "a thousandth";
         return {

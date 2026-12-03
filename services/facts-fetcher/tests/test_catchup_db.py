@@ -19,9 +19,10 @@ FOREVER = float("inf")
 
 @pytest.fixture(autouse=True)
 def unpaused(conn):
-    """172, 176, 177, 179, 184, 193, 194 and 198 ship the gold and known kinds paused, 178, 181 and
-    191-196 check_financials (a rebuild and a re-check of every company wait for the owner's OK of
-    their budget): these tests run the catch-up as it runs once the owner unpauses them."""
+    """172, 176, 177, 179, 184, 193, 194 and 198 ship the gold and known kinds paused, 178, 181,
+    191-196 and 203 check_financials (a rebuild and a re-check of every company wait for the
+    owner's OK of their budget): these tests run the catch-up as it runs once the owner unpauses
+    them."""
     conn.execute("UPDATE ops.catchup SET paused = false"
                  " WHERE kind IN ('gold', 'known', 'check_financials')")
 

@@ -629,7 +629,9 @@ Design, limits' reasons, organisation sharing and own files (next): [DESIGN.md](
 `callouts`: quarters far outside their neighbours (`outlier`, with `seasonal`; a `factor` under 1 is
 191's scale dip, a thousandth or a millionth of them) or of the other sign (`sign`), tested as
 `ops.check_financials` (041, 191) tests them, plus the newest quarter against the two before it
-(`edge`). Without the flag the answer is unchanged. Details:
+(`edge`; since 203 ops.check_financials stores a finding for its scale slips too). Data notes cite
+every filing a finding names, both of a pair (`other_accession_no`, `cash_accession_no`). Without
+the flag the answer is unchanged. Details:
 [DESIGN.md](DESIGN.md#statement-callouts).
 
 ## Reported vs standardised

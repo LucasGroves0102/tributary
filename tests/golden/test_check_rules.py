@@ -1,4 +1,4 @@
-"""Migration 191's three check rules, 195's and 196's on real payloads: the companies'
+"""Migration 191's three check rules, 195's, 196's and 203's on real payloads: the companies'
 companyfacts as stored in bronze on hermes (2026-12-03), trimmed by trim_facts.py's rule
 (fixtures/checks/), through bronze -> silver -> gold with their real SICs, once for the module;
 gold's refresh runs the checks.
@@ -18,6 +18,15 @@ gold's refresh runs the checks.
 - Geron's 10-Ks tag the year's revenue only by product and royalty, so gold has no fourth quarter
   of 2024 or 2025; each hole follows two or three contiguous quarters (the payload starts in 2024):
   series_gap (196), info, where it needed four.
+- 203: Guided Therapeutics' Q3 2026 10-Q (0001477932-26-007012) tags its shares outstanding at
+  2026-09-30 as 98,188 after 96,537,000 and 96,508,000, its newest quarter: outlier, rule 'scale',
+  side 'before'. PAVmed's Q3 2026 10-Q (0001437749-26-037174) restates Q3 2025's basic EPS for its
+  reverse split, -8.81, and not its diluted, so gold reads -0.29 from the quarter's own 10-Q:
+  impossible_value, rule 'basis', on the earlier figure. Etsy's Q2 2026 10-Q
+  (0001370637-26-000080) prints basic -0.49 and diluted -0.36: rule 'eps_diluted > eps_basic',
+  info (the filing's own). LendingTree's Q3 2026 10-Q (0001628280-26-071681) tags its segment
+  note's profit, 96,140,000, as GrossProfit beside revenue 343,588,000 and cost of revenue
+  11,670,000: rule 'gross_identity', a warning.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -35,12 +44,17 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 HERE = Path(__file__).parent / "fixtures" / "checks"
 DARIO, DLR, JEFFERSON = "0001533998", "0001297996", "0002046042"
 BBOT, GERON = "0001869105", "0000886744"
+GUIDED, PAVMED, ETSY, TREE = "0000924515", "0001624326", "0001370637", "0001434621"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (DARIO, "DarioHealth Corp.", "3841", "1231"),
     (DLR, "DIGITAL REALTY TRUST, INC.", "6798", "1231"),
     (JEFFERSON, "Jefferson Capital, Inc. / DE", "6153", "1231"),
     (BBOT, "BridgeBio Oncology Therapeutics, Inc.", "2834", "1231"),
     (GERON, "GERON CORP", "2834", "1231"),
+    (GUIDED, "GUIDED THERAPEUTICS INC", "3845", "1231"),
+    (PAVMED, "PAVmed Inc.", "3841", "1231"),
+    (ETSY, "ETSY INC", "7389", "1231"),
+    (TREE, "LendingTree, Inc.", "6163", "1231"),
 ]
 
 
@@ -116,3 +130,41 @@ def test_a_quarter_missing_after_two_contiguous_ones_is_a_series_gap(gold):
         assert found["revenue"] == ("info", {"missing_from": start, "missing_to": to}), end
     # the quarters either side of a hole are no gap
     assert "revenue" not in findings(gold, GERON, "series_gap", "2025-09-30")
+
+
+def test_the_newest_quarter_a_thousandth_of_the_two_before_is_a_scale_outlier(gold):
+    """203: no quarter after it, so 191's rule never looked; the two before it agree."""
+    severity, detail = findings(gold, GUIDED, "outlier", "2026-09-30")["shares_outstanding"]
+    assert severity == "warning"
+    assert (detail["rule"], detail["side"]) == ("scale", "before")
+    assert detail["accession_no"] == "0001477932-26-007012"
+    assert float(detail["vs_neighbours"]) == pytest.approx(98_188 / 96_537_000, rel=1e-3)
+    # the quarters before it are no findings
+    for end in ("2026-03-31", "2026-06-30"):
+        assert "shares_outstanding" not in findings(gold, GUIDED, "outlier", end)
+
+
+def test_eps_of_one_quarter_from_two_filings_on_two_bases_is_a_warning_on_the_earlier(gold):
+    found = findings(gold, PAVMED, "impossible_value", "2025-09-30")
+    severity, detail = found["eps_diluted"]
+    assert severity == "warning"
+    assert detail == {"rule": "basis", "accession_no": "0001493152-25-022017",
+                      "other_accession_no": "0001437749-26-037174",
+                      "factor": pytest.approx(0.0329, abs=1e-4)}
+    assert "eps_basic" not in found  # the later filing's figure is the restated one
+
+
+def test_diluted_eps_above_basic_in_the_filing_s_own_figures_is_info(gold):
+    severity, detail = findings(gold, ETSY, "impossible_value", "2026-06-30")["eps_diluted"]
+    assert severity == "info"
+    assert detail == {"rule": "eps_diluted > eps_basic", "accession_no": "0001370637-26-000080",
+                      "other_accession_no": "0001370637-26-000080"}
+
+
+def test_gross_profit_that_isnt_revenue_less_cost_of_revenue_is_a_warning(gold):
+    severity, detail = findings(gold, TREE, "impossible_value", "2026-09-30")["gross_profit"]
+    assert severity == "warning"
+    assert detail["rule"] == "gross_identity"
+    assert detail["accession_no"] == "0001628280-26-071681"
+    assert float(detail["factor"]) == pytest.approx(96_140_000 / (343_588_000 - 11_670_000),
+                                                    abs=1e-4)

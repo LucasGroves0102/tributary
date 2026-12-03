@@ -145,10 +145,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    and ACNB's net interest income and revenue under the 2024 tag, the old name still first);
    [`test_share_counts.py`](test_share_counts.py) for 184 (`fixtures/counts/`: Wave Life Sciences'
    count over its Q3 2026 10-Q's "nil", a SPAC's zero that stands);
-   [`test_check_rules.py`](test_check_rules.py) for 191, 195 and 196 (`fixtures/checks/`:
+   [`test_check_rules.py`](test_check_rules.py) for 191, 195, 196 and 203 (`fixtures/checks/`:
    DarioHealth's EPS sign, Jefferson Capital's debt above its liabilities, Digital Realty's share
    count a thousandth of its neighbours, BridgeBio Oncology's EPS printed a thousand times too
-   large, Geron's fourth quarters missing after two or three);
+   large, Geron's fourth quarters missing after two or three; 203, from bronze on hermes
+   2026-12-03 to 2026-12-31: Guided Therapeutics' newest shares outstanding a thousandth of the
+   two before, PAVmed's EPS pair from two filings, Etsy's diluted EPS above basic as printed,
+   LendingTree's segment profit tagged GrossProfit);
    [`test_cet1.py`](test_cet1.py) for 193 (`fixtures/cet1/`, fiscal 2021-2022: Alerus' and
    Catalyst's CET1 ratios tagged as percents, Catalyst's real 0.6351, First Hawaiian's 4.50%
    minimum under the standard tag);
