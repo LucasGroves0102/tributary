@@ -2031,3 +2031,24 @@ windows over best_facts' sort, 4.5-5.2 s for 8 companies inline either way). Bac
 `db/backout/balance_sheet_198.sql`. Test: `tests/golden/test_foreign_figures.py` (the three
 companies' stored companyfacts).
 
+### 199_listed_items.sql
+
+Parser rules 3 and 19 (version 10, 185) were found by reading 8-Ks whose sections began at a
+sentence: rule 3 took a repeated item number for the end of a table of contents and left every item
+before it in no section. No check said so: `invalid_key` and `missing_core_item` look at keys, and
+an 8-K has no core items. EDGAR's index lists each 8-K's items (`bronze.submission_filings.items`,
+from the submissions JSON), so `ops.check_sections` (182's body, the edits marked 199) adds
+`missing_listed_item` (warning): an 8-K with sections of its own whose index lists an item, 9.01
+aside, that no section is keyed by and no section's title names (a combined heading, "Item 2.02
+Results ... and Item 7.01 Regulation FD Disclosure", is one section keyed by its first item).
+Detail: the missing items and the index's list. Since June 2026 315 of 26,955 8-Ks with both
+lacked a listed item; of 40 sampled after version 10, 20 have every item, 11 list an item their
+document never names (the filer's index disagrees with its 8-K; nothing to read) and 9 head an item
+in a way no rule reads ("Item1.01" beside "Item 2.03", a bare "1.01 Entry"). On hermes it fires on
+5,313 of 459,441 stored 8-Ks with sections (283 filed since June 2026), 10.5 s over all of them.
+
+`ops.check_sections_version()` stays 95: re-checking every stored document is about 90 hours for a
+check on 8-Ks alone. 185's scope (g) holds every 8-K it fires on, so the re-parse re-checks those
+whose sections change; the owner checks the stored ones once after the deploy (one statement over
+the 6,135 8-Ks without a section for a listed item: 18.7 s of reads on hermes, about 5,700 finding
+rows and 6,135 `ops.section_checks` rows written).

@@ -275,8 +275,10 @@ The parity tests prove Python and Rust agree; these prove what they agree on is 
 it has a cross-reference index; a 10-Q without Part I items 1 and 2), `duplicate_section`,
 `empty_section` (nothing past the heading; a 10-K's reserved Item 6 isn't one), `no_sections` (a
 stored document a day old with no section of its own: its exhibits' are counted in the detail, 182)
-and `exhibit_unread` (a stored exhibit with no section in a filing that has sections, 182). Findings in `ops.section_findings` (keys and
-counts, never text), stamps in `ops.section_checks`; counts for ops_reader in
+`exhibit_unread` (a stored exhibit with no section in a filing that has sections, 182) and
+`missing_listed_item` (an 8-K without a section for an item EDGAR's index lists for it, 9.01 aside,
+unless a section's title names it: 199; some filers' index lists an item their 8-K never names).
+Findings in `ops.section_findings` (keys and counts, never text), stamps in `ops.section_checks`; counts for ops_reader in
 `ops.parser_quality_summary` and on the public status page. `filing_parser/invariants.py` holds the
 same rules for the tests (`test_invariants.py` checks they are the migration's), run over every real
 filing in `tests/fixtures`, including Chicago Rivet's "Item 7.01Regulation" 8-K (`cvr-8-K`).

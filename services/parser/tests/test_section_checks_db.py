@@ -1,6 +1,6 @@
-"""The parser-output checks in the database (migrations 072, 095, 182: ops.check_sections, run by
-section-index and the catch-up); skipped unless TEST_DATABASE_URL is set. Every test runs inside a
-transaction that is rolled back."""
+"""The parser-output checks in the database (migrations 072, 095, 182, 199: ops.check_sections,
+run by section-index and the catch-up); skipped unless TEST_DATABASE_URL is set. Every test runs
+inside a transaction that is rolled back."""
 
 import gzip
 import itertools
@@ -28,7 +28,8 @@ def conn():
         c.execute("TRUNCATE silver.filing_sections, bronze.filing_documents, ops.section_index,"
                   " gold.section_search, gold.section_diffs, gold.section_changes,"
                   " ops.section_findings, ops.section_checks, ops.catchup_runs,"
-                  " silver.company_aliases, silver.company_ciks, silver.companies CASCADE")
+                  " silver.company_aliases, silver.company_ciks, silver.companies,"
+                  " bronze.submission_filings CASCADE")
         c.execute("UPDATE ops.catchup SET paused = false, version = NULL, started_at = NULL")
         c.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
                   " VALUES (%s, 'Test Co', %s)", (CO, CO))
@@ -161,7 +162,35 @@ def test_exhibits_alone_and_an_exhibit_left_out(conn):
     summary = {r[0]: r[1:] for r in conn.execute(
         "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
     assert summary["exhibit_unread"] == ("error", 1) and summary["no_sections"] == ("error", 3)
-    assert len(summary) == 6
+    assert len(summary) == 7
+
+
+def test_an_8k_without_a_section_for_an_item_edgar_lists(conn):
+    """199: EDGAR's index lists each 8-K's items. Kenvue's merger 8-K (0000950157-26-001147) lost
+    1.02, 3.01 and 3.03 to parser rule 3 before version 10: missing_listed_item, a warning. 9.01
+    aside, and an item a combined heading's title names ("Item 2.02 Results ... and Item 7.01
+    Regulation FD Disclosure") is there; an 8-K the index lists no items for has none, one without
+    sections no_sections only."""
+    doc(conn, "kvue", "8-K", {"2.01": LONG, "5.01": LONG + "a", "5.02": LONG + "b",
+                              "5.03": LONG + "c", "8.01": LONG + "d"})
+    doc(conn, "both", "8-K", {"2.02": LONG})
+    conn.execute("UPDATE silver.filing_sections SET title = 'Results of Operations and Financial"
+                 " Condition and Item 7.01 Regulation FD Disclosure' WHERE accession_no = 'both'")
+    doc(conn, "unlisted", "8-K", {"8.01": LONG})
+    doc(conn, "none", "8-K")
+    listed = "1.02,2.01,3.01,3.03,5.01,5.02,5.03,8.01,9.01"
+    for acc, items in (("kvue", listed), ("both", "2.02, 7.01, 9.01"), ("unlisted", ""),
+                       ("none", "2.02")):
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date,"
+                     " items) VALUES (%s, %s, '8-K', '2026-05-01', %s)", (acc, CO, items))
+    assert check(conn, "kvue", "both", "unlisted", "none") == 2
+    assert findings(conn) == {
+        ("kvue", "missing_listed_item"): (
+            "warning", {"missing": ["1.02", "3.01", "3.03"], "listed": listed.split(",")}),
+        ("none", "no_sections"): ("error", {})}
+    summary = {r[0]: r[1:] for r in conn.execute(
+        "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
+    assert summary["missing_listed_item"] == ("warning", 1)
 
 
 def test_gold_serves_the_rust_rows(conn):
@@ -226,7 +255,7 @@ def test_the_public_page_and_ops_read_counts_only(conn):
             conn.execute(f"SELECT 1 FROM {table} LIMIT 1")
     conn.execute("RESET ROLE")
     conn.execute("SET LOCAL ROLE ops_reader")
-    # one row per check: 182 added exhibit_unread to the five
-    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (6,)
+    # one row per check: 182 added exhibit_unread to the five, 199 missing_listed_item
+    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (7,)
     with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
         conn.execute("SELECT 1 FROM ops.section_findings LIMIT 1")

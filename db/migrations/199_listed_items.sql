@@ -1,0 +1,185 @@
+-- An 8-K without a section for an item EDGAR lists for it is a finding (db/DESIGN.md "199"). Found
+-- and measured on hermes 2026-12-03, read-only.
+--
+-- Parser rules 3 and 19 (version 10, 185) were found by reading 8-Ks whose sections began at a
+-- sentence: rule 3 took a repeated item number ("Item 7.01, including Exhibit 99.1, shall not be
+-- deemed", ", Item 3.01, Item 5.01 and Item 5.03 of this Current Report") for the end of a table of
+-- contents and left every item before it in no section. No check said so: invalid_key and
+-- missing_core_item see keys, not the items a filing has. EDGAR's index lists each 8-K's items
+-- (bronze.submission_filings.items, from the submissions JSON). Since June 2026 315 of 26,955 8-Ks
+-- with both lacked a section for an item listed (9.01 aside: an 8-K's exhibits are often the whole
+-- of it); of 40 sampled after version 10, 20 have every listed item, 11 list an item their document
+-- never names (the filer's index disagrees with its 8-K: nothing to read) and 9 head an item in a
+-- way no rule reads ("Item1.01", a bare "1.01 Entry" beside "Item" headings, "Item 2.02 ... and
+-- Item 7.01" on one line, which this check takes as both).
+--
+-- missing_listed_item (warning): an 8-K with sections of its own, whose EDGAR index lists an item
+-- (9.01 aside) that no section is keyed by and no section's title names. Detail: the missing items
+-- and the index's list (item numbers only). On hermes it fires on 5,313 of the 459,441 stored 8-Ks
+-- with sections (283 filed since June 2026) under the parser they were stored with: 10.5 s as one
+-- query over all of them. 185's scope (g) holds every one, so the re-parse re-checks those whose
+-- sections change. ops.parser_quality_summary (and the status page, through
+-- ops.public_parser_quality) lists it.
+--
+-- ops.check_sections_version() stays 95: re-checking the 667,605 documents 95 checked is ~90 hours
+-- (095's run) for one check on 8-Ks. The owner checks the stored 8-Ks it can fire on once, after
+-- the deploy (write-up: one statement over the 6,135 8-Ks without a section for a listed item;
+-- its reads took 18.7 s on hermes, about 5,700 finding rows and 6,135 section_checks rows
+-- written), and section-index checks every filing parsed from now on.
+--
+-- Locks on hermes: CREATE OR REPLACE of a function and a view (catalog only). No backout guards
+-- ops.check_sections. Undo: 182's ops.check_sections and view.
+
+SET LOCAL lock_timeout = '3s';
+
+-- 182's body, the edits marked 199.
+CREATE OR REPLACE FUNCTION ops.check_sections(p_accessions text[]) RETURNS integer
+LANGUAGE plpgsql AS $$
+DECLARE
+    n integer;
+    v integer := ops.check_sections_version();
+BEGIN
+    DELETE FROM ops.section_findings WHERE accession_no = ANY(p_accessions);
+
+    WITH docs AS MATERIALIZED (
+        SELECT d.accession_no, d.form
+        FROM bronze.filing_documents d
+        WHERE d.accession_no = ANY(p_accessions)
+    ),
+    s AS MATERIALIZED (
+        SELECT DISTINCT ON (x.accession_no, x.section_key)
+               x.accession_no, d.form, x.section_key, x.parser, octet_length(x.text) AS bytes,
+               CASE WHEN octet_length(x.text) <= 80 THEN x.text END AS short_text
+        FROM silver.filing_sections x
+        JOIN docs d ON d.accession_no = x.accession_no
+        ORDER BY x.accession_no, x.section_key, x.parser = 'rust' DESC, x.parsed_at DESC
+    ),
+    keys AS MATERIALIZED (  -- set-based per document: no lookup into s per document and key
+        SELECT accession_no, array_agg(section_key) AS keys,
+               count(*) FILTER (WHERE section_key NOT LIKE 'EX-%') AS own,  -- 182
+               count(*) FILTER (WHERE section_key LIKE 'EX-%') AS exhibits
+        FROM s GROUP BY accession_no
+    ),
+    findings AS (
+        SELECT accession_no, 'invalid_key' AS check_name, 'error' AS severity,
+               jsonb_build_object('keys', (array_agg(section_key ORDER BY section_key))[1:20],
+                                  'count', count(*)) AS detail
+        FROM s
+        WHERE NOT ops.section_key_valid(form, section_key)
+        GROUP BY accession_no
+        UNION ALL
+        SELECT d.accession_no, 'missing_core_item', 'warning',
+               jsonb_build_object('missing', m.missing)
+        FROM docs d
+        JOIN keys k ON k.accession_no = d.accession_no  -- none at all: no_sections says it
+                   AND k.own > 0  -- 182: none of its own either
+        CROSS JOIN LATERAL (
+            SELECT array_agg(c.k ORDER BY c.o) AS missing
+            FROM unnest(ops.core_section_keys(d.form)) WITH ORDINALITY c(k, o)
+            WHERE c.k <> ALL(k.keys)
+        ) m
+        WHERE m.missing IS NOT NULL
+          -- a 10-K or 20-F laid out by a cross-reference index (GE, Intel) numbers no items (095:
+          -- 20-F too), and a 20-F with no Item heading is one section keyed 20-F (parser rule 12c)
+          AND NOT (d.form IN ('10-K', '20-F') AND EXISTS (
+                       SELECT 1 FROM silver.filing_sections x
+                       WHERE x.accession_no = d.accession_no
+                         AND x.text ~* 'cross[- ]?reference (index|table)'))
+          AND NOT (d.form = '20-F' AND '20-F' = ANY(k.keys))
+        UNION ALL
+        SELECT accession_no, 'empty_section', 'info',
+               jsonb_build_object('keys', (array_agg(section_key ORDER BY section_key))[1:20],
+                                  'count', count(*))
+        FROM s
+        WHERE (bytes = 0
+               OR short_text ~* '^(item|part)\s+[0-9ivx]{1,4}[a-z]?(\.\s?[0-9]{1,2})?[[:space:].:\-–—]*$')
+          AND NOT (form ~ '^10-K' AND section_key = '6')  -- removed in 2021: "Item 6. [Reserved]"
+        GROUP BY accession_no
+        UNION ALL
+        SELECT accession_no, 'duplicate_section', 'warning',
+               jsonb_build_object('keys', (array_agg(k ORDER BY k))[1:20])
+        FROM (  -- the same text under two keys: hashed only where two sections' sizes are equal
+            SELECT DISTINCT x.accession_no, unnest(array_agg(x.section_key)) AS k
+            FROM (SELECT accession_no, bytes FROM s WHERE bytes > 200
+                  GROUP BY accession_no, bytes HAVING count(*) > 1) g
+            JOIN s a ON a.accession_no = g.accession_no AND a.bytes = g.bytes
+            JOIN silver.filing_sections x ON x.accession_no = a.accession_no
+                                         AND x.section_key = a.section_key AND x.parser = a.parser
+            GROUP BY x.accession_no, md5(x.text)
+            HAVING count(*) > 1
+        ) d
+        GROUP BY accession_no
+        UNION ALL
+        -- 182: none of the document's own; its exhibits' sections are counted in the detail
+        SELECT d.accession_no, 'no_sections', 'error',
+               CASE WHEN k.exhibits > 0 THEN jsonb_build_object('exhibits', k.exhibits)
+                    ELSE '{}'::jsonb END
+        FROM docs d
+        LEFT JOIN keys k ON k.accession_no = d.accession_no
+        WHERE coalesce(k.own, 0) = 0
+        UNION ALL
+        -- 182: a stored exhibit the parser couldn't read (parser rule 8 leaves it out alone)
+        SELECT e.accession_no, 'exhibit_unread', 'error',
+               jsonb_build_object('exhibits', array_agg(e.exhibit_type ORDER BY e.exhibit_type))
+        FROM bronze.filing_exhibits e
+        JOIN keys k ON k.accession_no = e.accession_no  -- none at all: no_sections says it
+        WHERE e.exhibit_type <> ALL(k.keys)
+        GROUP BY e.accession_no
+        UNION ALL
+        -- 199: an 8-K without a section for an item EDGAR's index lists for it (9.01 aside), when
+        -- no section's title names it either (a combined heading, "Item 2.02 Results ... and Item
+        -- 7.01 Regulation FD Disclosure", is one section keyed by its first item)
+        SELECT d.accession_no, 'missing_listed_item', 'warning',
+               jsonb_build_object('missing', m.missing, 'listed', l.listed)
+        FROM docs d
+        JOIN keys k ON k.accession_no = d.accession_no  -- none at all: no_sections says it
+                   AND k.own > 0
+        CROSS JOIN LATERAL (
+            SELECT regexp_split_to_array(btrim(f.items), '\s*,\s*') AS listed
+            FROM bronze.submission_filings f
+            WHERE f.accession_no = d.accession_no AND f.items IS NOT NULL AND btrim(f.items) <> ''
+            LIMIT 1
+        ) l
+        CROSS JOIN LATERAL (
+            SELECT array_agg(i.item ORDER BY i.o) AS missing
+            FROM unnest(l.listed) WITH ORDINALITY i(item, o)
+            WHERE i.item NOT IN ('9.01', '') AND i.item <> ALL(k.keys)
+              AND NOT EXISTS (SELECT 1 FROM silver.filing_sections x
+                              WHERE x.accession_no = d.accession_no
+                                AND x.section_key NOT LIKE 'EX-%'
+                                AND strpos(x.title, i.item) > 0)
+        ) m
+        WHERE d.form LIKE '8-K%' AND m.missing IS NOT NULL
+    )
+    INSERT INTO ops.section_findings (accession_no, check_name, severity, detail)
+    SELECT accession_no, check_name, severity, detail FROM findings
+    ON CONFLICT DO NOTHING;
+    GET DIAGNOSTICS n = ROW_COUNT;
+
+    INSERT INTO ops.section_checks AS c (accession_no, form, version, checked_at, sections,
+                                         findings)
+    SELECT d.accession_no, d.form, v, now(),
+           (SELECT count(DISTINCT x.section_key) FROM silver.filing_sections x
+            WHERE x.accession_no = d.accession_no),
+           (SELECT count(*) FROM ops.section_findings f WHERE f.accession_no = d.accession_no)
+    FROM bronze.filing_documents d
+    WHERE d.accession_no = ANY(p_accessions)
+    ON CONFLICT (accession_no) DO UPDATE
+    SET form = EXCLUDED.form, version = EXCLUDED.version, checked_at = EXCLUDED.checked_at,
+        sections = EXCLUDED.sections, findings = EXCLUDED.findings;
+
+    RETURN n;
+END
+$$;
+
+
+CREATE OR REPLACE VIEW ops.parser_quality_summary AS
+SELECT ch.check_name, ch.severity, count(f.accession_no) AS documents,
+       (SELECT count(*) FROM ops.section_checks) AS documents_checked,
+       (SELECT max(checked_at) FROM ops.section_checks) AS last_checked_at
+FROM (VALUES ('invalid_key', 'error'), ('no_sections', 'error'), ('exhibit_unread', 'error'),
+             ('missing_core_item', 'warning'), ('missing_listed_item', 'warning'),
+             ('duplicate_section', 'warning'),
+             ('empty_section', 'info')) ch(check_name, severity)
+LEFT JOIN ops.section_findings f ON f.check_name = ch.check_name
+GROUP BY ch.check_name, ch.severity;

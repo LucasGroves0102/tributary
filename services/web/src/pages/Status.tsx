@@ -480,6 +480,7 @@ const PARSER_MEANING: Record<string, string> = {
   no_sections: "A stored filing whose own text couldn't be split into sections: no item headings were found in it (its exhibits may still be read)",
   exhibit_unread: "An exhibit of a filing, such as its press release, that couldn't be read into a section",
   missing_core_item: "A 10-K without Item 1, 1A, 7 or 8, or a 10-Q without Part I Items 1 and 2",
+  missing_listed_item: "An 8-K without a section for an item EDGAR's index lists for it (some filers' index names an item their 8-K doesn't have)",
   duplicate_section: "The same text under two items",
   empty_section: "An item with nothing past its heading",
 };
