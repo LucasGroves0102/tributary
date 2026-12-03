@@ -1,4 +1,5 @@
 import gzip
+import re
 from pathlib import Path
 
 import pytest
@@ -704,11 +705,66 @@ def test_20f_sub_item_headings_and_3d_lines():
     assert subs == [("3", True), ("5", True), ("3", False), ("4A", False), ("2.02", False),
                     ("4", True)]
     for line in ("D. Risk Factors", "3.D RISK FACTORS", "Item 3.D. Risk factors", "Risk Factors",
-                 "D Risk Factors (continued)", "İtem 3.d - Rİsk factors", "3D. Risk Factors:"):
+                 "D Risk Factors (continued)", "İtem 3.d - Rİsk factors", "3D. Risk Factors:",
+                 "(D) RISK FACTORS"):
         assert _is_3d_heading(line), line
-    for line in ("Summary of Risk Factors", "dRisk Factors", "E. Risk Factors",
+    for line in ("Summary of Risk Factors", "dRisk Factors", "E. Risk Factors", "(D)RISK FACTORS",
+                 "(E) Risk Factors",
                  "Item 3. Risk Factors", "D. Risk Factors" + " " * 120):
         assert not _is_3d_heading(line), line
+
+
+def test_hard_wrapped_20f_reads_its_risk_factors_and_whole_titles():
+    """Tian'an Technology's 20-F (0001493152-26-024881) is hard-wrapped HTML: "D.", "Risk" and
+    "Factors" each end a source line, so rule 12b found no 3.D (its risk factors stayed in section
+    3, 91,203 characters) and titles stopped at their first line ("IDENTITY", "KEY")."""
+    sections = contents_fixture("tian-an-20-F", "20-F")
+    assert [s.key for s in sections][:6] == ["1", "2", "3", "3.D", "4", "4A"]
+    by = {s.key: s for s in sections}
+    assert (len(by["3"].text), by["3"].title) == (151, "KEY INFORMATION")
+    risk = by["3.D"]
+    assert (risk.title, risk.char_start, len(risk.text)) == ("D. Risk Factors", 15870, 91051)
+    assert risk.text.startswith("D.\nRisk\nFactors\nAn\ninvestment in our capital stock")
+    assert [by[k].title for k in ("1", "5", "6")] == [
+        "IDENTITY OF DIRECTORS, SENIOR MANAGEMENT AND ADVISERS",
+        "OPERATING AND FINANCIAL REVIEW AND PROSPECTS",
+        "DIRECTORS, SENIOR MANAGEMENT AND EMPLOYEES"]
+
+
+WRAPPED_20F = ("PART I\nItem 3. Key Information\nA. Selected data\nNone.\n{}\nOur risks.\n"
+               "Item 4. Information on\nthe Company\nWe make chips.\nItem 5. OPERATING\n"
+               "AND FINANCIAL REVIEW AND\nPROSPECTS\nRevenue.")
+
+
+@pytest.mark.parametrize("block, title, start", [
+    ("D.\nRISK\nFACTORS", "D. RISK FACTORS", "D.\n"),
+    ("D. RISK\nFACTORS", "D. RISK FACTORS", "D. "),
+    ("3.D.\nRisk\nFactors", "3.D. Risk Factors", "3.D."),
+    ("Item 3.D\nRisk\nFactors", "Item 3.D Risk Factors", "Item"),
+    ("3.\nD.\nRisk\nFactors", "3. D. Risk Factors", "3."),
+    ("Item\n3.\nD.\nRisk\nFactors", "3. D. Risk Factors", "3."),
+    ("D.\nRISK\nFACTORS\n(continued)", "D. RISK FACTORS", "D."),
+    ("(D) RISK FACTORS", "(D) RISK FACTORS", "(D)"), ("D.\nRisk Factors", "Risk Factors", "Risk"),
+    ("D.\nRisk\nFactors of ours", None, None), ("D.\nRisk\n" + "F" * 21, None, None)])
+def test_rule_12b_reads_3d_headings_split_over_short_lines(block, title, start):
+    """Up to four lines of at most 20 characters, the fewest first; a heading's last line that is
+    one alone ("Risk Factors") is read there, as before."""
+    sections = find_sections(WRAPPED_20F.format(block), "20-F")
+    risk = next((s for s in sections if s.key == "3.D"), None)
+    assert (risk and risk.title, risk and risk.text[:len(start or "")] or None) == (title, start)
+    titles = [s.title for s in sections if s.key in ("4", "5")]
+    assert titles == ["Information on the Company", "OPERATING AND FINANCIAL REVIEW AND PROSPECTS"]
+
+
+def test_the_20f_titles_are_one_list_with_the_catch_ups_scope():
+    """Migration 185 re-parses a 20-F with a title that is the start of one of TITLES_20F's: the
+    same pairs, in the same order."""
+    from filing_parser.sections import TITLES_20F
+
+    sql = (Path(__file__).parents[3] / "db" / "migrations" / "185_parser_10.sql").read_text()
+    block = sql[sql.index("-- sections.py TITLES_20F"):sql.index(") t (item, title)")]
+    pairs = re.findall(r"\('([^']+)', '((?:[^']|'')+)'\)", block)
+    assert [(item, title.replace("''", "'")) for item, title in pairs] == list(TITLES_20F)
 
 
 def test_20f_lettered_sub_items_stay_in_their_item_and_16a_16k_are_items():

@@ -462,7 +462,7 @@ fn split_3d(text: &str, sections: &mut Vec<Section>, ranges: &[(usize, usize)], 
     while p < end {
         let rest = &text[p..];
         let line = &rest[..rest.find('\n').unwrap_or(rest.len())];
-        if is_3d_heading(line) {
+        if let Some(title) = heading_3d(text, p, line, end) {
             let cp = CharIndex::new(text).at(p);
             let part = sections[at].part.clone();
             let heading = Heading {
@@ -470,7 +470,7 @@ fn split_3d(text: &str, sections: &mut Vec<Section>, ranges: &[(usize, usize)], 
                 cstart: cp,
                 part: part.clone(),
                 item: Some("3.D".to_string()),
-                title: line.to_string(),
+                title,
                 inline_title: String::new(),
                 key: "3.D".to_string(),
                 span: 0,
@@ -498,6 +498,38 @@ fn split_3d(text: &str, sections: &mut Vec<Section>, ranges: &[(usize, usize)], 
     }
 }
 
+/// Rule 12b: the 3.D heading whose first line is `line`, at `p`: the line, or it joined with the
+/// next one, two or three short lines before `end`, the last of them alone not one.
+fn heading_3d(text: &str, p: usize, line: &str, end: usize) -> Option<String> {
+    if is_3d_heading(line) {
+        return Some(line.to_string());
+    }
+    if char_len(line) > JOINED_3D {
+        return None;
+    }
+    let mut joined = line.to_string();
+    let mut q = p + line.len() + 1;
+    for _ in 0..3 {
+        if q >= end {
+            return None;
+        }
+        let rest = &text[q..];
+        let next = &rest[..rest.find('\n').unwrap_or(rest.len())];
+        if char_len(next) > JOINED_3D || q + next.len() > end {
+            return None;
+        }
+        joined = format!("{joined} {next}");
+        q += next.len() + 1;
+        if is_3d_heading(&joined) {
+            return (!is_3d_heading(next)).then_some(joined);
+        }
+    }
+    None
+}
+
+/// Rule 12b: a line of a 3.D heading split over lines has at most this many characters.
+const JOINED_3D: usize = 20;
+
 /// Rule 12b's 3.D heading: "D. Risk Factors", "3.D RISK FACTORS", "Item 3.D. Risk factors" or
 /// "Risk Factors" (rule 9's core, folded).
 fn is_3d_heading(line: &str) -> bool {
@@ -517,7 +549,7 @@ fn is_3d_heading(line: &str) -> bool {
 }
 
 /// Rule 12b: what may come before "risk factors", its separators and whitespace taken out.
-const RISK_PREFIXES: [&str; 5] = ["d", "3d", "3.d", "item3d", "item3.d"];
+const RISK_PREFIXES: [&str; 6] = ["d", "3d", "3.d", "item3d", "item3.d", "(d)"];
 
 /// Rule 7.
 fn mdna_by_reference(text: &str, item7: &mut Section) {
@@ -1278,15 +1310,19 @@ fn section_title(h: &Heading, text: &str, form: &str) -> String {
 }
 
 /// Rule 10d: the words of the titles a wrapped title may be the start of: TITLES_10K with its
-/// item, TITLES_10Q with its Part and item; none for other forms.
+/// item, TITLES_10Q with its Part and item, TITLES_20F with its item; none for other forms.
 fn wanted_titles(h: &Heading, form: &str) -> Vec<Vec<&'static str>> {
+    let Some(item) = h.item.as_deref() else {
+        return Vec::new();
+    };
+    if form.starts_with("20-F") {
+        let titles = TITLES_20F.iter().filter(|t| t.0 == item);
+        return titles.map(|t| t.1.split(' ').collect()).collect();
+    }
     let q = form.starts_with("10-Q");
     if !q && !form.starts_with("10-K") {
         return Vec::new();
     }
-    let Some(item) = h.item.as_deref() else {
-        return Vec::new();
-    };
     let part = h.part.as_deref();
     let titles = if q { TITLES_10Q } else { TITLES_10K };
     titles
@@ -1373,6 +1409,80 @@ const TITLES_10K: &[(&str, &str, &str)] = &[
     ("exhibit and financial statement schedules", "IV", "15"),
     ("exhibits, financial statement schedules", "IV", "15"),
     ("form 10-k summary", "IV", "16"),
+];
+
+/// Rule 10d: `TITLES_20F` in sections.py, (item, a wording of the Form 20-F's title, folded).
+const TITLES_20F: &[(&str, &str)] = &[
+    ("1", "identity of directors, senior management and advisers"),
+    ("1", "identity of directors, senior management and advisors"),
+    ("2", "offer statistics and expected timetable"),
+    ("3", "key information"),
+    ("4", "information on the company"),
+    ("4A", "unresolved staff comments"),
+    ("5", "operating and financial review and prospects"),
+    ("6", "directors, senior management and employees"),
+    ("7", "major shareholders and related party transactions"),
+    ("8", "financial information"),
+    ("9", "the offer and listing"),
+    ("10", "additional information"),
+    (
+        "11",
+        "quantitative and qualitative disclosures about market risk",
+    ),
+    (
+        "11",
+        "quantitative and qualitative disclosure about market risk",
+    ),
+    (
+        "11",
+        "quantitative and qualitative disclosures about market risks",
+    ),
+    (
+        "12",
+        "description of securities other than equity securities",
+    ),
+    ("13", "defaults, dividend arrearages and delinquencies"),
+    ("13", "defaults, dividends arrearages and delinquencies"),
+    (
+        "14",
+        "material modifications to the rights of security holders and use of proceeds",
+    ),
+    (
+        "14",
+        "material modifications to the rights of securities holders and use of proceeds",
+    ),
+    ("15", "controls and procedures"),
+    ("16A", "audit committee financial expert"),
+    ("16B", "code of ethics"),
+    ("16C", "principal accountant fees and services"),
+    ("16C", "principal accounting fees and services"),
+    (
+        "16D",
+        "exemptions from the listing standards for audit committees",
+    ),
+    (
+        "16E",
+        "purchases of equity securities by the issuer and affiliated purchasers",
+    ),
+    (
+        "16E",
+        "purchase of equity securities by the issuer and affiliated purchasers",
+    ),
+    ("16F", "change in registrant's certifying accountant"),
+    ("16F", "changes in registrant's certifying accountant"),
+    ("16G", "corporate governance"),
+    ("16H", "mine safety disclosure"),
+    ("16H", "mine safety disclosures"),
+    (
+        "16I",
+        "disclosure regarding foreign jurisdictions that prevent inspections",
+    ),
+    ("16J", "insider trading policies"),
+    ("16J", "insider trading policy"),
+    ("16K", "cybersecurity"),
+    ("17", "financial statements"),
+    ("18", "financial statements"),
+    ("19", "exhibits"),
 ];
 
 /// Rule 9: `TITLES_10Q` in sections.py.
@@ -1469,6 +1579,7 @@ mod tests {
         assert_eq!(sub("Item 4A. Unresolved"), Some(false));
         assert_eq!(sub("Item 2.02.A"), Some(false));
         assert!(is_3d_heading("3.D. RISK FACTORS") && is_3d_heading("Risk Factors"));
+        assert!(is_3d_heading("(D) RISK FACTORS") && !is_3d_heading("(E) Risk Factors"));
         assert!(!is_3d_heading("Summary of risk factors") && !is_3d_heading("dRisk Factors"));
     }
 }

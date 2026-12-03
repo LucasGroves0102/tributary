@@ -76,11 +76,13 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
       starting quote with no closing one is dropped.
    c. A title ending in "…" or ".." loses its trailing dots and ellipses, then trailing spaces
       ("CONTROLS AND PROCEDURES….." is a dot leader).
-   d. Wrapped titles, forms starting "10-K" or "10-Q": the title's words are rule 9's core of the
-      title, folded, split on whitespace. While they are at least one, fewer than, and the start
-      of, the words of a title in TITLES_10K (any with this item) or TITLES_10Q (this Part and
-      item), the next line after the title's line, if it exists, isn't empty and has at most 120
-      characters (as written: rule 1 already trimmed it), is appended with one space between,
+   d. Wrapped titles, forms starting "10-K", "10-Q" or "20-F": the title's words are rule 9's core
+      of the title, folded, split on whitespace. While they are at least one, fewer than, and the
+      start of, the words of a title in TITLES_10K (any with this item), TITLES_10Q (this Part and
+      item) or TITLES_20F (this item's: the Form 20-F's item titles and common wordings;
+      "INFORMATION ON THE" + "COMPANY": hard-wrapped HTML cut a title in 2,378 stored 20-Fs until
+      2026-12-03), the next line after the title's line, if it exists, isn't empty and has at most
+      120 characters (as written: rule 1 already trimmed it), is appended with one space between,
       when the result has more words and they are still the start of (or all of) such a title;
       otherwise, or after 3 lines, stop ("MANAGEMENT’S" + "DISCUSSION AND ANALYSIS OF FINANCIAL
       CONDITION AND RESULTS OF OPERATIONS").
@@ -123,9 +125,15 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
       text and 3.D's are their stretches stripped, as in rule 6. A 3.D heading is a line of at most
       120 characters whose rule 9 core, folded, ends with "risk factors" and before it has either
       nothing, or a prefix that loses at least one trailing character of " .:-–—" and, without
-      those and without whitespace (str.isspace), is "d", "3d", "3.d", "item3d" or "item3.d"
-      ("D. Risk Factors", "3.D RISK FACTORS", "Item 3.D. Risk factors", "Risk Factors"). Its title
-      is the line through rule 10 (a-c, e).
+      those and without whitespace (str.isspace), is "d", "3d", "3.d", "item3d", "item3.d" or
+      "(d)" ("D. Risk Factors", "3.D RISK FACTORS", "Item 3.D. Risk factors", "Risk Factors",
+      "(D) RISK FACTORS": 22 stored 20-Fs had no 3.D for "(d)" until 2026-12-03). A line is
+      also a 3.D heading's first when it and the next one, two or three lines (the text split at
+      "\n", all inside section 3), each of at most 20 characters, joined with one space between,
+      are a 3.D heading and the last of them alone is not (that line is one, as before), the
+      fewest lines first: hard-wrapped HTML sets "D.", "RISK" and "FACTORS" on lines of their
+      own (about 400 stored 20-Fs had no 3.D until 2026-12-03). Its title is the line, or the
+      joined lines, through rule 10 (a-c, e).
    c. A 20-F with no Item heading left after (a) (an annual report laid out by a cross-reference
       index) is one section, as rule 13.
 13. Whole documents. A 6-K's or 40-F's primary document (forms starting "6-K" or "40-F": a
@@ -255,6 +263,7 @@ _ITEM_8K = re.compile(  # rule 16
     re.IGNORECASE | re.MULTILINE,
 )
 _PARTS = ("I", "II", "III", "IV")
+_JOINED_3D = 20  # rule 12b: a line of a 3.D heading split over lines has at most this many
 
 
 _MDNA_TITLES = (
@@ -314,13 +323,57 @@ TITLES_10Q = {
     "other information": ("II", "5"),
     "exhibits": ("II", "6"),
 }
+# rule 10d: the Form 20-F's item titles, folded (16 is "[Reserved]"), and their wordings over 100
+# times in hermes' 20-Fs (2026-12-03); migration 185's scope lists the same
+TITLES_20F = (
+    ("1", "identity of directors, senior management and advisers"),
+    ("1", "identity of directors, senior management and advisors"),
+    ("2", "offer statistics and expected timetable"),
+    ("3", "key information"),
+    ("4", "information on the company"),
+    ("4A", "unresolved staff comments"),
+    ("5", "operating and financial review and prospects"),
+    ("6", "directors, senior management and employees"),
+    ("7", "major shareholders and related party transactions"),
+    ("8", "financial information"),
+    ("9", "the offer and listing"),
+    ("10", "additional information"),
+    ("11", "quantitative and qualitative disclosures about market risk"),
+    ("11", "quantitative and qualitative disclosure about market risk"),
+    ("11", "quantitative and qualitative disclosures about market risks"),
+    ("12", "description of securities other than equity securities"),
+    ("13", "defaults, dividend arrearages and delinquencies"),
+    ("13", "defaults, dividends arrearages and delinquencies"),
+    ("14", "material modifications to the rights of security holders and use of proceeds"),
+    ("14", "material modifications to the rights of securities holders and use of proceeds"),
+    ("15", "controls and procedures"),
+    ("16A", "audit committee financial expert"),
+    ("16B", "code of ethics"),
+    ("16C", "principal accountant fees and services"),
+    ("16C", "principal accounting fees and services"),
+    ("16D", "exemptions from the listing standards for audit committees"),
+    ("16E", "purchases of equity securities by the issuer and affiliated purchasers"),
+    ("16E", "purchase of equity securities by the issuer and affiliated purchasers"),
+    ("16F", "change in registrant's certifying accountant"),
+    ("16F", "changes in registrant's certifying accountant"),
+    ("16G", "corporate governance"),
+    ("16H", "mine safety disclosure"),
+    ("16H", "mine safety disclosures"),
+    ("16I", "disclosure regarding foreign jurisdictions that prevent inspections"),
+    ("16J", "insider trading policies"),
+    ("16J", "insider trading policy"),
+    ("16K", "cybersecurity"),
+    ("17", "financial statements"),
+    ("18", "financial statements"),
+    ("19", "exhibits"),
+)
 # rule 12a: a sub-item letter right after an item number ("Item 3.D", "ITEM 5.A.")
 _SUB_ITEM = re.compile(r"\.[A-Za-z](?!\w)")
 # rule 12a: the lettered items of a 20-F (any other letter makes a sub-item: "Item 5A")
 _LETTERED_20F = frozenset({"4A"} | {f"16{c}" for c in "ABCDEFGHIJK"})
 # rule 12b: what may come before "risk factors" on a 3.D heading line, its separators and
 # whitespace taken out
-_RISK_PREFIXES = frozenset({"d", "3d", "3.d", "item3d", "item3.d"})
+_RISK_PREFIXES = frozenset({"d", "3d", "3.d", "item3d", "item3.d", "(d)"})
 _SEPARATORS = " .:-\u2013\u2014"
 _FOLD = str.maketrans({**{chr(c): chr(c + 32) for c in range(ord("A"), ord("Z") + 1)},
                        "\u0130": "i", "\u0131": "i", "\u017f": "s", "\u212a": "k",
@@ -880,14 +933,36 @@ def _risk_factors_3d(text: str, sections: list[Section], form: str) -> list[Sect
     while p < item3.char_end:
         nl = text.find("\n", p)
         line = text[p:nl if nl != -1 else len(text)]
-        if _is_3d_heading(line):
-            h = _Heading(p, item3.part, "3.D", line, title_end=p + len(line))
+        heading = _heading_3d(text, p, line, item3.char_end)
+        if heading is not None:
+            h = _Heading(p, item3.part, "3.D", heading, title_end=p + len(line))
             risk = Section("3.D", item3.part, "3.D", _title(h, text, form),
                            text[p:item3.char_end].strip(), p, item3.char_end)
             item3 = replace(item3, text=text[item3.char_start:p].strip(), char_end=p)
             return sections[:at] + [item3, risk] + sections[at + 1:]
         p += len(line) + 1
     return sections
+
+
+def _heading_3d(text: str, p: int, line: str, end: int) -> str | None:
+    """Rule 12b: the 3.D heading whose first line is the line at p: the line, or it joined with
+    the next one, two or three short lines before `end`."""
+    if _is_3d_heading(line):
+        return line
+    if len(line) > _JOINED_3D:
+        return None
+    joined, q = line, p + len(line) + 1
+    for _ in range(3):
+        if q >= end:
+            return None
+        nl = text.find("\n", q)
+        nxt = text[q:nl if nl != -1 else len(text)]
+        if len(nxt) > _JOINED_3D or q + len(nxt) > end:
+            return None
+        joined, q = joined + " " + nxt, q + len(nxt) + 1
+        if _is_3d_heading(joined):
+            return None if _is_3d_heading(nxt) else joined
+    return None
 
 
 def _is_3d_heading(line: str) -> bool:
@@ -1034,10 +1109,8 @@ def _title(h: _Heading, text: str, form: str) -> str:
         t = t[1:close].rstrip(", ") if close != -1 else t[1:]
     if t.endswith(("…", "..")):
         t = t.rstrip(".…").rstrip(" ")
-    if form.startswith(("10-K", "10-Q")) and h.item is not None:
-        q = form.startswith("10-Q")
-        wanted = [title.split() for title, (part, item) in (TITLES_10Q if q else TITLES_10K).items()
-                  if item == h.item and (not q or part == h.part)]
+    if form.startswith(("10-K", "10-Q", "20-F")) and h.item is not None:
+        wanted = _wanted_titles(h, form)
         words, end = _title_words(t), h.title_end
         for _ in range(3):
             if not words or end >= len(text) or not any(
@@ -1052,6 +1125,15 @@ def _title(h: _Heading, text: str, form: str) -> str:
                 break
             t, words, end = t + " " + line, more, nxt
     return t[:200]
+
+
+def _wanted_titles(h: _Heading, form: str) -> list[list[str]]:
+    """Rule 10d: the words of the titles a wrapped title may be the start of."""
+    if form.startswith("20-F"):
+        return [title.split() for item, title in TITLES_20F if item == h.item]
+    q = form.startswith("10-Q")
+    return [title.split() for title, (part, item) in (TITLES_10Q if q else TITLES_10K).items()
+            if item == h.item and (not q or part == h.part)]
 
 
 def _title_words(title: str) -> list[str]:

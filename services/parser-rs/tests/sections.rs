@@ -334,6 +334,76 @@ fn combined_items_are_read_as_the_first() {
     assert_eq!(section(&sections, "I-1").text.chars().count(), 25711);
 }
 
+/// Rule 12b and 10d on Tian'an Technology's hard-wrapped 20-F (0001493152-26-024881).
+#[test]
+fn hard_wrapped_20f_reads_its_risk_factors_and_whole_titles() {
+    let sections = contents("tian-an-20-F", "20-F");
+    assert_eq!(keys(&sections)[..6], ["1", "2", "3", "3.D", "4", "4A"]);
+    let item3 = section(&sections, "3");
+    assert_eq!(item3.text.chars().count(), 151);
+    assert_eq!(item3.title, "KEY INFORMATION");
+    let risk = section(&sections, "3.D");
+    assert_eq!(risk.title, "D. Risk Factors");
+    let len = risk.text.chars().count();
+    assert_eq!((risk.char_start, len), (15870, 91051));
+    let start = "D.\nRisk\nFactors\nAn\ninvestment in our capital stock";
+    assert!(risk.text.starts_with(start));
+    let titles: Vec<&str> = ["1", "5", "6"]
+        .iter()
+        .map(|k| section(&sections, k).title.as_str())
+        .collect();
+    let want = [
+        "IDENTITY OF DIRECTORS, SENIOR MANAGEMENT AND ADVISERS",
+        "OPERATING AND FINANCIAL REVIEW AND PROSPECTS",
+        "DIRECTORS, SENIOR MANAGEMENT AND EMPLOYEES",
+    ];
+    assert_eq!(titles, want);
+}
+
+/// Rule 12b: a 3.D heading split over up to four lines of at most 20 characters.
+#[test]
+fn rule_12b_reads_3d_headings_split_over_short_lines() {
+    let cases = [
+        ("D.\nRISK\nFACTORS", Some(("D. RISK FACTORS", "D.\n"))),
+        ("D. RISK\nFACTORS", Some(("D. RISK FACTORS", "D. "))),
+        ("3.D.\nRisk\nFactors", Some(("3.D. Risk Factors", "3.D."))),
+        ("Item 3.D\nRisk\nFactors", Some(("Item 3.D Risk Factors", "Item"))),
+        ("3.\nD.\nRisk\nFactors", Some(("3. D. Risk Factors", "3."))),
+        ("Item\n3.\nD.\nRisk\nFactors", Some(("3. D. Risk Factors", "3."))),
+        ("D.\nRISK\nFACTORS\n(continued)", Some(("D. RISK FACTORS", "D."))),
+        ("(D) RISK FACTORS", Some(("(D) RISK FACTORS", "(D)"))),
+        ("D.\nRisk Factors", Some(("Risk Factors", "Risk"))),
+        ("D.\nRisk\nFactors of ours", None),
+        ("D.\nRisk\nFFFFFFFFFFFFFFFFFFFFF", None),
+    ];
+    for (block, want) in cases {
+        let text = format!(
+            "PART I\nItem 3. Key Information\nA. Selected data\nNone.\n{block}\nOur risks.\n\
+             Item 4. Information on\nthe Company\nWe make chips.\nItem 5. OPERATING\n\
+             AND FINANCIAL REVIEW AND\nPROSPECTS\nRevenue."
+        );
+        let sections = find_sections(&text, "20-F").unwrap();
+        let risk = sections.iter().find(|s| s.key == "3.D");
+        match want {
+            Some((title, start)) => {
+                let risk = risk.unwrap();
+                assert_eq!(risk.title, title, "{block}");
+                assert!(risk.text.starts_with(start), "{block}");
+            }
+            None => assert!(risk.is_none(), "{block}"),
+        }
+        let titles: Vec<&str> = sections[sections.len() - 2..]
+            .iter()
+            .map(|s| s.title.as_str())
+            .collect();
+        let want = [
+            "Information on the Company",
+            "OPERATING AND FINANCIAL REVIEW AND PROSPECTS",
+        ];
+        assert_eq!(titles, want, "{block}");
+    }
+}
+
 #[test]
 fn rule_18_lines() {
     for (line, key) in [

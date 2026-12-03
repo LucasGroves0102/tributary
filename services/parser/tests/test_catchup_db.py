@@ -129,9 +129,11 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
     """Migration 185: below 10, a document is due only when version 10 changes it: an 8-K with a
     no_sections finding and no sections (rule 16; the catch-up never listed one before), a 10-Q
     with a Part I section after a Part II section (rule 4), a 10-K or 10-Q with a missing_core_item
-    finding (rule 3), a 10-K whose section 1 is titled as the statements (rule 17). Another form
-    without sections waits, and a 10-K whose Item 1 is its Business; version 11 scopes nothing, the
-    8-K still without sections included."""
+    finding (rule 3), a 10-K whose section 1 is titled as the statements (rule 17), a 20-F whose
+    section 3 holds a 3.D heading split over lines or "(D) Risk Factors" (rule 12b) or with a title
+    that is the start of its item's (rule 10d, a common wording's too, curly apostrophe and all).
+    Another form without sections waits, a 10-K whose Item 1 is its Business and a 20-F whose
+    titles are whole; version 11 scopes nothing, the 8-K still without sections included."""
     for acc in ("plain", "backward"):
         doc(conn, acc, "2024-05-01", version="rust-9")
     conn.execute("UPDATE silver.filing_sections SET char_start = 500"
@@ -146,30 +148,39 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
                      " detail) VALUES (%s, 'no_sections', 'error', '{}')", (acc,))
     # rule 3: a 10-K or 10-Q missing a core item; rule 17: a 10-K whose Item 1 is the statements
     doc(conn, "missing-q", "2024-05-01", version="rust-9")
-    for acc, title in (("missing-k", "Risk Factors"), ("statements", "Financial Statements."),
-                       ("business", "Business")):
+    # rules 12b and 10d: a 20-F's 3.D heading split over lines, or a title cut at a line's end
+    for acc, form, key, title, text in (
+            ("missing-k", "10-K", "1A", "Risk Factors", TEXT),
+            ("statements", "10-K", "1", "Financial Statements.", TEXT),
+            ("business", "10-K", "1", "Business", TEXT),
+            ("risk-20f", "20-F", "3", "KEY INFORMATION", "None.\nD.\nRisk \nFactors\n" + TEXT),
+            ("paren-20f", "20-F", "3", "KEY INFORMATION", "None.\n(D) RISK FACTORS\n" + TEXT),
+            ("cut-20f", "20-F", "4", "INFORMATION ON THE", TEXT),
+            ("quote-20f", "20-F", "16F", "Changes in  Registrant’s", TEXT),
+            ("whole-20f", "20-F", "3", "Key Information",
+             "D. Risk Factors\nRisk factors\n" + TEXT)):
         conn.execute(
             "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
-            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, '10-K',"
+            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
             " '2024-02-01', 'd.htm', %s, '\\x00', 'x', 1, '2026-01-01')",
-            (acc, CO, f"https://e/{acc}"))
+            (acc, CO, form, f"https://e/{acc}"))
         conn.execute(
             "INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
             " parser_version, part, item, title, text, char_start, char_end) VALUES (%s, %s,"
             " 'rust', 'rust-9', 'I', %s, %s, %s, 0, %s)",
-            (acc, "1A" if acc == "missing-k" else "1", "1A" if acc == "missing-k" else "1",
-             title, TEXT * 3, len(TEXT) * 3))
+            (acc, key, key, title, text * 3, len(text) * 3))
     for acc in ("missing-q", "missing-k"):
         conn.execute("INSERT INTO ops.section_findings (accession_no, check_name, severity,"
                      " detail) VALUES (%s, 'missing_core_item', 'warning',"
                      " '{\"missing\": [\"1\"]}')", (acc,))
-    r = catchup.parser(conn, per_run=10, version=10)
-    assert (r.done, r.behind) == (5, 0)
+    r = catchup.parser(conn, per_run=20, version=10)
+    assert (r.done, r.behind) == (9, 0)
     assert {a for a, (_, waiting, _) in targets(conn).items() if waiting} == {
-        "item-dot", "backward", "missing-q", "missing-k", "statements"}
+        "item-dot", "backward", "missing-q", "missing-k", "statements", "risk-20f", "paren-20f",
+        "cut-20f", "quote-20f"}
     published(conn)
     parsed(conn, "rust-10")  # the 8-K still has no sections
-    assert catchup.parser(conn, per_run=10, version=11).done == 8
+    assert catchup.parser(conn, per_run=20, version=11).done == 13
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):

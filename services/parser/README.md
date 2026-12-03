@@ -40,7 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
-| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
 
 ## Run
 
@@ -128,8 +128,9 @@ Part II heading runs into its title, "PART IIOTHER INFORMATION"; rule 3 taking P
 are unchanged.
 
 Re-parse (migration 185, scoped as 166 was): below 10 only the 8-Ks with a `no_sections` finding
-and the 10-Qs with a Part I section after a Part II section: 1,136 documents on hermes, under an
-hour. The parser kind ships paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
+and the 10-Qs with a Part I section after a Part II section (1,136 documents on hermes), and the
+documents the next section's rules change: about 12,700 in all, 4.2 hours. The parser kind ships
+paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
 
 ## Contents, a 10-K's statements, unread Item headings (`python-10` / `rust-10`)
 
@@ -157,12 +158,21 @@ Found by the final survey (2026-12-03), both changing what a filing's sections h
   ones) when its title's first word is the first word of one of rule 9's titles of that item ("ITEM
   9ACONTROLS" is 9A, "ITEM 1BUSINESS" is 1), or "reserved"; "Items 10, 11, 12, 13 and 14 of Part
   III" is none.
+- Rules 12b and 10d, hard-wrapped 20-Fs. Some filing agents wrap their HTML source at about 130
+  columns and rule 1 keeps each source newline, so "D.", "Risk" and "Factors" stand on lines of
+  their own: about 400 stored 20-Fs had no 3.D (Karooooo's and Tian'an's risk factors were in
+  section 3), and 2,378 had a title cut at a line's end ("INFORMATION ON THE", "KEY"). A 3.D
+  heading may span up to four lines of at most 20 characters (not when its last line alone is
+  one: that line is read, as before), "(D) Risk Factors" is one too, and a 20-F's titles join
+  over lines as a 10-K's do, against `TITLES_20F` (the Form's titles and wordings seen over 100
+  times: "Advisors", "Changes in..."). The newlines stay: they hold every stored offset.
 
 Against the parser hermes runs: on 210 random stored documents 4 change, all fixed; on 100 sampled
 from the scope's 10-Ks and 10-Qs with a `missing_core_item` finding 15; on 14 10-Ks with a
 statements-titled Item 1, all 14 gain their Business section and 13 keep the statements in a
-section (one opens them with a Part I heading and no item, and leaves them out). Fixtures:
-`fixtures/contents/`.
+section (one opens them with a Part I heading and no item, and leaves them out); on 210 stored
+20-Fs (80 random) 106 change (74 titles only, 30 gain their 3.D, 2 move it to the real heading),
+all inside the scope. Fixtures: `fixtures/contents/`.
 
 ## A 10-Q's Part I items placed by its contents (rule 15, `python-9` / `rust-9`)
 
@@ -358,12 +368,13 @@ UPDATE ops.catchup SET paused = false WHERE kind = 'parser';   -- `true` pauses 
 Version 9 (rules 14 and 15) is scoped (migration 166): `ops.parser_catchup` re-queues a document
 below 9 only when version 9 changes it (inline XBRL, a 20-F, or a 10-Q with a `missing_core_item`
 finding); 135,135 of 666,263 on hermes (2026-11-28), ~45 hours. Migration 166 ships the parser kind
-paused (the owner's OK of the measured budget first). Version 10 (rules 16, 4, 3, 17 and 18) is
-scoped too (migration 185): an 8-K with a `no_sections` finding and no sections, a 10-Q with a Part
-I section after a Part II one, a 10-K or 10-Q with a `missing_core_item` finding (rules 3 and 18),
-or a 10-K whose section 1 is titled as the statements; about 10,100 documents, 3.4 hours
-(2026-12-03). A document no version gave sections now counts as parsed by the version before the
-current one, so an unscoped version re-queues it.
+paused (the owner's OK of the measured budget first). Version 10 (rules 16, 4, 3, 17, 18, 12b and
+10d) is scoped too (migration 185): an 8-K with a `no_sections` finding and no sections, a 10-Q with
+a Part I section after a Part II one, a 10-K or 10-Q with a `missing_core_item` finding (rules 3 and
+18), a 10-K whose section 1 is titled as the statements, or a 20-F whose 3.D heading or titles span
+lines (rules 12b, 10d); about 12,700 documents, 4.2 hours (2026-12-03). A document no version gave
+sections now counts as parsed by the version before the current one, so an unscoped version
+re-queues it.
 
 From the next `section-index` run (hourly at :40) it re-queues 3,000 documents an hour, which
 `doc-crawler` publishes within about 30 minutes and `parser-backfill` parses: on 2026-11-16, 595,775

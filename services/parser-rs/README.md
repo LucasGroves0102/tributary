@@ -146,6 +146,11 @@ and 2."), each kept when `titled` (rule 9's titles' first words); `number_letter
 `item_number`'s `\d{1,2}[a-z]?\b`, shared. Tests on California Resources' and Emerson's recorded
 10-Qs; `fuzz.py` has its tokens.
 
+Rules 12b and 10d for hard-wrapped 20-Fs (2026-12-03, version 10 still): `heading_3d` joins up to
+three more lines of at most `JOINED_3D` (20) characters, `wanted_titles` reads `TITLES_20F`
+(item, wording) pairs, the same list as sections.py and migration 185's scope. Tests on Tian'an
+Technology's recorded 20-F; `fuzz.py` has the tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.

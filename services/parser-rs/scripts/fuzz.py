@@ -104,6 +104,9 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "Item 5A",
         "Item 16F", "\nItem 18. Financial Statements\n", "\n3.D\u2014Risk Factors (continued)\n",
         "\nİtem 3.d - Rİsk factors\n", "\nD Risk Factors.\n", "Item 2.02.A", "\ndRisk Factors\n",
+        # rules 12b and 10d: hard-wrapped 3.D headings and 20-F titles
+        "\nD.\nRISK\nFACTORS\n", "\n3.\nD.\nRisk\nFactors\n", "\n(D) RISK FACTORS\n", "\nRisk\n",
+        "\nFactors\n", "\nItem 4. Information on\nthe Company\n", "\nITEM 5. OPERATING\nAND\n",
         # rule 14: a header's contexts and units, and facts (whole, so many land in the text)
         '<div style="display:none"><ix:header><xbrli:context id="c1"><xbrli:period>'
         "<xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate> 2026-03-31 </xbrli:endDate>"

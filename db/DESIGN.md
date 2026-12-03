@@ -1715,6 +1715,20 @@ character of sections, search passages and tables (25 + 69 + 21 GB for 52G chara
 GB more, about 1 GB of rows rewritten for the ~1,500 documents that change and 0.17 GB of
 printed-facts rows (19 kB each) for every one.
 
+Hard-wrapped 20-Fs (rules 12b and 10d, the same survey): filing agents that wrap their HTML source
+at about 130 columns leave "D." / "Risk" / "Factors" on lines of their own (rule 1 keeps source
+newlines), so about 400 stored 20-Fs had no 3.D, and 2,378 had a title cut at a line's end
+("INFORMATION ON THE"). The scope adds (e) a 20-F whose section 3 holds "Risk" and "Factors" on two
+lines or "(D) Risk Factors", and (f) a 20-F with a title that is the start of one of TITLES_20F's
+(the list is in the migration too; a test keeps the two equal). A missing_core_item finding is not
+the scope: a 20-F whose 3.D was taken at a later "Risk Factors" line changes too, and one without
+the finding (the check didn't run on it) does. On 210 stored 20-Fs (80 random) every document that
+changes is in (e) or (f), and 106 of the 109 in them change. On hermes 2,604 20-Fs (8.8 GB of
+HTML), selection 0.6 s: about 12,700 documents in all, 4.2 hours. They move no text (titles, and
+section 3 split where its 3.D starts), so about nothing more stored, but 1.57G characters' rows
+rewritten (about 3.4 GB at 2.2 bytes, dead until autovacuum; hermes had 183 GB free on
+2026-12-03) and 0.05 GB of printed facts.
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of

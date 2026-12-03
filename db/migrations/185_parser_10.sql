@@ -32,6 +32,14 @@
 --    On 210 random stored documents (60 10-Ks, 10 10-K/As, 90 10-Qs, 20 20-Fs, 30 8-Ks) 4
 --    change, all fixed; on 14 10-Ks with a statements-titled Item 1, 14 (13 keep the statements
 --    in a section; one, whose statements open with a Part I heading and no item, leaves them out).
+-- 6. Rules 12b and 10d, hard-wrapped 20-Fs (filing agents wrap their HTML source at about 130
+--    columns and rule 1 keeps each source newline): a 3.D heading split over up to four short
+--    lines ("D." / "Risk" / "Factors") or headed "(D) Risk Factors" is read (about 400 stored
+--    20-Fs had no 3.D, Karooooo's and Tian'an's risk factors in section 3), and a 20-F's titles
+--    are joined over lines as a 10-K's are (2,378 stored 20-Fs had a title cut at a line's end:
+--    "INFORMATION ON THE", "KEY"). On 210 stored 20-Fs (80 random) 106 change: 74 in titles only,
+--    30 gain their 3.D, 2 move it to the real heading from a later "Risk Factors" line; every
+--    gained 3.D read is the risk factors.
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
@@ -40,19 +48,24 @@
 -- after a Part II section (on the 320 recorded 10-Qs it held all 26 that change, and 2 that don't);
 -- (c) a 10-K or 10-Q with a missing_core_item finding (rules 3 and 18 change documents that lose
 -- core items: 15 of 100 sampled from (c) change; the 8 rule-18 documents found are all in it); (d)
--- a 10-K whose section 1 is titled as the financial statements (rule 17). Version 9's scope and
--- anything below 8 as before; a later version scopes nothing unless its migration adds its own
--- rule. On hermes: (a) and (b) 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs; 1.6 GB of HTML
--- read), the selection 7 s; (c) and (d) 8,970 more (1,993 10-Ks and 6,667 10-Qs with a missing core
--- item, 367 10-Ks; 1.1 GB of stored HTML), their selection 2.3 s. About 10,100 documents: 3.4 hours
--- at the catch-up's 3,000 an hour. Storage, against the parser hermes runs: 15% of (c) change (9 of
--- 40 10-Ks, +30,000 characters a scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d)
--- (+40,000): about 140M characters of new section text, at hermes' 2.2 bytes a character of
--- sections, search passages and tables about 0.3 GB more, with about 1 GB of rows rewritten (dead
--- until autovacuum) for the ~1,500 that change and 0.17 GB of printed-facts rows rewritten for
--- every one; plus (a)'s 372 8-Ks' new sections (0.9 MB of text on the recorded copies) and their
--- search passages. An 8-K that still yields none is `failed` in ops.catchup_status (requested over
--- a day ago, still behind), not `behind`: no alert.
+-- a 10-K whose section 1 is titled as the financial statements (rule 17); (e) a 20-F whose section
+-- 3 holds "Risk" and "Factors" on two lines or "(D) Risk Factors" (rule 12b) and (f) a 20-F with a
+-- title that is the start of one of TITLES_20F's (rule 10d): on the 210 20-Fs every one that
+-- changes is in (e) or (f), and 106 of the 109 in them change. Version 9's scope and anything below
+-- 8 as before; a later version scopes nothing unless its migration adds its own rule. On hermes:
+-- (a) and (b) 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs; 1.6 GB of HTML read), the selection
+-- 7 s; (c) and (d) 8,970 more (1,993 10-Ks and 6,667 10-Qs with a missing core item, 367 10-Ks; 1.1
+-- GB of stored HTML), their selection 2.3 s; (e) and (f) 2,604 20-Fs (8.8 GB of HTML), their
+-- selection 0.6 s. About 12,700 documents: 4.2 hours at the catch-up's 3,000 an hour. Storage,
+-- against the parser hermes runs: 15% of (c) change (9 of 40 10-Ks, +30,000 characters a scoped
+-- 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d) (+40,000): about 140M characters of new
+-- section text, at hermes' 2.2 bytes a character of sections, search passages and tables about 0.3
+-- GB more, with about 1 GB of rows rewritten (dead until autovacuum) for the ~1,500 that change and
+-- 0.17 GB of printed-facts rows rewritten for every one; (e) and (f) move no text (titles, and
+-- section 3 split at its 3.D), so about nothing more, but their 1.57G characters' rows rewritten,
+-- about 3.4 GB, and 0.05 GB of printed facts; plus (a)'s 372 8-Ks' new sections (0.9 MB of text on
+-- the recorded copies) and their search passages. An 8-K that still yields none is `failed` in
+-- ops.catchup_status (requested over a day ago, still behind), not `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd
 --   UPDATE ops.catchup SET paused = false WHERE kind = 'parser';
 -- New filings are parsed at 10 as they arrive either way.
@@ -92,7 +105,7 @@ LANGUAGE sql AS $$
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
         WHERE f.check_name = 'missing_core_item' AND d.form LIKE '10-Q%'
-    ), scope_10 AS MATERIALIZED (  -- what version 10 changes (185): rules 16, 4, 3, 17, 18
+    ), scope_10 AS MATERIALIZED (  -- what version 10 changes (185): rules 16, 4, 3, 17, 18, 12, 10d
         SELECT f.accession_no
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
@@ -108,6 +121,52 @@ LANGUAGE sql AS $$
         JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
         WHERE d.form LIKE '10-K%' AND s.section_key = '1'
           AND s.title ~* '^[^A-Za-z0-9]*((consolidated|condensed|interim) )*financial statements'
+        UNION
+        SELECT s.accession_no  -- rule 12b: a 20-F's section 3 holding "Risk" "Factors" or "(D)"
+        FROM silver.filing_sections s
+        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+        WHERE d.form LIKE '20-F%' AND s.section_key = '3'
+          AND s.text ~* '(risk[^\n]{0,3}\n[^\n]{0,3}factors|\(\s*d\s*\)\s*risk\s+factors)'
+        UNION
+        SELECT s.accession_no  -- rule 10d: a 20-F title that is the start of its item's
+        FROM silver.filing_sections s
+        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+        JOIN (VALUES  -- sections.py TITLES_20F
+                ('1', 'identity of directors, senior management and advisers'),
+                ('1', 'identity of directors, senior management and advisors'),
+                ('2', 'offer statistics and expected timetable'), ('3', 'key information'),
+                ('4', 'information on the company'), ('4A', 'unresolved staff comments'),
+                ('5', 'operating and financial review and prospects'),
+                ('6', 'directors, senior management and employees'),
+                ('7', 'major shareholders and related party transactions'),
+                ('8', 'financial information'), ('9', 'the offer and listing'),
+                ('10', 'additional information'),
+                ('11', 'quantitative and qualitative disclosures about market risk'),
+                ('11', 'quantitative and qualitative disclosure about market risk'),
+                ('11', 'quantitative and qualitative disclosures about market risks'),
+                ('12', 'description of securities other than equity securities'),
+                ('13', 'defaults, dividend arrearages and delinquencies'),
+                ('13', 'defaults, dividends arrearages and delinquencies'),
+                ('14', 'material modifications to the rights of security holders and use of proceeds'),
+                ('14', 'material modifications to the rights of securities holders and use of proceeds'),
+                ('15', 'controls and procedures'), ('16A', 'audit committee financial expert'),
+                ('16B', 'code of ethics'), ('16C', 'principal accountant fees and services'),
+                ('16C', 'principal accounting fees and services'),
+                ('16D', 'exemptions from the listing standards for audit committees'),
+                ('16E', 'purchases of equity securities by the issuer and affiliated purchasers'),
+                ('16E', 'purchase of equity securities by the issuer and affiliated purchasers'),
+                ('16F', 'change in registrant''s certifying accountant'),
+                ('16F', 'changes in registrant''s certifying accountant'),
+                ('16G', 'corporate governance'), ('16H', 'mine safety disclosure'),
+                ('16H', 'mine safety disclosures'),
+                ('16I', 'disclosure regarding foreign jurisdictions that prevent inspections'),
+                ('16J', 'insider trading policies'), ('16J', 'insider trading policy'),
+                ('16K', 'cybersecurity'), ('17', 'financial statements'),
+                ('18', 'financial statements'), ('19', 'exhibits')
+             ) t (item, title) ON t.item = s.section_key
+        WHERE d.form LIKE '20-F%'
+          AND t.title LIKE regexp_replace(lower(translate(s.title, '’‘', '''''')), '\s+', ' ', 'g')
+                           || ' %'
         UNION
         SELECT s.accession_no  -- a 10-Q with a Part I section after a Part II section
         FROM silver.filing_sections s
