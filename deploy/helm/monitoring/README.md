@@ -37,8 +37,10 @@ rules are off.
   `tributary_catchup_*{kind}`, which doc-crawler reports from `ops.catchup_status`),
   `PipelineOutputStale` (a scheduled job's own record of its last run is older than its schedule
   allows: failed, suspended, or succeeding while writing nothing; `ops.pipeline_outputs`, migration
-  171, which doc-crawler reports) and `PipelineOutputsUnread` (nothing has read that view in an
-  hour). Alertmanager
+  171, which doc-crawler reports), `PipelineOutputsUnread` (nothing has read that view in an
+  hour) and `CronJobNotSucceeding` (the jobs that view can't judge by output: alerts and
+  demo-cleanup write to the app database, financials, filing-facts and insiders-catchup nothing on
+  a quiet day; kube-state-metrics' last success against the schedule). Alertmanager
   sends every alert to Discord except `info` severity, `Watchdog` and `InfoInhibitor`.
 - `dashboards/*.json`: loaded by the Grafana sidecar (`tributary-freshness.json`, FR11).
 - `tests/`: `promtool test rules` on the rendered rules (CI: `extract_rules.py` takes the

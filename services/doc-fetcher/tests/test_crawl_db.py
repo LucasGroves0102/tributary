@@ -205,8 +205,18 @@ def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
                  " VALUES ('gold', now() - interval '5 hours', '1', 0),"
                  "        ('diffs', now() - interval '50 minutes', '1', 0)")
     conn.execute("DELETE FROM ops.company_loads")
+    # the bulk job stopped 31 hours ago while the financials job checked a payload just now
+    conn.execute("DELETE FROM bronze.bulk_loads")
+    conn.execute("INSERT INTO bronze.bulk_loads (source, last_modified, started_at, updated_at,"
+                 " completed_at) VALUES ('https://www.sec.gov/x/companyfacts.zip', 'Mon',"
+                 " now() - interval '31 hours', now() - interval '31 hours',"
+                 " now() - interval '31 hours')")
+    conn.execute("INSERT INTO bronze.company_facts (cik, payload_sha256, payload, source,"
+                 " fetched_at, last_checked_at) VALUES ('9000000201', 'sha', '{}', 'api', now(),"
+                 " now())")
     rows = outputs(conn)
     assert set(rows) == OUTPUTS
+    assert rows["companyfacts"][2] is True
     assert rows["trust count"] == ("financials-bulk", None, True)
     assert rows["company identity"] == ("companies", None, True)  # the nightly job never recorded
     job, age, stale = rows["coverage"]

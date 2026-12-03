@@ -1332,6 +1332,12 @@ end of EDGAR's feed). `KubeJobFailed` sees a failed Job only, and its delivery i
 - `ops.company_loads`: the companies job (company identity, nightly) recorded no run: on a quiet
   night it changes no company, so `silver.companies.updated_at` can't say it ran. Its load now
   inserts one row of counts in the same transaction; its output's allowed age is 30 hours.
+- The companyfacts output is the bulk job's own progress (`bronze.bulk_loads.updated_at`):
+  `bronze.company_facts.last_checked_at` is also written by the financials job (tracked
+  companies, nightly), and each job updates rows the other inserted, so it stayed fresh with the
+  bulk job stopped. Jobs that write nothing on a quiet day or write to the app database
+  (financials, filing-facts, insiders-catchup, alerts, demo-cleanup) are watched by their
+  CronJobs' last success instead (`CronJobNotSucceeding`).
 - Read on hermes before it shipped (2026-12-02 22:02 New York): exactly two rows stale, the trust
   count (never) and the recheck (13 hours).
 

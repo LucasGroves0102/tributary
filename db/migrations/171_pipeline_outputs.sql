@@ -64,8 +64,12 @@ WITH o (output, cronjob, evidence_at, max_age, judged) AS (
      (SELECT max(finished_at) FROM bronze.submissions_loads), interval '4 days', true),
     ('company identity', 'companies',
      (SELECT max(run_at) FROM ops.company_loads), interval '30 hours', true),
+    -- the bulk job's own progress: bronze.company_facts.last_checked_at is also written by the
+    -- financials job (the tracked companies, nightly), which kept it fresh with the bulk job
+    -- stopped, and each job updates rows the other inserted (on hermes both sources' latest
+    -- check was the bulk run's, 2026-12-03 10:05:56 UTC). An unchanged zip (304) records nothing.
     ('companyfacts', 'financials-bulk',
-     (SELECT max(last_checked_at) FROM bronze.company_facts), interval '30 hours', true),
+     (SELECT max(updated_at) FROM bronze.bulk_loads), interval '30 hours', true),
     ('extremes', 'financials-bulk',
      (SELECT max(refreshed_at) FROM ops.extremes), interval '30 hours', true),
     ('coverage', 'financials-bulk',

@@ -217,3 +217,30 @@ tests:
       - eval_time: 59m
         alertname: AuthzCatalogNotLoaded
         exp_alerts: []
+
+  # CronJobNotSucceeding: the alerts job's last success stands still (1 hour allowed); the
+  # financials job's is 2 hours old (30 allowed); filing-facts stopped but is suspended.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="alerts"}'
+        values: '0x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="alerts"}'
+        values: '0x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="financials"}'
+        values: '-7200x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="financials"}'
+        values: '0x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="filing-facts"}'
+        values: '-200000x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="filing-facts"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CronJobNotSucceeding
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: CronJobNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: tributary, cronjob: alerts}
+            exp_annotations:
+              summary: "The alerts CronJob hasn't finished a run in 1h 20m 0s"

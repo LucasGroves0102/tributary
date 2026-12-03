@@ -109,6 +109,25 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "The hourly filings recheck hasn't finished a run in {{`{{ $value | humanizeDuration }}`}}"
+        - alert: CronJobNotSucceeding
+          # The jobs ops.pipeline_outputs can't judge by what they wrote: alerts and demo-cleanup
+          # write to the app database; financials (the tracked companies' companyfacts; it and the
+          # bulk job update each other's rows), filing-facts and insiders-catchup write nothing on
+          # a quiet day. kube-state-metrics' last successful run against the schedule: alerts
+          # (every 10 minutes) 1 hour, demo-cleanup (hourly) 3, the daily ones 30. A failed Job
+          # also raises KubeJobFailed; this says the job stopped succeeding at all. Not while
+          # suspended.
+          expr: |
+            (
+              time() - kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="alerts"} > 3600
+              or time() - kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="demo-cleanup"} > 3 * 3600
+              or time() - kube_cronjob_status_last_successful_time{namespace="tributary", cronjob=~"financials|filing-facts|insiders-catchup"} > 30 * 3600
+            )
+            unless on (cronjob) (kube_cronjob_spec_suspend{namespace="tributary"} == 1)
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "The {{`{{ $labels.cronjob }}`}} CronJob hasn't finished a run in {{`{{ $value | humanizeDuration }}`}}"
         - alert: PipelineOutputStale
           # ops.pipeline_outputs (migration 171; doc-crawler reports it, as ops-exporter does when
           # enabled): a scheduled job's own record of its last run is older than its schedule
