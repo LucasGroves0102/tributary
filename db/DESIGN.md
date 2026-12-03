@@ -2399,3 +2399,34 @@ once (1,335 with the amendments, 2.2 s of reads on hermes, 129 finding rows) and
 `doc-fetcher-exhibits --form 40-F --cover-only` (121 index requests and about 600 exhibits; at
 0.35 MB stored and 0.63 MB of parsed text a 40-F's exhibits, about 0.2 GB); each 40-F that gains
 exhibits is re-parsed and re-checked.
+
+### 212_currency_change.sql
+
+A company that changed its reporting currency lost every period before the change, and coverage
+said nothing. gold reads one currency per company, the one most of its latest report's amounts are
+in (056, `gold.usable_facts`' report and currency CTEs): one series never mixes currencies, and
+Tributary never converts. So a company's earlier reports in another currency are left out with their
+periods: EDAP TMS filed 20-Fs in euros from 2009 and its first 10-K in dollars on 2026-03-25, and
+its figures start at 2024-12-31. `gold.financials_known` keeps the earlier ones as closed versions
+(EDAP's 737 euro rows), so as of a past day the history is there. `ops.coverage` had no row:
+history_short ran only for 10-K and 10-Q filers and measured a late start against their first
+10-K or 10-Q.
+
+`ops.coverage_found` now gives such a company a history_short gap, cause `currency_change`, reason
+fixable (the reports are in the SEC's data; gold's rule leaves them out), ranked after trust and
+re_registration. A report's own currency is 056's rule, most of its amounts, so a 20-F's
+convenience translation of a year into dollars (Toyota's, TSMC's) is no change. The company's
+currency is its latest flow's in gold; a change is a report in another currency with revenue, net
+income or total assets for a period over 400 days before gold's first flow, quarter or TTM (more
+than the comparatives the first report in the new currency restates). Detail: `currency`,
+`currency_from`, `earlier_currency`, `earlier_from`, `earlier_reports`; the web words it (company
+`coverage.ts`). On hermes (2026-12-03) 43 listed companies: 42 with this cause (Mercer
+International's companyfacts_gold and three revenue_tag rows among them) and Nova Minerals under
+re_registration; 1,093 coverage rows become 1,132, and the function reads in 54 s inline (201's
+39-49 s). Measured first over every company's other-currency facts, the rule found 79; reading
+each report's own currency took out the convenience translations (Toyota, TSMC, JD.com, VNET,
+America Movil), and counting TTM rows as figures the 20-F filers whose quarters start late.
+
+Keeping each period in the currency it was filed in, never two in one comparison (a TTM, a growth
+rate, a derived fiscal Q4 across the change), is a gold rule change and a rebuild of those
+companies: the owner's call, with its scope in the write-up.

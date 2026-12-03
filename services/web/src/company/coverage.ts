@@ -105,6 +105,14 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
           text: `${name} is a commodity trust: it states its net assets and the gains on what it holds, not the operating statements Tributary reads, so its figures start in ${year(d.figures_from)}.`,
         };
       }
+      if (g.cause === "currency_change") {
+        // migration 212: earlier reports in another currency, left out by gold's one currency
+        const earlier = d.earlier_currency ?? "another currency";
+        return {
+          title: `Figures start in ${year(d.currency_from)}, after a change of currency`,
+          text: `${name} reported in ${earlier} before it changed to ${d.currency ?? "its present currency"}. Tributary shows a company's figures in one currency, its latest reports', and never converts, so they start in ${year(d.currency_from)}; its ${earlier} figures from ${year(d.earlier_from)} are in its earlier filings on EDGAR.`,
+        };
+      }
       if (g.cause === "revenue_tag") {
         return {
           title: `Revenue starts in ${year(d.revenue_from)}`,

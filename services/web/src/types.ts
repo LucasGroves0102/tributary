@@ -1574,6 +1574,13 @@ export interface CoverageGap {
     last_filed?: string;
     /** documents_missing cause latest_annual (201): the latest 10-K or 10-KT, not stored */
     latest_annual?: string;
+    /** history_short cause currency_change (212): the company's currency and its first period,
+     * the earlier reports' currency, their first period and how many they are */
+    currency?: string;
+    currency_from?: string;
+    earlier_currency?: string;
+    earlier_from?: string;
+    earlier_reports?: number;
     [key: string]: unknown;
   };
 }

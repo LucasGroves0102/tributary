@@ -17,6 +17,9 @@ describe("coverage notes", () => {
       "Revenue starts in 2017", "Before 2017, Church & Dwight's filings tag its sales before excise taxes as revenue and its net sales under its own tag"],
     [gap("history_short", "revenue_predecessor", "out_of_scope", { revenue_from: "2017-07-01", figures_from: "2009-06-30" }),
       "Revenue starts in 2017", "this registration's filings are those of the company Church & Dwight combined with"],
+    // 212: EDAP TMS, euros in its 20-Fs from 2009, dollars from its first 10-K
+    [gap("history_short", "currency_change", "fixable", { currency: "USD", currency_from: "2024-12-31", earlier_currency: "EUR", earlier_from: "2009-12-31", earlier_reports: 20, figures_from: "2025-03-31" }),
+      "Figures start in 2024, after a change of currency", "Church & Dwight reported in EUR before it changed to USD. Tributary shows a company's figures in one currency, its latest reports', and never converts, so they start in 2024; its EUR figures from 2009 are in its earlier filings on EDGAR."],
     [gap("metric_missing", "trust", "out_of_scope", { metrics: [{ metric: "operating_cash_flow", last: "2013-12-31" }] }),
       "A trust's statements", "is a commodity trust: it states its net assets, not the balance-sheet totals and cash flows Tributary reads, so there is no operating cash flow after Dec 31, 2013."],
     // 165: a commodity pool's short history and latest figures, as its missing metrics

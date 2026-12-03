@@ -2,6 +2,7 @@
 a few made-up listed companies, each built to have one kind of gap; skipped unless
 TEST_DATABASE_URL is set. Rolled back."""
 
+import gzip
 import os
 from datetime import date, timedelta
 
@@ -10,12 +11,14 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from facts_fetcher import coverage
+from facts_fetcher.db import refresh_gold, refresh_silver, store_payload
 
 pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
                                 reason="TEST_DATABASE_URL not set")
 
 NVDA, COST, JPM, XOM, HD = "0001045810", "0000909832", "0000019617", "0000034088", "0000354950"
 FUND, BANK, NEW = "0009000001", "0009000002", "0009000003"
+EDAP = "0001041934"
 TODAY = date.today()
 
 
@@ -102,6 +105,40 @@ def test_an_unlinked_re_registration_and_its_history(listed):
     gaps = found(listed)
     assert (COST, "re_registration") not in gaps
     assert gaps[(COST, "history_short")][0] != "re_registration"
+
+
+def test_a_change_of_reporting_currency_cuts_the_history_short(listed, fixtures_dir):
+    """212: EDAP TMS's companyfacts as stored on hermes (fetched 2026-11-06; the mapped tags, every
+    period): euros in its 20-Fs and 6-Ks from 2009, dollars from its first 10-K
+    (0001104659-26-034528, filed 2026-03-25). gold reads one currency, the latest report's: its
+    figures start at 2024-12-31, and coverage says why, with the 20 earlier reports in euros."""
+    company(listed, EDAP, "EDAP TMS SA", "3845")  # silver.companies on hermes
+    listed.execute("UPDATE silver.companies SET fiscal_year_end = '1231' WHERE company_id = %s",
+                   (EDAP,))
+    store_payload(listed, EDAP,
+                  gzip.decompress((fixtures_dir / f"CIK{EDAP}.json.gz").read_bytes()))
+    refresh_silver(listed, [EDAP])
+    refresh_gold(listed, [EDAP])
+    assert listed.execute("SELECT DISTINCT unit FROM gold.quarterly_financials"
+                          " WHERE company_id = %s AND metric = 'revenue'",
+                          (EDAP,)).fetchall() == [("USD",)]
+    cause, reason, detail = found(listed)[(EDAP, "history_short")]
+    assert (cause, reason) == ("currency_change", "fixable")
+    assert {k: detail[k] for k in ("currency", "currency_from", "earlier_currency",
+                                   "earlier_from", "earlier_reports")} == {
+        "currency": "USD", "currency_from": "2024-12-31", "earlier_currency": "EUR",
+        "earlier_from": "2009-12-31", "earlier_reports": 20}
+    # a convenience translation is no change: the same reports with most amounts in dollars and
+    # only their revenue in euros (a 20-F's translated year the other way round)
+    listed.execute(
+        "UPDATE silver.financial_facts f SET unit = 'USD' WHERE f.cik = %s AND f.unit = 'EUR'"
+        " AND f.tag <> 'Revenues' AND NOT EXISTS (SELECT 1 FROM silver.financial_facts u"
+        " WHERE u.cik = f.cik AND u.tag = f.tag AND u.unit = 'USD'"
+        " AND u.accession_no = f.accession_no AND u.period_end = f.period_end"
+        " AND u.period_start IS NOT DISTINCT FROM f.period_start)", (EDAP,))
+    assert listed.execute("SELECT count(*) FROM silver.financial_facts WHERE cik = %s"
+                          " AND unit = 'EUR' AND tag = 'Revenues'", (EDAP,)).fetchone()[0] > 20
+    assert (EDAP, "history_short") not in found(listed)
 
 
 def test_a_core_metric_missing_lately(listed):

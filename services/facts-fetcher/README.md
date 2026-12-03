@@ -140,7 +140,11 @@ took over another's registration (8-K12B, 8-K12G3) in the last 18 months is a `s
 fixable: its business's reports are under the registration it succeeded, unlinked. A 10-KT or
 10-QT counts as the report it stands for, and a company whose latest annual report (10-K or 10-KT)
 isn't stored under its own CIKs is a `latest_annual` documents gap (6 listed on hermes: five
-transition reports, Ferguson's and Starz's among them, and Consumers Energy's combined 10-K).
+transition reports, Ferguson's and Starz's among them, and Consumers Energy's combined 10-K). A
+company that changed its reporting currency is a `history_short` gap, cause `currency_change`,
+fixable (212): gold reads one currency, the latest report's, so its earlier reports in another are
+left out (43 listed on hermes, 20-F filers included: EDAP TMS's euros from 2009, Diageo's pounds,
+Fresenius Medical Care's dollars from 2007).
 
 ```bash
 make coverage                      # counts per kind, cause and reason
