@@ -76,6 +76,13 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
           return { title: "No figures yet", text: `${name} files reports with structured data, but none of its figures have reached Tributary yet.` };
       }
     case "re_registration":
+      if (g.cause === "predecessor") {
+        // migration 213: a predecessor that moved without an 8-K12, found by its figures
+        return {
+          title: `Earlier reports under another registration`,
+          text: `${name}'s figures start in ${year(d.figures_from)}. The business reported earlier under another SEC registration${d.cik ? ` (CIK ${d.cik})` : ""}, from ${year(d.predecessor_from)} until ${on(d.predecessor_to)}, whose figures for the same periods match these; it isn't linked here yet.`,
+        };
+      }
       return {
         title: `Figures start at its ${year(d.moved_on)} re-registration`,
         text: `${name} re-registered with the SEC on ${on(d.moved_on)}${d.form ? ` (${d.form})` : ""}. Its earlier reports are under its previous registration, which isn't linked here yet, so figures start in ${year(d.figures_from)}.`,

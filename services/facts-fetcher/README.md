@@ -147,6 +147,9 @@ left out (43 listed on hermes, 20-F filers included: EDAP TMS's euros from 2009,
 Fresenius Medical Care's dollars from 2007). An unlinked re-registration (213) is an 8-K12B or
 8-K12G3 whose registration filed no 10-K, 10-Q, 20-F or 40-F before it, with the company's figures
 (quarter or TTM) starting between 1,100 days before it and 400 days after: its own first reports.
+A predecessor that moved without an 8-K12 is cause `predecessor`: a CIK that is no company here
+whose figures equal the company's in its first three years and that stopped reporting as the
+company began (20 listed on hermes: Texas Pacific Land Trust, STERIS Ltd, H.J. Heinz).
 
 ```bash
 make coverage                      # counts per kind, cause and reason

@@ -1,4 +1,4 @@
--- Coverage's re_registration gap was wrong for 24 listed companies and missing for 22 (the third
+-- Coverage's re_registration gap was wrong for 24 listed companies and missing for 42 (the third
 -- re-survey, 2026-12-03; db/DESIGN.md "213").
 --
 -- A re_registration gap says a company's figures start at its 8-K12B or 8-K12G3 because its
@@ -12,8 +12,8 @@
 --     the SPAC's reports), Diversified Energy, Nova Minerals and Etoiles (20-F filers that moved to
 --     10-Ks: their years are under the same CIK);
 --   - figures that start years after the move were read as cut short by it: Obsidian Energy's
---     "re-registration" in 2011 with figures from 2016 (a 40-F filer's quarters), Pembina, Precision
---     Drilling, DHT, Alamos, Sprott, UBS Group.
+--     "re-registration" in 2011 with figures from 2016 (a 40-F filer's quarters), Pembina,
+--     Precision Drilling, DHT, Alamos, Sprott, UBS Group.
 -- And it missed real ones: a successor's first 10-K or 20-F gives two or three years of
 -- comparatives, more than 400 days, and a 20-F or 40-F filer has no quarters at all, so Bunge
 -- (Bunge Ltd, 8-K12G3 2023), Restaurant Brands (Burger King Worldwide, 2014), Ovintiv (Encana,
@@ -27,7 +27,23 @@
 -- 47: 24 go (above), 22 come (above, and Southwest Gas Holdings, Northwest Natural Holding, DuPont,
 -- Baker Hughes, Talos, QuidelOrtho, Carter Bankshares, Great Elm, Finance of America, International
 -- General Insurance, Grupo Cibest, OIO, NewGenIvf, Sprott Physical Gold & Silver Trust). Nova
--- Minerals' history_short reads currency_change (212) instead. The function reads in 27 s inline.
+-- Minerals' history_short reads currency_change (212) instead.
+--
+-- And a predecessor that moved without an 8-K12 had no row at all: Texas Pacific Land Trust became
+-- Texas Pacific Land Corp in 2021 (a 25-NSE and a Form 15, no 8-K12), STERIS Ltd became STERIS plc
+-- in 2019, H.J. Heinz merged into Kraft Heinz; their reports from 2008-2009 are in the SEC's data,
+-- unlinked, and the companies' figures start years later. rereg_found adds cause `predecessor`
+-- (pred): a registration that is no company here, whose revenue, net income, total assets or
+-- equity equal the company's own in its first three years of figures (75% of the periods both
+-- give, at least four), that reported over 400 days before the company's first figures, stopped
+-- within 400 days of the company's first report and has filed none for a year (a subsidiary still
+-- reporting is no predecessor). Detail: its cik, predecessor_from and predecessor_to, equal and
+-- shared. On hermes 20 listed companies: Texas Pacific Land, STERIS, Kraft Heinz, DXC (CSC),
+-- Viatris (Mylan), Alkermes, Antero Resources, Hillman, Waterstone Financial, Telesat, Sibanye
+-- Stillwater and nine smaller; a company with an 8-K12 row keeps it. Linking each takes a
+-- re_registrations.csv row with this evidence (the owner's call where there is no 8-K12: the
+-- write-up has the rows). With both, 1,093 coverage rows (212: 1,132) become 1,150, and the
+-- function reads in 68 s on hermes (212's 54 s).
 --
 -- Locks on hermes: one function (catalog only); the nightly coverage sweep writes the rows.
 -- Backout: db/backout/coverage_213.sql (212's body).
@@ -241,12 +257,82 @@ LANGUAGE sql STABLE AS $$
                             AND p.filing_date <= m.moved_on + 120)
         ORDER BY m.company_id, m.moved_on DESC
     ),
+    -- 213: a predecessor that moved without an 8-K12 (a holding company's merger, a trust made a
+    -- corporation, a second-step conversion): a registration that is no company here, whose
+    -- figures equal the company's own in its first three years (75% of the periods both give, at
+    -- least four: revenue, net income, total assets, equity), that reported over 400 days before
+    -- the company's first figures, stopped within 400 days of the company's first report and
+    -- reports no more. Texas Pacific Land Trust (to 2020) for Texas Pacific Land Corp, STERIS Ltd
+    -- for STERIS plc, H.J. Heinz for Kraft Heinz.
+    pred_first AS MATERIALIZED (
+        SELECT fg.company_id, fg.first_flow FROM figs fg
+        WHERE fg.any_figures AND fg.first_flow IS NOT NULL
+    ),
+    pred_gold AS MATERIALIZED (
+        SELECT p.company_id, q.metric, q.period_end, q.value
+        FROM pred_first p
+        JOIN gold.quarterly_financials q ON q.company_id = p.company_id
+        WHERE q.metric IN ('revenue', 'net_income', 'total_assets', 'stockholders_equity')
+          AND q.period_end < p.first_flow + 1100 AND q.value <> 0
+    ),
+    pred_silver AS MATERIALIZED (
+        SELECT f.cik, f.metric, f.period_end, f.value
+        FROM silver.financial_facts f
+        WHERE f.metric IN ('revenue', 'net_income', 'total_assets', 'stockholders_equity')
+          AND coalesce(f.form, '') ~ '^(10-K|10-Q|20-F|40-F)' AND f.value <> 0
+          AND NOT EXISTS (SELECT 1 FROM silver.company_ciks k WHERE k.cik = f.cik)
+    ),
+    pred_equal AS MATERIALIZED (
+        SELECT g.company_id, s.cik, count(DISTINCT (g.metric, g.period_end)) AS equal
+        FROM pred_gold g
+        JOIN pred_silver s ON s.metric = g.metric AND s.period_end = g.period_end
+                          AND s.value = g.value
+        GROUP BY g.company_id, s.cik
+        HAVING count(DISTINCT (g.metric, g.period_end)) >= 4
+    ),
+    pred AS (
+        SELECT DISTINCT ON (e.company_id) e.company_id, e.cik, e.equal, x.shared, x.pred_from,
+               x.pred_to, p.first_flow
+        FROM pred_equal e
+        JOIN pred_first p ON p.company_id = e.company_id
+        CROSS JOIN LATERAL (SELECT
+            -- probes on silver's (cik, metric, period_end) index, not the CTE
+            (SELECT count(DISTINCT (g.metric, g.period_end)) FROM pred_gold g
+             WHERE g.company_id = e.company_id
+               AND EXISTS (SELECT 1 FROM silver.financial_facts f
+                           WHERE f.cik = e.cik AND f.metric = g.metric
+                             AND f.period_end = g.period_end
+                             AND coalesce(f.form, '') ~ '^(10-K|10-Q|20-F|40-F)')) AS shared,
+            (SELECT min(f.period_end) FROM silver.financial_facts f
+             WHERE f.cik = e.cik AND f.metric IN ('revenue', 'net_income', 'total_assets',
+                                                 'stockholders_equity')
+               AND coalesce(f.form, '') ~ '^(10-K|10-Q|20-F|40-F)') AS pred_from,
+            (SELECT max(z.filing_date) FROM bronze.submission_filings z
+             WHERE z.cik = e.cik AND z.form IN ('10-K', '10-Q', '20-F', '40-F', '10-KT', '10-QT'))
+                AS pred_to,
+            (SELECT min(z.filing_date) FROM ck JOIN bronze.submission_filings z ON z.cik = ck.cik
+             WHERE ck.company_id = e.company_id
+               AND z.form IN ('10-K', '10-Q', '20-F', '40-F', '10-KT', '10-QT')) AS own_first) x
+        WHERE e.equal * 4 >= x.shared * 3
+          AND x.pred_from < p.first_flow - 400
+          AND x.pred_to < current_date - 365
+          AND x.pred_to BETWEEN x.own_first - 400 AND x.own_first + 400
+        ORDER BY e.company_id, e.equal DESC, e.cik
+    ),
     rereg_found AS (
         SELECT r.company_id, 're_registration'::text AS kind, 'unlinked'::text AS cause,
                'fixable'::text AS reason,
                jsonb_build_object('cik', r.cik, 'form', r.form, 'moved_on', r.moved_on,
                                   'figures_from', r.first_any) AS detail
         FROM rereg r
+        UNION ALL
+        -- 213: the reason fixable: re_registrations.csv links one with this evidence
+        SELECT p.company_id, 're_registration', 'predecessor', 'fixable',
+               jsonb_build_object('cik', p.cik, 'figures_from', p.first_flow,
+                                  'predecessor_from', p.pred_from, 'predecessor_to', p.pred_to,
+                                  'equal', p.equal, 'shared', p.shared)
+        FROM pred p
+        WHERE NOT EXISTS (SELECT 1 FROM rereg r WHERE r.company_id = p.company_id)
     ),
 
     -- history_short ----------------------------------------------------------------------------
@@ -335,6 +421,7 @@ LANGUAGE sql STABLE AS $$
             WHEN EXISTS (SELECT 1 FROM u WHERE u.company_id = fg.company_id AND u.sic = '6221')
                 THEN 'trust'
             WHEN EXISTS (SELECT 1 FROM rereg rr WHERE rr.company_id = fg.company_id)
+                 OR EXISTS (SELECT 1 FROM pred pp WHERE pp.company_id = fg.company_id)  -- 213
                 THEN 're_registration'
             WHEN cc.company_id IS NOT NULL THEN 'currency_change'  -- 212
             -- 081: an industry total 080 never reads at this company (silver.industry_total_

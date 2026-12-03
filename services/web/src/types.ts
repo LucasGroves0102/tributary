@@ -1581,6 +1581,13 @@ export interface CoverageGap {
     earlier_currency?: string;
     earlier_from?: string;
     earlier_reports?: number;
+    /** re_registration cause predecessor (213): the predecessor's CIK (`cik`), its first period
+     * and last report, and of the periods both give how many agree */
+    cik?: string;
+    predecessor_from?: string;
+    predecessor_to?: string;
+    equal?: number;
+    shared?: number;
     [key: string]: unknown;
   };
 }

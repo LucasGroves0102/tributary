@@ -171,6 +171,46 @@ def test_a_change_of_reporting_currency_cuts_the_history_short(listed, fixtures_
     assert (EDAP, "history_short") not in found(listed)
 
 
+def test_a_predecessor_without_an_8k12_is_found_by_its_figures(listed):
+    """213: Texas Pacific Land's kind, a trust made a corporation with no 8-K12. A registration
+    that is no company here, whose figures equal the company's own in its first years, that
+    reported earlier and stopped as the company began: an unlinked predecessor, fixable."""
+    flow = first_flow(listed, COST)
+    pred, began = "0009000008", flow + timedelta(days=60)
+    listed.execute(
+        "INSERT INTO silver.financial_facts (cik, metric, tag, unit, period_start, period_end,"
+        " value, accession_no, form, filed)"
+        " SELECT %(p)s, q.metric, q.metric, 'USD', q.period_start, q.period_end, q.value,"
+        " '0009000008-24-000001', '10-Q', q.period_end + 40"
+        " FROM gold.quarterly_financials q WHERE q.company_id = %(c)s"
+        " AND q.metric IN ('revenue', 'net_income', 'total_assets', 'stockholders_equity')"
+        " AND q.value <> 0",
+        {"p": pred, "c": COST})
+    listed.execute(  # and its years before
+        "INSERT INTO silver.financial_facts (cik, metric, tag, unit, period_start, period_end,"
+        " value, accession_no, form, filed) VALUES (%s, 'total_assets', 'total_assets', 'USD',"
+        " NULL, %s, 1000000, '0009000008-22-000001', '10-K', %s)",
+        (pred, flow - timedelta(days=800), flow - timedelta(days=740)))
+    filing(listed, pred, "0009000008-24-000002", "10-Q", began - timedelta(days=30))
+    filing(listed, COST, "0000909832-99-000010", "10-K", began)  # its own first report
+    cause, reason, detail = found(listed)[(COST, "re_registration")]
+    assert (cause, reason) == ("predecessor", "fixable")
+    assert detail["cik"] == pred and detail["figures_from"] == str(flow)
+    assert detail["equal"] == detail["shared"] >= 4
+    assert detail["predecessor_from"] == str(flow - timedelta(days=800))
+    assert detail["predecessor_to"] == str(began - timedelta(days=30))
+    # still reporting: a parent's subsidiary, not a predecessor
+    filing(listed, pred, "0009000008-26-000003", "10-Q", TODAY - timedelta(days=30))
+    assert (COST, "re_registration") not in found(listed)
+    listed.execute("DELETE FROM bronze.submission_filings"
+                   " WHERE accession_no = '0009000008-26-000003'")
+    assert (COST, "re_registration") in found(listed)
+    # linked (re_registrations.csv): a company's own
+    listed.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
+                   (pred, COST))
+    assert (COST, "re_registration") not in found(listed)
+
+
 def test_a_core_metric_missing_lately(listed):
     """Booking's kind: net income stops (its quarters end three years before the rest) while
     revenue goes on. Silver has NVIDIA's later net income: gold dropped it, a fixable gap."""

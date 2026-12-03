@@ -22,7 +22,11 @@ Sources:
     predecessor's 10-K/10-Q/20-F/40-F stop at the move. Candidates the rules refused (mergers,
     predecessors still reporting, two candidates, figures that disagree) are in
     `re_registrations_uncertain.csv` beside this README, for the owner;
-    `re_registrations_review.md` is the 2026-11-17 review of its 25 worth a look (9 linked)
+    `re_registrations_review.md` is the 2026-11-17 review of its 25 worth a look (9 linked).
+    ContextLogic Inc. (Wish) to ContextLogic Holdings was linked on 2026-12-03 (8-K12G3, 26 of
+    30 shared facts equal); the search had missed it. A predecessor that moved without an 8-K12
+    (Texas Pacific Land Trust, STERIS Ltd, H.J. Heinz) is coverage's `predecessor` gap (213),
+    not linked here until the owner widens this file's rule
   - `ticker_history.csv`: retired tickers (e.g. FB)
 
 `company_id` is the first CIK in a company's lineage, so it never changes when a successor

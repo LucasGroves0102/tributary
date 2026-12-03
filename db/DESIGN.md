@@ -2451,4 +2451,25 @@ no row.
 Now the figures, quarter or TTM (`figs.first_flow`, 212), start between 1,100 days before the move
 and 400 days after it (the successor's own first reports and their comparatives), and the CIK
 that moved filed no 10-K, 10-Q, 20-F or 40-F before it; `figures_from` is that first flow. On
-hermes 49 rows become 47: 24 go, 22 come. The function reads in 27 s inline.
+hermes 49 rows become 47: 24 go, 22 come.
+
+A predecessor that moved without an 8-K12 had no row at all: Texas Pacific Land Trust became Texas
+Pacific Land Corp in 2021 with a 25-NSE and a Form 15, STERIS Ltd became STERIS plc in 2019,
+H.J. Heinz merged into Kraft Heinz; their reports from 2008-2009 are in silver, under CIKs that are
+no company here, and the companies' figures start years later. Cause `predecessor` finds them by
+their figures, the evidence `re_registrations.csv` asks for: a registration that is no company
+here whose revenue, net income, total assets or equity equal the company's own gold figures in its
+first three years (75% of the periods both give, at least four), that reported over 400 days
+before the company's first figures, stopped within 400 days of the company's own first report and
+has filed none for a year (a subsidiary still reporting, Northwest Natural Gas under its holding
+company, is no predecessor). Matching on equal values first and probing silver's (cik, metric,
+period_end) index for the shared periods keeps it to about 14 s on hermes. 20 listed companies:
+Texas Pacific Land, STERIS, Kraft Heinz, DXC (CSC), Viatris (Mylan), Alkermes, Antero Resources,
+Hillman, Waterstone Financial, Telesat, Sibanye Stillwater and nine smaller; a company with an
+8-K12 row keeps that. A first sweep without the stop rules matched 151 pairs, mostly parents and
+subsidiaries and SPAC trust balances that coincide. With both causes coverage holds 1,150 rows
+(212: 1,132) and the function reads in 68 s (212's 54 s).
+
+ContextLogic Holdings (OTC, so outside coverage) succeeded ContextLogic Inc. by 8-K12G3 on
+2025-08-07 with 26 of 30 shared facts equal: it is linked in `re_registrations.csv`. The no-8-K12
+predecessors are the owner's to link (the file's rule names an 8-K12): the write-up has their rows.

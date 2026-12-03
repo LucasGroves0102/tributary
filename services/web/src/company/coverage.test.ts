@@ -33,6 +33,9 @@ describe("coverage notes", () => {
       "Reports to its bank regulator", "files its annual and quarterly reports with its banking regulator, not the SEC"],
     [gap("re_registration", "unlinked", "fixable", { moved_on: "2021-04-20", form: "8-K12B", figures_from: "2020-05-02" }),
       "Figures start at its 2021 re-registration", "re-registered with the SEC on Apr 20, 2021 (8-K12B)"],
+    // 213: Texas Pacific Land Trust's reports, unlinked, for Texas Pacific Land Corp
+    [gap("re_registration", "predecessor", "fixable", { cik: "0000097517", figures_from: "2018-12-31", predecessor_from: "2008-12-31", predecessor_to: "2020-11-05", equal: 20, shared: 21 }),
+      "Earlier reports under another registration", "Church & Dwight's figures start in 2018. The business reported earlier under another SEC registration (CIK 0000097517), from 2008 until Nov 5, 2020, whose figures for the same periods match these; it isn't linked here yet."],
     [gap("metric_missing", "none_reported", "not_in_sec_data", { metrics: [{ metric: "revenue", last: "2023-12-31" }] }),
       "No revenue reported lately", "Church & Dwight's latest report gives no revenue: its income statement has no revenue line, so there is no revenue after Dec 31, 2023."],
     [gap("metric_missing", "not_read", "fixable", { metrics: [{ metric: "net_income", last: "2015-12-31" }] }),
