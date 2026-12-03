@@ -246,13 +246,14 @@ tests:
               summary: "The alerts CronJob hasn't finished a run in 1h 20m 0s"
 
   # InsiderFilingsOverdue: ops.insider_gaps as read on hermes on 2026-12-03 (1,123 overdue), until
-  # a 90-day catch-up run takes them at hour 30.
-  - interval: 1h
+  # a 90-day catch-up run takes them at hour 30 (scraped every minute: the gauge holds its hourly
+  # read).
+  - interval: 1m
     input_series:
       - series: 'tributary_insider_filings_missing{state="overdue", instance="doc-crawler"}'
-        values: '1123x30 0x10'
+        values: '1123x1800 0x600'
       - series: 'tributary_insider_filings_missing{state="all", instance="doc-crawler"}'
-        values: '1150x30 27x10'
+        values: '1150x1800 27x600'
     alert_rule_test:
       - eval_time: 25h
         alertname: InsiderFilingsOverdue
