@@ -64,6 +64,18 @@ describe("screen filters", () => {
     expect(screenQuery({ sort: "-revenue_ttm", page: 0 })).toBe("");
   });
 
+  it("keep a data check's severity from the status page's row (outlier warnings: 2,703, not either's 3,983)", () => {
+    const f = { issue: "outlier", severity: "warning" as const };
+    expect(screenQuery(f)).toBe("issue=outlier&severity=warning");
+    expect(parseScreen(screenQuery(f))).toEqual(f);
+    expect(screenParams(f).issue_severity).toBe("warning");
+    expect(describeScreen(f)).toBe("data check: " + describeScreen({ issue: "outlier" }).replace("data check: ", "") + " (warnings)");
+    // a severity without a check, or one that isn't a severity, is no filter
+    expect(parseScreen("severity=warning")).toEqual({});
+    expect(parseScreen("issue=outlier&severity=fatal")).toEqual({ issue: "outlier" });
+    expect(screenParams({ issue: "outlier" }).issue_severity).toBeUndefined();
+  });
+
   it("describe themselves for the assistant and the page", () => {
     expect(describeScreen({})).toBe("no filters");
     expect(describeScreen({ margin: 25, industry: "software" })).toBe(

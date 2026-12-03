@@ -224,6 +224,9 @@ class Screen:
     sectors: list[str] = field(default_factory=list)      # 046's sectors, exact names
     sector_industries: list[str] = field(default_factory=list)  # and industries
     issue: str | None = None               # a data check's name: companies with a finding of it
+    # with issue: only findings of this severity, as the status page counts a check's row per
+    # severity (outlier: 2,703 companies with a warning, 3,983 with either, on 2026-12-03)
+    issue_severity: str | None = None
     filters: list[Filter] = field(default_factory=list)
     sort: str = "-revenue_ttm"
     limit: int = 50
@@ -582,8 +585,11 @@ def compile_screen(s: Screen, granted: list[str] | None) -> Compiled:
         # under RLS on ops.quality_findings: a company the caller can't read never matches, so
         # this says nothing about it (the public status page has the counts only)
         meta.append("EXISTS (SELECT 1 FROM ops.quality_findings f"
-                    " WHERE f.company_id = c.company_id AND f.check_name = %(issue)s)")
+                    " WHERE f.company_id = c.company_id AND f.check_name = %(issue)s"
+                    + (" AND f.severity = %(issue_severity)s" if s.issue_severity else "") + ")")
         params["issue"] = s.issue
+        if s.issue_severity:
+            params["issue_severity"] = s.issue_severity
 
     for key, i in slots.items():
         if key not in s.metrics:

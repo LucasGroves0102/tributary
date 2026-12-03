@@ -439,6 +439,22 @@ def test_screener_lists_a_data_check_only_for_companies_the_caller_can_read(reca
     assert echoed["issue"] == "outlier"
     assert "issue" not in api.get("/v1/screener", headers=token("t-free")).json()
 
+    # the status page counts each check's companies per severity, and its links say which:
+    # outlier on hermes 2026-12-03, 2,703 companies with a warning, 3,983 with either
+    def of(severity):
+        r = api.get(f"/v1/screener?issue=impossible_value&issue_severity={severity}",
+                    headers=token("t-free"))
+        assert r.status_code == 200, r.text
+        return [row["company_id"] for row in r.json()["rows"]], r.json().get("issue_severity")
+
+    assert of("error") == ([R], "error")
+    assert of("warning") == ([], "warning")
+    assert api.get("/v1/screener?issue=outlier&issue_severity=fatal",
+                   headers=token("t-free")).status_code == 422
+    # a severity alone filters nothing and isn't echoed
+    alone = api.get("/v1/screener?issue_severity=error", headers=token("t-free")).json()
+    assert "issue_severity" not in alone
+
 
 def test_screener_rows_carry_the_confidence_mark_for_a_reader_only(recap_conn, token):
     """074: gold.company_confidence per page row, under RLS: a reader of the company's figures

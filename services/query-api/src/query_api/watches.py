@@ -138,7 +138,8 @@ def screen_of(state: dict, columns: list[str], metrics: dict[str, MetricColumn],
                   sic=one("sic"), industry=state.get("industry"), q=q,
                   exchanges=one("exchange"), fye_months=one("fye"),
                   filer_categories=one("filer"), sectors=some("sector"),
-                  sector_industries=some("sector_industry"), issue=issue, filters=filters,
+                  sector_industries=some("sector_industry"), issue=issue,
+                  issue_severity=state.get("severity") if issue else None, filters=filters,
                   sort="company_id", limit=limit, offset=0)
 
 

@@ -110,6 +110,12 @@ def test_several_sectors_and_industries_run_as_lists_and_one_as_before():
 def test_a_name_or_a_data_check_lists_companies_whatever_they_have():
     assert not screen_of({"q": "NVDA"}, [], {}, []).hide_blank
     assert not screen_of({"issue": "outlier"}, [], {}, []).hide_blank
+    # a watched screen saved from the status page's link keeps its severity; alone it is nothing
+    assert screen_of({"issue": "outlier", "severity": "warning"}, [], {}, []).issue_severity \
+        == "warning"
+    assert screen_of({"severity": "warning"}, [], {}, []).issue_severity is None
+    assert "f.severity = %(issue_severity)s" in compile_screen(
+        screen_of({"issue": "outlier", "severity": "warning"}, [], {}, []), None).sql
     plain = screen_of({}, [], {}, [])
     assert plain.columns == list(watches.DEFAULT_SCREENER) and plain.blank_columns is None
 

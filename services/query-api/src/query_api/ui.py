@@ -177,6 +177,9 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
         issue: Annotated[str | None, Query(
             pattern=r"^[a-z_]{1,64}$", description="a data-quality check's name "
             "(the status page's rows): only companies you can read with a finding of it")] = None,
+        issue_severity: Annotated[Literal["error", "warning", "info"] | None, Query(
+            description="with `issue`: only findings of this severity (the status page counts "
+            "each check's companies per severity)")] = None,
         revenue_band: Annotated[Band | None, Query(description="TTM revenue")] = None,
         assets_band: Annotated[Band | None, Query(description="latest total assets")] = None,
         where: Annotated[list[str] | None, Query(
@@ -243,7 +246,8 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
             hide_blank=company_id is None and q is None and issue is None,
             sic=sic or [], sic_prefix=sic_prefix, industry=industry, q=q,
             exchanges=exchange or [], fye_months=fiscal_year_end_month or [],
-            filer_categories=list(filer_category or []), issue=issue, filters=filters,
+            filer_categories=list(filer_category or []), issue=issue,
+            issue_severity=issue_severity if issue else None, filters=filters,
             sectors=sector or [], sector_industries=sector_industry or [],
             granted_only=access == "financials", sort=sort, limit=limit, offset=offset,
             as_of=known_on)
@@ -260,7 +264,8 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
         return {"as_of": _now(), **({"known_on": known_on} if known_on is not None else {}),
                 "total": total, "limit": limit, "offset": offset, "sort": sort,
                 "columns": column_info(compiled.columns, metrics), "rows": rows,
-                **({"issue": issue} if issue else {})}
+                **({"issue": issue} if issue else {}),
+                **({"issue_severity": issue_severity} if issue and issue_severity else {})}
 
     @app.get("/v1/companies/{company_id}/expected-filings", response_model=dict)
     def expected_filings(

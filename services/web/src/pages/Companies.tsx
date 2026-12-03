@@ -8,7 +8,7 @@ import {
   activeFilters,
   BAND_LABELS,
   BANDS,
-  checkName,
+  issueWords,
   countWords,
   DEFAULT_SORT,
   describe,
@@ -539,9 +539,9 @@ function FilterRail({ screen, set, sectors }: {
           {screen.issue && (
             <li className="applied-issue">
               <span className="pencil">From the data status page:</span>
-              <button type="button" className="chip removable" onClick={() => apply({ issue: undefined })}
+              <button type="button" className="chip removable" onClick={() => apply({ issue: undefined, severity: undefined })}
                 title="Remove the data-check filter">
-                {checkName(screen.issue) ?? screen.issue} ✕
+                {issueWords(screen)} ✕
               </button>
               <span className="pencil">Each company's Data notes tab shows what was found. Only companies you can read are listed.</span>
             </li>

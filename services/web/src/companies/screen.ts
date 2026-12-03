@@ -92,6 +92,9 @@ export interface ScreenFilters {
   filer?: FilerCategory;
   /** a data check's name (CHECKS): companies with a finding of it, from the status page */
   issue?: string;
+  /** with issue: only findings of this severity (the status page counts each check's companies
+   * per severity: outlier warnings 2,703 companies, either severity 3,983 on 2026-12-03) */
+  severity?: Severity;
   /** only companies whose financials the user can read */
   mine?: boolean;
   sort?: string;
@@ -102,7 +105,11 @@ export interface ScreenFilters {
 }
 
 const KEYS = ["q", "industry", "sic", "sector", "sector_industry", "band", "growth", "margin", "fye",
-  "exchange", "filer", "issue", "mine", "sort", "page"] as const;
+  "exchange", "filer", "issue", "severity", "mine", "sort", "page"] as const;
+/** a finding's severity (ops.quality_findings), the status page's rows */
+export const SEVERITIES = ["error", "warning", "info"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+const SEVERITY_WORDS: Record<Severity, string> = { error: "errors", warning: "warnings", info: "info" };
 /** the screener's limits on the grouping's names (query-api ui.py, workspaces.ScreenState) */
 export const MAX_SECTORS = 12;
 export const MAX_INDUSTRIES = 20;
@@ -151,6 +158,9 @@ export function parseScreen(query: string): ScreenFilters {
       ? (p.get("filer") as FilerCategory)
       : undefined,
     issue: checkName(p.get("issue")) ? p.get("issue")! : undefined,
+    severity: checkName(p.get("issue")) && (SEVERITIES as readonly string[]).includes(p.get("severity") ?? "")
+      ? (p.get("severity") as Severity)
+      : undefined,
     mine: p.get("mine") === "1" ? true : undefined,
     sort: sortable((p.get("sort") ?? "").replace(/^-/, "")) ? p.get("sort")! : undefined,
     page: int(p.get("page"), 1, 10000),
@@ -239,6 +249,7 @@ export function screenParams(f: ScreenFilters, columns: string[] = SCREEN_COLUMN
   if (f.exchange) p.exchange = [f.exchange];
   if (f.filer) p.filer_category = [f.filer];
   if (f.issue) p.issue = f.issue;
+  if (f.issue && f.severity) p.issue_severity = f.severity;
   if (f.mine) p.access = "financials";
   // own metrics: the API adds their columns (m_<id>) after these
   if (f.metric?.length) p.metric = f.metric;
@@ -263,7 +274,7 @@ export function describe(f: ScreenFilters): string {
     f.fye && `fiscal year ends in ${MONTHS[f.fye - 1]}`,
     f.exchange && `on ${f.exchange}`,
     f.filer && FILER_LABELS[f.filer].toLowerCase() + " filers",
-    f.issue && `data check: ${checkName(f.issue) ?? f.issue}`,
+    f.issue && `data check: ${issueWords(f)}`,
     f.mine && "only companies you can read",
   ].filter(Boolean);
   return parts.length ? parts.join(", ") : "no filters";
@@ -283,9 +294,15 @@ export function nameClauses(f: ScreenFilters): string[] {
     f.fye && `FY ends ${MONTHS[f.fye - 1]}`,
     f.exchange,
     f.filer && FILER_LABELS[f.filer].toLowerCase() + " filers",
-    f.issue && `check: ${checkName(f.issue) ?? f.issue}`,
+    f.issue && `check: ${issueWords(f)}`,
     f.mine && "readable only",
   ].filter((x): x is string => typeof x === "string" && x !== "");
+}
+
+/** A data check in words, with its severity when the status page's link gave one. */
+export function issueWords(f: ScreenFilters): string {
+  const name = checkName(f.issue) ?? f.issue ?? "";
+  return f.severity ? `${name} (${SEVERITY_WORDS[f.severity]})` : name;
 }
 
 /** The grouping's filters in words: one industry in its sector as before ("Energy: Coal"), else

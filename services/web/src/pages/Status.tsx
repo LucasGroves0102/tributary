@@ -357,7 +357,7 @@ function Quality({ data, when, signedIn }: { data: DataStatus; when: (iso: strin
                   <td>{meaning(c.check, c.severity)}</td>
                   <td className="n">
                     {signedIn && checkName(c.check) && c.companies ? (
-                      <a className="count-link" href={href({ view: "companies", screen: { issue: c.check } })} title="List these companies in the screener">
+                      <a className="count-link" href={href({ view: "companies", screen: { issue: c.check, severity: c.severity } })} title="List these companies in the screener">
                         {count(c.companies)}
                       </a>
                     ) : (

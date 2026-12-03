@@ -142,7 +142,7 @@ export function uiContext(route: Route, chart: ChartState, name: (id: string) =>
   // asks again without them)
   if (route.view === "companies" && route.screen) {
     const { sector, sector_industry, ...s } = route.screen;
-    ctx.screen = { ...s, page: undefined, issue: undefined, metric: undefined,
+    ctx.screen = { ...s, page: undefined, issue: undefined, severity: undefined, metric: undefined,
       ...(sector?.length ? { sectors: sector } : {}), ...(sector_industry?.length ? { industries: sector_industry } : {}),
       sort: s.sort?.replace(/^-/, "") === "sector" ? undefined : s.sort } as UiContext["screen"];
   }

@@ -347,7 +347,9 @@ it("a signed-in reader can follow a check to the screener; signed out, the page 
   await act(async () => root.render(<Status load={async () => status()} now={() => NOW} />));
   for (let i = 0; i < 2; i++) await act(async () => {});
   const row = [...container.querySelectorAll("tr")].find((r) => r.textContent?.includes("Negative revenue"))!;
-  expect(row.querySelector("a")?.getAttribute("href")).toBe("#/companies?issue=impossible_value");
+  // the row counts one severity's companies, and the screener lists that severity's (hermes,
+  // 2026-12-03: outlier warnings read 2,703 here while the link listed both severities' 3,983)
+  expect(row.querySelector("a")?.getAttribute("href")).toBe("#/companies?issue=impossible_value&severity=error");
   await act(async () => root.render(<Status load={async () => status()} now={() => NOW} signedOut />));
   for (let i = 0; i < 2; i++) await act(async () => {});
   expect(container.querySelector('a[href^="#/companies"]')).toBeNull();

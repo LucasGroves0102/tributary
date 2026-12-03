@@ -1230,6 +1230,8 @@ export interface Screener {
   rows: ScreenerRow[];
   /** the data check screened for, echoed (absent from an API older than the filter) */
   issue?: string;
+  /** its severity, echoed likewise */
+  issue_severity?: string;
 }
 
 /** Where a 10-K's Item 1 names a competitor: the sentence, to open in the reader. */
