@@ -392,7 +392,12 @@ the 10-K's per-share facts (036) and its restatement findings, under RLS after `
   shares x its days less Q1-Q3's x theirs, over Q4's days; Q4 EPS = Q4 net income / Q4 shares, scaled
   by the year's EPS x shares / net income when preferred dividends make that more than 1% (beyond the
   filed EPS's rounding) from 1 (JPMorgan's Q4 2024: $4.79 against the reported $4.81). Kept only when
-  the shares are within 25% of the year's and EPS within max($0.03, 15%) of the year less nine months.
+  the shares are within 25% of the year's and EPS within max($0.03, 15%) of the year less nine months,
+  or, where Q1-Q3's and the year's share counts are more than 15% apart, of the year's EPS x shares
+  less Q1-Q3's EPS x shares, over Q4's shares: EPS adds up only in money. CoreWeave's FY2025 (its IPO
+  took the count from 249M in Q1 to 487M in Q2): -2.75 less Q1-Q3's -2.22 is -0.53 against a Q4 of
+  -0.92, so it had no Q4 and no TTM EPS after 2025-09-30 until 2026-12-03 (on hermes, 2026-12-03: 168
+  fiscal years since 2024 at 159 companies had no Q4 for this alone).
   A filer whose diluted EPS equals its basic EPS for the year and each of Q1-Q3 may tag no diluted
   share count (Exxon since 2014): its basic counts stand in for diluted EPS's Q4 (said in the
   derivation's note), and no diluted share count is made from them. Without it Exxon had no TTM

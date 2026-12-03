@@ -302,3 +302,29 @@ def test_four_splits_of_one_ratio_put_stonex_on_one_share_basis():
     assert all(abs(a / b - 1) < Decimal("0.07") for a, b in zip(counts, counts[1:], strict=False))
     q2 = at(rows, "weighted_shares_diluted", "2025-12-31")
     assert (q2["as_filed"], q2["value"]) == ("53654586", "120722818")  # x2.25: filed before two
+
+
+def test_a_q4_after_an_ipo_is_checked_in_money_not_by_adding_eps():
+    """CoreWeave (production's inputs, 2026-12-03): its 2025 IPO took the diluted count from 249M
+    in Q1 to 487M in Q2. The year's EPS less Q1-Q3's (-2.75 + 2.22 = -0.53 basic) is no Q4 EPS
+    when the count moves, so the check refused the Q4 (-0.92) and with it every TTM EPS after
+    2025-09-30, the Overview's twelve-month EPS a year stale. In money it agrees: the year's EPS x
+    shares less Q1-Q3's EPS x shares, over Q4's shares, is -0.89."""
+    crwv = inputs("crwv")
+    rows = compute(crwv, "quarter")["rows"]
+    basic = at(rows, "eps_basic", "2025-12-31")
+    assert (basic["value"], basic["value_source"]) == ("-0.9167", "derived")
+    assert at(rows, "weighted_shares_basic", "2025-12-31")["value"] == "505456522"
+    ttm = [r for r in compute(crwv, "ttm")["rows"] if r["metric"] == "eps_diluted"]
+    assert (ttm[0]["period_end"], ttm[0]["value"]) == ("2026-09-30", "-4.7469")
+
+
+def test_a_q4_with_one_share_count_is_still_checked_by_adding_eps():
+    """Where Q1-Q3's and the year's counts are within 15% (NVIDIA's), only the year's EPS less
+    Q1-Q3's checks a Q4: a Q4 net income $1B off is refused, though in money it would agree."""
+    data = inputs("nvda")
+    for r in data["quarters"]:
+        if r["metric"] == "net_income" and r["period_end"] == "2026-01-25":
+            r["value"] = str(Decimal(r["value"]) * Decimal("1.5"))
+    rows = compute(data, "quarter")["rows"]
+    assert not [r for r in rows if r["metric"] == "eps_diluted" and r["period_end"] == "2026-01-25"]

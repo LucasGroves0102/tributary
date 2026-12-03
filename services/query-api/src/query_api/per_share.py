@@ -39,7 +39,11 @@ filing to state that quarter), the 10-K's own per-share facts by fiscal year (go
    (JPMorgan's 97%); else 1. Needs the year's Q1-Q3 shares, the 10-K's shares and EPS for the
    year (its end within 7 days of Q4's), and gold's four quarters of net income. Kept only when
    shares Q4 is within 25% of the year's and EPS Q4 within max($0.03, 15%) of the year's EPS less
-   Q1-Q3's (else the inputs don't describe one share count). A filer whose diluted EPS is its basic
+   Q1-Q3's (else the inputs don't describe one share count), or, where Q1-Q3's and the year's
+   share counts are more than 15% apart, of the year's EPS x shares less each of Q1-Q3's EPS x
+   shares, over shares Q4: EPS adds up only in money (CoreWeave's FY2025, its IPO doubling the
+   count after Q1: -2.75 less Q1-Q3's -2.22 is -0.53, its Q4 -0.92; no Q4 and no TTM EPS after
+   2025-09-30 until 2026-12-03). A filer whose diluted EPS is its basic
    EPS may tag no diluted share count (Exxon since 2014: EarningsPerShareDiluted equal to Basic,
    no WeightedAverageNumberOfDilutedSharesOutstanding): where diluted shares are missing for the
    year or any of Q1-Q3 and diluted EPS equals basic EPS for the year and each of Q1-Q3, the basic
@@ -359,8 +363,7 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
         if k > 0 and abs(k - 1) > COMMON_SLACK + CENT / abs(year_eps.as_filed):
             common = k
     eps4 = ni4.value * common / shares4
-    rest = year_eps.value - sum(e.value for e in eps3)
-    if abs(eps4 - rest) > max(CHECK_FLOOR, CHECK_SHARE * abs(eps4)):
+    if not _q4_checks(eps4, shares4, year_eps, year_shares, eps3, firsts):
         return []
     shares4 = shares4.quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
     eps4 = eps4.quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN).normalize()
@@ -393,6 +396,24 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
                       "accession_no": None, "form": None},
                      _input(year_eps, "year")], note), "_key": key},
     ]
+
+
+def _q4_checks(eps4: Decimal, shares4: Decimal, year_eps: _Figure, year_shares: _Figure,
+               eps3: list, firsts: list) -> bool:
+    """A derived Q4 EPS agrees with what the year's EPS leaves (module docstring, 3): the year's
+    EPS less Q1-Q3's, or, where the share count moved within the year by more than the check's
+    share, the year's EPS x shares less each quarter's EPS x shares, over Q4's shares (EPS adds up
+    only in money: CoreWeave's FY2025 -2.75 less Q1-Q3's -2.22 is -0.53, for a Q4 of -0.92 on
+    twice Q1's shares after its IPO)."""
+    band = max(CHECK_FLOOR, CHECK_SHARE * abs(eps4))
+    if abs(eps4 - (year_eps.value - sum(e.value for e in eps3))) <= band:
+        return True
+    counts = [f.value for f in (*firsts, year_shares)]
+    if max(counts) <= min(counts) * (1 + CHECK_SHARE):
+        return False  # one share count: the year's EPS less Q1-Q3's is Q4's
+    left = year_eps.value * year_shares.value - sum(e.value * f.value
+                                                     for e, f in zip(eps3, firsts, strict=True))
+    return abs(eps4 - left / shares4) <= band
 
 
 def _diluted_is_basic(fy: int, q: dict, annual: dict[str, list[_Figure]], end: date,
