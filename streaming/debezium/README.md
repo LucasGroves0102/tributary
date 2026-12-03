@@ -29,7 +29,18 @@ Connect's REST API is on host port 8083: `curl localhost:8083/connectors/app/sta
 A lost slot (WAL past `max_slot_wal_keep_size`; `pg_replication_slots.wal_status = lost`) fails the task
 ("Unable to obtain valid replication slot"), which fails the platform release's setup-connector job, and the
 tributary release waits on platform, so nothing deploys. Recover: drop the slot on the app database
-(`SELECT pg_drop_replication_slot('app_debezium')`), restart the connector with its tasks (`POST
-/connectors/app/restart?includeTasks=true`; `when_needed` re-snapshots the access tables) and authz-sync,
-then ask Flux to retry the platform release (`reconcile.fluxcd.io/requestedAt` and `resetAt` annotations).
+(`SELECT pg_drop_replication_slot('app_debezium')`); delete the access tables' topics, so the
+re-snapshot rebuilds them whole (for each of `app.public.users`, `subscriptions`, `plan_tiers`,
+`company_grants`, `public_catalogs`: `kubectl -n platform exec kafka-0 -c scram-admin --
+/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9095 --delete --topic <topic>`); restart
+the connector with its tasks (`POST /connectors/app/restart?includeTasks=true`; `when_needed`
+re-snapshots the access tables and recreates the topics); once its status is `RUNNING` and the
+topics hold the rows, restart authz-sync; then ask Flux to retry the platform release
+(`reconcile.fluxcd.io/requestedAt` and `resetAt` annotations).
 Happened 2026-11-18 to 11-20: new users and demo sandboxes read no companies until it was fixed.
+The topics were kept that time, and a snapshot only re-reads rows that still exist: a row deleted
+while the slot was lost has no tombstone, so its last create stays in the compacted topic and
+every authz-sync replay applies it again. On hermes (2026-12-03) six demo sandboxes deleted on
+11-18/19 still hold tiers in `authz.user_tiers` and OpenFGA (harmless: no token can be issued for
+a deleted sandbox), but a revoked grant would have stayed granted. Never delete the topics while
+the slot is intact: without a re-snapshot they would come back empty.
