@@ -17,6 +17,16 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "{{`{{ $labels.consumergroup }}`}} is falling behind ({{`{{ $value | humanize }}`}} messages and growing)"
+        - alert: KafkaDeliveryFailing
+          # tributary_messages_delivery_failed_total: a produced message Kafka never took (idempotent
+          # producer, acks=all: librdkafka gave up after its own retries), from any service. The
+          # poller and its jobs now count such a poll or run as failed and publish again; before
+          # 2026-12-03 nothing watched the counter.
+          expr: sum by (topic) (increase(tributary_messages_delivery_failed_total[15m])) > 0
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "Messages to {{`{{ $labels.topic }}`}} are failing to reach Kafka"
         - alert: FilingsNotArriving
           # Weekdays 14:00-21:00 UTC, when EDGAR always has new filings.
           expr: |

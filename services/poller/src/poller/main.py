@@ -41,8 +41,8 @@ from tributary_telemetry import configure_logging, serve_metrics
 
 log = logging.getLogger("poller")
 
-POLLS = Counter("tributary_poller_polls_total", "Feed polls by result (ok, http_error, failed)",
-                ["result"])
+POLLS = Counter("tributary_poller_polls_total",
+                "Feed polls by result (ok, http_error, failed, undelivered)", ["result"])
 LAST_SUCCESS = Gauge("tributary_poller_last_success_timestamp_seconds",
                      "Unix time of the last poll that fetched the feed and published it")
 PAGES = Counter("tributary_poller_feed_pages_total", "Feed pages fetched")
@@ -57,7 +57,7 @@ STARTUP_LOOKBACK = timedelta(minutes=10)
 
 class Publisher(Protocol):
     def publish(self, filing: Filing) -> None: ...
-    def flush(self, timeout: float = 10.0) -> None: ...
+    def flush(self, timeout: float = 10.0) -> int | None: ...  # undelivered since the last
 
 
 class SeenSet:
@@ -72,6 +72,11 @@ class SeenSet:
 
     def __contains__(self, key: tuple[str, str]) -> bool:
         return key in self._keys
+
+    def forget(self, key: tuple[str, str]) -> None:
+        """Take a key back (Kafka didn't take its filing), so the next poll publishes it again.
+        Its old place in the order may later drop it early: at worst one more republish."""
+        self._keys.discard(key)
 
     def add_if_new(self, key: tuple[str, str]) -> bool:
         if key in self._keys:
@@ -215,7 +220,14 @@ def poll_once(client: httpx.Client, producer: Publisher, state: FeedState,
     for f in filings:
         producer.publish(f)
         state.seen.add_if_new(f.key)
-    producer.flush()
+    if undelivered := producer.flush():
+        # Kafka didn't take them all: not a success, and the next poll publishes them again
+        # (consumers are idempotent on the key). Until 2026-12-03 they were marked seen and the
+        # poll counted ok, so a broker outage looked healthy and left them to the hourly recheck.
+        log.error("%d of %d filings not delivered to Kafka", undelivered, len(filings))
+        for f in filings:
+            state.seen.forget(f.key)
+        result = "undelivered" if result == "ok" else result
     POLLS.labels(result).inc()
     if result != "ok":
         return filings  # keep the last horizon: the next poll walks back over the gap

@@ -172,7 +172,10 @@ def run(client: httpx.Client, producer: Publisher, start: datetime, now: datetim
     absent = [replace(f, source="recheck") for f in missing(listed)]
     for f in reversed(absent):  # oldest first
         producer.publish(f)
-    producer.flush()
+    if undelivered := producer.flush():
+        # no record of a republish Kafka didn't take: the run fails (KubeJobFailed) and the next
+        # hour's finds the rows still missing
+        raise RuntimeError(f"{undelivered} of {len(absent)} republished filings not delivered")
     return Result(listing=listing, listed=len(listed), missing=absent)
 
 

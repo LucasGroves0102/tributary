@@ -244,3 +244,19 @@ tests:
           - exp_labels: {severity: warning, namespace: tributary, cronjob: alerts}
             exp_annotations:
               summary: "The alerts CronJob hasn't finished a run in 1h 20m 0s"
+
+  # KafkaDeliveryFailing: the poller's producer gives up on one message at minute 10.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_messages_delivery_failed_total{topic="filings.raw", instance="poller"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: KafkaDeliveryFailing
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: KafkaDeliveryFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, topic: filings.raw}
+            exp_annotations:
+              summary: "Messages to filings.raw are failing to reach Kafka"

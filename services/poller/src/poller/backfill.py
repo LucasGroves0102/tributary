@@ -60,7 +60,8 @@ def main() -> None:
             publish = completeness.missing(conn, filings) if conn else filings
             for f in publish:
                 producer.publish(f)
-            producer.flush()
+            if undelivered := producer.flush():  # recorded only once Kafka has them all
+                raise RuntimeError(f"{day}: {undelivered} of {len(publish)} filings not delivered")
             total += len(publish)
             if conn:
                 completeness.record(conn, day, filings, publish)

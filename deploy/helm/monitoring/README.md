@@ -19,7 +19,8 @@ rules are off.
 
 ## Tributary additions
 
-- `templates/rules.yaml`: `KafkaConsumerLagGrowing`, `FilingsNotArriving` (no new
+- `templates/rules.yaml`: `KafkaConsumerLagGrowing`, `KafkaDeliveryFailing` (a produced message
+  Kafka never took, any service), `FilingsNotArriving` (no new
   `filings.raw` message in 2 hours, weekdays 14:00-21:00 UTC), the freshness alerts
   (`FeedCatchRateLow`, `FeedLatencyHigh`, `PollerNotSucceeding`, `FilingRecheckFindingMany`,
   `FilingRecheckNotSucceeding`: [below](#freshness)), `CompanyFactsBehindEdgar` (doc-crawler reports its series hourly, migration 188),
