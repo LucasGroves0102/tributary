@@ -47,6 +47,9 @@ for _result in ("ok", "http_error", "failed", "undelivered"):
     POLLS.labels(_result)  # at 0 from the start, so increase() sees the first of each
 LAST_SUCCESS = Gauge("tributary_poller_last_success_timestamp_seconds",
                      "Unix time of the last poll that fetched the feed and published it")
+FEED_NEWEST = Gauge("tributary_poller_feed_newest_seconds",
+                    "Unix time of the newest acceptance time EDGAR's feed has listed: old on a "
+                    "holiday or at night, when EDGAR lists nothing (FilingsNotArriving reads it)")
 PAGES = Counter("tributary_poller_feed_pages_total", "Feed pages fetched")
 UNSETTLED = Counter("tributary_poller_unsettled_polls_total",
                     "Polls that stopped at POLL_MAX_PAGES (or a feed that stopped paging) before "
@@ -239,6 +242,8 @@ def poll_once(client: httpx.Client, producer: Publisher, state: FeedState,
                     walk.pages, extra={"pages": walk.pages})
     if walk.top is not None and (state.newest is None or walk.top > state.newest):
         state.newest = walk.top
+    if state.newest is not None:
+        FEED_NEWEST.set(state.newest.timestamp())
     LAST_SUCCESS.set(clock())
     log.info("published %d new filings from %d feed pages", len(filings), walk.pages,
              extra={"filings": len(filings), "pages": walk.pages})

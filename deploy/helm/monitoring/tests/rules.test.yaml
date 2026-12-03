@@ -172,6 +172,41 @@ tests:
               summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
 
 
+  # Thanksgiving, 2026-11-26 (a Thursday, as the test clock's day 0): EDGAR listed nothing all
+  # day, so the poller's newest listing stayed at the evening before (21:30 UTC) and filings.raw
+  # took nothing. Every poll succeeded: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'kafka_topic_partition_current_offset{topic="filings.raw", partition="0"}'
+        values: '5000x1200'
+      - series: 'tributary_poller_feed_newest_seconds{instance="poller"}'
+        values: '-9000x1200'
+    alert_rule_test:
+      - eval_time: 16h
+        alertname: FilingsNotArriving
+        exp_alerts: []
+      - eval_time: 19h
+        alertname: FilingsNotArriving
+        exp_alerts: []
+  # A weekday: EDGAR keeps listing (its newest entry 5 minutes old), and nothing reaches
+  # filings.raw from 14:00 UTC (offsets flat from minute 840).
+  - interval: 1m
+    input_series:
+      - series: 'kafka_topic_partition_current_offset{topic="filings.raw", partition="0"}'
+        values: '0+10x840 8400x600'
+      - series: 'tributary_poller_feed_newest_seconds{instance="poller"}'
+        values: '-300+60x1440'
+    alert_rule_test:
+      - eval_time: 15h
+        alertname: FilingsNotArriving
+        exp_alerts: []
+      - eval_time: 16h20m
+        alertname: FilingsNotArriving
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: No new filings published to filings.raw in 2 hours
+
   # doc-crawler's hourly read (188): a tracked company's 10-Q accepted 4 days ago that its facts
   # don't hold. Before, only ops-exporter (not on hermes) reported the series: no data, no alert.
   - interval: 1m

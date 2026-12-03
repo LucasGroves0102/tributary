@@ -28,11 +28,13 @@ spec:
           annotations:
             summary: "Messages to {{`{{ $labels.topic }}`}} are failing to reach Kafka"
         - alert: FilingsNotArriving
-          # Weekdays 14:00-21:00 UTC, when EDGAR always has new filings.
+          # EDGAR's feed listed a filing accepted in the last 90 minutes (the poller's gauge), yet
+          # filings.raw took nothing in 2 hours. Until 2026-12-03 it asked for weekdays 14:00-21:00
+          # UTC instead, so it fired every EDGAR holiday (Thanksgiving: no filing all afternoon);
+          # a stopped poller is PollerNotSucceeding's, a broker refusing KafkaDeliveryFailing's.
           expr: |
             sum(increase(kafka_topic_partition_current_offset{topic="filings.raw"}[2h])) == 0
-            and on () day_of_week() > 0 < 6
-            and on () hour() >= 14 < 21
+            and on () time() - max(tributary_poller_feed_newest_seconds) < 5400
           for: 15m
           labels: {severity: warning}
           annotations:

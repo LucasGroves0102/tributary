@@ -20,8 +20,10 @@ rules are off.
 ## Tributary additions
 
 - `templates/rules.yaml`: `KafkaConsumerLagGrowing`, `KafkaDeliveryFailing` (a produced message
-  Kafka never took, any service), `FilingsNotArriving` (no new
-  `filings.raw` message in 2 hours, weekdays 14:00-21:00 UTC), the freshness alerts
+  Kafka never took, any service), `FilingsNotArriving` (EDGAR's feed
+  listed a filing accepted in the last 90 minutes, the poller's `tributary_poller_feed_newest_seconds`,
+  and no `filings.raw` message came in 2 hours: quiet on EDGAR holidays, which the old weekday
+  14:00-21:00 UTC rule fired on), the freshness alerts
   (`FeedCatchRateLow`, `FeedLatencyHigh`, `PollerNotSucceeding`, `FilingRecheckFindingMany`,
   `FilingRecheckNotSucceeding`: [below](#freshness)), `CompanyFactsBehindEdgar` (doc-crawler reports its series hourly, migration 188),
   `InsiderFilingsOverdue` (Forms 3/4/5 of the last 90 days a daily insiders-catchup run should

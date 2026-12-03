@@ -4,7 +4,7 @@ import httpx
 from prometheus_client import REGISTRY
 
 from poller.edgar import Filing, parse_page
-from poller.main import FeedState, SeenSet, WalkConfig, new_filings, poll_once
+from poller.main import FEED_NEWEST, FeedState, SeenSet, WalkConfig, new_filings, poll_once
 
 T0 = datetime.fromisoformat("2026-10-16T12:00:00-04:00")
 TEN = WalkConfig(page_size=10)  # the saved page's 40 entries as four pages
@@ -75,6 +75,9 @@ def test_poll_once_publishes_new_filings_and_records_success(feed):
     assert polls("ok") == ok + 2
     assert REGISTRY.get_sample_value("tributary_poller_last_success_timestamp_seconds") \
         == 1_800_000_030.0
+    # what EDGAR listed newest, for FilingsNotArriving (a holiday's feed lists nothing new)
+    assert REGISTRY.get_sample_value("tributary_poller_feed_newest_seconds") \
+        == entries(feed)[0].filed_at.timestamp()
     # 40 entries where 100 were asked: the feed's end, so one page each
     assert len(server.requests) == 2 and "start" not in server.requests[0].params
 
@@ -136,6 +139,21 @@ def test_the_producer_reports_what_kafka_did_not_take(feed):
     producer.publish(entries(feed)[2])
     kafka.left = 0
     assert producer.flush() == 1  # the next flush counts its own: this one failed again
+
+
+def test_a_feed_with_nothing_new_keeps_the_newest_listing_time(feed):
+    """Thanksgiving, 2026-11-26: EDGAR listed nothing all day (no row reached bronze.filings from
+    10:00 to 24:00 UTC). The gauge keeps the newest time the feed listed, so FilingsNotArriving,
+    which asks for a listing within 90 minutes, stays quiet while every poll succeeds."""
+    producer, server = FakeProducer(), feed()
+    state = seen_state(feed)
+    FEED_NEWEST.set(0)
+    assert poll_once(server.client(), producer, state, clock=lambda: 1_800_000_060.0) == []
+    assert producer.published == []
+    assert REGISTRY.get_sample_value("tributary_poller_feed_newest_seconds") \
+        == entries(feed)[0].filed_at.timestamp()
+    assert REGISTRY.get_sample_value("tributary_poller_last_success_timestamp_seconds") \
+        == 1_800_000_060.0
 
 
 def test_poll_once_counts_edgar_errors_without_raising(feed):

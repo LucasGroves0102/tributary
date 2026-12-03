@@ -18,7 +18,7 @@ key. The event shape is in [streaming/topics.md](../../streaming/topics.md).
 |---|---|
 | Input | EDGAR latest-filings Atom feed (through [libs/sec](../../libs/sec)) |
 | Output | `filings.raw` (`source: feed`, exact acceptance time) |
-| Metrics | `tributary_poller_polls_total{result}` (`ok`, `http_error`, `failed`, `undelivered`: Kafka didn't take every filing, so the poll isn't a success and the next one publishes them again), `tributary_poller_last_success_timestamp_seconds` (alert `PollerNotSucceeding`: none in 10 minutes, weekdays), `tributary_messages_delivery_failed_total{topic}` (alert `KafkaDeliveryFailing`; the recheck and the backfill fail their run rather than record a republish Kafka didn't take), `tributary_poller_feed_pages_total`, `tributary_poller_unsettled_polls_total` |
+| Metrics | `tributary_poller_polls_total{result}` (`ok`, `http_error`, `failed`, `undelivered`: Kafka didn't take every filing, so the poll isn't a success and the next one publishes them again), `tributary_poller_last_success_timestamp_seconds` (alert `PollerNotSucceeding`: none in 10 minutes, weekdays), `tributary_poller_feed_newest_seconds` (the newest acceptance time EDGAR's feed has listed; alert `FilingsNotArriving`: one within 90 minutes and nothing on `filings.raw` in 2 hours, so a holiday or a night, when EDGAR lists nothing, is quiet), `tributary_messages_delivery_failed_total{topic}` (alert `KafkaDeliveryFailing`; the recheck and the backfill fail their run rather than record a republish Kafka didn't take), `tributary_poller_feed_pages_total`, `tributary_poller_unsettled_polls_total` |
 
 ## Paging
 
