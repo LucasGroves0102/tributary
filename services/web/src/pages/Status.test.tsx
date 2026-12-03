@@ -177,7 +177,7 @@ describe("Status", () => {
     const t = text();
     expect(t).toContain("51 s");
     expect(t).toContain("95% within 78 s for the 12,189 accepted weekdays 6 am-5:30 pm ET");
-    expect(t).toContain("5.8 h over all hours, as EDGAR lists most later filings the next business morning");
+    expect(t).toContain("5.8 h over all hours, as EDGAR holds many later filings until the next business morning");
   });
 
   it("shows dashes, not zeros, when the feed caught nothing", async () => {

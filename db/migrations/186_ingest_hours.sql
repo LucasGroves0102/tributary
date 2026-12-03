@@ -2,9 +2,9 @@
 -- measured on hermes 2026-12-03, read-only.
 --
 -- ops.public_ingest (028) times every live-feed filing of the last 7 days from EDGAR's acceptance
--- to bronze. EDGAR lists a filing accepted on a weekday 6 am-5:30 pm New York time as it accepts it,
--- and most accepted later (or on a weekend) only at 6 am the next business day (insiders' Forms
--- 3/4/5/144 at once: 810 of 810 evening ones within the hour, 87 of 751 others), so the p95 is
+-- to bronze. EDGAR lists a filing accepted on a weekday 6 am-5:30 pm New York time as it accepts it;
+-- of those accepted later it lists insiders' Forms 3/4/5/144 at once (810 of 810 evening ones
+-- within the hour) and most others only at 6 am the next business day (87 of 751), so the p95 is
 -- EDGAR's overnight hold: the sign-in page read "typically 52s from EDGAR to here; 95% within 5h 50m".
 -- Over the 7 days to 2026-12-03: 13,805 feed filings, p50 51.8 s, p95 20,959 s; the 12,189
 -- accepted in listing hours p50 51.0 s, p95 77.8 s, none over an hour.

@@ -26,14 +26,14 @@ interface Props {
 const count = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString("en-US"));
 
 /** 186: the p95 within EDGAR's listing hours, then the whole week's, which is EDGAR's overnight hold
- * (it lists most filings accepted after 5:30 pm ET at 6 am the next business day; insiders' Forms
- * 3, 4, 5 and 144 at once: on hermes, 7 days to 2026-12-03, 810 of 810 evening ones within the
- * hour, 87 of 751 others). */
+ * (of filings accepted after 5:30 pm ET it lists insiders' Forms 3, 4, 5 and 144 at once and most
+ * others at 6 am the next business day: on hermes, 7 days to 2026-12-03, 810 of 810 insiders' within
+ * the hour, 87 of 751 others; so "many", not "most", later filings wait). */
 export function latencyNote(i: DataStatus["ingest"]): string {
   const week = `${count(i.via_feed)} live-feed filings, last ${i.window_days} days`;
   if (i.in_hours_p95_seconds == null) return `95% within ${duration(i.p95_seconds)}; ${week}`;
   return `95% within ${duration(i.in_hours_p95_seconds)} for the ${count(i.in_hours)} accepted weekdays 6 am-5:30 pm ET; ` +
-    `${duration(i.p95_seconds)} over all hours, as EDGAR lists most later filings the next business morning; ${week}`;
+    `${duration(i.p95_seconds)} over all hours, as EDGAR holds many later filings until the next business morning; ${week}`;
 }
 
 export { duration };

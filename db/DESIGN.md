@@ -1679,10 +1679,9 @@ it when its scope says so, an unscoped one always. An 8-K that still yields none
 
 ### 186_ingest_hours.sql
 
-EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it; most
-filings accepted later, or on a weekend, it lists only at 6 am the next business day (insiders' Forms
-3, 4, 5 and 144 at once: of those accepted 5:30-10 pm in the 7 days to 2026-12-03, 810 of 810 within
-the hour, 87 of 751 others). Since the
+EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of
+those accepted 5:30-10 pm it lists insiders' Forms 3, 4, 5 and 144 at once (810 of 810 within the
+hour in the 7 days to 2026-12-03) and most others only at 6 am the next business day (87 of 751). Since the
 poller's late-listing rule (2026-11-28) takes those as feed rows with their exact acceptance time,
 `ops.public_ingest()`'s p95 over all hours is that hold: over the 7 days to 2026-12-03, 13,805 feed
 filings, p50 51.8 s, p95 20,959 s ("95% within 5h 50m" on the sign-in page). The 12,189 accepted in

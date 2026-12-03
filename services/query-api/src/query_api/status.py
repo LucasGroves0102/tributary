@@ -14,8 +14,9 @@ restated years). An older database without them reads every check by its severit
 measured (`ops.public_coverage_gaps`): counts only, never a company.
 
 `ingest.in_hours` (186): the live-feed filings accepted in EDGAR's listing hours (weekdays 06:00
-to 17:30 New York time, `ops.edgar_listing_hours`) and their p50/p95: EDGAR lists most filings
-accepted later only at 6 am the next business day, so the whole week's p95 is that hold.
+to 17:30 New York time, `ops.edgar_listing_hours`) and their p50/p95: of the filings accepted
+later, EDGAR lists insiders' forms at once but most others only at 6 am the next business day, so
+the whole week's p95 is that hold.
 
 `ingest.via_recheck` / `via_index` (169, `ops.public_catch`): of the window's filings the live
 feed didn't catch, those the hourly recheck found (with its acceptance-to-bronze lag) and those
