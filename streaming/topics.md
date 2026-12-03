@@ -22,7 +22,9 @@ exact acceptance time, corrected from the submissions API, and `role` is `Filer`
 events count in freshness and live-coverage metrics; `recheck` ones are counted apart (caught
 later the same hour or day). doc-fetcher takes `feed` and `recheck` events as live. Events from
 before the field existed have no `source` and came from the feed; earlier seed events without it
-were marked `seed` in bronze by `db/migrations/016_seed_source.sql`.
+(their time the Eastern offset late) are marked `seed` and corrected in bronze by
+`bronze.correct_seed_times()` (migration 190: 016's attempt matched none). On hermes 45 seed rows
+with exact times keep no source.
 
 `documents.fetched` references the document in `bronze.filing_documents` instead of
 embedding it: a 10-K is ~2 MB of HTML, over Kafka's default 1 MB message limit.

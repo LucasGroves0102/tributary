@@ -1723,3 +1723,17 @@ released days or years after filing (CORRESP, UPLOAD), so every night the newest
 check's off-hours limit measured that job rather than the poller. Both timestamps now come from
 the live paths' rows (feed, recheck; no source is a feed row). Same signature and grants; 25 ms.
 
+### 190_seed_times.sql
+
+016 meant to mark the first doc-fetcher-seed rows (no `source`, acceptance time the Eastern offset
+late) `seed` and correct them by matching them with `bronze.submission_filings`, whose times were
+themselves the offset early (fixed by 170): 8-10 hours apart, nothing matched. On hermes 185 rows
+from one load (2026-10-19) have no source; 140 are exactly the offset late (NVIDIA's 10-K at 02:42
+UTC for the SEC's 21:42Z, Costco's 10-K served as accepted at 1:13 am ET), 45 exact.
+`bronze.correct_seed_times()` takes a row without a source whose time, read as an Eastern wall
+clock, is the SEC's (`bronze.submission_accepted_at`), and sets that time (column and payload) and
+source `seed`. A feed row is never the offset off the SEC's time and a corrected row has a source,
+so it is idempotent; the migration calls it once (140 rows, under a second). Filing dates come from
+submissions and were right; only acceptance times move. The 45 exact rows keep no source (read as
+feed): their times are right and they are older than every window that counts feed rows.
+

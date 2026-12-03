@@ -8,7 +8,7 @@ bronze.correct_acceptance_times rewrites them."""
 
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -86,3 +86,36 @@ def test_the_feed_and_history_agree_on_a_daily_index_row(conn, bulk_zip):
     row = conn.execute("SELECT source, accepted_at FROM silver.filings WHERE accession_no = %s"
                        " AND cik = %s", (ACC, INSIDER)).fetchone()
     assert row == ("daily-index", FEED_TIME)
+
+
+def test_the_first_history_loads_late_times_are_corrected_and_marked_seed(conn):
+    """190: the first doc-fetcher-seed rows have no source and the Eastern offset late (NVIDIA's
+    10-K: 02:42:19 UTC for the SEC's 21:42:19Z); 016 compared them with submissions times that
+    were themselves early, and matched none. A feed row (no source, exact) stays as it is."""
+    nvda, ten_k, eight_k = "0001045810", "0001045810-26-000021", "0001045810-26-000016"
+    sec_10k = datetime(2026, 2, 25, 21, 42, 19, tzinfo=UTC)
+    sec_8k = datetime(2026, 2, 25, 21, 20, 0, tzinfo=UTC)
+    for acc, form, at in ((ten_k, "10-K", sec_10k), (eight_k, "8-K", sec_8k)):
+        # as stored before 170: the offset early, unmarked
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date,"
+                     " accepted_at) VALUES (%s, %s, %s, '2026-02-25', %s)",
+                     (acc, nvda, form, at - timedelta(hours=5)))  # EST
+    late = datetime(2026, 2, 26, 2, 42, 19, tzinfo=UTC)
+    rows = [(ten_k, "10-K", late), (eight_k, "8-K", sec_8k)]  # the 8-K a feed row, exact
+    for i, (acc, form, at) in enumerate(rows):
+        payload = {"cik": nvda, "role": "Filer", "form_type": form, "accession_no": acc,
+                   "filed_at": at.isoformat()}
+        conn.execute("INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at, payload,"
+                     " kafka_partition, kafka_offset) VALUES (%s, %s, %s, %s, %s, 0, %s)",
+                     (acc, nvda, form, at, json.dumps(payload), i))
+    assert conn.execute("SELECT bronze.correct_seed_times()").fetchone()[0] == 1
+    assert conn.execute("SELECT bronze.correct_seed_times()").fetchone()[0] == 0  # idempotent
+    fixed = conn.execute("SELECT filed_at, payload->>'source', payload->>'filed_at'"
+                         " FROM bronze.filings WHERE accession_no = %s", (ten_k,)).fetchone()
+    assert fixed == (sec_10k, "seed", "2026-02-25T21:42:19+00:00")
+    feed = conn.execute("SELECT filed_at, payload ? 'source' FROM bronze.filings"
+                        " WHERE accession_no = %s", (eight_k,)).fetchone()
+    assert feed == (sec_8k, False)
+    served = conn.execute("SELECT accepted_at, source FROM silver.filings"
+                          " WHERE accession_no = %s AND cik = %s", (ten_k, nvda)).fetchone()
+    assert served == (sec_10k, "seed")
