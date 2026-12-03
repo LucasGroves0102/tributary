@@ -10,6 +10,7 @@ from decimal import Decimal
 import pytest
 
 from .test_readings_db import (
+    DSN,
     LATEST,
     LOCKED,
     NORMAL,
@@ -22,6 +23,7 @@ from .test_readings_db import (
 )
 
 psycopg = pytest.importorskip("psycopg")
+pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
 
 YEN, FOREIGN, RETAIL, FUTURE, QUIET = (f"92000001{i:02d}" for i in range(1, 6))
 TODAYS = ["2026-11-15", str(LATEST + timedelta(days=271)), str(LATEST + timedelta(days=400)),
