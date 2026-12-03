@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent ones last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`balance_sheet_198.sql`](balance_sheet_198.sql) | 198: `gold.best_facts` back to 184's body (equity read from the latest filing to give the day, balance sheet or not; an 8-K with another company's total assets and a 10-Q's quarter under another date ranked like any filing). The rules version stays 198: list the companies built at 198 first (the file's header), run this, then rebuild them. Same signature: no other image needed. | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`cash_194.sql`](cash_194.sql) | 194: `gold.usable_facts` back to 193's body (a total of cash and restricted cash including disposal groups read first even below the same filing's plain total). Its check has no file (as 191's): 193's body and version undo it. The rules version stays 194: list the companies built at 194 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 194 then this, `usable_facts` equal to 193's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`cet1_193.sql`](cet1_193.sql) | 193: `gold.usable_facts` back to 176's body (every CET1 fact read as filed: a percent written as a number stays 100 times its fraction, a regulatory threshold tagged as the ratio is read). `gold.cet1_ratio` stays: 193's check (no file, as 191's) calls it. The rules version stays 193: list the companies built at 193 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 193 then this, `usable_facts` equal to 176's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`share_counts_184.sql`](share_counts_184.sql) | 184: `gold.best_facts` back to 177's body (a share count of 0 read like any figure where another filing gives the date a count). The rules version stays 184: list the companies built at 184 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 184 then this, `best_facts` equal to 177's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
@@ -44,33 +45,34 @@ in the order they run ([Order](#order)), the two independent ones last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `cash_194.sql`
-2. `cet1_193.sql`
-3. `share_counts_184.sql`
-4. `coverage_180.sql`
-5. `picks_177.sql`
-6. `share_scales_176.sql`
-7. `year_basis_172.sql`
-8. `release_figures_165.sql`
-9. `analyst_fixes_155.sql`
-10. `point_in_time_085.sql`
-11. `revenue_fallbacks_080.sql`
-12. `screener_figures_078.sql`
-13. `net_income_077.sql`
-14. `readings_069.sql`
-15. `revenue_part_064.sql`
-16. `rebuild_speed_063.sql`
-17. `currency_speed_061.sql`
-18. `annual_currency_060.sql`
-19. `banks_058.sql`
-20. `currency_readings_057.sql`
-21. `ifrs_currencies_056.sql`
-22. `filing_xbrl_facts_055.sql`
-23. `filers_debt_050.sql`
-24. `kpis_049.sql`
-25. `bank_metrics_048.sql`
-26. `interest_expense_043.sql`
-27. `gold_rules_038_041.sql`
+1. `balance_sheet_198.sql`
+2. `cash_194.sql`
+3. `cet1_193.sql`
+4. `share_counts_184.sql`
+5. `coverage_180.sql`
+6. `picks_177.sql`
+7. `share_scales_176.sql`
+8. `year_basis_172.sql`
+9. `release_figures_165.sql`
+10. `analyst_fixes_155.sql`
+11. `point_in_time_085.sql`
+12. `revenue_fallbacks_080.sql`
+13. `screener_figures_078.sql`
+14. `net_income_077.sql`
+15. `readings_069.sql`
+16. `revenue_part_064.sql`
+17. `rebuild_speed_063.sql`
+18. `currency_speed_061.sql`
+19. `annual_currency_060.sql`
+20. `banks_058.sql`
+21. `currency_readings_057.sql`
+22. `ifrs_currencies_056.sql`
+23. `filing_xbrl_facts_055.sql`
+24. `filers_debt_050.sql`
+25. `kpis_049.sql`
+26. `bank_metrics_048.sql`
+27. `interest_expense_043.sql`
+28. `gold_rules_038_041.sql`
 
 The checks since 072 (`ops.check_financials`, last 196's; 074's `ops.check_segments`) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,

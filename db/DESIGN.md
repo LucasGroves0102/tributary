@@ -1976,3 +1976,40 @@ companies change (134 lose every ticker, 60 gain one, 50 some), and the listed u
 universe until they do. No version, no rebuild, no backout (175's function body undoes it). Test:
 company-loader `test_bulk_db.py` (Kenvue's, Karyopharm's and PBT Land's stored payloads).
 
+### 198_foreign_figures.sql
+
+`gold.best_facts` reads each tag's figure for a period from the latest filing to give it. Three
+kinds of filing give a period a figure that is not the company's own report of it:
+
+- **Equity from an equity statement.** A 10-Q's or 10-K's statement of equity gives balances for
+  days its balance sheet doesn't: an opening balance after a new standard (Strategy's 2026 10-Qs
+  give 2024-12-31's equity after ASU 2023-08 as 30,976M, beside its 10-K's total assets of 25,844M
+  and liabilities of 7,614M), the accounting acquirer's after a reverse merger (Mechanics Bancorp),
+  or a mis-dated one (H&R Block). Gold served equity that no balance sheet of the day gives, and
+  debt to equity and ROE read it. Equity from a filing with no total assets for the day now ranks
+  after one with. On hermes (2026-12-03), 8,495 equity values at 2,398 companies change (676 at
+  366 since 2025); against gold's assets less liabilities that day, 6,240 come closer and 993 move
+  away, 1,797 start to balance within 2% of assets and 250 stop (where the balance sheet's own
+  equity is the slip, as Guided Therapeutics' -5,028 beside -5,028,000).
+- **An 8-K with another company's statements.** A merger 8-K or an 8-K/A under Item 9.01
+  presents the partner's or the acquired business's statements tagged under the filer's CIK.
+  Essential Utilities' 8-K of 2026-03-25 (American Water's) made its latest TTM net income 1,061M
+  (about 567M from its own filings): gold derived fiscal Q4s from American Water's years. An 8-K
+  whose total assets for some day are more than 5% outside every value the company's own reports
+  give that day is read for no day the company's own reports give a figure for (177's rule for a
+  merger statement's contradicted days), and after every other filing for any other day. 69 8-Ks at
+  57 companies (Amcor's of Berry, Neuronetics' of Greenbrook TMS, Pinnacle's, Akari's); de-SPAC
+  super 8-Ks and recasts are among them, and for a day the company reported its own figures are
+  read, as filed then, unless a later report gives the day the target's or the recast figure.
+- **A 10-Q's quarter under another date.** H&R Block's 10-Q for the quarter to 2026-09-30 tags its
+  Jul-Sep losses of 2026 and 2025 as Jan-Mar, and gold read them over the Jan-Mar quarters' own
+  10-Qs: its TTM net income read -325.4M instead of 710.9M. A 10-Q's figure for a quarter neither
+  its own nor a year before, equal to its own (or the year before's) figure of the tag, unit and
+  value, ranks after the quarter's own filing (172 (2)'s rank for a 10-Q's year). Since 2024, 40
+  gold quarter rows at 24 companies.
+
+Rules version 198, in the one rebuild the owner starts for 172 to 198 (no measurable cost: two more
+windows over best_facts' sort, 4.5-5.2 s for 8 companies inline either way). Backout:
+`db/backout/balance_sheet_198.sql`. Test: `tests/golden/test_foreign_figures.py` (the three
+companies' stored companyfacts).
+

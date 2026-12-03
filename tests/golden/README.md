@@ -154,7 +154,11 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    minimum under the standard tag);
    [`test_cash_restricted.py`](test_cash_restricted.py) for 194 (`fixtures/cash/`, the year to
    2026-09-30: Consolidated Water's disposal-group total below its plain total, Zura Bio's total
-   tagged in thousands beside cash in dollars). Until 2026-12-03 `trim_facts.py` skipped every metric with a
+   tagged in thousands beside cash in dollars);
+   [`test_foreign_figures.py`](test_foreign_figures.py) for 198 (`fixtures/foreign/`: Strategy's
+   2024-12-31 equity from its 10-K's balance sheet over its 10-Qs' opening balance after ASU
+   2023-08, Essential Utilities' figures over its 8-K of American Water's statements, H&R Block's
+   Jan-Mar quarters over its later 10-Q's Jul-Sep losses tagged with their dates). Until 2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
 ## Reference set

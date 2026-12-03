@@ -19,7 +19,7 @@ FOREVER = float("inf")
 
 @pytest.fixture(autouse=True)
 def unpaused(conn):
-    """172, 176, 177, 179, 184, 193 and 194 ship the gold and known kinds paused, 178, 181 and
+    """172, 176, 177, 179, 184, 193, 194 and 198 ship the gold and known kinds paused, 178, 181 and
     191-196 check_financials (a rebuild and a re-check of every company wait for the owner's OK of
     their budget): these tests run the catch-up as it runs once the owner unpauses them."""
     conn.execute("UPDATE ops.catchup SET paused = false"
@@ -52,14 +52,14 @@ def refreshed(conn) -> list[tuple]:
 
 
 def test_every_refresh_stamps_its_companies(loaded):
-    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 194)
+    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 198)
     assert {c: v[0] for c, v in stamps(loaded, "check_financials").items()} == \
         dict.fromkeys(ALL, 196)
 
 
 def test_first_deploy_counts_every_company_current(loaded):
     loaded.execute("DELETE FROM ops.company_builds")  # as on the day 071 lands
-    bump(loaded, "gold.rules_version", 64)  # 071's rules (077-194 bumped them since)
+    bump(loaded, "gold.rules_version", 64)  # 071's rules (077-198 bumped them since)
     results = catchup.run(loaded, 60)
     # current at 071's baseline, except the checks 072 changed: every company re-checked
     assert [(r.kind, r.done, r.behind, r.failed) for r in results] == [
@@ -103,12 +103,12 @@ def test_a_company_whose_ciks_changed_is_rebuilt_first(loaded):
 
     catchup.catch_up(loaded, "gold", FOREVER, batch=1, build=build)
     assert built[0] == XOM and sorted(built) == ALL
-    assert stamps(loaded, "gold")[XOM][0] == 194
+    assert stamps(loaded, "gold")[XOM][0] == 198
 
 
 def test_a_paused_kind_rebuilds_nothing_until_unpaused(loaded):
-    """As 172, 176, 177, 179, 184, 193 and 194 ship: the rules bump makes every company due, and
-    nothing is rebuilt until the owner runs
+    """As 172, 176, 177, 179, 184, 193, 194 and 198 ship: the rules bump makes every company
+    due, and nothing is rebuilt until the owner runs
     `UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known')`."""
     loaded.execute("UPDATE ops.catchup SET paused = true WHERE kind IN ('gold', 'known')")
     at = stamps(loaded, "gold")
@@ -145,7 +145,7 @@ def test_the_history_is_replayed_after_the_deploy_and_kept_by_every_build(loaded
     assert stamps(loaded, "known") == {} and known(loaded) == []
     r = catchup.catch_up(loaded, "known", FOREVER, batch=2)
     assert (r.done, r.behind, r.failed) == (5, 0, 0)
-    assert {c: v[0] for c, v in stamps(loaded, "known").items()} == dict.fromkeys(ALL, 194)
+    assert {c: v[0] for c, v in stamps(loaded, "known").items()} == dict.fromkeys(ALL, 198)
     history = known(loaded)
     assert {h[0] for h in history} == set(ALL)
     # the open versions are gold today
@@ -195,7 +195,7 @@ def test_a_company_that_raises_is_recorded_and_left_until_the_next_version(loade
     bump(loaded, "gold.rules_version", 999)
     r = catchup.catch_up(loaded, "gold", FOREVER, build=build)
     assert (r.done, r.behind, r.failed) == (4, 0, 1)
-    assert stamps(loaded, "gold")[NVDA][::2] == (194, 999)  # (version, failed_version)
+    assert stamps(loaded, "gold")[NVDA][::2] == (198, 999)  # (version, failed_version)
     assert catchup.catch_up(loaded, "gold", FOREVER, build=build).done == 0
     bump(loaded, "gold.rules_version", 1000)
     assert catchup.catch_up(loaded, "gold", FOREVER).done == 5
@@ -249,7 +249,7 @@ def test_a_new_versions_backlog_is_recorded_before_the_run_works(loaded):
                                  " WHERE kind = 'gold'").fetchone())
         catchup.build(conn, kind, companies)
 
-    catchup.catch_up(loaded, "gold", FOREVER)  # 194: nothing to do, recorded
+    catchup.catch_up(loaded, "gold", FOREVER)  # 198: nothing to do, recorded
     bump(loaded, "gold.rules_version", 999)
     catchup.catch_up(loaded, "gold", FOREVER, build=build, batch=5)
     assert seen == [("999", "catching_up", 5)]
