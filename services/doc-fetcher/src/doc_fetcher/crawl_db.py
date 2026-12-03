@@ -182,6 +182,13 @@ def catchup_status(conn: psycopg.Connection) -> list[tuple[str, int, int, int, b
     ).fetchall()
 
 
+def pipeline_outputs(conn: psycopg.Connection) -> list[tuple[str, str, float | None, bool]]:
+    """(output, CronJob, seconds since its last run's record or None if it never ran, overdue) of
+    each scheduled job (migration 171's ops.pipeline_outputs), for PipelineOutputStale."""
+    return conn.execute(
+        "SELECT output, cronjob, age_seconds, stale FROM ops.pipeline_outputs").fetchall()
+
+
 def report(conn: psycopg.Connection, state: str, disk_free: int | None,
            min_free: int) -> None:
     conn.execute(

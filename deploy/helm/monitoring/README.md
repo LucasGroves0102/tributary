@@ -29,15 +29,24 @@ rules are off.
   `DocCrawlPausedForDisk` and `DocCrawlStalled` (its `tributary_doc_crawl_*` metrics), and
   `CatchupStalled` (a kind of stored data an older rule built hasn't moved in a day, a paused kind
   never; migration 071;
-  `tributary_catchup_*{kind}`, which doc-crawler reports from `ops.catchup_status`). Alertmanager
+  `tributary_catchup_*{kind}`, which doc-crawler reports from `ops.catchup_status`),
+  `PipelineOutputStale` (a scheduled job's own record of its last run is older than its schedule
+  allows: failed, suspended, or succeeding while writing nothing; `ops.pipeline_outputs`, migration
+  171, which doc-crawler reports) and `PipelineOutputsUnread` (nothing has read that view in an
+  hour). Alertmanager
   sends every alert to Discord except `info` severity, `Watchdog` and `InfoInhibitor`.
 - `dashboards/*.json`: loaded by the Grafana sidecar (`tributary-freshness.json`, FR11).
+- `tests/`: `promtool test rules` on the rendered rules (CI: `extract_rules.py` takes the
+  `tributary` PrometheusRule from `helm template`), replays of real failures: the 2026-12-02
+  trust count and filings recheck through `PipelineOutputStale` and `FilingRecheckNotSucceeding`.
+  A new or changed alert gets a case there.
 - `templates/ops-database.yaml`: with `opsDatabase.enabled`, a Grafana Postgres datasource
   (uid `tributary`) on the `ops` views, used by the freshness dashboard, and the ops-exporter
   queries (`files/ops-exporter-queries.yaml`): `tributary_companyfacts_*{company}` from
   `ops.companyfacts_lag`, `tributary_financials_quality_*{check_name,severity}` from
-  `ops.quality_summary` (one series per check and severity since 072), `tributary_doc_crawl_*{form}` from `ops.doc_crawl_progress`, and
-  `tributary_catchup_*{kind}` from `ops.catchup_status`.
+  `ops.quality_summary` (one series per check and severity since 072), `tributary_doc_crawl_*{form}` from `ops.doc_crawl_progress`,
+  `tributary_catchup_*{kind}` from `ops.catchup_status`, and `tributary_pipeline_output_*` from
+  `ops.pipeline_outputs` (the last two also from doc-crawler: the rules take `max by`).
   `opsDatabase.enabled` is off in the chart and in hermes' release (it needs the `grafana_reader`
   login and the `grafana-postgres` secret, below), so on hermes those panels are empty and
   `CompanyFactsBehindEdgar` has no data. The public Data status page (Query API

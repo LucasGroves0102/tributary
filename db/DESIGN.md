@@ -1314,3 +1314,21 @@ acceptances at 01:00-05:59 ET, when EDGAR accepts nothing. Found 2026-11-28, fix
 - `bronze.correct_acceptance_times(n)` and `bronze.acceptance_correction`: the optional rewrite,
   n CIKs a call in CIK order, resuming; the owner runs it (README, "Acceptance times").
 
+### 171_pipeline_outputs.sql
+
+A job could fail for weeks, or succeed having written nothing, without an alert. Found 2026-12-02:
+`ops.trust_runs` was empty (168's trust count had never run: the bulk job's `refresh_quietly`
+logged the error nightly) and the hourly recheck (169) had recorded 9 runs of ~69 (it died at the
+end of EDGAR's feed). `KubeJobFailed` sees a failed Job only, and its delivery is unverified.
+
+- `ops.pipeline_outputs`: one row per scheduled job's output, from the job's own record (run
+  logs, `max()` of a written timestamp: 7 ms on hermes), with its allowed age and `stale`. The
+  ages come from the schedules and the run logs (hourly jobs' largest gap 1 h 22 min over two
+  weeks: 4 hours; nightly 24 h 07 min: 30 hours; the submissions load skips nights the SEC
+  didn't change its file: 4 days; the recheck only weekdays from 09:00 New York).
+- `ops.recheck_expected(t)` and `ops.output_stale(evidence, max_age, judged, t)`: the rules,
+  pure and inlinable, tested at fixed times; the view calls them with `now()` (functions that
+  read tables would run with the caller's rights, and `ops_reader` reads views only).
+- Read on hermes before it shipped (2026-12-02 22:02 New York): exactly two rows stale, the trust
+  count (never) and the recheck (13 hours).
+

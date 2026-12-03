@@ -1,0 +1,90 @@
+# promtool test rules (CI renders the chart first: extract_rules.py). Replays of real failures.
+# The test clock starts at 0 = 1970-01-01 00:00 UTC, a Thursday, standing for a weekday's
+# midnight UTC; minutes below are UTC.
+rule_files:
+  - rules.rendered.yaml
+evaluation_interval: 1m
+
+tests:
+  # Hermes, 2026-12-02: ops.pipeline_outputs (migration 171) read at 22:02 New York showed the
+  # trust count never run and the filings recheck last recorded at 14:05 UTC (it died at the end
+  # of EDGAR's feed), so stale from 17:05 UTC. Doc-crawler and ops-exporter both report it.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_pipeline_output_stale{output="filings recheck", cronjob="filings-recheck", instance="doc-crawler"}'
+        values: '0x1024 1x75'
+      - series: 'tributary_pipeline_output_stale{output="filings recheck", cronjob="filings-recheck", instance="ops-exporter"}'
+        values: '0x1024 1x75'
+      - series: 'tributary_pipeline_output_stale{output="trust count", cronjob="financials-bulk", instance="doc-crawler"}'
+        values: '1x1100'
+      - series: 'tributary_pipeline_output_stale{output="coverage", cronjob="financials-bulk", instance="doc-crawler"}'
+        values: '0x1100'
+    alert_rule_test:
+      - eval_time: 17h30m  # stale for 25 minutes: pending
+        alertname: PipelineOutputStale
+        exp_alerts:
+          - exp_labels: {severity: warning, output: trust count, cronjob: financials-bulk}
+            exp_annotations:
+              summary: "trust count is overdue: the financials-bulk job hasn't recorded a run in time (ops.pipeline_outputs)"
+      - eval_time: 17h40m  # one alert per output, whichever pod reports it
+        alertname: PipelineOutputStale
+        exp_alerts:
+          - exp_labels: {severity: warning, output: filings recheck, cronjob: filings-recheck}
+            exp_annotations:
+              summary: "filings recheck is overdue: the filings-recheck job hasn't recorded a run in time (ops.pipeline_outputs)"
+          - exp_labels: {severity: warning, output: trust count, cronjob: financials-bulk}
+            exp_annotations:
+              summary: "trust count is overdue: the financials-bulk job hasn't recorded a run in time (ops.pipeline_outputs)"
+
+  # The same day through the CronJob's own status (kube-state-metrics): successes recorded at
+  # 11:05 and 14:05 UTC, the one before on 2026-11-30 at 20:05 UTC.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="filings-recheck"}'
+        values: '-100500x664 39900x179 50700x255'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="filings-recheck"}'
+        values: '0x1100'
+    alert_rule_test:
+      - eval_time: 12h  # 54 hours since a success, but before 13:00 UTC: the first runs' hours
+        alertname: FilingRecheckNotSucceeding
+        exp_alerts: []
+      - eval_time: 17h15m
+        alertname: FilingRecheckNotSucceeding
+        exp_alerts: []
+      - eval_time: 17h25m
+        alertname: FilingRecheckNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The hourly filings recheck hasn't finished a run in 3h 20m 0s"
+
+  # Doc-crawler's read of the view starts failing at 30 minutes (its read time stays there):
+  # nobody would see an overdue job.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_pipeline_outputs_read_timestamp_seconds{instance="doc-crawler"}'
+        values: '0+60x30 1800x100'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PipelineOutputsUnread
+        exp_alerts: []
+      - eval_time: 95m  # an hour since the last read from 90 minutes, then 15 minutes pending
+        alertname: PipelineOutputsUnread
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: PipelineOutputsUnread
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Nothing has read ops.pipeline_outputs in an hour: overdue jobs would go unseen"
+  - interval: 1m
+    input_series:
+      - series: 'up{job="doc-crawler"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 20m  # never reported at all
+        alertname: PipelineOutputsUnread
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Nothing has read ops.pipeline_outputs in an hour: overdue jobs would go unseen"

@@ -87,6 +87,11 @@ CronJob schedules are New York time (`timeZone`). Every job has `concurrencyPoli
 A suspended job keeps a placeholder schedule (January 1) and runs only when started with
 `kubectl -n tributary create job --from=cronjob/<name> <name>-1`.
 
+Each scheduled pipeline job's own record of its last run is checked against its schedule in
+`ops.pipeline_outputs` (db migration 171; alert `PipelineOutputStale`): a job that fails, stops
+being scheduled or succeeds without writing shows there. A changed schedule or a new job that
+writes data updates its row (a new migration) in the same change.
+
 Notes per job (what each reads and uses, its limits, measurements and hermes history) are in
 [DESIGN.md](DESIGN.md#jobs-in-detail). What to do by hand:
 

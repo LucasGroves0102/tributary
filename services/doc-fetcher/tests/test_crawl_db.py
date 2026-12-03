@@ -180,6 +180,72 @@ def test_catchup_status_reads_every_kind(conn):
     assert all(isinstance(r[4], float) for r in rows.values())
 
 
+# every scheduled job's output (migration 171) ---------------------------------------------------
+
+OUTPUTS = {"filings recheck", "daily index check", "submissions history", "companyfacts",
+           "extremes", "coverage", "trust count", "segments and gold catch-up",
+           "search index and What changed", "business peers"}
+TRUST_COUNTS = ("figures, since_ixbrl, reported, linked, agreeing, disagreeing,"
+                " filings_gated, facts_gated, facts_agree, facts_disagree, facts_not_located,"
+                " facts_not_applicable")
+
+
+def outputs(conn):
+    return {r[0]: r[1:] for r in crawl_db.pipeline_outputs(conn)}
+
+
+def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
+    # hermes on 2026-12-02: ops.trust_runs empty (the bulk job swallowed the error nightly)
+    conn.execute("DELETE FROM ops.trust_runs; DELETE FROM ops.coverage_runs;"
+                 " DELETE FROM ops.catchup_runs")
+    conn.execute("INSERT INTO ops.coverage_runs (run_at, listed, gaps)"
+                 " VALUES (now() - interval '31 hours', 1, 0)")
+    conn.execute("INSERT INTO ops.catchup_runs (kind, run_at, version, behind)"
+                 " VALUES ('gold', now() - interval '5 hours', '1', 0),"
+                 "        ('diffs', now() - interval '50 minutes', '1', 0)")
+    rows = outputs(conn)
+    assert set(rows) == OUTPUTS
+    assert rows["trust count"] == ("financials-bulk", None, True)
+    job, age, stale = rows["coverage"]
+    assert (job, stale) == ("financials-bulk", True) and age == pytest.approx(31 * 3600, abs=5)
+    assert rows["segments and gold catch-up"][2] is True       # hourly job, 5 hours since
+    assert rows["search index and What changed"][2] is False   # ran 50 minutes ago
+
+    conn.execute(f"INSERT INTO ops.trust_runs (run_at, {TRUST_COUNTS})"
+                 " VALUES (now() - interval '1 hour', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)")
+    conn.execute("INSERT INTO ops.coverage_runs (run_at, listed, gaps)"
+                 " VALUES (now() - interval '7 hours', 1, 0)")
+    conn.execute("INSERT INTO ops.catchup_runs (kind, run_at, version, behind)"
+                 " VALUES ('check_segments', now() - interval '20 minutes', '1', 0)")
+    rows = outputs(conn)
+    assert [rows[o][2] for o in ("trust count", "coverage", "segments and gold catch-up")] \
+        == [False, False, False]
+
+    conn.execute("SET LOCAL ROLE ops_reader")  # what ops-exporter logs in as
+    assert conn.execute("SELECT count(*) FROM ops.pipeline_outputs").fetchone()[0] == len(OUTPUTS)
+    conn.execute("RESET ROLE")
+
+
+def test_the_recheck_is_judged_weekdays_from_nine_new_york(conn):
+    def expected(at):
+        return conn.execute("SELECT ops.recheck_expected(%s::timestamptz)", (at,)).fetchone()[0]
+    assert expected("2026-12-02 22:02-05") is True    # a Wednesday evening
+    assert expected("2026-12-02 08:59-05") is False   # before the 6:05-8:05 runs had a chance
+    assert expected("2026-12-05 12:00-05") is False   # Saturday
+    assert expected("2026-12-07 09:00-05") is True    # Monday
+    assert expected("2026-07-06 12:59+00") is False   # 08:59 EDT
+    assert expected("2026-07-06 13:00+00") is True    # 09:00 EDT
+
+    def stale(evidence, judged):
+        return conn.execute(
+            "SELECT ops.output_stale(%s::timestamptz, interval '3 hours', %s,"
+            " '2026-12-02 22:02-05')", (evidence, judged)).fetchone()[0]
+    assert stale("2026-12-02 09:05-05", True) is True   # hermes, finding 1
+    assert stale("2026-12-02 21:05-05", True) is False
+    assert stale(None, True) is True
+    assert stale("2026-12-02 09:05-05", False) is False
+
+
 # foreign filers (migration 095) ------------------------------------------------------------------
 
 def results(conn, period, filed, fye, document, description=None) -> bool:

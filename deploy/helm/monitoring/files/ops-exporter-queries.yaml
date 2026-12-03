@@ -100,3 +100,21 @@ tributary_catchup:
     - measured_timestamp_seconds:
         usage: GAUGE
         description: Unix time of the kind's latest measurement (the hourly jobs)
+tributary_pipeline_output:
+  query: |
+    SELECT output, cronjob, coalesce(age_seconds, 'NaN') AS age_seconds, stale::int AS stale
+    FROM ops.pipeline_outputs
+  cache_seconds: 300
+  metrics:
+    - output:
+        usage: LABEL
+        description: A scheduled job's own record of its runs (ops.pipeline_outputs, migration 171)
+    - cronjob:
+        usage: LABEL
+        description: The CronJob that writes it
+    - age_seconds:
+        usage: GAUGE
+        description: Seconds since the job last recorded it (NaN when it never has)
+    - stale:
+        usage: GAUGE
+        description: 1 when it is older than the job's schedule allows

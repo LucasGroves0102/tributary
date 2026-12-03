@@ -17,6 +17,7 @@ the in-flight batch's work (its claims expire after `lease`) and never duplicate
 
 import json
 import logging
+import math
 import os
 import shutil
 import signal
@@ -68,6 +69,17 @@ CATCHUP_PAUSED = Gauge("tributary_catchup_paused", "1 when ops.catchup.paused is
 CATCHUP_PROGRESS = Gauge("tributary_catchup_progress_timestamp_seconds",
                          "Unix time the kind last moved (or its version's catch-up began)",
                          ["kind"])
+# The same for every scheduled job's own output (migration 171, alert PipelineOutputStale): a job
+# that fails, is suspended or succeeds having written nothing shows as an overdue output. The
+# label is `cronjob`: a `job` label would collide with Prometheus's own.
+OUTPUT_AGE = Gauge("tributary_pipeline_output_age_seconds",
+                   "Seconds since the job last recorded this output (NaN: never)",
+                   ["output", "cronjob"])
+OUTPUT_STALE = Gauge("tributary_pipeline_output_stale",
+                     "1 when the output is older than its schedule allows (ops.pipeline_outputs)",
+                     ["output", "cronjob"])
+OUTPUTS_READ = Gauge("tributary_pipeline_outputs_read_timestamp_seconds",
+                     "Unix time ops.pipeline_outputs was last read")
 
 
 @dataclass(frozen=True)
@@ -126,6 +138,7 @@ class Queue(Protocol):
     def remaining(self) -> int: ...
     def control(self) -> crawl_db.Control: ...
     def catchup_status(self) -> list[tuple[str, int, int, int, bool, float]]: ...
+    def pipeline_outputs(self) -> list[tuple[str, str, float | None, bool]]: ...
     def report(self, state: str, disk_free: int | None, min_free: int) -> None: ...
 
 
@@ -173,6 +186,9 @@ class PgQueue:
 
     def catchup_status(self) -> list[tuple[str, int, int, int, bool, float]]:
         return crawl_db.catchup_status(self.conn)
+
+    def pipeline_outputs(self) -> list[tuple[str, str, float | None, bool]]:
+        return crawl_db.pipeline_outputs(self.conn)
 
     def report(self, state: str, disk_free: int | None, min_free: int) -> None:
         crawl_db.report(self.conn, state, disk_free, min_free)
@@ -230,6 +246,7 @@ class Crawler:
         """One round; returns the seconds to wait before the next."""
         c = self.config
         self._catchup()
+        self._outputs()
         if self.queue.control().paused:
             self._state("paused", None)
             return c.pause_seconds
@@ -349,6 +366,17 @@ class Crawler:
             CATCHUP_FAILED.labels(kind).set(failed)
             CATCHUP_PAUSED.labels(kind).set(1 if paused else 0)
             CATCHUP_PROGRESS.labels(kind).set(progress)
+
+    def _outputs(self) -> None:
+        try:
+            rows = self.queue.pipeline_outputs()
+        except psycopg.Error as e:  # reporting must never stop the crawl
+            log.warning("could not read ops.pipeline_outputs: %s", e)
+            return
+        for output, job, age, stale in rows:
+            OUTPUT_AGE.labels(output, job).set(math.nan if age is None else age)
+            OUTPUT_STALE.labels(output, job).set(1 if stale else 0)
+        OUTPUTS_READ.set(self.wall())
 
     def _state(self, state: str, free: int | None) -> None:
         for s in STATES:

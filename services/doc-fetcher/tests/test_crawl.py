@@ -4,6 +4,7 @@ an in-memory queue and producer."""
 import gzip
 import hashlib
 import json
+import math
 import threading
 from dataclasses import replace
 from datetime import date, timedelta
@@ -19,6 +20,9 @@ from doc_fetcher.crawl import (
     CATCHUP_IN_FLIGHT,
     CATCHUP_PAUSED,
     CATCHUP_PROGRESS,
+    OUTPUT_AGE,
+    OUTPUT_STALE,
+    OUTPUTS_READ,
     Config,
     Crawler,
     classify,
@@ -202,6 +206,7 @@ class FakeQueue:
         self.paused = False
         self.states: list[tuple[str, int | None]] = []
         self.catchup: list[tuple] = []
+        self.outputs: list[tuple] = []
 
     def plan(self, since, eight_k_items):
         self.plans.append((since, eight_k_items))
@@ -263,6 +268,9 @@ class FakeQueue:
     def catchup_status(self):
         return self.catchup
 
+    def pipeline_outputs(self):
+        return self.outputs
+
 
 class FakeMessage:
     def __init__(self, topic):
@@ -297,11 +305,11 @@ def fetched(t: Target) -> Fetched:
                    Blob.of(doc), [], 1)
 
 
-def crawler(queue, fetch=fetched, producer=None, free=10**12, **config):
+def crawler(queue, fetch=fetched, producer=None, free=10**12, wall=lambda: 1.0, **config):
     config = {"workers": 2, "batch": 3, **config}
     return Crawler(queue, fetch, producer or FakeProducer(), Config(**config),
                    free_bytes=lambda: free, today=lambda: date(2026, 10, 20),
-                   clock=lambda: 0.0, wall=lambda: 1.0, stop=threading.Event())
+                   clock=lambda: 0.0, wall=wall, stop=threading.Event())
 
 
 def days(n):
@@ -428,6 +436,31 @@ def test_reports_the_catch_up_every_round_even_paused():
     queue.paused = False
     crawler(queue).round()
     assert queue.status == {"a1": "done"}
+
+
+def test_reports_every_jobs_output_every_round_even_paused():
+    # as ops.pipeline_outputs read on hermes at 22:02 New York on 2026-12-02: the trust count had
+    # never run and the hourly recheck had recorded nothing since 09:05 (it died at the feed's end)
+    queue = FakeQueue([target("a1")])
+    queue.paused = True
+    queue.outputs = [("filings recheck", "filings-recheck", 46_651.8, True),
+                     ("trust count", "financials-bulk", None, True),
+                     ("coverage", "financials-bulk", 60_959.1, False)]
+    crawler(queue, wall=lambda: 1_764_730_952.0).round()
+    assert OUTPUT_STALE.labels("filings recheck", "filings-recheck")._value.get() == 1
+    assert OUTPUT_AGE.labels("filings recheck", "filings-recheck")._value.get() == 46_651.8
+    assert OUTPUT_STALE.labels("trust count", "financials-bulk")._value.get() == 1
+    assert math.isnan(OUTPUT_AGE.labels("trust count", "financials-bulk")._value.get())
+    assert OUTPUT_STALE.labels("coverage", "financials-bulk")._value.get() == 0
+    assert OUTPUTS_READ._value.get() == 1_764_730_952.0
+
+    def broken():
+        raise psycopg.errors.UndefinedTable("ops.pipeline_outputs")
+    queue.pipeline_outputs = broken  # before migration 171, say: the crawl goes on, the read
+    queue.paused = False             # time stays where it was (PipelineOutputsUnread)
+    crawler(queue, wall=lambda: 1_764_740_000.0).round()
+    assert queue.status == {"a1": "done"}
+    assert OUTPUTS_READ._value.get() == 1_764_730_952.0
 
 
 def test_backs_off_when_every_fetch_fails():
