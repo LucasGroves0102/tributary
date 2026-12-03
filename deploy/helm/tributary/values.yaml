@@ -310,8 +310,8 @@ jobs:
   # and role, never counted as caught live) and records the run in ops.filing_rechecks. Weekdays
   # 06:05-23:05: EDGAR lists nothing between 10 pm and 6 am, and at 6 am it lists the evening's
   # late filings, so 06:05 takes those and 23:05 the day's last. One SEC request a feed page:
-  # ~55-110 pages a run on a median day (5,200 filer rows a day), ~1,500 requests a day, batch
-  # class. The nightly backfill stays the final word. Kafka: the backfill job's principal (the
+  # at most ~52 pages a run (the feed holds ~5,100 filer rows, less than a weekday; past its end
+  # EDGAR answers 200 and an empty body), ~900 requests a day, batch class. The nightly backfill stays the final word. Kafka: the backfill job's principal (the
   # same image writing the same topic), so no new SCRAM user or ACL.
   filings-recheck:
     image: poller

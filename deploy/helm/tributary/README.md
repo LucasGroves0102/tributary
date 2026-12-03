@@ -63,7 +63,9 @@ with the Flux release's overrides:
 | `web` | web | 1 | nginx with the built web app, port 8080; the tunnel's only target |
 
 CronJob schedules are New York time (`timeZone`). Every job has `concurrencyPolicy: Forbid`,
-`backoffLimit: 2` and a deadline of `timeoutSeconds` (default 1 h); finished Jobs are kept 7 days.
+`backoffLimit: 2` and a deadline of `timeoutSeconds` (default 1 h); a finished Job is kept up to 7
+days, and only each CronJob's last 2 successful and 3 failed (the history limits remove older ones
+first).
 
 | CronJob | Image (command) | Schedule | On hermes | Does |
 |---|---|---|---|---|

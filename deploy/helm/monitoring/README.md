@@ -88,7 +88,7 @@ has the history its threshold came from (hermes, 2026-10-20 to 2026-11-27: under
 pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class ORDER BY
 pg_total_relation_size(oid) DESC LIMIT 10`: `gold.section_search` leads, then
 `bronze.filing_documents`); `ops.doc_crawl_status` (`projected_stored_bytes`, what is still to
-come); backups in `deploy/host/pg-backup.sh`'s directory (14 days kept). To stop growth while you
+come). There are no backups on hermes to clear (since 2026-11-24). To stop growth while you
 decide: `UPDATE ops.doc_crawl_control SET paused = true` (the crawl only; the live doc-fetcher
 keeps storing new filings).
 
