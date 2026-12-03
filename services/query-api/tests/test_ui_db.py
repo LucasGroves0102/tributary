@@ -670,7 +670,7 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         key=["error", "warning", "kept_out", "coverage", "info"].index)
     assert ("mistagged_fact", "info", "kept_out") in quality
     assert ("series_gap", "info", "coverage") in quality
-    assert len(as_query_api(conn, "SELECT * FROM ops.public_parser_quality()")) == 5
+    assert len(as_query_api(conn, "SELECT * FROM ops.public_parser_quality()")) == 6  # 182
 
     body = client(conn).get("/v1/status/data").json()  # no token
     assert body["ingest"]["filings"] == 2 and body["ingest"]["live_pct"] == 50.0
@@ -678,7 +678,8 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
     assert {c["tier"] for c in body["quality"]["checks"]} == {
         "error", "warning", "kept_out", "coverage", "info"}
     assert {c["check"] for c in body["parser"]["checks"]} == {
-        "invalid_key", "no_sections", "missing_core_item", "duplicate_section", "empty_section"}
+        "invalid_key", "no_sections", "exhibit_unread", "missing_core_item", "duplicate_section",
+        "empty_section"}
     # 141: the public catalog's size, a count only, though query_api reads public_access only with
     # a user (Riley, test 10, finding 36: one company count everywhere)
     conn.execute("DELETE FROM authz.public_access")

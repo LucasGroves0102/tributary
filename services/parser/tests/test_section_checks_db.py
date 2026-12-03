@@ -1,4 +1,4 @@
-"""The parser-output checks in the database (migrations 072, 095: ops.check_sections, run by
+"""The parser-output checks in the database (migrations 072, 095, 182: ops.check_sections, run by
 section-index and the catch-up); skipped unless TEST_DATABASE_URL is set. Every test runs inside a
 transaction that is rolled back."""
 
@@ -127,6 +127,41 @@ def test_a_document_with_no_sections_and_the_stamps(conn):
                  " parser_version, item, title, text, char_start, char_end) VALUES"
                  " ('none', '8.01', 'rust', 'rust-7', '8.01', '', %s, 0, 10)", (LONG,))
     assert check(conn, "none") == 0 and findings(conn) == {}
+
+
+def exhibit(conn, acc: str, exhibit_type: str) -> None:
+    conn.execute(
+        "INSERT INTO bronze.filing_exhibits (accession_no, exhibit_type, description,"
+        " document_name, url, content_gzip, content_sha256, size_bytes)"
+        " VALUES (%s, %s, NULL, 'ex.htm', 'u',"
+        " '\\x00', 'x', 1)", (acc, exhibit_type))
+
+
+def test_exhibits_alone_and_an_exhibit_left_out(conn):
+    """182: parser rule 8 keeps a filing's readable parts. Red River's 8-K (no Item heading rule 2
+    reads) keeps only its release: still no_sections, the release counted. Intellia's keeps its
+    items, not its unreadable release: exhibit_unread. A 10-K with only its EX-13 has no
+    missing_core_item beside its no_sections; with nothing at all, no exhibit_unread either."""
+    doc(conn, "rrbi", "8-K", {"EX-99.1": LONG})
+    exhibit(conn, "rrbi", "EX-99.1")
+    doc(conn, "ntla", "8-K", {"2.02": LONG, "9.01": LONG + "a"})
+    exhibit(conn, "ntla", "EX-99.1")
+    doc(conn, "k13", "10-K", {"EX-13": LONG})
+    exhibit(conn, "k13", "EX-13")
+    doc(conn, "none", "8-K")
+    exhibit(conn, "none", "EX-99.1")
+    doc(conn, "ok", "8-K", {"2.02": LONG, "EX-99.1": LONG + "a"})
+    exhibit(conn, "ok", "EX-99.1")
+    assert check(conn, "rrbi", "ntla", "k13", "none", "ok") == 4
+    assert findings(conn) == {
+        ("k13", "no_sections"): ("error", {"exhibits": 1}),
+        ("none", "no_sections"): ("error", {}),
+        ("ntla", "exhibit_unread"): ("error", {"exhibits": ["EX-99.1"]}),
+        ("rrbi", "no_sections"): ("error", {"exhibits": 1})}
+    summary = {r[0]: r[1:] for r in conn.execute(
+        "SELECT check_name, severity, documents FROM ops.parser_quality_summary")}
+    assert summary["exhibit_unread"] == ("error", 1) and summary["no_sections"] == ("error", 3)
+    assert len(summary) == 6
 
 
 def test_gold_serves_the_rust_rows(conn):

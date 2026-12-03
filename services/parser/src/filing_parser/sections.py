@@ -32,7 +32,11 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
 8. Exhibits (8-K EX-99.x, a 10-K's EX-13, a 6-K's or 40-F's EX-99.x: whatever doc-fetcher
    stores) are parsed on their own: one section per exhibit, key the exhibit type ("EX-99.1"),
    item its number, title the index description or "Exhibit 99.1", text html_to_text of the
-   exhibit, offsets into that text.
+   exhibit, offsets into that text. A part that can't be split or read (the document without a
+   Part or Item heading, a part holding a character lxml refuses) is left out and the others
+   kept; the filing is skipped only when no part is left (main.parse_one, the Rust service's
+   twin). Until 2026-12-03 one such part lost the whole filing: 208 stored 8-Ks had none of their
+   press releases' text.
 9. Title headings, for filings that title their items without numbering them ("RISK
    FACTORS"): only when the form starts with "10-K" or "10-Q" and rule 2 finds no Item
    heading. A title heading is a line (the text split at "\n"; it starts at the line's first
@@ -729,6 +733,8 @@ def _entry_line(text: str, gap: int, stop: int, entries: list[str],
 
 def _sections(text: str, body: list[_Heading], form: str) -> list[Section]:
     """Rules 5-7 on the body's headings."""
+    if not body:
+        raise ValueError("no Part or Item headings")
     for h, nxt in zip(body, body[1:] + [None], strict=True):
         h.span = (nxt.start if nxt else len(text)) - h.start
 

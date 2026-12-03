@@ -48,9 +48,13 @@ make up-all     # consumer, in docker-compose
 make reparse    # parser --reparse-all: re-parse every stored document without Kafka, then exit
 ```
 
-Use `make reparse` after changing the parsing rules locally. A document the parser can't split (no
-headings) is logged (`skipping <accession>: ...`) and passed, as the consumer does, so a run over
-every document doesn't end at the first one (since v7); any other error stops the run. In
+Use `make reparse` after changing the parsing rules locally. A filing's document and exhibits are
+parsed on their own (rule 8, `main.parts`): a part the parser can't split (no headings) or read (a
+character lxml refuses) is left out with a warning (`<accession> <form>: <part> left out,
+unreadable`) and the rest kept. A filing with no part left is logged (`skipping <accession>: ...`)
+and passed, as the consumer does, so a run over every document doesn't end at the first one (since
+v7); any other error stops the run. Until 2026-12-03 one such part lost the whole filing (208
+stored 8-Ks without their releases; the owner re-queues them, migration 182). In
 production nothing is run by hand: [catch-up](#catch-up) re-queues every document an older
 `PARSER_VERSION` split. The Helm CronJob `parser-reparse` (parser-rs, everything at once) is the
 emergency tool.
@@ -189,8 +193,9 @@ The parity tests prove Python and Rust agree; these prove what they agree on is 
 4A, 10-Q items of their Part, 20-F items with 3.D, 6-K and 40-F documents (095), exhibit keys),
 `missing_core_item` (an original 10-K without 1, 1A, 7 or 8, or 20-F without 3.D, 4, 5 or 18, unless
 it has a cross-reference index; a 10-Q without Part I items 1 and 2), `duplicate_section`,
-`empty_section` (nothing past the heading; a 10-K's reserved Item 6 isn't one) and `no_sections` (a
-stored document a day old the parser couldn't split). Findings in `ops.section_findings` (keys and
+`empty_section` (nothing past the heading; a 10-K's reserved Item 6 isn't one), `no_sections` (a
+stored document a day old with no section of its own: its exhibits' are counted in the detail, 182)
+and `exhibit_unread` (a stored exhibit with no section in a filing that has sections, 182). Findings in `ops.section_findings` (keys and
 counts, never text), stamps in `ops.section_checks`; counts for ops_reader in
 `ops.parser_quality_summary` and on the public status page. `filing_parser/invariants.py` holds the
 same rules for the tests (`test_invariants.py` checks they are the migration's), run over every real

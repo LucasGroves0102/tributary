@@ -1571,3 +1571,26 @@ stay. Before the rebuild no additive stated year has four served quarters, so no
 172's rules are built. Check version 181; the `check_financials` catch-up stays paused with 178's
 (one re-check of every company). No backout (a check, as 167 and 178): 167's body and version 178
 undo it.
+
+### 182_filing_parts.sql
+
+Both parser services parsed a filing's document and its exhibits in one go, so one part that raised
+lost the filing: on hermes 208 stored 8-Ks had no sections and their 246 press releases (2.7 MB) were
+in no search, event or diff. 196 head their items in a way rule 2 doesn't read (Red River
+Bancshares' "Item. 8.01", 81; a bare "2.02" line or "2.02: Results of Operations"), 12 have a release
+holding "&#11;", a character lxml refuses (Intellia's Q3 2026). Parser rule 8 now parses each part on
+its own; a part that can't be split or read is left out with a warning (Python `main.parts`, the Rust
+service's twin, the parity test over both recorded filings).
+
+A filing can then have its exhibits and none of its own sections, or its own and not an exhibit's.
+`no_sections` now means none of the document's own (the exhibits' count in the detail) and
+`missing_core_item` stays quiet beside it; `exhibit_unread` (error) names a stored exhibit with no
+section in a filing that has sections. The summary view lists it (the status page shows six checks).
+
+The check version stays 95. Neither rule changes a stored result: on hermes (2026-12-03) no filing
+has only exhibit sections and no parsed filing lacks an exhibit's section, because until now a
+part's failure lost the whole filing. Re-checking the 667,605 documents would take ~90 hours (095's
+run) to change nothing. The filings the rules are for get sections only by being parsed again, and
+section-index checks every filing whose sections change with this body. The 208 are re-queued by the
+owner (write-up; no SEC request). Undo: 095's function and 072's view.
+

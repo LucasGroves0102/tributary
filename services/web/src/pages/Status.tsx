@@ -467,7 +467,8 @@ function Gaps({ gaps, when }: { gaps: NonNullable<DataStatus["gaps"]>; when: (is
 /** What each parser-output check means for someone reading a filing's sections. */
 const PARSER_MEANING: Record<string, string> = {
   invalid_key: "A section labelled with an item its form doesn't have (an 8-K's \"Item 7\", a 10-Q's Part I Item 6)",
-  no_sections: "A stored filing that couldn't be split into sections: no item headings were found in its text",
+  no_sections: "A stored filing whose own text couldn't be split into sections: no item headings were found in it (its exhibits may still be read)",
+  exhibit_unread: "An exhibit of a filing, such as its press release, that couldn't be read into a section",
   missing_core_item: "A 10-K without Item 1, 1A, 7 or 8, or a 10-Q without Part I Items 1 and 2",
   duplicate_section: "The same text under two items",
   empty_section: "An item with nothing past its heading",

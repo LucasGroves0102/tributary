@@ -36,6 +36,11 @@ EXHIBIT = (b"<html><body><p>NVIDIA Announces Financial Results</p><p>Revenue gre
 ROWS = ("SELECT accession_no, section_key, parser, parser_version, part, item, title, text,"
         " char_start, char_end FROM silver.filing_sections ORDER BY accession_no, section_key")
 NO_HEADINGS = "9999999999-26-000000"
+# rule 8 in the services: an 8-K without Item headings keeps its release (Red River), an 8-K keeps
+# its items without its unreadable release (Intellia's, "&#11;"); recorded from hermes 2026-12-03
+PARTS = {"9999999999-26-000004": ("rrbi-8-K-item-dot.htm.gz", "rrbi-8-K-ex-99.1.htm.gz",
+                                  "2026-11-19"),
+         "9999999999-26-000005": ("ntla-8-K.htm.gz", "ntla-8-K-ex-99.1-vt.htm.gz", "2026-11-20")}
 TABLES = ("SELECT accession_no, section_key, parser, table_no, char_start, char_end, rows"
           " FROM silver.filing_tables ORDER BY accession_no, section_key, table_no")
 PRINTED = ("SELECT accession_no, parser, parser_version, facts FROM silver.printed_facts"
@@ -47,7 +52,7 @@ def conn():
     with psycopg.connect(DSN, autocommit=True) as c:
         if c.execute("SELECT count(*) FROM bronze.filing_documents").fetchone()[0]:
             pytest.skip("bronze.filing_documents is not empty")
-        accessions = [acc for acc, _, _ in DOCS] + [NO_HEADINGS]
+        accessions = [acc for acc, _, _ in DOCS] + [NO_HEADINGS, *PARTS]
         try:
             # filed first: a document the parser can't split is skipped, not the end of the run
             empty = b"<html><body><p>Nothing to split here.</p></body></html>"
@@ -68,6 +73,18 @@ def conn():
                 " document_name, url, content_gzip, content_sha256, size_bytes)"
                 " VALUES (%s, 'EX-99.1', 'PRESS RELEASE', 'ex991.htm', 'https://example/ex',"
                 " %s, 'x', %s)", (DOCS[2][0], gzip.compress(EXHIBIT), len(EXHIBIT)))
+            for acc, (doc, exhibit, filed) in PARTS.items():
+                doc_gz, ex_gz = ((FIXTURES / "parts" / n).read_bytes() for n in (doc, exhibit))
+                c.execute(
+                    "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed,"
+                    " document_name, url, content_gzip, content_sha256, size_bytes)"
+                    " VALUES (%s, '0001045810', '8-K', %s, 'doc.htm', 'https://example/doc', %s,"
+                    " 'x', %s)", (acc, filed, doc_gz, len(gzip.decompress(doc_gz))))
+                c.execute(
+                    "INSERT INTO bronze.filing_exhibits (accession_no, exhibit_type, description,"
+                    " document_name, url, content_gzip, content_sha256, size_bytes)"
+                    " VALUES (%s, 'EX-99.1', NULL, 'ex991.htm', 'https://example/ex', %s, 'x',"
+                    " %s)", (acc, ex_gz, len(gzip.decompress(ex_gz))))
             yield c
         finally:
             for table in ("silver.printed_facts", "silver.filing_tables",
@@ -104,8 +121,13 @@ def test_rust_service_writes_what_the_python_service_writes(conn):
     py_logs = reparse_all(python)
     py_rows = conn.execute(ROWS).fetchall()
     assert {r[2:4] for r in py_rows} == {("python", PARSER_VERSION)}
-    assert len({r[0] for r in py_rows}) == 3
+    assert len({r[0] for r in py_rows}) == 5
     assert ("9999999999-26-000003", "EX-99.1") in {r[:2] for r in py_rows}
+    keys = {(r[0], r[1]) for r in py_rows if r[0] in PARTS}
+    assert keys == {("9999999999-26-000004", "EX-99.1"), ("9999999999-26-000005", "2.02"),
+                    ("9999999999-26-000005", "9.01")}
+    assert [(x["accession_no"], x["part"]) for x in py_logs if x["level"] == "WARNING"] == [
+        ("9999999999-26-000004", "8-K"), ("9999999999-26-000005", "EX-99.1")]
     py_tables = conn.execute(TABLES).fetchall()
     assert {r[2] for r in py_tables} == {"python"} and len(py_tables) > 100
     assert ("9999999999-26-000003", "EX-99.1") in {r[:2] for r in py_tables}
@@ -141,8 +163,8 @@ def test_rust_service_writes_what_the_python_service_writes(conn):
 
     assert [comparable_log(x) for x in rs_logs] == [comparable_log(x) for x in py_logs]
     assert [list(x) for x in rs_logs] == [list(x) for x in py_logs]
-    assert all(isinstance(x["parse_ms"], int) for x in rs_logs)
-    assert len(rs_logs) == 3 and {x["logger"] for x in rs_logs} == {"parser"}
+    assert all(isinstance(x["parse_ms"], int) for x in rs_logs if x["level"] == "INFO")
+    assert len(rs_logs) == 7 and {x["logger"] for x in rs_logs} == {"parser"}
 
     # rollback: the Python service takes the documents back
     reparse_all(python)

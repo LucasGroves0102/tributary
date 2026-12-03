@@ -53,6 +53,10 @@ pub fn info(logger: &str, message: &str, fields: &[(&str, Value)]) {
     log(Level::Info, logger, message, fields);
 }
 
+pub fn warning(logger: &str, message: &str, fields: &[(&str, Value)]) {
+    log(Level::Warning, logger, message, fields);
+}
+
 pub fn error(logger: &str, message: &str, fields: &[(&str, Value)]) {
     log(Level::Error, logger, message, fields);
 }
