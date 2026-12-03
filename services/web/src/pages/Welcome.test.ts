@@ -12,6 +12,8 @@ describe("the front door's figures", () => {
 
   it("come from the public status route, and a missing one is left out", () => {
     expect(proofFigures(status).map((f) => f.value)).toEqual(["6,039", "271,793", "44 s", "128 of 128", "0 of 59"]);
+    // the count is every stored primary document, foreign filers' included (finding 28)
+    expect(proofFigures(status)[1]!.what).toBe("10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored");
     // 186: the p95 within EDGAR's listing hours, said as such; never the week's (EDGAR's overnight hold)
     expect(proofFigures(status)[2]!.what).toContain("95% within 1.6 min on weekdays 6 am-5:30 pm ET");
     expect(proofFigures(status)[2]!.what).not.toContain("5.8 h");
