@@ -208,6 +208,135 @@ fn a_backward_part_heading_that_is_no_cross_reference_still_counts() {
     );
 }
 
+/// Rules 3 and 17 on recorded filings (sections.py's test_an_items_own_next_heading_is_no_repeat,
+/// test_a_10q_contents_before_any_part_heading_are_part_i and
+/// test_a_10k_statements_headed_item_1_stay_in_item_8).
+fn contents(name: &str, form: &str) -> Vec<Section> {
+    let raw = named_fixture(&format!("contents/{name}"));
+    parse(&raw, form).unwrap()
+}
+
+#[test]
+fn an_items_own_next_heading_is_no_repeat() {
+    let sections = contents("car-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let business = &section(&sections, "1").text;
+    let start = "ITEM 1. BUSINESS\nExcept as expressly indicated";
+    assert!(business.starts_with(start));
+    assert_eq!(business.chars().count(), 42235);
+}
+
+#[test]
+fn an_item_repeated_after_another_still_ends_the_contents() {
+    let text = [
+        "Item 1. Business",
+        "Item 1A. Risk Factors",
+        "Item 7. MD&A",
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "Item 1A. Risk Factors",
+        &"Risky. ".repeat(20),
+        "Item 7. MD&A",
+        "Item 7. Results of Operations",
+        &"Revenue grew. ".repeat(20),
+    ]
+    .join("\n");
+    let got = keys(&find_sections(&text, "10-K").unwrap());
+    assert_eq!(got, ["1", "1A", "7"]);
+}
+
+#[test]
+fn a_10q_contents_before_any_part_heading_are_part_i() {
+    let sections = contents("elan-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let mdna = section(&sections, "I-2");
+    let start = "ITEM 2. MANAGEMENT\u{2019}S DISCUSSION AND ANALYSIS";
+    assert!(mdna.text.starts_with(start));
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (61055, 32014));
+}
+
+#[test]
+fn a_10k_statements_headed_item_1_stay_in_item_8() {
+    let sections = contents("blue-line-10-K", "10-K");
+    assert_eq!(keys(&sections)[..2], ["1", "1A"]);
+    let business = &section(&sections, "1").text;
+    let start = "ITEM 1.\nBUSINESS\nCorporate\nHistory";
+    assert!(business.starts_with(start));
+    let statements = section(&sections, "8");
+    let len = statements.text.chars().count();
+    assert_eq!((statements.char_start, len), (34169, 26227));
+    let dropped = "F-1\nPART\nI FINANCIAL INFORMATION\nItem\n1. Financial Statements\nBlue";
+    assert!(statements.text.contains(dropped));
+}
+
+#[test]
+fn rule_17_titles() {
+    for (title, statements) in [
+        ("Financial Statements.", true),
+        ("FINANCIAL STATEMENTS (CONT\u{2019}D)", true),
+        ("Consolidated Financial Statements", true),
+        ("- condensed consolidated financial statements", true),
+        ("Interim Condensed Financial Statements", true),
+        ("Business", false),
+        ("Financial Statement Schedules", false),
+        ("Notes to Financial Statements", false),
+        ("Consolidated  Financial Statements", false),
+        ("Financial statements\u{130}", true),
+    ] {
+        let text = [
+            "Item 1. Business",
+            &"We sell. ".repeat(20),
+            "Item 8. Financial Statements",
+            &"See below. ".repeat(20),
+            &format!("Item 1 {title}"),
+            &"Balance sheet. ".repeat(40),
+        ]
+        .join("\n");
+        // dropped, or a repeat of item 1 that ends rule 3's contents
+        let want: &[&str] = if statements { &["1", "8"] } else { &["1"] };
+        let got = keys(&find_sections(&text, "10-K").unwrap());
+        assert_eq!(got, want, "{title}");
+    }
+}
+
+#[test]
+fn rule_17_drops_a_part_i_heading_only_within_50_characters() {
+    let near: &[&str] = &["PART I", "Item 1 Financial Statements"];
+    let far: &[&str] = &[
+        "PART I",
+        "Balance sheets of the company and its subsidiaries follow.",
+        "Item 1 Financial Statements",
+    ];
+    let tail = "Balance sheet. ".repeat(40);
+    for (lines, is_near) in [(near, true), (far, false)] {
+        let head = [
+            "PART I",
+            "Item 1. Business",
+            &"We sell. ".repeat(20),
+            "PART II",
+            "Item 8. Financial Statements",
+            &"See below. ".repeat(20),
+        ]
+        .join("\n");
+        let text = format!("{head}\n{}\n{tail}", lines.join("\n"));
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(keys(&sections), ["1", "8"]);
+        // a Part I heading more than 50 characters before the dropped Item 1 stays, and ends Item 8
+        let statements = &section(&sections, "8").text;
+        assert_eq!(statements.contains("Balance sheet."), is_near);
+    }
+    // only in a 10-K: a 10-Q's Item 1 is its statements
+    let text = format!("PART I\nItem 1 Financial Statements\n{tail}");
+    assert_eq!(keys(&find_sections(&text, "10-Q").unwrap()), ["I-1"]);
+}
+
 #[test]
 fn hidden_inline_xbrl_header_is_dropped() {
     let raw = b"<html><body><div style='display: none'><ix:header>Item 1. Hidden</ix:header></div>\

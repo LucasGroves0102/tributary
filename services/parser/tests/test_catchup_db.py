@@ -128,8 +128,10 @@ def test_version_9_requeues_only_the_documents_it_changes(conn):
 def test_version_10_requeues_only_the_documents_it_changes(conn):
     """Migration 185: below 10, a document is due only when version 10 changes it: an 8-K with a
     no_sections finding and no sections (rule 16; the catch-up never listed one before), a 10-Q
-    with a Part I section after a Part II section (rule 4). Another form without sections waits;
-    version 11 scopes nothing, the 8-K still without sections included."""
+    with a Part I section after a Part II section (rule 4), a 10-K or 10-Q with a missing_core_item
+    finding (rule 3), a 10-K whose section 1 is titled as the statements (rule 17). Another form
+    without sections waits, and a 10-K whose Item 1 is its Business; version 11 scopes nothing, the
+    8-K still without sections included."""
     for acc in ("plain", "backward"):
         doc(conn, acc, "2024-05-01", version="rust-9")
     conn.execute("UPDATE silver.filing_sections SET char_start = 500"
@@ -142,13 +144,32 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
             (acc, CO, form, f"https://e/{acc}"))
         conn.execute("INSERT INTO ops.section_findings (accession_no, check_name, severity,"
                      " detail) VALUES (%s, 'no_sections', 'error', '{}')", (acc,))
+    # rule 3: a 10-K or 10-Q missing a core item; rule 17: a 10-K whose Item 1 is the statements
+    doc(conn, "missing-q", "2024-05-01", version="rust-9")
+    for acc, title in (("missing-k", "Risk Factors"), ("statements", "Financial Statements."),
+                       ("business", "Business")):
+        conn.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, '10-K',"
+            " '2024-02-01', 'd.htm', %s, '\\x00', 'x', 1, '2026-01-01')",
+            (acc, CO, f"https://e/{acc}"))
+        conn.execute(
+            "INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
+            " parser_version, part, item, title, text, char_start, char_end) VALUES (%s, %s,"
+            " 'rust', 'rust-9', 'I', %s, %s, %s, 0, %s)",
+            (acc, "1A" if acc == "missing-k" else "1", "1A" if acc == "missing-k" else "1",
+             title, TEXT * 3, len(TEXT) * 3))
+    for acc in ("missing-q", "missing-k"):
+        conn.execute("INSERT INTO ops.section_findings (accession_no, check_name, severity,"
+                     " detail) VALUES (%s, 'missing_core_item', 'warning',"
+                     " '{\"missing\": [\"1\"]}')", (acc,))
     r = catchup.parser(conn, per_run=10, version=10)
-    assert (r.done, r.behind) == (2, 0)
+    assert (r.done, r.behind) == (5, 0)
     assert {a for a, (_, waiting, _) in targets(conn).items() if waiting} == {
-        "item-dot", "backward"}
+        "item-dot", "backward", "missing-q", "missing-k", "statements"}
     published(conn)
     parsed(conn, "rust-10")  # the 8-K still has no sections
-    assert catchup.parser(conn, per_run=10, version=11).done == 4
+    assert catchup.parser(conn, per_run=10, version=11).done == 8
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):

@@ -78,6 +78,12 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "\n9.01\n8.02\n", "\n1.05x as\n", "\nITEM:\n7.01\n", "\n6.10 Alt\n", "\n6.07 -\n",
         "\nİtems 8.01\n", "\nItemſ 1.01\n", "\n2.02\u2014Results\n", "\n4.02(a)\n",
         "\nPart I, Item 1A of\n", "\nPART I,\n", "\nPart II, Item 1\n", "\nPart IV , x\n",
+        # rule 3: an item's own next heading, Part-less 10-Q contents; rule 17: a 10-K's
+        # statements headed "Item 1" (and titles that are none)
+        "\nITEM 15. EXHIBITS\nITEM 15(A)(1)\n", "\nItem 1.\nItem 2.\nPART I\nItem 1.\n",
+        "\nPART I\nItem 1. Financial Statements\n", "\nItem 1 CONSOLIDATED  FINANCIAL STATEMENTS\n",
+        "\nItem 1 - Interim condensed financial statements\n", "\nItem 1 Financial statementſ\n",
+        "\nItem 1 \u212aonsolidated Financial Statements\n", "\nItem 1 Notes to Financial\n",
         # rule 11: table fragments (rows, cells, spans, head rows, nesting, spacer cells)
         "<table><tr><td>Revenue</td><td>$</td><td>1,234</td></tr><tr><td> </td></tr>",
         "<tr><td>a</td><td colspan=2> b  c </td></tr>", "<tr><th>x</th><th></th></tr>",

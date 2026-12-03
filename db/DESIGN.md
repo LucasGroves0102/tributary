@@ -1703,6 +1703,17 @@ retried. It now counts as parsed by the version before the current one: a scoped
 it when its scope says so, an unscoped one always. An 8-K that still yields none is `failed` in
 `ops.catchup_status` (tried at this version), not `behind`, so `CatchupStalled` stays quiet.
 
+Version 10 also carries two fixes the final survey found (rules 3 and 17; services/parser README),
+so the scope adds (c) a 10-K or 10-Q with a `missing_core_item` finding (rule 3 changes only
+documents that lost core items: 10 of 100 sampled from (c) change, 5 of 40 10-Ks and 5 of 60
+10-Qs) and (d) a 10-K whose section 1 is titled as the financial statements (rule 17's 356). On
+hermes 8,970 more documents (1,993 10-Ks and 6,667 10-Qs, 367 10-Ks; 1.1 GB of stored HTML), their
+selection 2.3 s: about 10,100 in all, 3.4 hours at 3,000 an hour. About 130M characters of new
+section text (+26,000 a scoped 10-K, +9,400 a scoped 10-Q, +40,000 a statements 10-K); at hermes'
+2.2 bytes a character of sections, search passages and tables (25 + 69 + 21 GB for 52G characters),
+about 0.3 GB more, 0.8 GB of rows rewritten for the ~1,200 documents that change and 0.17 GB of
+printed-facts rows (19 kB each) for every one.
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of

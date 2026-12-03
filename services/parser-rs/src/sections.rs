@@ -12,7 +12,9 @@ use crate::pystr::{
 };
 
 pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "Item " (rule
-// 16), a backward cross-reference Part heading skipped (rule 4); 9: printed facts beside the text
+// 16), a backward cross-reference Part heading skipped (rule 4), no repeat for an item's own next
+// heading and a 10-Q's Part-less contents items as Part I (rule 3), a 10-K's statements headed
+// "Item 1" dropped (rule 17); 9: printed facts beside the text
 // (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15);
 // 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents
 // (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is
@@ -129,6 +131,9 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         return whole(text, form); // rule 13
     }
     let mut headings = headings(text);
+    if form.starts_with("10-K") {
+        headings = without_statements_item_1(headings); // rule 17
+    }
     if form.starts_with("8-K") && headings.iter().all(|h| h.item.is_none()) {
         let items = items_8k(text); // rule 16
         if !items.is_empty() {
@@ -353,6 +358,50 @@ fn sections(text: &str, mut body: Vec<Heading>, form: &str) -> Vec<Section> {
         split_3d(text, &mut sections, &ranges, form);
     }
     sections
+}
+
+/// Whether `t` starts with `word` (lower-case ASCII), ASCII letters compared case-insensitively.
+fn starts_folded(t: &str, word: &str) -> bool {
+    t.len() >= word.len() && t.as_bytes()[..word.len()].eq_ignore_ascii_case(word.as_bytes())
+}
+
+/// Rule 17: a title that is the financial statements'.
+fn statements_title(title: &str) -> bool {
+    let mut t = title.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
+    loop {
+        let Some(word) = ["consolidated ", "condensed ", "interim "]
+            .into_iter()
+            .find(|w| starts_folded(t, w))
+        else {
+            return starts_folded(t, "financial statements");
+        };
+        t = &t[word.len()..];
+    }
+}
+
+/// Rule 17: rule 2's headings without a 10-K's Item 1 titled as the financial statements, or a
+/// Part I heading at most 50 characters before one.
+fn without_statements_item_1(headings: Vec<Heading>) -> Vec<Heading> {
+    let mut dropped = vec![false; headings.len()];
+    for (i, h) in headings.iter().enumerate() {
+        if h.item.as_deref() == Some("1") && statements_title(&h.title) {
+            dropped[i] = true;
+            if i > 0 {
+                let before = &headings[i - 1];
+                if before.item.is_none()
+                    && before.part.as_deref() == Some("I")
+                    && h.cstart - before.cstart <= 50
+                {
+                    dropped[i - 1] = true;
+                }
+            }
+        }
+    }
+    headings
+        .into_iter()
+        .zip(dropped)
+        .filter_map(|(h, d)| (!d).then_some(h))
+        .collect()
 }
 
 /// Rule 12a: a 20-F sub-item heading: "Item 3.D", or a lettered item number other than 4A and
@@ -862,8 +911,11 @@ fn body(headings: Vec<Heading>, form: &str) -> Vec<Heading> {
 
 /// Rule 3: the index of the heading the body starts at (0: no table of contents).
 fn contents_end(headings: &[Heading], form: &str) -> usize {
+    let ten_q = form.starts_with("10-Q");
+    let ten_k = form.starts_with("10-K");
     let mut seen = std::collections::HashSet::new();
     let mut part: Option<String> = None;
+    let mut last: Option<String> = None; // a 10-K's previous Item heading's key: no repeat
     let mut start = 0;
     for i in 0..headings.len() {
         let h = &headings[i];
@@ -876,15 +928,18 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
         {
             continue;
         }
-        let key = key(form, h.title_part.or(part.as_deref()), item);
-        if seen.contains(&key) {
+        // a 10-Q's items before any Part heading are Part I, as in rule 4
+        let in_part = h.title_part.or(part.as_deref()).or(ten_q.then_some("I"));
+        let key = key(form, in_part, item);
+        if seen.contains(&key) && !(ten_k && last.as_ref() == Some(&key)) {
             start = i;
             if i > 0 && headings[i - 1].item.is_none() && h.cstart - headings[i - 1].cstart <= 50 {
                 start = i - 1;
             }
             break;
         }
-        seen.insert(key);
+        seen.insert(key.clone());
+        last = Some(key);
     }
     start
 }

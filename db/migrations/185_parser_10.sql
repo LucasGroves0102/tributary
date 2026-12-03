@@ -13,18 +13,41 @@
 --    sentence, its risk factors read I-1A and took in items 2-4 (I-2 to I-4 being Part I's), its
 --    items 5 and 6 read I-5 and I-6. On 120 10-Qs with an invalid_key finding 23 change; on 200
 --    random 10-Qs 3; on 100 random 10-Ks and 400 8-Ks with sections none.
+-- 3. Rule 3 (the final survey, 2026-12-03): in a 10-K an item's own next heading is no repeat
+--    (Avis's contents name no items, so "ITEM 15. EXHIBITS" then "ITEM 15(A)(1)" ended them and
+--    items 1-14 were stored nowhere, on every Avis 10-K since 2022: 300 10-Ks at 99 filers since
+--    2015), and a 10-Q's items before any Part heading are Part I as in rule 4 (Elanco's and
+--    NW Natural's contents list Part I's items before a Part heading, keyed "?-1"; the first repeat
+--    was Part II's Item 1 and Part I, statements and MD&A, was stored nowhere: 2,363 10-Qs with no
+--    invalid_key finding).
+-- 4. Rule 17: a 10-K's Item 1 heading titled as the financial statements, and a Part I heading
+--    at most 50 characters before it, are dropped (Zircon's and Blue Line's statements, inside
+--    Item 8, headed "PART I / Item 1. Financial Statements": rule 5 kept that as Item 1 and the
+--    Business text was in no section; 356 10-Ks).
+--    On 210 random stored documents (60 10-Ks, 10 10-K/As, 90 10-Qs, 20 20-Fs, 30 8-Ks) 3
+--    change, all fixed; on 14 10-Ks with a statements-titled Item 1, 14 (13 keep the statements
+--    in a section; one, whose statements open with a Part I heading and no item, leaves them out).
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
 -- listed a document without section rows: now one counts as parsed by the version before this
 -- one, so a later unscoped version re-queues it, whatever its form); (b) a 10-Q with a Part I
 -- section after a Part II section (on the 320 recorded 10-Qs it held all 26 that change, and 2 that
--- don't). Version 9's scope and anything below 8 as before; a later version scopes nothing unless
--- its migration adds its own rule. On hermes: 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs;
--- 1.6 GB of HTML read), the selection 7 s; under an hour at the catch-up's 3,000 an hour; storage
--- about that of the sections the 10-Qs have now plus the 372 8-Ks' new ones (0.9 MB of text on
--- the recorded copies) and their search passages. An 8-K that still yields none is `failed` in
--- ops.catchup_status (requested over a day ago, still behind), not `behind`: no alert.
+-- don't); (c) a 10-K or 10-Q with a missing_core_item finding (rule 3 changes only documents
+-- that lose core items: 10 of 100 sampled from (c) change); (d) a 10-K whose section 1 is
+-- titled as the financial statements (rule 17). Version 9's scope and anything below 8 as before;
+-- a later version scopes nothing unless its migration adds its own rule. On hermes: (a) and (b)
+-- 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs; 1.6 GB of HTML read), the selection 7 s; (c)
+-- and (d) 8,970 more (1,993 10-Ks and 6,667 10-Qs with a missing core item, 367 10-Ks; 1.1 GB of
+-- stored HTML), their selection 2.3 s. About 10,100 documents: 3.4 hours at the catch-up's 3,000
+-- an hour. Storage: about 10% of (c) change (5 of 40 10-Ks, +26,000 characters a scoped 10-K; 5
+-- of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d) (+40,000): about 130M characters of new
+-- section text, at hermes' 2.2 bytes a character of sections, search passages and tables about
+-- 0.3 GB more, with about 0.8 GB of rows rewritten (dead until autovacuum) for the ~1,200 that
+-- change and 0.17 GB of printed-facts rows rewritten for every one; plus (a)'s 372 8-Ks' new
+-- sections (0.9 MB of text on the recorded copies) and their search passages. An 8-K that still
+-- yields none is `failed` in ops.catchup_status (requested over a day ago, still behind), not
+-- `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd
 --   UPDATE ops.catchup SET paused = false WHERE kind = 'parser';
 -- New filings are parsed at 10 as they arrive either way.
@@ -64,11 +87,22 @@ LANGUAGE sql AS $$
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
         WHERE f.check_name = 'missing_core_item' AND d.form LIKE '10-Q%'
-    ), scope_10 AS MATERIALIZED (  -- what version 10 changes (185): rules 16 and 4
+    ), scope_10 AS MATERIALIZED (  -- what version 10 changes (185): rules 16, 4, 3 and 17
         SELECT f.accession_no
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
         WHERE f.check_name = 'no_sections' AND d.form LIKE '8-K%'
+        UNION
+        SELECT f.accession_no  -- rule 3: a 10-K or 10-Q missing a core item
+        FROM ops.section_findings f
+        JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
+        WHERE f.check_name = 'missing_core_item' AND (d.form LIKE '10-K%' OR d.form LIKE '10-Q%')
+        UNION
+        SELECT s.accession_no  -- rule 17: a 10-K whose Item 1 is titled as the statements
+        FROM silver.filing_sections s
+        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+        WHERE d.form LIKE '10-K%' AND s.section_key = '1'
+          AND s.title ~* '^[^A-Za-z0-9]*((consolidated|condensed|interim) )*financial statements'
         UNION
         SELECT s.accession_no  -- a 10-Q with a Part I section after a Part II section
         FROM silver.filing_sections s

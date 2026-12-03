@@ -11,9 +11,12 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    "Part <roman>" and "Item <n>[letter]" end at a word boundary; "Item <n>.<nn>" only before
    anything but a digit, so a title run on without a space still makes the 8-K item
    ("Item 7.01Regulation FD Disclosure" is 7.01, not 7), and "Item 7.012" is still item 7.
-3. Table of contents: tracking the current Part across all headings, if any section key
-   occurs twice the body starts at the second occurrence of the first key to repeat (moved
-   back to a Part heading at most 50 characters before it). Headings before it are ignored.
+3. Table of contents: tracking the current Part across all headings (a 10-Q's Item headings
+   before any Part heading are Part I, as in rule 4), if any section key occurs twice the body
+   starts at the second occurrence of the first key to repeat (moved back to a Part heading at
+   most 50 characters before it). In a 10-K (forms starting "10-K") an Item heading whose key is
+   the previous Item heading's is no repeat (Avis's "ITEM 15. EXHIBITS" then "ITEM 15(A)(1)"; a
+   10-Q's contents may end with the item its body starts with). Headings before it are ignored.
    No repeat means no table of contents: the body is the whole document.
 4. Body pass, Part reset to none: a Part heading equal to the current Part is a running
    page header and is skipped; so is a cross-reference (rule 9's: the text after the numeral and
@@ -183,6 +186,13 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    letter: "9.01" above "8.02" in a table is not, nor a sentence's "1.05x as required". These Item
    headings join rule 2's Part headings in text order and rules 3-6 apply. Until 2026-12-03 such
    8-Ks had no sections (477 stored; 372 read by this rule).
+17. A 10-K's statements headed as a 10-Q's (forms starting "10-K"): an Item 1 heading whose title
+   (rule 2's), after any leading characters other than ASCII letters and digits, starts with any
+   number of "consolidated ", "condensed " or "interim " and then "financial statements" (ASCII
+   letters compared case-insensitively) is dropped from rule 2's headings before rule 3, and so is
+   a Part I heading at most 50 characters before it. Blue Line's 10-K heads the statements inside
+   Item 8 "PART I / Item 1 Financial Statements": rule 5 kept that, the longest, as Item 1, and
+   the Business section was in no section (356 stored 10-Ks until 2026-12-03).
 """
 
 import re
@@ -192,8 +202,10 @@ from dataclasses import dataclass, field, replace
 from lxml import html
 
 # 10: 8-K item headings without "Item " (rule 16), a backward cross-reference Part heading
-# skipped (rule 4); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I
-# items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings
+# skipped (rule 4), no repeat for an item's own next heading and a 10-Q's Part-less contents
+# items as Part I (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17); 9: printed
+# facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its
+# contents (rule 15); 8: 20-F items with 3.D and sub-item headings
 # dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
 # text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
 # headings (rule 9); 3: MD&A by reference, exhibits, SGML
@@ -660,6 +672,8 @@ def find_sections(text: str, form: str) -> list[Section]:
     if form.startswith(("6-K", "40-F")):
         return [_whole(text, form)]  # rule 13
     headings = list(_headings(text))
+    if form.startswith("10-K"):
+        headings = _without_statements_item_1(headings)  # rule 17
     if form.startswith("20-F"):
         headings = [h for h in headings if not _sub_item_20f(h)]  # rule 12a
         if all(h.item is None for h in headings):
@@ -782,6 +796,40 @@ def _sections(text: str, body: list[_Heading], form: str) -> list[Section]:
     if form.startswith("20-F"):
         sections = _risk_factors_3d(text, sections, form)
     return sections
+
+
+def _starts_folded(t: str, word: str) -> bool:
+    """Whether t starts with word (lower-case ASCII), ASCII letters compared case-insensitively."""
+    head = t[:len(word)]
+    return head.isascii() and head.lower() == word
+
+
+def _statements_title(title: str) -> bool:
+    """Rule 17: a title that is the financial statements'."""
+    i = 0
+    while i < len(title) and not (title[i].isascii() and title[i].isalnum()):
+        i += 1
+    t = title[i:]
+    while True:
+        word = next((w for w in ("consolidated ", "condensed ", "interim ")
+                     if _starts_folded(t, w)), None)
+        if word is None:
+            return _starts_folded(t, "financial statements")
+        t = t[len(word):]
+
+
+def _without_statements_item_1(headings: list[_Heading]) -> list[_Heading]:
+    """Rule 17: rule 2's headings without a 10-K's Item 1 titled as the financial statements, or a
+    Part I heading at most 50 characters before one."""
+    drop = set()
+    for i, h in enumerate(headings):
+        if h.item == "1" and _statements_title(h.title):
+            drop.add(i)
+            before = headings[i - 1] if i > 0 else None
+            if (before is not None and before.item is None and before.part == "I"
+                    and h.start - before.start <= 50):
+                drop.add(i - 1)
+    return [h for i, h in enumerate(headings) if i not in drop]
 
 
 def _sub_item_20f(h: _Heading) -> bool:
@@ -958,20 +1006,22 @@ def _title_core(line: str) -> str:
 
 def _contents_end(headings: list[_Heading], form: str) -> int:
     """Rule 3: the index of the heading the body starts at (0: no table of contents)."""
-    seen, part, start = set(), None, 0
+    seen, part, start, last = set(), None, 0, None
+    ten_q, ten_k = form.startswith("10-Q"), form.startswith("10-K")
     for i, h in enumerate(headings):
         if h.item is None:
             part = h.part
             continue
         if h.title_part and part and part != h.title_part:
             continue
-        key = _key(form, h.title_part or part, h.item)
-        if key in seen:
+        key = _key(form, h.title_part or part or ("I" if ten_q else None), h.item)
+        if key in seen and not (ten_k and key == last):
             start = i
             if i > 0 and headings[i - 1].item is None and h.start - headings[i - 1].start <= 50:
                 start = i - 1
             break
         seen.add(key)
+        last = key
     return start
 
 

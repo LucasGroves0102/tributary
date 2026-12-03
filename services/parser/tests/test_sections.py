@@ -129,6 +129,95 @@ def test_a_cross_reference_to_part_i_inside_part_ii_keeps_part_ii():
     assert risk.text.startswith("ITEM\n1A. RISK FACTORS\nExcept\nas set forth")
 
 
+def contents_fixture(name: str, form: str):
+    return parse(gzip.decompress((FIXTURES / "contents" / f"{name}.htm.gz").read_bytes()), form)
+
+
+def test_an_items_own_next_heading_is_no_repeat():
+    """Avis's 10-K for 2025 (0000723612-26-000012): its contents name Parts and items without
+    "Item", so the first key to repeat was "ITEM 15. EXHIBITS..." then "ITEM 15(A)(1)": rule 3
+    took items 1-14 for the contents and only 15 and 16 were stored (every Avis 10-K since 2022).
+    An item's own next heading is no repeat (version 10)."""
+    sections = contents_fixture("car-10-K", "10-K")
+    assert [s.key for s in sections] == [
+        "1", "1A", "1B", "1C", "2", "3", "4", "5", "6", "7", "7A", "8", "9", "9A", "9B", "9C",
+        "10", "11", "12", "13", "14", "15", "16"]
+    business = next(s for s in sections if s.key == "1")
+    assert business.text.startswith("ITEM 1. BUSINESS\nExcept as expressly indicated")
+    assert len(business.text) == 42235
+
+
+def test_an_item_repeated_after_another_still_ends_the_contents():
+    text = "\n".join([
+        "Item 1. Business", "Item 1A. Risk Factors", "Item 7. MD&A",   # contents
+        "Item 1. Business", "We sell. " * 20,
+        "Item 1A. Risk Factors", "Risky. " * 20,
+        "Item 7. MD&A", "Item 7. Results of Operations", "Revenue grew. " * 20,
+    ])
+    assert [s.key for s in find_sections(text, "10-K")] == ["1", "1A", "7"]
+
+
+def test_a_10q_contents_before_any_part_heading_are_part_i():
+    """Elanco's Q3 2026 10-Q (0001739104-26-000043): its contents list Part I's items before any
+    Part heading. Rule 3 keyed them "?-1".."?-4" and the body's "I-1".."I-4", so the first repeat
+    was Part II's Item 1 and Part I (statements and MD&A) was stored nowhere: 2,363 10-Qs without
+    an invalid_key finding on hermes. A 10-Q's Part-less item is Part I in rule 3 as in rule 4."""
+    sections = contents_fixture("elan-10-Q", "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-3", "I-4", "II-1", "II-1A", "II-2",
+                                         "II-3", "II-4", "II-5", "II-6"]
+    mdna = next(s for s in sections if s.key == "I-2")
+    assert mdna.text.startswith("ITEM 2. MANAGEMENT\u2019S DISCUSSION AND ANALYSIS")
+    assert (mdna.char_start, len(mdna.text)) == (61055, 32014)
+
+
+def test_a_10k_statements_headed_item_1_stay_in_item_8():
+    """Blue Line's 10-K (0001493152-25-014917) heads its statements, inside Item 8, "PART I" and
+    "Item 1 Financial Statements" as a 10-Q would: rule 5 kept that heading, the longest, as Item
+    1, and the Business text was in no section (356 stored 10-Ks). Rule 17 drops both headings."""
+    sections = contents_fixture("blue-line-10-K", "10-K")
+    assert [s.key for s in sections][:2] == ["1", "1A"]
+    business = next(s for s in sections if s.key == "1")
+    assert business.text.startswith("ITEM 1.\nBUSINESS\nCorporate\nHistory")
+    statements = next(s for s in sections if s.key == "8")
+    assert (statements.char_start, len(statements.text)) == (34169, 26227)
+    dropped = "F-1\nPART\nI FINANCIAL INFORMATION\nItem\n1. Financial Statements\nBlue"
+    assert dropped in statements.text
+
+
+@pytest.mark.parametrize("title, statements", [
+    ("Financial Statements.", True), ("FINANCIAL STATEMENTS (CONT\u2019D)", True),
+    ("Consolidated Financial Statements", True), ("- condensed consolidated financial statements",
+                                                  True),
+    ("Interim Condensed Financial Statements", True), ("Business", False),
+    ("Financial Statement Schedules", False), ("Notes to Financial Statements", False),
+    ("Consolidated  Financial Statements", False), ("Financial statements\u0130", True),
+])
+def test_rule_17_titles(title, statements):
+    text = "\n".join(["Item 1. Business", "We sell. " * 20, "Item 8. Financial Statements",
+                     "See below. " * 20, f"Item 1 {title}", "Balance sheet. " * 40])
+    keys = [s.key for s in find_sections(text, "10-K")]
+    # dropped, or a repeat of item 1 that ends rule 3's contents
+    assert keys == (["1", "8"] if statements else ["1"])
+
+
+def test_rule_17_drops_a_part_i_heading_only_within_50_characters():
+    near = ["PART I", "Item 1 Financial Statements"]
+    far = ["PART I", "Balance sheets of the company and its subsidiaries follow.",
+           "Item 1 Financial Statements"]
+    for lines, keys in ((near, ["1", "8"]), (far, ["1", "8"])):
+        text = "\n".join(["PART I", "Item 1. Business", "We sell. " * 20, "PART II",
+                         "Item 8. Financial Statements", "See below. " * 20, *lines,
+                         "Balance sheet. " * 40])
+        sections = find_sections(text, "10-K")
+        assert [s.key for s in sections] == keys
+        statements = next(s for s in sections if s.key == "8")
+        # a Part I heading more than 50 characters before the dropped Item 1 stays, and ends Item 8
+        assert ("Balance sheet." in statements.text) is (lines is near)
+    # only in a 10-K: a 10-Q's Item 1 is its statements
+    text = "\n".join(["PART I", "Item 1 Financial Statements", "Balance sheet. " * 40])
+    assert [s.key for s in find_sections(text, "10-Q")] == ["I-1"]
+
+
 def test_a_backward_part_heading_that_is_no_cross_reference_still_counts():
     text = "\n".join([
         "PART I", "Item 2. MD&A", "Revenue grew. " * 20,

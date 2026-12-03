@@ -40,7 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
-| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-and-a-10-ks-statements-python-10--rust-10) |
 
 ## Run
 
@@ -130,6 +130,28 @@ are unchanged.
 Re-parse (migration 185, scoped as 166 was): below 10 only the 8-Ks with a `no_sections` finding
 and the 10-Qs with a Part I section after a Part II section: 1,136 documents on hermes, under an
 hour. The parser kind ships paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
+
+## Contents and a 10-K's statements (`python-10` / `rust-10`)
+
+Found by the final survey (2026-12-03), both changing what a filing's sections hold:
+
+- Rule 3. Avis heads its contents "1 Business", "1A Risk Factors" without "Item", so the first key
+  to repeat was "ITEM 15. EXHIBITS..." then "ITEM 15(A)(1)" and items 1-14 were taken for contents:
+  every Avis 10-K since 2022 stored items 15 and 16 only, with no What changed and no business
+  profile (300 10-Ks at 99 filers since 2015; Charles River, PPL, Vornado). In a 10-K an item's
+  own next heading is no repeat. Not in a 10-Q, whose contents may end with the item its body
+  starts with (the "10-Qs without Part I" rule). And a 10-Q's items before any Part heading are
+  Part I in rule 3 as in rule 4: Elanco's and NW Natural's contents list Part I's items before
+  any Part heading, keyed "?-1"; the first repeat was Part II's Item 1, and Part I, the statements
+  and MD&A, was stored nowhere (2,363 10-Qs with no `invalid_key` finding).
+- Rule 17. Zircon and Blue Line head the statements inside Item 8 "PART I / Item 1. Financial
+  Statements", as a 10-Q would; rule 5 kept that heading, the longest, as Item 1, and the Business
+  text was in no section (356 10-Ks). A 10-K's Item 1 heading titled as the financial statements,
+  and a Part I heading at most 50 characters before it, are dropped before rule 3.
+
+On 210 random stored documents 3 change, all fixed; on 14 10-Ks with a statements-titled Item 1, all
+14 gain their Business section and 13 keep the statements in a section (one opens them with a Part
+I heading and no item, and leaves them out). Fixtures: `fixtures/contents/`.
 
 ## A 10-Q's Part I items placed by its contents (rule 15, `python-9` / `rust-9`)
 
@@ -325,9 +347,10 @@ UPDATE ops.catchup SET paused = false WHERE kind = 'parser';   -- `true` pauses 
 Version 9 (rules 14 and 15) is scoped (migration 166): `ops.parser_catchup` re-queues a document
 below 9 only when version 9 changes it (inline XBRL, a 20-F, or a 10-Q with a `missing_core_item`
 finding); 135,135 of 666,263 on hermes (2026-11-28), ~45 hours. Migration 166 ships the parser kind
-paused (the owner's OK of the measured budget first). Version 10 (rules 16 and 4) is scoped too
-(migration 185): an 8-K with a `no_sections` finding and no sections, or a 10-Q with a Part I
-section after a Part II one; 1,136 documents (2026-12-03). A document no version gave sections now
+paused (the owner's OK of the measured budget first). Version 10 (rules 16, 4, 3 and 17) is scoped
+too (migration 185): an 8-K with a `no_sections` finding and no sections, a 10-Q with a Part I
+section after a Part II one, a 10-K or 10-Q with a `missing_core_item` finding, or a 10-K whose
+section 1 is titled as the statements; about 10,100 documents, 3.4 hours (2026-12-03). A document no version gave sections now
 counts as parsed by the version before the current one, so an unscoped version re-queues it.
 
 From the next `section-index` run (hourly at :40) it re-queues 3,000 documents an hour, which

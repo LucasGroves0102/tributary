@@ -133,6 +133,13 @@ title reading, shared. `body_from` skips a cross-reference Part heading that nam
 (`earlier`). Written without a local build: `tests/sections.rs` copies the Python tests (the
 recorded 8-Ks in `fixtures/items/`, Stereotaxis' 10-Q), and `fuzz.py` has rule 16's and 4's tokens.
 
+Rules 3 and 17 (2026-12-03, version 10 still): `contents_end` keys a 10-Q's Part-less items as Part I
+and, in a 10-K, takes an item's own next heading for no repeat (`last`); `without_statements_item_1`
+drops a 10-K's Item 1 titled as the statements (`statements_title`: ASCII-only folding, as
+`_starts_folded` in Python) and a Part I heading within 50 characters before it. Tests on the
+recorded `fixtures/contents/` filings; `fuzz.py` has their tokens (a Kelvin sign keeps the folding
+ASCII-only in both).
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.
