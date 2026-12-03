@@ -1572,6 +1572,13 @@ stay. Before the rebuild no additive stated year has four served quarters, so no
 (one re-check of every company). No backout (a check, as 167 and 178): 167's body and version 178
 undo it.
 
+The quarter sums are read through a LATERAL beside the derived row, from a materialized CTE; the
+year is still joined to `gold.derived_financials` itself. A first draft put a UNION of the derived
+rows and the quarter sums in its place: the planner could no longer probe the derived table's key
+from the year, and the branch cost 8.2 s instead of 1.9 s for the five golden companies on hermes,
+202 s instead of 7.7 s with nested loops forced (what a planner without statistics picks: CI's
+golden suite ran 9x slower). As written: 1.9 s and 9.3 s, the same rows.
+
 ### 182_filing_parts.sql
 
 Both parser services parsed a filing's document and its exhibits in one go, so one part that raised

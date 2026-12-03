@@ -1149,7 +1149,10 @@ def test_quarters_filed_after_the_year_that_miss_it_give_way_to_it(conn):
     and annual_sum says so (before 181 it compared the stated year with itself: no finding)."""
     quarters_and_a_year(conn, "2026-11-02")
     assert derived(conn, "capex", "2025-12-31", "ttm") == 45
-    assert len(findings(conn, "annual_sum")) == 1
+    [(metric, end, detail)] = findings(conn, "annual_sum")
+    # the four quarters gold serves (40) against the stated year (45)
+    assert (metric, str(end), detail["deviation"]) == ("capex", "2025-12-31", -0.1111)
+    assert len(detail["quarter_accessions"]) == 4
 
 
 def test_an_annual_share_count_isnt_a_ttm(conn):

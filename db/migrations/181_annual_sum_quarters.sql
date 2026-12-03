@@ -82,8 +82,11 @@ BEGIN
     -- restated after the year), the derived row is that year itself (one input) and finds nothing
     -- against it: there the four quarters gold serves are compared too, summed by the TTM sum's own
     -- rule (four, each starting within 7 days of the one before, 350-380 days in all), under the
-    -- stated year's dates. The derived row's own comparison comes first (pref 0).
-    quarter_sums AS (
+    -- stated year's dates. The derived row's own comparison comes first (pref 0). Materialized and
+    -- read through a LATERAL beside the derived row (below), so the year is joined to the derived
+    -- table as before 181: a UNION in its place cost the branch 4x on hermes, and 26x with nested
+    -- loops (a planner without statistics, as in CI's golden suite).
+    quarter_sums AS MATERIALIZED (
         SELECT s.company_id, s.metric, s.period_start, s.period_end, s.value, s.source_accessions
         FROM (
             SELECT r.company_id, r.metric, r.period_end,
@@ -99,20 +102,6 @@ BEGIN
         ) s
         WHERE s.n = 4 AND s.contiguous = 3
           AND s.period_end - s.period_start + 1 BETWEEN 350 AND 380
-    ),
-    year_sums AS (
-        SELECT d.company_id, d.metric, d.period_start, d.period_end, d.value, d.source_accessions,
-               0 AS pref
-        FROM gold.derived_financials d
-        WHERE d.company_id = ANY(p_company_ids) AND d.span = 'ttm' AND d.value_source = 'ttm'
-        UNION ALL
-        SELECT d.company_id, d.metric, d.period_start, d.period_end, s.value, s.source_accessions,
-               1
-        FROM gold.derived_financials d
-        JOIN quarter_sums s ON s.company_id = d.company_id AND s.metric = d.metric
-                           AND abs(s.period_end - d.period_end) <= 7
-        WHERE d.company_id = ANY(p_company_ids) AND d.span = 'ttm' AND d.value_source = 'ttm'
-          AND jsonb_array_length(d.inputs -> 'quarters') = 1
     ),
     -- 072: the metric's other gold tags in the believed fact's own filing and period, positive
     -- (interest expense and debt without their sign, as gold reads them)
@@ -334,22 +323,31 @@ BEGIN
         UNION ALL
         -- 072: a year whose own figure a later filing changed, or with a restated quarter, is
         -- info and says which (restated: year | quarter); otherwise a warning as before. 181: one
-        -- per year end, the derived row's first (year_sums)
+        -- per year end, the derived row's own first (v.pref)
         SELECT x.company_id, x.check_name, x.metric, x.period_end, x.severity, x.detail
         FROM (
         SELECT DISTINCT ON (d.company_id, d.metric, d.period_end)
                d.company_id, 'annual_sum' AS check_name, d.metric, d.period_end,
                CASE WHEN y.restated IS NOT NULL THEN 'info' ELSE 'warning' END AS severity,
-               jsonb_build_object('deviation', round((d.value - a.value) / abs(a.value), 4),
+               jsonb_build_object('deviation', round((v.value - a.value) / abs(a.value), 4),
                                   'annual_accession', a.accession_no,
-                                  'quarter_accessions', d.source_accessions)
+                                  'quarter_accessions', v.source_accessions)
                || CASE WHEN y.restated IS NOT NULL
                        THEN jsonb_build_object('restated', y.restated) ELSE '{}'::jsonb END
                    AS detail
-        FROM year_sums d  -- 181
+        FROM gold.derived_financials d
         JOIN annual a ON a.company_id = d.company_id AND a.metric = d.metric
                      AND a.period_end = d.period_end
                      AND abs(a.period_start - d.period_start) <= 7
+        CROSS JOIN LATERAL (  -- 181: the derived row, and where it is a stated year its quarters
+            SELECT d.value, d.source_accessions, 0 AS pref
+            UNION ALL
+            SELECT s.value, s.source_accessions, 1
+            FROM quarter_sums s
+            WHERE jsonb_array_length(d.inputs -> 'quarters') = 1
+              AND s.company_id = d.company_id AND s.metric = d.metric
+              AND abs(s.period_end - d.period_end) <= 7
+        ) v
         CROSS JOIN LATERAL (
             SELECT CASE
                 WHEN EXISTS (
@@ -373,9 +371,10 @@ BEGIN
                                AND r.period_end <= d.period_end) THEN 'quarter'
                 END AS restated
         ) y
-        WHERE a.value <> 0
-          AND abs(d.value - a.value) > 0.01 * abs(a.value)
-        ORDER BY d.company_id, d.metric, d.period_end, d.pref
+        WHERE d.company_id = ANY(p_company_ids) AND d.span = 'ttm' AND d.value_source = 'ttm'
+          AND a.value <> 0
+          AND abs(v.value - a.value) > 0.01 * abs(a.value)
+        ORDER BY d.company_id, d.metric, d.period_end, v.pref
         ) x
         UNION ALL
         SELECT company_id, 'series_gap', metric, period_end, 'info',  -- 072: coverage
