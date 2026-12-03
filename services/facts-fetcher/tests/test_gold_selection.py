@@ -1118,12 +1118,12 @@ def test_a_stated_year_smaller_than_its_own_quarters_is_a_part(conn):
     assert derived(conn, "revenue", "2025-12-31", "ttm") is None
 
 
-def test_quarters_win_over_the_stated_year(conn):
+def quarters_and_a_year(conn, quarters_filed: str) -> None:
     put(
         conn,
         [
             *[
-                ("PaymentsToAcquireProductiveAssets", s, e, 10, f"q{e}", "2026-11-02")
+                ("PaymentsToAcquireProductiveAssets", s, e, 10, f"q{e}", quarters_filed)
                 for s, e in [
                     ("2025-01-01", "2025-03-31"),
                     ("2025-04-01", "2025-06-30"),
@@ -1134,8 +1134,21 @@ def test_quarters_win_over_the_stated_year(conn):
             ("PaymentsToAcquireProductiveAssets", *FY, 45, "k", "2026-02-25", "10-K"),
         ],
     )
+
+
+def test_quarters_win_over_the_stated_year(conn):
+    quarters_and_a_year(conn, "2026-02-25")  # filed with the year
     assert derived(conn, "capex", "2025-12-31", "ttm") == 40
     assert len(findings(conn, "annual_sum")) == 1  # the disagreement is still a finding
+
+
+def test_quarters_filed_after_the_year_that_miss_it_give_way_to_it(conn):
+    """172: a TTM sum at a year end whose quarters, one filed after the year, are more than 1% off
+    the year the annual report states is the stated year (IFF's FY2025 revenue 10,890M, not two
+    quarters recast for a divestiture: 11,683M)."""
+    quarters_and_a_year(conn, "2026-11-02")
+    assert derived(conn, "capex", "2025-12-31", "ttm") == 45
+    assert len(findings(conn, "annual_sum")) == 1
 
 
 def test_an_annual_share_count_isnt_a_ttm(conn):

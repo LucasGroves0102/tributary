@@ -89,9 +89,9 @@ def test_record_counts_accessions_and_rows_and_keeps_what_the_first_check_found(
 def test_the_public_figure_sums_what_the_checks_found(conn):
     """Two days in the window, each found missing by its first check and 0 the night after."""
     today = date.today()
-    for day, found in ((today - timedelta(days=3), 7), (today - timedelta(days=2), 0)):
+    for day, found, rows in ((today - timedelta(days=3), 7, 9), (today - timedelta(days=2), 0, 0)):
         conn.execute("INSERT INTO ops.filing_completeness (day, indexed, missing, republished,"
                      " found_missing, found_republished) VALUES (%s, 100, 0, 0, %s, %s)",
-                     (day, found, found + 2))
+                     (day, found, rows))  # 7 accessions, 9 (accession, filer) rows
     assert conn.execute("SELECT days, indexed, missing, republished, days_with_missing"
                         " FROM ops.public_completeness()").fetchone() == (2, 200, 7, 9, 1)
