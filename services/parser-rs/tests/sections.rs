@@ -389,7 +389,10 @@ fn a_page_header_naming_the_items_part_ends_no_item() {
     );
     let (business, risks) = (&sections[0], &sections[1]);
     let len = business.text.chars().count();
-    assert_eq!((business.char_start, len, risks.char_start), (7431, 50860, 58292));
+    assert_eq!(
+        (business.char_start, len, risks.char_start),
+        (7431, 50860, 58292)
+    );
     let header = "2025 Annual Report 1\nTable of Contents\nPart I\nimplementing AI-enabled";
     assert!(business.text.contains(header));
     let sections = contents("dgica-10-Q", "10-Q");
@@ -399,8 +402,15 @@ fn a_page_header_naming_the_items_part_ends_no_item() {
     );
     let (statements, mdna) = (&sections[0], &sections[1]);
     let len = statements.text.chars().count();
-    assert_eq!((statements.char_start, len, mdna.char_start), (3605, 66845, 70451));
-    assert!(statements.text.starts_with("Item 1.\nFinancial Statements\nPART I. FINANCIAL"));
+    assert_eq!(
+        (statements.char_start, len, mdna.char_start),
+        (3605, 66845, 70451)
+    );
+    assert!(
+        statements
+            .text
+            .starts_with("Item 1.\nFinancial Statements\nPART I. FINANCIAL")
+    );
 }
 
 /// Rule 20 (sections.py's test_a_part_line_that_reads_as_a_sentence_is_no_heading).
@@ -414,8 +424,15 @@ fn a_part_line_that_reads_as_a_sentence_is_no_heading() {
     let mdna = &sections[1];
     let len = mdna.text.chars().count();
     assert_eq!((mdna.char_start, len), (46132, 16369));
-    assert!(mdna.text.contains("Please see\nPart II, Item 1A. Risk Factors for a discussion"));
-    assert!(sections[2].text.starts_with("Item 3.\nQuantitative and Qualitative Disclosures"));
+    assert!(
+        mdna.text
+            .contains("Please see\nPart II, Item 1A. Risk Factors for a discussion")
+    );
+    assert!(
+        sections[2]
+            .text
+            .starts_with("Item 3.\nQuantitative and Qualitative Disclosures")
+    );
     let text = [
         "PART I, FINANCIAL INFORMATION",
         "Item 2. MD&A",

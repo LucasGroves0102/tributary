@@ -1125,7 +1125,9 @@ fn has_word(s: &str, word: &str) -> bool {
     bytes.windows(word.len()).enumerate().any(|(i, w)| {
         w.eq_ignore_ascii_case(word.as_bytes())
             && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
-            && bytes.get(i + word.len()).is_none_or(|b| !b.is_ascii_alphanumeric())
+            && bytes
+                .get(i + word.len())
+                .is_none_or(|b| !b.is_ascii_alphanumeric())
     })
 }
 
