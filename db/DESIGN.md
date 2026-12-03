@@ -2108,3 +2108,15 @@ listed companies are stored under another company's CIK. Serving a combined fili
 (one document, several companies: the readers' joins, `ops.section_index`, `gold.section_search`,
 the diffs and profiles keyed by company, and their re-derivation for the companies involved) is the
 owner's design call; the write-up has its measured scope.
+
+### 202_roe_year_ago.sql
+
+`gold.derived_rows` divides a TTM's net income by the average of the latest equity and the equity a
+year earlier wherever their sum is above zero; `gold.not_meaningful` read ROE as not meaningful only
+when the latest equity was zero or less or ROE over ten times. With the year-ago end negative the
+average is smaller than either balance by an arbitrary amount: Seagate's TTM to 2026-10-02 read 259%
+((3,453M - 63M) / 2; 127% on the ending equity), Boeing's 174%, Navan's -649%, and the screener
+sorted them as returns. 161 of the 5,906 latest TTM ROE figures on hermes (2026-12-03) were so.
+Now ROE whose inputs' year-ago equity is zero or less reads not meaningful, with the reason; the
+figure stays in gold (CSV and charts show it as computed). Read time only.
+

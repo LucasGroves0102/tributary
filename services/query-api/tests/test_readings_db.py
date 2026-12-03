@@ -637,6 +637,15 @@ def test_financials_say_where_equity_makes_a_ratio_meaningless(conn, token):
         ("debt_to_equity", None, None, Decimal(-14e9), "negative"),
         ("roe", "1.5", {}, Decimal(1e9), None),
         ("roe", "374", {}, Decimal(7e8), "ten times equity"),  # Nutanix
+        # 202: a year whose opening equity was negative (hermes, 2026-12-03): Seagate's TTM to
+        # 2026-10-02 (4,396M over (3,453M - 63M) / 2) and Boeing's to 2026-06-30
+        ("roe", "2.593510", {"net_income": 4396e6, "stockholders_equity": 3453e6,
+                             "stockholders_equity_year_ago": -63e6},
+         Decimal(3453e6), "negative a year earlier"),
+        ("roe", "1.736", {"stockholders_equity": 6100e6, "stockholders_equity_year_ago": -3295e6},
+         Decimal(6100e6), "negative a year earlier"),
+        ("roe", "0.25", {"stockholders_equity": 12e8, "stockholders_equity_year_ago": 1e9},
+         Decimal(12e8), None),
         ("payout_ratio", "11", {}, None, "ten times"),
         ("current_ratio", "2951", {}, None, "close to zero"),  # a currency trust
         ("current_ratio", "46", {}, None, None),
