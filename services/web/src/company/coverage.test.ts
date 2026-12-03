@@ -41,6 +41,7 @@ describe("coverage notes", () => {
     [gap("documents_missing", "none", "fixable", { expected: 31, stored: 0, elsewhere: 30 }), "Documents not stored yet",
       "30 more are combined with another company's filing and stored under that company"],
     [gap("no_figures", "filed_with_parent", "out_of_scope", { parent: "0000065984" }), "Figures filed with its parent", "part of Entergy's combined filing"],
+    [gap("no_figures", "successor", "fixable", { moved_on: "2026-11-19" }), "Reports under its earlier registration", "registration on Nov 19, 2026"],
   ])("words %#", (g, title, text) => {
     const w = coverageWords(g, "Church & Dwight", (id) => (id === "0000065984" ? "Entergy" : id));
     expect(w.title).toBe(title);

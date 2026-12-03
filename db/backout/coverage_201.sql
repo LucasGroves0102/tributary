@@ -74,7 +74,7 @@ BEGIN
         ('ops.check_financials(text[])', '1299764df0a6c4d915777c5078c2cb6d'),
         ('ops.company_backlog(text)', '4e4978be5644d784e226fceef84f81bb'),
         ('ops.company_rule_version(text)', 'c42c4ab6b3199df8659901cfcff470c4'),
-        ('ops.coverage_found()', '76f569c9e5f22ef0f28fa2a7606191bc'),
+        ('ops.coverage_found()', 'a7bb6603c2a0a99e0cf6438b075a58e1'),
         ('ops.rebuild_soon(text[])', '9426fba21e20547353faa6ed8bc0824e'),
         ('ops.release_backlog(text)', '1c46b025634f8b394bb74d648620f22b'),
         ('silver.refresh_filing_facts(text[])', '3b400f0ebef7ea4ae47aeac60b50cca6'),

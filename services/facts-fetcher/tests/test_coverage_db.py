@@ -274,6 +274,23 @@ def test_a_combined_filing_stored_under_a_co_registrant_is_not_the_other_s(liste
     assert (eidp, "documents_missing") not in gaps
 
 
+def test_a_successor_issuer_without_reports_of_its_own_is_unlinked_not_out_of_the_sec(listed):
+    """201: Brookfield Infrastructure Partners Inc. (0002155396) filed its 8-K12B on 2026-11-19,
+    succeeding BIP L.P.'s registration, and no report of its own since; BIP L.P.'s reports are in
+    the SEC's data. It read "no reports yet", not in SEC data. A move 18 months back or more, or a
+    company that has filed its own reports since, is read as before."""
+    bip, old = "0002155396", "0009000099"
+    company(listed, bip, "Brookfield Infrastructure Partners Inc.", "4911")
+    filing(listed, bip, "0001193125-26-000001", "8-K12B", TODAY - timedelta(days=14))
+    company(listed, old, "A Company That Moved Long Ago")
+    filing(listed, old, "0009000099-15-000001", "8-K12B", date(2015, 3, 2))
+    gaps = found(listed)
+    assert gaps[(bip, "no_figures")] == ("successor", "fixable", {
+        "moved_on": str(TODAY - timedelta(days=14)),
+        "first_filing": str(TODAY - timedelta(days=14))})
+    assert gaps[(old, "no_figures")][:2] == ("no_sec_reports", "not_in_sec_data")
+
+
 def test_refresh_keeps_first_seen_and_closes_gaps(listed):
     company(listed, FUND, "Some Income Fund", "6726")
     filing(listed, FUND, "0009000001-25-000001", "N-CSR", TODAY - timedelta(days=90))

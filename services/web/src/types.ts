@@ -1556,6 +1556,7 @@ export interface CoverageGap {
     /** revenue_yearly (081): the first year the 10-Ks give revenue for */
     revenue_years_from?: string;
     first_xbrl_report?: string;
+    /** re_registration, and no_figures' successor (201): the 8-K12B/8-K12G3's filing date */
     moved_on?: string;
     form?: string;
     accession_no?: string;

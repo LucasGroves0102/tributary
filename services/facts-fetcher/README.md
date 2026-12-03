@@ -135,7 +135,9 @@ failure is logged, never the job's); a gap keeps its `first_seen` while it lasts
 data notes (`coverage`), the status page (counts per kind and reason), `ops.coverage_report` for
 ops_reader (names companies: never public). Documents count as stored for a company only under one of
 its own CIKs (201): a combined filing stored under a co-registrant's (Corteva's 10-Ks under EIDP's)
-is a documents gap for the other, `elsewhere` in its detail.
+is a documents gap for the other, `elsewhere` in its detail. A listed company without figures that
+took over another's registration (8-K12B, 8-K12G3) in the last 18 months is a `successor` gap,
+fixable: its business's reports are under the registration it succeeded, unlinked.
 
 ```bash
 make coverage                      # counts per kind, cause and reason

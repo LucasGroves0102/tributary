@@ -66,6 +66,8 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
           return { title: "Figures on their way", text: `${name} filed its first reports recently; their figures usually reach Tributary within days.` };
         case "bank_regulator":
           return { title: "Reports to its bank regulator", text: `${name} files its annual and quarterly reports with its banking regulator, not the SEC, so the SEC has no figures for it.` };
+        case "successor": // migration 201: a successor issuer with no report of its own yet
+          return { title: "Reports under its earlier registration", text: `${name} took over another registrant's SEC registration on ${on(d.moved_on)} and hasn't filed a report of its own yet; the business's reports so far are under the registration it succeeded, which isn't linked here yet.` };
         case "no_reports_yet":
           return { title: "No reports yet", text: `${name} hasn't filed a 10-K, 10-Q, 20-F or 40-F with the SEC yet; figures appear after its first one.` };
         case "no_sec_reports":

@@ -2109,6 +2109,13 @@ listed companies are stored under another company's CIK. Serving a combined fili
 the diffs and profiles keyed by company, and their re-derivation for the companies involved) is the
 owner's design call; the write-up has its measured scope.
 
+The same migration files a listed successor issuer with no figures of its own (an 8-K12B or
+8-K12G3 in the last 18 months, no report since) as a `successor` gap, fixable, where `no_figures`
+read "no reports yet" or "no SEC reports", outside the SEC's data: the business's reports are in
+the SEC's data under the registration it succeeded, which isn't linked. 6 on hermes (Brookfield
+Infrastructure Partners Inc., Versa Bancorp, Cadeler plc, WISeQey, CBAK Energy Technology Ltd,
+Goldgroup Mining). Linking each is a re_registrations.csv row with evidence, the owner's call.
+
 ### 202_roe_year_ago.sql
 
 `gold.derived_rows` divides a TTM's net income by the average of the latest equity and the equity a

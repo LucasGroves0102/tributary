@@ -19,6 +19,15 @@
 -- combined filing to every co-registrant (sections, search, diffs, profiles keyed by company) is
 -- the owner's design call: the write-up has its measured scope.
 --
+-- no_figures (the edits marked 201 there): a listed company with no figures whose CIK filed an
+-- 8-K12B or 8-K12G3 in the last 18 months and no report of its own since is a `successor`, reason
+-- fixable, detail moved_on: its business's reports are in the SEC's data under the registration it
+-- succeeded, which isn't linked (re_registrations.csv, with evidence: the owner's). They read as
+-- "no reports yet" or "no SEC reports", not in SEC data. On hermes 6 listed companies: Brookfield
+-- Infrastructure Partners Inc. (BIP, 2026-11-19; BIP L.P.'s figures to 2026-09-30), Versa Bancorp
+-- (VersaBank's), Cadeler plc (Cadeler A/S's), WISeQey, CBAK Energy Technology Ltd and Goldgroup
+-- Mining (Gold Resource's 10-Ks, a CIK that is no company here).
+--
 -- Locks on hermes: one function (catalog only); the nightly coverage job writes the rows.
 -- Backout: db/backout/coverage_201.sql (180's body).
 
@@ -107,7 +116,10 @@ LANGUAGE sql STABLE AS $$
                 JOIN bronze.submission_filings z ON z.accession_no = p.accession_no AND z.cik <> p.cik
                 JOIN silver.company_ciks o ON o.cik = z.cik AND o.company_id <> p.company_id
                 WHERE p.company_id = u.company_id AND p.form IN ('10-K', '10-Q')
-                ORDER BY p.filing_date DESC LIMIT 1) AS parent
+                ORDER BY p.filing_date DESC LIMIT 1) AS parent,
+               -- 201: its latest move as a successor issuer
+               (SELECT max(p.filing_date) FROM pf p
+                WHERE p.company_id = u.company_id AND p.form IN ('8-K12B', '8-K12G3')) AS moved_on
         FROM u
         JOIN figs fg ON fg.company_id = u.company_id AND NOT fg.any_figures
         LEFT JOIN rep r ON r.company_id = u.company_id
@@ -116,11 +128,12 @@ LANGUAGE sql STABLE AS $$
         SELECT n.company_id, 'no_figures'::text AS kind, x.cause,
                CASE WHEN x.cause IN ('fund', 'abs', 'filed_with_parent') THEN 'out_of_scope'
                     WHEN x.cause IN ('foreign') AND n.foreign_xbrl THEN 'fixable'
-                    WHEN x.cause IN ('awaiting', 'other') THEN 'fixable'
+                    WHEN x.cause IN ('awaiting', 'other', 'successor') THEN 'fixable'  -- 201
                     ELSE 'not_in_sec_data' END AS reason,
                jsonb_strip_nulls(jsonb_build_object(
                    'last_10x', n.last_10x, 'last_foreign', n.last_foreign,
                    'parent', CASE WHEN x.cause = 'filed_with_parent' THEN n.parent END,
+                   'moved_on', CASE WHEN x.cause = 'successor' THEN n.moved_on END,  -- 201
                    'first_filing', n.first_filing)) AS detail
         FROM nofig n
         CROSS JOIN LATERAL (SELECT CASE
@@ -133,6 +146,9 @@ LANGUAGE sql STABLE AS $$
             WHEN n.last_10x IS NOT NULL AND n.n_10x_xbrl = 0 THEN 'no_xbrl'
             WHEN n.first_10x_xbrl >= current_date - 30 THEN 'awaiting'
             WHEN n.last_10x IS NOT NULL THEN 'other'
+            -- 201: a successor issuer with no report of its own yet: the business's reports are
+            -- in the SEC's data under the registration it succeeded, not linked here
+            WHEN n.moved_on >= current_date - 548 THEN 'successor'
             WHEN n.first_filing < current_date - 365
                  AND (n.sic IN ('6021', '6022', '6029', '6035', '6036') OR n.name ~* '\mbank\M')
                 THEN 'bank_regulator'
