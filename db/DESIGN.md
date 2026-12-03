@@ -1444,3 +1444,42 @@ Inline on hermes, 24 companies: only weighted share counts (9 companies) and eps
 derived_rows for 8 companies 11.5 s against 172's 12.9 s. Rules version 176; the gold and known
 catch-ups are paused again, so one owner's unpause rebuilds both migrations' rules (172's budget).
 Backout: `db/backout/share_scales_176.sql`.
+
+### 177_gold_picks.sql
+
+Two ways gold believed a figure the company's own filing contradicts, both fixed where gold picks,
+in `gold.best_facts`.
+
+A business combination's registration statement (S-4, F-4 and amendments) presents the target's and
+the combined company's figures beside the filer's, and some filers tag them as their own. Quetta
+Acquisition's F-4/A, filed after its 10-Q, gave 2026-03-31's total liabilities 9,745 where the 10-Q
+says 5,389,398, and gold took the later filing; SmartKem's S-4 gave its Q2 2025 operating loss as
++4,372,000 and EPS -14.87 for -0.30. Such a statement now ranks after every other filing: for a tag
+and period any other filing's value first, and of the period's tags any other filing's tag first.
+And where one of its figures for a period contradicts the company's own report (any 10-K, 10-Q, 20-F
+or 40-F's value for the tag, unit and period, beyond rounding), none of its figures for that period
+is read, even where nothing else gives one: Quetta's and Cayson Acquisition's F-4/As gave the
+target's receivables, payables and deferred revenue, which no SPAC report states (10 figures, now
+gaps). Otherwise its figure stays where no other filing gives the period (a new holding company's
+first figures). S-1 and F-1 are left alone: a de-SPAC's predecessor and a reverse split's restated
+EPS come from them. On hermes 47 gold figures at 7 companies differed from the company's own 10-K or
+10-Q under the same tag, and 439 at 32 companies cited such a statement.
+
+A filing sometimes tags a sub-line with the whole's tag: McDonald's tags
+DepreciationDepletionAndAmortization 111M for the quarter its cash flow statement gives
+DepreciationAndAmortization 565M (gold read 61-124M a quarter since 2019, and EBITDA with it);
+Hooker's CostOfRevenue 4,269,000 beside CostOfGoodsAndServicesSold 43,151,000. 064 ranked such a
+figure last for revenue alone; now any metric's figure ranks after the others of its period when
+the same filing gives a part of it (`ops.tag_relations` 'part', 072) more than 5 times larger,
+unless the two are one figure in two scales (1,000 or 1,000,000 times, within 0.5%). The check
+already found these as `tag_disagreement`'s `total_below_part`: 1,945 findings at 501 companies.
+
+Inline on hermes beside 172's body (both over 176's `usable_facts`): of the 68 companies with any
+merger statement's facts 18 change (125 quarters to the company's own report, 10 to nothing); of 28
+companies (8 citing a merger statement, 8 with a recent `total_below_part`, 12 at random) 14 change,
+53 quarters, each where a merger statement or a part is; of 21 large companies only Johnson &
+Johnson, whose cash at 6 period ends was the 1,225M it tagged as the total with its disposal group
+(21,183M at 2023-07-02); 7-company batches ran both bodies in 1-14 s. Rules version 177; the gold
+and known catch-ups stay paused: the owner's one unpause rebuilds 172's, 176's and 177's rules
+together, within 172's budget.
+Backout: `db/backout/picks_177.sql`.

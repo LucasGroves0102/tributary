@@ -40,19 +40,20 @@ def test_versions_live_with_their_rules():
         # net income rules, 080 its revenue industry tags, 155 its debt, citations and gross
         # profit (every company rebuilt), 165 a results release's figures (scoped: the companies
         # whose releases are read), 172 fiscal Q4 and the year on the year's basis, 176 share
-        # counts' scale and EPS growth (every company, paused below); 095 the parser-output
+        # counts' scale and EPS growth, 177 merger statements and sub-lines (every company,
+        # paused below); 095 the parser-output
         # checks' keys for 20-F, 40-F and 6-K (every
         # document re-checked); 167 the printed_mismatch finding (every company re-checked)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (176, 167, 72, 95)
+                         ).fetchone() == (177, 167, 72, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),
             ("known", 0)]  # 086: no company has a history at the deploy
         # 071 ships the parser kind paused (the owner's call), and 166 pauses it again (version
-        # 9's re-parse waits for the owner's OK of its budget); 172 and 176 pause gold and known
-        # (every company's rebuild and history replay wait for the same OK); every other kind
+        # 9's re-parse waits for the owner's OK of its budget); 172, 176 and 177 pause gold and
+        # known (every company's rebuild and history replay wait for the same OK); every other kind
         # running
         assert c.execute("SELECT kind FROM ops.catchup WHERE paused ORDER BY 1").fetchall() == [
             ("gold",), ("known",), ("parser",)]

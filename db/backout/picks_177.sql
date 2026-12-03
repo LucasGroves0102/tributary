@@ -1,0 +1,398 @@
+-- Backout of 177_gold_picks.sql (never a migration: README.md): gold.best_facts back to 172's body
+-- (a merger registration statement's figure ranked like any filing's; a sub-line tagged as the whole
+-- read where its own filing gives the part 5 times larger). The rules version stays 177 (db/CLAUDE.md:
+-- a backout leaves the versions), so the catch-up rebuilds nothing by itself: list the companies
+-- built at 177 first, then run this, then rebuild them (facts-fetcher --rebuild --ciks, their CIKs;
+-- or the financials-rebuild job), and replay their history (gold.rebuild_known of the same list):
+--
+--   SELECT company_id FROM ops.company_builds WHERE kind = 'gold' AND version = 177;
+--
+-- No other image needed: the same signature. Run it as the migration owner, the migrate login
+-- `tributary` (SET ROLE as below): run as postgres, a function it re-creates would belong to
+-- postgres, and the non-superuser migrate login could never replace it again. The guard below
+-- refuses any login that doesn't own the functions, and any database where a newer backout hasn't
+-- run yet (README.md, Order).
+--
+--   sudo -u postgres psql -d tributary -v ON_ERROR_STOP=1 -1 -c 'SET ROLE tributary' -f picks_177.sql
+
+BEGIN;
+SET LOCAL lock_timeout = '10s';
+
+-- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
+-- nothing, unless every newer backout has run (newest first: none, this is the newest) and this one
+-- hasn't, and unless the login owns the functions (the migrate login; header).
+DO $guard$
+DECLARE
+    w record;
+    fn_owner text;
+BEGIN
+    FOR w IN SELECT v.fn, v.want, to_regprocedure(v.fn) AS id FROM (VALUES
+        ('gold.amount_currency(text)', 'd59a928b3b91fb9a6da98fc15e72a536'),
+        ('gold.amount_currency_of(text)', NULL),
+        ('gold.amount_currency_of(text,date)', '7ef505eacda72c0de066a26d5f3303ed'),
+        ('gold.annual_per_share(text,integer)', NULL),
+        ('gold.annual_per_share(text,integer,date)', '644d2e39b15eaed4cf66fa548f0a714b'),
+        ('gold.best_facts(text[])', NULL),
+        ('gold.best_facts(text[],date)', '1a3ea8521805cce2ecb23c14348b948d'),
+        ('gold.companies_for_ciks(text[])', '5f02b9f1e395d7f743635d0a399f8f6c'),
+        ('gold.company_confidence(text,text,date)', '41c7e0fdee366021092db7988acda051'),
+        ('gold.company_financials_at(text,date,text,text[])', '63de4900f9b4285f61d220d0141ceda7'),
+        ('gold.derived_rows(text[],date,gold.quarter_row[])', 'd63e15797f6028d813c7ed0d1f086128'),
+        ('gold.figure_facts(text,text,date)', '6789892e97611dd6c0260a25f695d7fc'),
+        ('gold.filing_figures(text,text)', '51376508ac8a1a66d7e42cc92852346f'),
+        ('gold.financial_rows(text[],date)', '341a1dec1ff52a3b51a05312c7e0de16'),
+        ('gold.financials_at(date)', '9bdd938e555828de0b4eed294e0dad5d'),
+        ('gold.input_values(jsonb)', '06de5fab08b2d846d578a006a9efc859'),
+        ('gold.knowledge_facts(text)', '77bde9b91cee42391a816961876d855c'),
+        ('gold.known_changed_from(text)', '61c37386d5747694eadbb421824e579f'),
+        ('gold.latest_equity(text)', NULL),
+        ('gold.latest_equity(text,date)', '1890ba1959496c3ea2c74996620e23c1'),
+        ('gold.latest_period(text)', NULL),
+        ('gold.latest_period(text,date)', 'a666140990b5da7e3a53846f08a39bf6'),
+        ('gold.latest_reading(text,text,text,text,date)', NULL),
+        ('gold.latest_reading(text,text,text,text,date,date)', '57d405f2fb1fd44c33a77abaa962cd08'),
+        ('gold.latest_row(text,text,text)', NULL),
+        ('gold.latest_row(text,text,text,date)', '78b74abf479901f860df8e016ef725fb'),
+        ('gold.not_applicable_metrics(text,text)', '31aa1cba6092282684aaf6b699539359'),
+        ('gold.not_computed(text,text)', 'a1d6b45f36a10d029335de6f30893f96'),
+        ('gold.not_meaningful(text,numeric,jsonb,numeric)', '472cb5abb2f6cb3ad0cbf64734468ee4'),
+        ('gold.not_meaningful(text,numeric,jsonb,numeric,text)', '5dcc5951d31edcf599c0487ea824ae07'),
+        ('gold.not_meaningful_for(text,text)', '11783b17a8285b739857e203ff81704e'),
+        ('gold.per_share_originals(text,date)', '9316498f7d978e648a2c0c33e2779aae'),
+        ('gold.quarterly_recent(text,date)', NULL),
+        ('gold.quarterly_recent(text,date,date)', 'b7e20593a6dc7b936c9a138a15fb0951'),
+        ('gold.quarterly_rows(text[],date)', '89c6cb4d2553dfbdda4fd0b60eecc69f'),
+        ('gold.reading(text,text,text,date,date,numeric,jsonb,text,text,numeric,text,boolean)', '851d2fceb05393856db24cbda0691ac3'),
+        ('gold.rebuild_known(text[])', '7c0e1472047486fb812194cfe5b5919b'),
+        ('gold.refresh_derived_financials(text[])', '6e9debd1c4fec0936d3498b7a9e4c147'),
+        ('gold.refresh_financials(text[])', 'b3f53c9f634d1d1383ec72d363982a61'),
+        ('gold.refresh_known(text[])', '4e601c1d2eab3b6f283829ea2c4774fc'),
+        ('gold.refresh_quarterly_financials(text[])', '4cf929c3db5e1b7830220b9b3574bfe2'),
+        ('gold.replay_companies(text[],boolean)', 'a88eba6b35d5504daf597ad643fe35a0'),
+        ('gold.replay_known(text,date)', '39c0339c527f6718a084b2bc4c656f29'),
+        ('gold.restatements(text,date)', '7097e219996f52c772e678e98917ef29'),
+        ('gold.screen_backlog()', '972441f449f03e3d8fa36a9748610e85'),
+        ('gold.screen_company(text)', 'd0ab770fb304683145115aeb8dcee30d'),
+        ('gold.screen_reading(text,text,text,text,date,boolean,numeric,text,boolean)', 'f110e0894f0dff22b6fb8fe0423313fe'),
+        ('gold.share_scales(text[])', '3a55722936e6c68d9cefc89c25464b99'),
+        ('gold.usable_facts(text[])', NULL),
+        ('gold.usable_facts(text[],date)', 'eb17189b1c90428ce4f1391ea0a38446'),
+        ('ops.check_financials(text[])', 'eaa4c2a716277bbc35680d007b987eb5'),
+        ('ops.company_backlog(text)', '4e4978be5644d784e226fceef84f81bb'),
+        ('ops.company_rule_version(text)', 'c42c4ab6b3199df8659901cfcff470c4'),
+        ('ops.coverage_found()', '42d34997f9cb8bd1a84481fa563a8bb7'),
+        ('ops.rebuild_soon(text[])', '9426fba21e20547353faa6ed8bc0824e'),
+        ('ops.release_backlog(text)', '1c46b025634f8b394bb74d648620f22b'),
+        ('silver.refresh_filing_facts(text[])', '3b400f0ebef7ea4ae47aeac60b50cca6'),
+        ('silver.refresh_financial_facts(text[])', '813785ee2a47de9ea6e3a86f6176fef2')
+    ) v(fn, want) LOOP
+        SELECT pg_get_userbyid(p.proowner) INTO fn_owner FROM pg_proc p WHERE p.oid = w.id;
+        IF fn_owner IS NOT NULL AND fn_owner <> current_user THEN
+            RAISE EXCEPTION USING MESSAGE = format('run this as %s, the owner of %s (the '
+                'migrate login), not as %s: see the header. Nothing was changed.', fn_owner, w.fn,
+                current_user);
+        END IF;
+        IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
+            RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
+                'the newer backouts first, newest first (%s), and this one only once. Nothing was '
+                'changed.', w.fn, 'none, this is the newest');
+        END IF;
+    END LOOP;
+END
+$guard$;
+-- end guard
+
+-- 172's body (172_year_basis.sql) --------------------------------------------------------------
+CREATE OR REPLACE FUNCTION gold.best_facts(p_company_ids text[], p_as_of date DEFAULT NULL)
+RETURNS TABLE (company_id text, metric text, tag text, taxonomy text, unit text, period_start date,
+               period_end date, period_type text, value numeric, accession_no text, form text,
+               filed date, ingested_at timestamptz, cik text, priority numeric, additive boolean,
+               basis_value numeric, basis_accession text)  -- 172
+LANGUAGE sql STABLE AS $$
+    -- 172: every usable version of each tag's figures (header, 1-3)
+    WITH versions AS MATERIALIZED (
+        SELECT v.*,
+               -- 2: a 10-Q's figure for a whole year, ranked after an annual report's
+               v.period_type = 'annual' AND coalesce(v.form, '') ~ '^10-Q' AS quarterly_year
+        FROM (
+            SELECT u.*,
+                   -- 3: an annual report's figure of a flow for a quarter ending on a year's last
+                   -- day that the same report gives the year (same tag, unit and value) is the
+                   -- year (a share count or EPS can equal the year's)
+                   u.additive AND u.period_type = 'quarter' AND u.value <> 0
+                   AND coalesce(u.form, '') ~ '^(10-K|20-F|40-F)'
+                   AND bool_or(u.period_type = 'annual') OVER (
+                       PARTITION BY u.company_id, u.metric, u.tag, u.unit, u.accession_no,
+                                    u.period_end, u.value) AS year_as_quarter
+            FROM gold.usable_facts(p_company_ids, p_as_of) u  -- 085
+        ) v
+        WHERE NOT v.year_as_quarter
+    ),
+    -- 172 (1): the day each year's figure gold reads was filed, in tag_latest's order below
+    years AS MATERIALIZED (
+        SELECT DISTINCT ON (v.company_id, v.metric, v.tag, v.period_start, v.period_end)
+               v.company_id, v.metric, v.tag, v.period_start, v.period_end, v.filed,
+               v.accession_no
+        FROM (
+            SELECT v.*,
+                   first_value(v.value) OVER (
+                       PARTITION BY v.company_id, v.metric, v.tag, v.period_start, v.period_end
+                       ORDER BY v.quarterly_year, v.filed DESC, v.accession_no DESC, v.cik)
+                       AS latest_value
+            FROM versions v
+            WHERE v.period_type = 'annual'
+        ) v
+        ORDER BY v.company_id, v.metric, v.tag, v.period_start, v.period_end, v.quarterly_year,
+                 v.value IS DISTINCT FROM v.latest_value,
+                 coalesce(v.form, '') !~ '^(10-K|10-Q|20-F|40-F)', v.filed DESC,
+                 v.accession_no DESC, v.cik
+    ),
+    -- 172 (1): a year whose own annual report restated the year before it (the tag's prior year
+    -- in the report differs from what the filings before it gave): the report is on a new basis,
+    -- as the later filings' recast quarters are, so the year has no basis of its own. Bank of
+    -- America's 2025 10-K gave 2024's revenue as 105,856M against 101,887M in its 2024 10-K (a new
+    -- presentation), and its 2026 10-Qs recast 2025's nine months to match (81,917M -> 84,730M):
+    -- 2025's Q4 is 113,097 - 84,730. IFF's, S&P Global's and Resideo's 2025 10-Ks gave 2024 as
+    -- before, and their recasts came after.
+    -- No joins here or below: the planner's estimates of usable_facts' rows are a few, and a join
+    -- of these sets runs as a nested loop (the first draft compared 800M pairs for 8 companies).
+    -- Windows over one sorted set instead.
+    -- an annual figure a filing changed from what an earlier day's filing gave for the year ending
+    -- that day, whatever start either gave it (Caterpillar's FY2010 10-K: 2009's capex 1,504M for
+    -- 2008-12-31..2009-12-31, against 1,348M for 2009-01-01..2009-12-31 in its FY2009 10-K)
+    restated AS (
+        SELECT v.company_id, v.metric, v.tag, v.accession_no, v.period_end
+        FROM (SELECT v.*,
+                     lag(v.value) OVER w AS earlier_value, lag(v.filed) OVER w AS earlier_filed
+              FROM versions v
+              WHERE v.period_type = 'annual'
+              WINDOW w AS (PARTITION BY v.company_id, v.metric, v.tag, v.period_end
+                           ORDER BY v.filed, v.accession_no)) v
+        WHERE v.earlier_filed < v.filed AND v.value IS DISTINCT FROM v.earlier_value
+    ),
+    year_bases AS (  -- each year, and whether its report restated a year ending by its start
+        SELECT x.company_id, x.metric, x.tag, x.period_start, x.period_end, x.filed,
+               x.restating
+        FROM (
+            SELECT x.*,
+                   bool_or(x.change) OVER (
+                       PARTITION BY x.company_id, x.metric, x.tag, x.accession_no ORDER BY x.k
+                       RANGE BETWEEN interval '8 days' PRECEDING AND interval '6 days' FOLLOWING)
+                       AS restating
+            FROM (
+                SELECT y.company_id, y.metric, y.tag, y.accession_no, y.period_start AS k,
+                       y.period_start, y.period_end, y.filed, false AS change
+                FROM years y
+                UNION ALL
+                SELECT r.company_id, r.metric, r.tag, r.accession_no, r.period_end,
+                       NULL, NULL, NULL, true
+                FROM restated r
+            ) x
+        ) x
+        WHERE NOT x.change
+    ),
+    -- 172 (1): each quarter's or year-to-date period's year: the first year of its tag ending on
+    -- or after its end - 7, if that year starts by its start + 7 (one tag's years don't overlap).
+    -- Every version and every year in one order by end: a running min from the latest end back
+    -- gives each version the first year at or after it.
+    marked AS (
+        SELECT x.*,
+               min(x.year_key) OVER (PARTITION BY x.company_id, x.metric, x.tag
+                                     ORDER BY x.k DESC NULLS FIRST) AS next_year
+        FROM (
+            SELECT v.company_id, v.metric, v.tag, v.taxonomy, v.unit, v.period_start,
+                   v.period_end, v.period_type, v.value, v.accession_no, v.form, v.filed,
+                   v.ingested_at, v.cik, v.priority, v.additive, v.quarterly_year,
+                   CASE WHEN v.period_type IN ('quarter', 'ytd') THEN v.period_end - 7 END AS k,
+                   NULL::text AS year_key
+            FROM versions v
+            UNION ALL
+            -- a restating year's key has no filing day: its periods have no year's basis
+            SELECT y.company_id, y.metric, y.tag, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                   NULL, NULL, NULL, NULL, NULL, NULL, y.period_end,
+                   to_char(y.period_end, 'YYYYMMDD') || to_char(y.period_start, 'YYYYMMDD')
+                       || CASE WHEN y.restating THEN '' ELSE to_char(y.filed, 'YYYYMMDD') END
+            FROM year_bases y
+        ) x
+    ),
+    tag_latest AS (
+        SELECT DISTINCT ON (u.company_id, u.metric, u.tag, u.period_start, u.period_end)
+               u.company_id, u.metric, u.tag, u.taxonomy, u.unit, u.period_start, u.period_end,
+               u.period_type, u.value, u.accession_no, u.form, u.filed, u.ingested_at, u.cik,
+               u.priority, u.additive, u.first_filed,
+               -- 172 (1): what the period's filings gave by the day its year was filed, where a
+               -- later filing changed it: the year's own basis
+               CASE WHEN u.basis_value IS DISTINCT FROM u.latest_value THEN u.basis_value END
+                   AS basis_value,
+               CASE WHEN u.basis_value IS DISTINCT FROM u.latest_value THEN u.basis_accession END
+                   AS basis_accession
+        FROM (
+            SELECT u.*,
+                   -- 077: when the tag first gave this period (a later filing's comparative or not)
+                   min(u.filed) OVER k AS first_filed,
+                   -- 155: the latest filing's value, which a periodic report stating it too cites;
+                   -- 172 (2): an annual report's year first
+                   first_value(u.value) OVER (k ORDER BY u.quarterly_year, u.filed DESC,
+                                                         u.accession_no DESC, u.cik)
+                       AS latest_value,
+                   -- 172 (1): the latest filed by the year's day (none filed by then: the latest)
+                   first_value(u.value) OVER (k ORDER BY u.filed > u.year_filed, u.filed DESC,
+                                                         u.accession_no DESC, u.cik)
+                       AS basis_value,
+                   first_value(u.accession_no) OVER (k ORDER BY u.filed > u.year_filed,
+                                                                u.filed DESC, u.accession_no DESC,
+                                                                u.cik)
+                       AS basis_accession
+            FROM (
+                SELECT m.*,
+                       CASE WHEN length(m.next_year) = 24
+                             AND to_date(substr(m.next_year, 9, 8), 'YYYYMMDD') <= m.period_start + 7
+                            THEN to_date(substr(m.next_year, 17, 8), 'YYYYMMDD') END AS year_filed
+                FROM marked m
+                WHERE m.year_key IS NULL  -- the versions
+            ) u
+            WINDOW k AS (PARTITION BY u.company_id, u.metric, u.tag, u.period_start, u.period_end)
+        ) u
+        ORDER BY u.company_id, u.metric, u.tag, u.period_start, u.period_end,
+                 u.quarterly_year,  -- 172 (2)
+                 u.value IS DISTINCT FROM u.latest_value,
+                 coalesce(u.form, '') !~ '^(10-K|10-Q|20-F|40-F)',  -- 155
+                 u.filed DESC, u.accession_no DESC, u.cik
+    ),
+    -- 077: a year whose net income the company's own filings of the year tag ProfitLoss only (the
+    -- annual figure ProfitLoss, never NetIncomeLoss; a year: 350-380 days), NetIncomeLoss for its
+    -- periods coming only from later filings' comparatives (first filed 100+ days after the year
+    -- ended). Inside it ProfitLoss reads first, so the year's quarters, its year-to-date figures and
+    -- the fiscal Q4 derived from them are one line. PNC's 2025: ProfitLoss in every filing of the
+    -- year, NetIncomeLoss only in two 2026 10-Qs' comparatives (Q2, Q3, six and nine months): gold
+    -- read Q1 ProfitLoss, Q2-Q3 NetIncomeLoss and a Q4 of the year's ProfitLoss less nine months of
+    -- NetIncomeLoss.
+    profit_loss_years AS MATERIALIZED (
+        SELECT y.company_id, y.period_start, y.period_end
+        FROM (SELECT t.company_id, t.period_start, t.period_end
+              FROM tag_latest t
+              WHERE t.metric = 'net_income' AND t.taxonomy = 'us-gaap'
+                AND t.tag IN ('NetIncomeLoss', 'ProfitLoss')
+                AND t.period_end - t.period_start BETWEEN 350 AND 380
+              GROUP BY t.company_id, t.period_start, t.period_end
+              HAVING NOT bool_or(t.tag = 'NetIncomeLoss')) y
+        WHERE NOT EXISTS (SELECT 1 FROM tag_latest n
+                          WHERE n.company_id = y.company_id AND n.metric = 'net_income'
+                            AND n.taxonomy = 'us-gaap' AND n.tag = 'NetIncomeLoss'
+                            AND n.period_start >= y.period_start
+                            AND n.period_end <= y.period_end
+                            AND n.first_filed <= y.period_end + 100)
+    ),
+    ranked AS (  -- 077: the order tags are believed in; priority, but for that rule
+        SELECT t.*,
+               CASE WHEN t.metric = 'net_income' AND t.taxonomy = 'us-gaap' AND t.tag = 'ProfitLoss'
+                         AND EXISTS (SELECT 1 FROM profit_loss_years y
+                                     WHERE y.company_id = t.company_id
+                                       AND t.period_start >= y.period_start
+                                       AND t.period_end <= y.period_end)
+                    THEN 0 ELSE t.priority END AS rank,
+               -- 080: an industry total, read only where no other revenue tag gives the period
+               (t.metric = 'revenue' AND t.taxonomy = 'us-gaap'
+                AND t.tag IN ('RealEstateRevenueNet', 'SalesRevenueGoodsNet',
+                              'SalesRevenueServicesNet')) AS fallback
+        FROM tag_latest t
+    ),
+    -- 064: the period's positive revenue values, and the largest of its other money figures (any
+    -- other metric with the same start and end), for the scale test below
+    scales AS (
+        SELECT t.*,
+               array_agg(t.value) FILTER (WHERE t.metric = 'revenue' AND t.value > 0) OVER wm
+                   AS revenue_values,
+               max(abs(t.value)) FILTER (WHERE t.metric <> 'revenue' AND t.unit ~ '^[A-Z]{3}$')
+                   OVER wp AS other_max
+        FROM ranked t  -- 077
+        WINDOW wp AS (PARTITION BY t.company_id, t.period_start, t.period_end),
+               wm AS (PARTITION BY t.company_id, t.period_start, t.period_end, t.metric)
+    ),
+    -- 064: two revenue tags of a period 1,000 or 1,000,000 times apart (within 0.5%) are one figure
+    -- in two scales. The larger is the slip when it is over 100 times every other money figure of
+    -- the period, else the smaller is (also when the period has no other figure). A slip is no
+    -- evidence for revenue's rules below and sorts after every other tag.
+    slips AS (
+        SELECT s.*,
+               CASE WHEN s.metric = 'revenue' AND s.value > 0 THEN EXISTS (
+                   SELECT 1 FROM unnest(s.revenue_values) v
+                   WHERE ((s.value BETWEEN v * 995 AND v * 1005
+                           OR s.value BETWEEN v * 995000 AND v * 1005000)
+                          AND s.value > 100 * s.other_max)
+                      OR ((v BETWEEN s.value * 995 AND s.value * 1005
+                           OR v BETWEEN s.value * 995000 AND s.value * 1005000)
+                          AND (s.other_max IS NULL OR v <= 100 * s.other_max)))
+               ELSE false END AS slipped
+        FROM scales s
+    ),
+    weighed AS (  -- revenue's rules (039's and 064's headers) read the period's other tags
+        SELECT t.*,
+               -- 064: a slip counts for none of these
+               max(t.filed) FILTER (WHERE t.value >= 1000000 AND NOT t.slipped) OVER w AS large_filed,
+               max(t.filed) FILTER (WHERE t.value > 0 AND t.value < 1000000 AND NOT t.slipped) OVER w
+                   AS small_filed,
+               max(t.value) FILTER (WHERE NOT t.slipped AND t.tag IN (
+                   'RevenueFromContractWithCustomerExcludingAssessedTax',
+                   'RevenueFromContractWithCustomerIncludingAssessedTax')) OVER w AS contract_value,
+               -- 064: the gross line a net revenue figure is compared with
+               max(t.value) FILTER (WHERE NOT t.slipped AND t.tag IN ('Revenues',
+                   'RevenueFromContractWithCustomerExcludingAssessedTax',
+                   'RevenueFromContractWithCustomerIncludingAssessedTax')) OVER w AS gross_value,
+               -- 080: the period's industry totals (the first and last of their tags) and the
+               -- largest of its other revenue values; positive, neither a slip
+               min(t.tag) FILTER (WHERE t.fallback AND t.value > 0) OVER w AS fallback_tag,
+               max(t.tag) FILTER (WHERE t.fallback AND t.value > 0) OVER w AS fallback_tag_last,
+               max(t.value) FILTER (WHERE t.fallback AND t.value > 0 AND NOT t.slipped) OVER w
+                   AS fallback_value,
+               max(t.value) FILTER (WHERE t.metric = 'revenue' AND NOT t.fallback AND t.value > 0
+                                      AND NOT t.slipped) OVER w AS trusted_value
+        FROM slips t  -- 064
+        WINDOW w AS (PARTITION BY t.company_id, t.metric, t.period_start, t.period_end)
+    ),
+    -- 080: an industry total the company's own filings give as a part: under 80% of another
+    -- revenue tag's value for the same period, in any filing (Ultragenyx's product sales beside
+    -- its total, Tiptree's real estate line beside an insurer's revenues). Never read there; nor
+    -- where silver.industry_total_exclusions says so (sales before excise taxes, a predecessor).
+    fallback_parts AS MATERIALIZED (
+        SELECT x.company_id, x.tag
+        FROM weighed x
+        WHERE x.fallback AND x.value < 0.8 * x.trusted_value
+        UNION
+        SELECT e.company_id, e.tag
+        FROM silver.industry_total_exclusions e
+        WHERE e.company_id = ANY(p_company_ids)
+    ),
+    judged AS (
+        SELECT x.*,
+               -- 080: the period's one industry total, at a company that never gives it as a part
+               -- (two of them in one period are parts of a total no tag gives: neither is read)
+               CASE WHEN x.fallback_tag IS NULL OR x.fallback_tag <> x.fallback_tag_last THEN false
+                    ELSE NOT EXISTS (SELECT 1 FROM fallback_parts p
+                                     WHERE p.company_id = x.company_id
+                                       AND p.tag = x.fallback_tag) END AS fallback_readable
+        FROM weighed x
+    )
+    SELECT DISTINCT ON (x.company_id, x.metric, x.period_start, x.period_end)
+           x.company_id, x.metric, x.tag, x.taxonomy, x.unit, x.period_start, x.period_end,
+           x.period_type, x.value, x.accession_no, x.form, x.filed, x.ingested_at, x.cik, x.priority,
+           x.additive, x.basis_value, x.basis_accession  -- 172
+    FROM judged x  -- 080
+    WHERE NOT (x.fallback AND (x.value <= 0 OR NOT x.fallback_readable))  -- 080
+    ORDER BY x.company_id, x.metric, x.period_start, x.period_end,
+             x.slipped,  -- 064: a scale slip after every other tag
+             (x.metric = 'revenue' AND x.period_start IS NOT NULL
+              AND ((x.value = 0 AND (x.large_filed >= x.filed OR x.small_filed > x.filed))
+                   OR (x.tag = 'Revenues' AND x.value > 0 AND x.value < 0.2 * x.contract_value)
+                   -- 064: net revenue under 20% of the gross line is a part too (Rectitude 0.2%)
+                   OR (x.tag = 'RevenuesNetOfInterestExpense' AND x.value > 0
+                       AND x.value < 0.2 * x.gross_value)
+                   -- 080: any other revenue tag under 20% of the period's industry total is a part
+                   -- (Conagra's Revenues of $1.6-1.7B beside $13B of net sales, FY2012-2016)
+                   OR (NOT x.fallback AND x.fallback_readable AND x.value > 0
+                       AND x.value < 0.2 * x.fallback_value)))
+                 IS TRUE,
+             x.rank, x.filed DESC, x.accession_no DESC, x.cik  -- 077: rank, not priority
+$$;
+
+COMMIT;
