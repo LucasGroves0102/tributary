@@ -114,8 +114,10 @@ def test_every_load_records_its_run_even_when_nothing_changed(conn, inputs):
     load(conn, snap, DAY2)  # the same snapshot: no company changes
     rows = conn.execute("SELECT companies, tracked, tickers_opened, companies_relinked"
                         " FROM ops.company_loads ORDER BY id").fetchall()
-    assert rows[0] == (first["companies"], first["tracked"], first["tickers_opened"], 0)
-    assert len(rows) == 2 and rows[1][2] == 0
+    # the first load into an empty silver links every CIK; the second changes nothing
+    assert rows[0] == (first["companies"], first["tracked"], first["tickers_opened"],
+                       first["companies_relinked"])
+    assert len(rows) == 2 and rows[1][2:] == (0, 0)
     assert conn.execute("SELECT cronjob, stale FROM ops.pipeline_outputs"
                         " WHERE output = 'company identity'").fetchone() == ("companies", False)
 
