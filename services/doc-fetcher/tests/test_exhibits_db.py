@@ -104,9 +104,9 @@ def test_queue_parse_republishes_a_published_target_and_leaves_a_pending_one(con
         (TGT_8K, TARGET, TARGET, TGT_OFFICER, TARGET, TARGET))
     queue_parse(conn, TGT_8K)
     queue_parse(conn, TGT_OFFICER)
-    rows = dict(conn.execute(
-        "SELECT accession_no, (status, published_at IS NULL) FROM ops.doc_crawl_targets"
-        " WHERE accession_no IN (%s, %s)", (TGT_8K, TGT_OFFICER)).fetchall())
+    rows = {r[0]: r[1:] for r in conn.execute(
+        "SELECT accession_no, status, published_at IS NULL FROM ops.doc_crawl_targets"
+        " WHERE accession_no IN (%s, %s)", (TGT_8K, TGT_OFFICER))}
     assert rows == {TGT_8K: ("done", True), TGT_OFFICER: ("pending", True)}
 
 

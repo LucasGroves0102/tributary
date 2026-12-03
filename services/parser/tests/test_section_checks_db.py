@@ -220,11 +220,13 @@ def test_the_public_page_and_ops_read_counts_only(conn):
     rows = {r[0]: r[1:] for r in conn.execute("SELECT * FROM ops.public_parser_quality()")}
     assert rows["invalid_key"] == ("error", 1, 2, rows["invalid_key"][3])
     assert rows["no_sections"][1] == 1 and rows["empty_section"][1] == 0
+    assert rows["exhibit_unread"] == ("error", 0, 2, rows["exhibit_unread"][3])  # 182
     for table in ("ops.section_findings", "ops.section_checks"):
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(f"SELECT 1 FROM {table} LIMIT 1")
     conn.execute("RESET ROLE")
     conn.execute("SET LOCAL ROLE ops_reader")
-    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (5,)
+    # one row per check: 182 added exhibit_unread to the five
+    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (6,)
     with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
         conn.execute("SELECT 1 FROM ops.section_findings LIMIT 1")
