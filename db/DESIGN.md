@@ -1512,3 +1512,26 @@ about 1,100 such comparisons. Telling them apart needs the reader's label rules.
 Check version 178; the `check_financials` catch-up is paused with gold and known, so the owner's one
 unpause re-checks every company (167's re-check ran about 0.5 s a company; findings are replaced).
 No backout, as for 074 and 167: 074's body and version 167 undo it.
+
+### 179_interest_revenue_tag.sql
+
+Net interest income is a bank's headline, and gold mapped one tag for it, `InterestIncomeExpenseNet`
+(048), which is also half of 038's bank revenue sum with `NoninterestIncome`. Since mid-2024 some
+filers tag the line `InterestRevenueExpenseNet`: Arrow Financial and ACNB from Q3 2024, AmeriServ for
+2026's quarters. Arrow's net interest income, revenue and efficiency ratio stopped at 2024-06-30
+though every 10-Q since prints them; ACNB's revenue fell back to its `Revenues` tag, interest income
+plus noninterest income (Q3 2026: 53,983 thousand where the bank statement's "Net revenue" row means
+43,807), a break in its series at Q3 2024; AmeriServ's to its fee income.
+
+The new name maps after the old one: net interest income priority 2, a sum part (`gold_line` false)
+and the sum at priority 1.6, after 038's 1.5. Where filings give both names for a period they are
+the same figure at Arrow, ACNB, PNC, Popular, Regions, Wintrust, Pathward and others, and differ at a
+few non-banks and three banks (Bally's, Chicago Atlantic, Park National, RBB, Heritage): there the
+old name keeps first place, so no figure the old name gives moves.
+
+Measured on the stored companyfacts of the 101 companies whose stored documents print the tag:
+988 quarter and 321 year periods of net interest income at 74 companies (71 not banks: their net
+interest line, as gold already reads under the old name at 480 non-banks), bank revenue added for 9
+periods at Arrow and changed for 9 at ACNB and 5 at AmeriServ. Rules 179; the gold and known
+catch-ups stay paused, one rebuild with 172, 176 and 177 (172's budget). No function the backouts
+guard changes: the undo (header) deletes the tag's rows and silver facts, then the rebuild.
