@@ -1489,3 +1489,26 @@ Batches of 7-10 companies ran both bodies in 1-20 s. Rules version 177; the gold
 catch-ups stay paused: the owner's one unpause rebuilds 172's, 176's and 177's rules together,
 within 172's budget.
 Backout: `db/backout/picks_177.sql`.
+
+### 178_statement_spans.sql
+
+`ops.statement_comparisons` (074) compares gold's figure with the filing's statement lines, the
+titled tables' first when the filing has any. The reader keeps each table's shortest duration
+(statements.py rule 3), but a table that prints only the year to date keeps that: a 10-Q's cash flow
+statement starts from net income for six or nine months. Where that table is titled and the income
+statement isn't, the check put gold's quarter against the year to date: Gentherm's Q3 net loss of
+2,590,000, printed in its income statement, against 6,048,000 for nine months, as `differs`; Apogee,
+Tilray and United Parks the same against six months. A 10-Q's lines are now compared only at the
+shortest duration of 3 months or more the filing states for the line, or none stated (AI Financial's
+six months read as "1 month" stay out). On hermes 702 `differs` at 234 companies agree, 40 have
+nothing to compare with and 67 unclear comparisons agree; none turns to `differs`; companies with any
+statement finding go from 738 to 571, and the confidence mark reads them.
+
+Left as found: a titled statement giving net income before noncontrolling interests where gold's is
+the company's share (Century Casinos, WW International), and a missed title (Royal Caribbean's
+income statement untitled, a note titled): gold's figure is printed in those filings' statements,
+about 1,100 such comparisons. Telling them apart needs the reader's label rules.
+
+Check version 178; the `check_financials` catch-up is paused with gold and known, so the owner's one
+unpause re-checks every company (167's re-check ran about 0.5 s a company; findings are replaced).
+No backout, as for 074 and 167: 074's body and version 167 undo it.

@@ -205,7 +205,9 @@ For each 10-K and 10-Q it indexes, section-index reads the filing's own statemen
 assets and total liabilities and equity as printed in the current period's column, times the table's
 scale words, every candidate kept (`silver.statement_lines`, one `silver.statement_reads` row per
 filing, lines or none). `ops.check_financials` compares them with gold (`statement_mismatch`, a
-warning) and the company's confidence mark counts them; a read makes the company's check due, so
+warning; a 10-Q's quarter only with the shortest duration the filing states for the line, since
+migration 178: a cash flow statement prints only the year to date) and the company's confidence
+mark counts them; a read makes the company's check due, so
 the facts-fetcher catch-up compares within the hour. Measured: the reader agrees with the filing's
 own XBRL on 97-100% of the lines it finds in 97 recent 10-Ks; on hermes' first 300 parsed
 10-K/10-Qs, 4 findings in 367 comparisons (two gold's side, two the reader's: migration 074's

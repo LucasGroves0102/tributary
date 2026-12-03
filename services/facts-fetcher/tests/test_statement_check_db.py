@@ -1,7 +1,8 @@
-"""Migration 074: the statement reconciliation (ops.check_financials' statement_mismatch, over
-ops.statement_comparisons) and the confidence mark (gold.company_confidence), on conftest's five
-real companies. Statement lines are written as parser-index writes them (silver.statement_reads /
-statement_lines); NVIDIA's FY2026 10-K prints revenue 215,938 and total assets 206,803 (millions).
+"""Migrations 074 and 178: the statement reconciliation (ops.check_financials' statement_mismatch,
+over ops.statement_comparisons) and the confidence mark (gold.company_confidence), on conftest's
+five real companies. Statement lines are written as parser-index writes them
+(silver.statement_reads / statement_lines); NVIDIA's FY2026 10-K prints revenue 215,938 and total
+assets 206,803 (millions).
 
 Skipped unless TEST_DATABASE_URL is set; every test is rolled back."""
 
@@ -21,17 +22,18 @@ M = 1_000_000
 
 def lines(conn, accession=TEN_K, rows=(), form="10-K", period=date(2026, 1, 25),
           filed=date(2026, 2, 25), cik=NVDA):
-    """A filing read: (line, printed value, scale, titled, section, row) per candidate."""
+    """A filing read: (line, printed value, scale, titled, section, row[, months]) per candidate
+    (months 12 unless given)."""
     conn.execute("INSERT INTO silver.statement_reads (accession_no, cik, form, period, filed,"
                  " reader, lines) VALUES (%s, %s, %s, %s, %s, 'statements-1', %s)",
                  (accession, cik, form, period, filed, len(rows)))
-    for n, (line, printed, scale, titled, section, row) in enumerate(rows):
+    for n, (line, printed, scale, titled, section, row, *months) in enumerate(rows):
         conn.execute(
             "INSERT INTO silver.statement_lines (accession_no, line, n, label, value, scale,"
             " period_end, months, section_key, table_no, row_no, titled, loss_label)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, 12, %s, 1, %s, %s, false)",
-            (accession, line, n, line, printed * (scale or 1), scale, period, section, row,
-             titled))
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s, false)",
+            (accession, line, n, line, printed * (scale or 1), scale, period,
+             months[0] if months else 12, section, row, titled))
 
 
 def recheck(conn, company=NVDA):
@@ -110,6 +112,27 @@ def test_a_print_without_scale_words_agrees_at_any_scale_and_never_finds(loaded)
     assert findings(loaded) == []
     assert counts(loaded)[:2] == (1, 1)
 
+
+
+# NVIDIA's Q3 FY2026 10-Q: net income 31,910M for the quarter, 77,107M for nine months
+Q3 = dict(accession="0001045810-25-000230", form="10-Q", period=date(2025, 10, 26),
+          filed=date(2025, 11, 19))
+
+
+def test_a_quarter_is_never_compared_with_the_year_to_date(loaded):
+    """178: the cash flow statement's titled nine months is not the quarter the income statement
+    prints (Gentherm's Q3 10-Q read as differing, 2,590,000 against 6,048,000)."""
+    lines(loaded, **Q3, rows=[("net_income", 77107, M, True, "I-1", 30, 9),
+                              ("net_income", 31910, M, False, "I-1", 12, 3)])
+    recheck(loaded)
+    assert findings(loaded) == []
+
+
+def test_a_quarter_that_differs_from_the_quarter_printed_is_still_a_finding(loaded):
+    lines(loaded, **Q3, rows=[("net_income", 77107, M, True, "I-1", 30, 9),
+                              ("net_income", 30000, M, True, "I-1", 12, 3)])
+    recheck(loaded)
+    assert [f[2] for f in findings(loaded)] == ["differs"]
 
 def test_a_new_read_makes_the_check_due(loaded):
     due = "SELECT count(*) FROM ops.company_backlog('check_financials') WHERE company_id = %s"

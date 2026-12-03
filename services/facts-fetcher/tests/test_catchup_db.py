@@ -19,10 +19,11 @@ FOREVER = float("inf")
 
 @pytest.fixture(autouse=True)
 def unpaused(conn):
-    """172, 176 and 177 ship the gold and known kinds paused (a rebuild of every company waits for
-    the owner's OK of its budget): these tests run the catch-up as it runs once the owner unpauses
-    them."""
-    conn.execute("UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known')")
+    """172, 176 and 177 ship the gold and known kinds paused, and 178 check_financials (a rebuild
+    and a re-check of every company wait for the owner's OK of their budget): these tests run the
+    catch-up as it runs once the owner unpauses them."""
+    conn.execute("UPDATE ops.catchup SET paused = false"
+                 " WHERE kind IN ('gold', 'known', 'check_financials')")
 
 
 def bump(conn, function: str, version: int) -> None:
@@ -53,7 +54,7 @@ def refreshed(conn) -> list[tuple]:
 def test_every_refresh_stamps_its_companies(loaded):
     assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 177)
     assert {c: v[0] for c, v in stamps(loaded, "check_financials").items()} == \
-        dict.fromkeys(ALL, 167)
+        dict.fromkeys(ALL, 178)
 
 
 def test_first_deploy_counts_every_company_current(loaded):
