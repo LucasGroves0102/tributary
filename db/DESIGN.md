@@ -1931,3 +1931,19 @@ some counts at their scale once rebuilt; by the same filing's shares outstanding
 Check version 195 (gold's rules unchanged: no rebuild); the check catch-up stays paused for the
 owner's one re-check. No backout (a check): 194's body and version undo it. Test:
 `tests/golden/test_check_rules.py` (BridgeBio Oncology's payload).
+
+### 196_series_gap.sql
+
+`series_gap` says why a quarter is blank ("No quarterly revenue is reported or derivable from ...;
+TTM, growth and charts that need it are left blank rather than guessed"), but it fired only after
+four contiguous quarters (014), and 041's repeated form only for the same quarter missing three or
+more years. A hole after two or three quarters went unexplained: Geron's 10-Ks tag the year's
+revenue only by product and royalty, so it has no fourth quarter of 2024 or 2025, and the 2025 hole
+follows a first quarter that followed the 2024 one; Enviri's new registrant has no Q4 2025, its first
+10-Qs giving 2025's quarters as comparatives. On hermes (2026-12-03): 12,743 such holes at 3,615
+companies (5,667 of one quarter; 808 of revenue, 172 since 2025-07); 20,046 findings are stored.
+
+The rule now also fires where the quarter before the hole followed its own predecessor (two
+contiguous quarters before it), except a hole repeated_gap reports once. Same detail and tier
+(info, coverage): no confidence or error count moves. Check version 196, no rebuild; no backout
+(195's body and version undo it). Test: `tests/golden/test_check_rules.py` (Geron's payload).

@@ -72,7 +72,7 @@ the rebuild its row names once, after the last file:
 26. `interest_expense_043.sql`
 27. `gold_rules_038_041.sql`
 
-The checks since 072 (`ops.check_financials`, last 195's; 074's `ops.check_segments`) and 073's
+The checks since 072 (`ops.check_financials`, last 196's; 074's `ops.check_segments`) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
 `currency_readings_057.sql` puts back 050's `ops.check_financials` as before, and the older bodies
 named in each migration's header (with their versions) undo them by hand.

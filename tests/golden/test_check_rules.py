@@ -1,7 +1,7 @@
-"""Migration 191's three check rules and 195's on real payloads: the companies' companyfacts as
-stored in bronze on hermes (2026-12-03), trimmed by trim_facts.py's rule (fixtures/checks/),
-through bronze -> silver -> gold with their real SICs, once for the module; gold's refresh runs the
-checks.
+"""Migration 191's three check rules, 195's and 196's on real payloads: the companies'
+companyfacts as stored in bronze on hermes (2026-12-03), trimmed by trim_facts.py's rule
+(fixtures/checks/), through bronze -> silver -> gold with their real SICs, once for the module;
+gold's refresh runs the checks.
 
 - DarioHealth's Q3 2026 10-Q (0001104659-26-125567) tags its loss per share as 0.73 beside a net
   loss of 8,849,000 on 12,060,332 shares: impossible_value, rule 'sign', an error. Gold keeps EPS
@@ -15,6 +15,9 @@ checks.
   net loss of 56,454 thousand and 80,054 thousand shares; its Q1 10-Q prints 526.11 and tags the
   count in thousands without its scale: impossible_value, rule 'scale' (195), an error, by the
   weighted count in Q2 and by the shares outstanding its own filing gives in Q1.
+- Geron's 10-Ks tag the year's revenue only by product and royalty, so gold has no fourth quarter
+  of 2024 or 2025; each hole follows two or three contiguous quarters (the payload starts in 2024):
+  series_gap (196), info, where it needed four.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -31,12 +34,13 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 
 HERE = Path(__file__).parent / "fixtures" / "checks"
 DARIO, DLR, JEFFERSON = "0001533998", "0001297996", "0002046042"
-BBOT = "0001869105"
+BBOT, GERON = "0001869105", "0000886744"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (DARIO, "DarioHealth Corp.", "3841", "1231"),
     (DLR, "DIGITAL REALTY TRUST, INC.", "6798", "1231"),
     (JEFFERSON, "Jefferson Capital, Inc. / DE", "6153", "1231"),
     (BBOT, "BridgeBio Oncology Therapeutics, Inc.", "2834", "1231"),
+    (GERON, "GERON CORP", "2834", "1231"),
 ]
 
 
@@ -103,3 +107,12 @@ def test_eps_a_thousand_times_net_income_over_the_shares_is_an_error(gold):
     # Q3 2026's 0.43 on a 34,176,000 loss and 80,184,540 shares is right
     q3 = findings(gold, BBOT, "impossible_value", "2026-09-30")
     assert "eps_basic" not in q3 and "eps_diluted" not in q3
+
+
+def test_a_quarter_missing_after_two_contiguous_ones_is_a_series_gap(gold):
+    for end, start, to in (("2026-03-31", "2025-10-01", "2025-12-31"),
+                           ("2025-03-31", "2024-10-01", "2024-12-31")):
+        found = findings(gold, GERON, "series_gap", end)
+        assert found["revenue"] == ("info", {"missing_from": start, "missing_to": to}), end
+    # the quarters either side of a hole are no gap
+    assert "revenue" not in findings(gold, GERON, "series_gap", "2025-09-30")
