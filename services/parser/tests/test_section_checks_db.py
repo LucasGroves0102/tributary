@@ -284,8 +284,8 @@ def test_the_public_page_and_ops_read_counts_only(conn):
     conn.execute("RESET ROLE")
     conn.execute("SET LOCAL ROLE ops_reader")
     # one row per check: 182 added exhibit_unread to the five, 199 missing_listed_item and
-    # text_between
-    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (8,)
+    # text_between, 210 figures_outside, 211 cover_only
+    assert conn.execute("SELECT count(*) FROM ops.parser_quality_summary").fetchone() == (10,)
     with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
         conn.execute("SELECT 1 FROM ops.section_findings LIMIT 1")
 

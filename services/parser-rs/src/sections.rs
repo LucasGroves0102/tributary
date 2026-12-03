@@ -150,8 +150,7 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
     if form.starts_with("10-K") {
         headings = without_statements_item_1(headings); // rule 17
     }
-    if (form.starts_with("10-K") || form.starts_with("10-Q"))
-        && contents_end(&headings, form) == 0
+    if (form.starts_with("10-K") || form.starts_with("10-Q")) && contents_end(&headings, form) == 0
     {
         let items = part_line_items(text, &headings); // rule 21
         if !items.is_empty() {

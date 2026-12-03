@@ -726,7 +726,8 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         key=["error", "warning", "kept_out", "coverage", "info"].index)
     assert ("mistagged_fact", "info", "kept_out") in quality
     assert ("series_gap", "info", "coverage") in quality
-    assert len(as_query_api(conn, "SELECT * FROM ops.public_parser_quality()")) == 8  # 182, 199
+    # 182, 199, 210, 211
+    assert len(as_query_api(conn, "SELECT * FROM ops.public_parser_quality()")) == 10
 
     body = client(conn).get("/v1/status/data").json()  # no token
     assert body["ingest"]["filings"] == 2 and body["ingest"]["live_pct"] == 50.0
