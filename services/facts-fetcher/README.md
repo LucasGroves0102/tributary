@@ -63,8 +63,8 @@ that raises is retried a company at a time; one that still raises is recorded
 `ops.catchup_status` (a new version's backlog is recorded when its first run starts). A full gold
 catch-up of hermes' ~8,100 companies took 3.6 s a company at 165's rules (8 hours) and about
 1.1-1.4x that at 172's; the checks are done within the first run. A kind with `paused` set in
-`ops.catchup` rebuilds nothing: 172 shipped `gold` and `known` paused, 176, 177 and 179 pause
-them again, and 178 and 181 pause `check_financials` (one rebuild for the four gold rules, about 9-11
+`ops.catchup` rebuilds nothing: 172 shipped `gold` and `known` paused, 176, 177, 179 and 184 pause
+them again, and 178 and 181 pause `check_financials` (one rebuild for the five gold rules, about 9-11
 hours and 4-5 days of history, and one re-check of every company, about 0.5 s each, wait for the
 owner:
 `UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known', 'check_financials');`). A

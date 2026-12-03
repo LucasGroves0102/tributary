@@ -1620,3 +1620,25 @@ for the silent filers' 29,543 at the bulk class, ~0.5-1.3 GB with sections), whi
 it reads in `ops.cover_checks` so it never reads one twice. The crawl plan is unchanged: nothing is
 re-planned. Undo: drop the table and the function.
 
+
+### 184_share_counts.sql
+
+`gold.best_facts` reads each tag's figure for a date from the latest filing to give it. A later
+filing's comparative column can give the count of a registrant or share class that didn't exist yet:
+Wave Life Sciences' Q3 2026 10-Q prints "197,213,583 and nil shares issued and outstanding at
+September 30, 2026 and December 31, 2025" for the common stock it has had since redomiciling, while
+its 2025 10-K and two 10-Qs gave 187,660,263 ordinary shares at 2025-12-31. Gold served 0 shares
+outstanding (every per-share and market figure at that date with it). The same at Cigna (2016 and
+2017, the holding company formed for the Express Scripts merger), Sirius XM (2023), Loar, Ardent
+Health, Marcus & Millichap and Chefs' Warehouse before their IPOs: 49 gold quarters at 46 companies.
+The gate can't see it: the filing prints "nil" and the fact agrees with its line.
+
+184 leaves out a `shares_outstanding` version of 0 where another version of the same tag, unit and
+date (not a merger statement's, 177) is a count, so the latest filing to give a count is read. Run
+inline on hermes beside 177's body (read-only), the 46 companies and a 30-company sample change in
+those 49 rows alone, each a 0 that becomes a count: 33 within half and twice the next served count,
+12 a count from before a merger or IPO (Virgin Galactic's 2018), 4 off from it by a
+later split or scale. A 0 no other filing contradicts stays (409 rows: shells, SPACs before their
+offering, trusts). As of a day, only what was filed by then: a zero filed before any count is read
+until a count is filed. Rules version 184; the gold and known catch-ups stay paused (one rebuild
+with 172, 176, 177 and 179; nothing measurable added). Backout: `share_counts_184.sql`.

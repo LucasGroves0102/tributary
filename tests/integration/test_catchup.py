@@ -41,20 +41,21 @@ def test_versions_live_with_their_rules():
         # profit (every company rebuilt), 165 a results release's figures (scoped: the companies
         # whose releases are read), 172 fiscal Q4 and the year on the year's basis, 176 share
         # counts' scale and EPS growth, 177 merger statements and sub-lines, 179 net interest
-        # income's 2024 tag (every company, paused below); 095 the parser-output
+        # income's 2024 tag, 184 a nil share count beside a count (every company, paused
+        # below); 095 the parser-output
         # checks' keys for 20-F, 40-F and 6-K (every
         # document re-checked); 167 the printed_mismatch finding, 178 the statement check's
         # spans, 181 annual_sum's served quarters (every company re-checked)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (179, 181, 72, 95)
+                         ).fetchone() == (184, 181, 72, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),
             ("known", 0)]  # 086: no company has a history at the deploy
         # 071 ships the parser kind paused (the owner's call), and 166 pauses it again (version
-        # 9's re-parse waits for the owner's OK of its budget); 172, 176, 177 and 179 pause gold
-        # and known, 178 and 181 check_financials (every company's rebuild, history replay and
+        # 9's re-parse waits for the owner's OK of its budget); 172, 176, 177, 179 and 184 pause
+        # gold and known, 178 and 181 check_financials (every company's rebuild, history replay and
         # re-check wait for the same OK); every other kind running
         assert c.execute("SELECT kind FROM ops.catchup WHERE paused ORDER BY 1").fetchall() == [
             ("check_financials",), ("gold",), ("known",), ("parser",)]

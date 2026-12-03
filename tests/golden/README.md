@@ -142,7 +142,9 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    own 10-Qs over their merger statements, McDonald's D&A, Hooker's cost of revenue and Johnson &
    Johnson's cash over a sub-line or a zero tagged as the whole);
    [`test_interest_tag.py`](test_interest_tag.py) for 179 (`fixtures/interest/`: Arrow Financial's
-   and ACNB's net interest income and revenue under the 2024 tag, the old name still first).
+   and ACNB's net interest income and revenue under the 2024 tag, the old name still first);
+   [`test_share_counts.py`](test_share_counts.py) for 184 (`fixtures/counts/`: Wave Life Sciences'
+   count over its Q3 2026 10-Q's "nil", a SPAC's zero that stands).
 
 ## Reference set
 
