@@ -294,7 +294,10 @@ How it runs (module docstrings hold the exact rules):
   `content_sha256` and extractor version, in (CIK, accession) order. Batches of
   `SEGMENTS_BATCH` (25) commit the extracts with their silver rows, gold rows and quality
   check; a run stops after `SEGMENTS_LIMIT` (2000) documents; `SEGMENTS_ROUNDS` /
-  `SEGMENTS_PAUSE_SECONDS` run several per process. One document is in memory at a time.
+  `SEGMENTS_PAUSE_SECONDS` run several per process. One document is in memory at a time. A
+  completed run then builds the companies with segment facts but no gold rows, unless built
+  (`ops.company_builds` `check_segments`) since their latest fact: facts for years only make no
+  gold rows, and 76 such companies were rebuilt every run until 2026-12-03.
 - **Labels** (`labels.py`): curated `data/member_labels.csv` first (standard members,
   `aapl:WearablesHomeandAccessoriesMember`), then `country:`/`stpr:` codes, then the local name
   without `Member` and a trailing `Segment`, CamelCase split with acronyms kept

@@ -161,6 +161,19 @@ def test_annual_only_filings_give_no_quarters(conn):
             "Services"} == {r[0] for r in labels}
 
 
+
+def test_a_company_whose_facts_make_no_gold_rows_is_built_once(conn):
+    """Apple's 10-K gives its segments for years only: no gold segment rows. Each run used to
+    rebuild it (76 such companies on hermes every hour); once built since its latest fact, it waits
+    for a newer one."""
+    segments.run(conn)
+    assert conn.execute("SELECT count(*) FROM gold.segment_financials WHERE company_id = %s",
+                        (AAPL,)).fetchone() == (0,)
+    assert AAPL not in segments.pending_companies(conn)
+    conn.execute("UPDATE silver.segment_facts SET ingested_at = clock_timestamp()"
+                 " + interval '1 minute' WHERE cik = %s", (AAPL,))
+    assert AAPL in segments.pending_companies(conn)
+
 def test_renamed_members_are_merged(conn):
     tag = "us-gaap:Revenues"
     q1_24, q1_25 = ("2024-01-01", "2024-03-31"), ("2025-01-01", "2025-03-31")

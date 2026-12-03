@@ -201,15 +201,21 @@ def refresh_gold(conn: psycopg.Connection, companies: Sequence[str]) -> int:
 
 
 def pending_companies(conn: psycopg.Connection) -> list[str]:
-    """Companies with silver segment facts but no gold segment rows."""
+    """Companies with silver segment facts but no gold segment rows, and none built since their
+    latest fact: a company whose segment facts make no gold rows (annual figures only: 76 on hermes,
+    2026-12-03) was rebuilt on every run. gold.refresh_segments stamps `check_segments`."""
     return [r[0] for r in conn.execute(
         """
-        SELECT DISTINCT k.company_id
+        SELECT k.company_id
         FROM silver.segment_facts f
         JOIN silver.company_ciks k ON k.cik = f.cik
         WHERE f.axis <> 'total'
           AND NOT EXISTS (SELECT 1 FROM gold.segment_financials g
                           WHERE g.company_id = k.company_id)
+        GROUP BY k.company_id
+        HAVING max(f.ingested_at) > coalesce(
+            (SELECT b.built_at FROM ops.company_builds b
+             WHERE b.kind = 'check_segments' AND b.company_id = k.company_id), '-infinity')
         ORDER BY 1
         """)]
 
