@@ -4,7 +4,7 @@ rolled back."""
 
 import os
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -609,6 +609,24 @@ def test_feed_status_runs_as_query_api_without_bronze_access(conn):
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         with conn.transaction():
             as_query_api(conn, "SELECT 1 FROM bronze.filings LIMIT 1")
+
+
+def test_feed_status_reads_the_live_paths_only(conn):
+    """189: the nightly republish from the daily index (here a CORRESP released years after it was
+    filed, ingested after the feed's newest) moved "newest filing listed" to 2 am every night."""
+    conn.execute("DELETE FROM bronze.filings")
+    conn.execute(
+        "INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at, payload,"
+        " kafka_partition, kafka_offset, ingested_at) VALUES"
+        " ('9100000001-26-000001', %s, '8-K', '2026-12-02T21:57:38Z', '{\"source\": \"feed\"}',"
+        "  0, 0, '2026-12-02T21:58:50Z'),"
+        " ('9100000002-26-000001', %s, '4', '2026-12-01T23:24:43Z',"
+        "  '{\"source\": \"recheck\"}', 0, 1, '2026-12-02T11:07:00Z'),"
+        " ('9100000003-21-000001', %s, 'CORRESP', '2021-06-01T04:00:00Z',"
+        "  '{\"source\": \"daily-index\"}', 0, 2, '2026-12-03T07:00:19Z')", (C, C, C))
+    rows = as_query_api(conn, "SELECT last_accepted_at, last_ingested_at FROM ops.feed_status()")
+    utc = datetime.fromisoformat
+    assert rows == [(utc("2026-12-02T21:57:38+00:00"), utc("2026-12-02T21:58:50+00:00"))]
 
 
 def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):

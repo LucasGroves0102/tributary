@@ -1714,3 +1714,12 @@ for its 22 rows: it ranked every company's latest 10-K/10-Q fact and grouped eve
 companies' CIKs: 0.3 s, the same rows (all columns but `behind_seconds`, which reads `now()`,
 compared both ways with EXCEPT ALL). Same columns; catalog only.
 
+### 189_feed_status_live.sql
+
+026's `ops.feed_status()` gave the newest acceptance and ingest over every bronze row. The nightly
+completeness check republishes from EDGAR's daily index around 2 am New York, mostly filings EDGAR
+released days or years after filing (CORRESP, UPLOAD), so every night the newest ingest moved to
+2 am (2026-12-03: a daily-index row at 07:00 UTC, the feed's newest at 02:58) and the uptime
+check's off-hours limit measured that job rather than the poller. Both timestamps now come from
+the live paths' rows (feed, recheck; no source is a feed row). Same signature and grants; 25 ms.
+

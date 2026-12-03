@@ -37,7 +37,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | Route | Needs | Returns |
 |---|---|---|
 | `GET /health` | | `{"status": "ok"}` |
-| `GET /v1/status` | | `last_accepted_at` and `last_ingested_at` for outside uptime checks (`ops.feed_status()`, migration 026); no filing or company |
+| `GET /v1/status` | | `last_accepted_at` and `last_ingested_at` of the newest filing the live paths (feed, hourly recheck) stored, for outside uptime checks (`ops.feed_status()`, migrations 026, 189: the nightly daily-index republish doesn't count); no filing or company |
 | `GET /v1/status/data` | | the public status page: aggregate counts and timestamps only, cached 60 s ([Status page](#status-page)) |
 | `GET /v1/demo/users` | `DEMO_USERS` set | demo accounts (404 when disabled) |
 | `POST /v1/demo/token` | `DEMO_USERS` set | an 8-hour token for a demo account (never a sandbox, GitHub or password user) |
