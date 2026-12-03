@@ -27,7 +27,11 @@ no gold rows (a CIK mapped after its facts were loaded). `--zip PATH` loads a lo
 stopping once the file is fully loaded. Last (an unchanged zip too) it refreshes the
 [extremes report](#extremes-report), the [coverage report](#coverage-report) and the trust numbers
 (`trust.py`, migration 168: `ops.refresh_trust`, the status page's figures linked to their printed
-line and agreeing; `python -m facts_fetcher.trust` refreshes now).
+line and agreeing; `python -m facts_fetcher.trust` refreshes now). The count takes about a minute
+(62 s on hermes, 2026-12-02: 6.8 million gold rows against 12.8 million printed lines). Until
+2026-12-02 it never ran: the query called `ops.refresh_trust()` in a WHERE clause, where Postgres
+calls a volatile function once per row scanned, so on the empty `ops.trust_runs` never, and the
+status page's trust stayed null; `tests/test_trust_db.py` runs it as the nightly job does.
 
 Bronze keeps, per distinct payload, only the facts of tags in `silver.metric_tags`
 (`payload`, what SQL reads) plus the full payload gzip-compressed (`raw_gzip`) for the latest

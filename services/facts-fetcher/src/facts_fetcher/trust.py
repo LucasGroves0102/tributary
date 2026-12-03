@@ -19,10 +19,18 @@ log = logging.getLogger("facts_fetcher.trust")
 
 
 def refresh(conn: psycopg.Connection) -> dict:
-    """Count and record one run in its own transaction; returns it."""
+    """Count and record one run in its own transaction; returns it.
+
+    ops.refresh_trust() is called on its own: in a WHERE clause (`WHERE run_at =
+    ops.refresh_trust()`, as until 2026-12-02) Postgres calls a volatile function once per row
+    scanned, so on the empty table it was never called and no run was ever recorded."""
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("SELECT * FROM ops.trust_runs WHERE run_at = ops.refresh_trust()")
-        return cur.fetchone() or {}
+        row = cur.execute("SELECT ops.refresh_trust() AS run_at").fetchone()
+        run = cur.execute("SELECT * FROM ops.trust_runs WHERE run_at = %s",
+                          (row["run_at"] if row else None,)).fetchone()
+        if run is None:
+            raise RuntimeError("ops.refresh_trust() recorded no ops.trust_runs row")
+        return run
 
 
 def refresh_quietly(conn: psycopg.Connection) -> None:
@@ -31,7 +39,7 @@ def refresh_quietly(conn: psycopg.Connection) -> None:
     started = time.monotonic()
     try:
         run = refresh(conn)
-    except psycopg.Error:
+    except (psycopg.Error, RuntimeError):
         if conn.broken:
             raise
         log.exception("trust numbers not refreshed; the next night tries again")
