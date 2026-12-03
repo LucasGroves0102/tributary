@@ -41,8 +41,15 @@ def test_every_checked_row_has_production_s_answer():
     assert all(cp.key(r) in statement for r in checked)
 
 
+# rows whose gold changes with a rule production hasn't rebuilt with yet: 198 reads American
+# Tower's common holders' share (2,529.5M), production its consolidated profit (2,628.5M) until
+# the owner's rebuild
+BEFORE_REBUILD = {("AMT", "net_income")}
+
+
 def test_today_s_rows_agree_with_production():
-    assert cp.disagreements(cp.rows(), PRODUCTION) == []
+    bad = cp.disagreements(cp.rows(), PRODUCTION)
+    assert {(r["ticker"], r["metric"]) for r in bad} == BEFORE_REBUILD
 
 
 def test_it_fires_on_the_rows_production_contradicted():
@@ -55,7 +62,7 @@ def test_it_fires_on_the_rows_production_contradicted():
             r["value"], r["check"] = STALE[(r["ticker"], r["metric"])]
         stale.append(r)
     bad = cp.disagreements(stale, PRODUCTION)
-    assert {(r["ticker"], r["metric"]) for r in bad} == set(STALE)
+    assert {(r["ticker"], r["metric"]) for r in bad} == set(STALE) | BEFORE_REBUILD
 
 
 def test_a_differs_row_that_production_now_matches_fires():

@@ -203,7 +203,11 @@ lines read in the stored 10-Ks' text), not the debt notes' current portions ($3,
 AbbVie's, Philip Morris', Duke's, Enbridge's and Home Depot's rows (`10k_figures.csv`) became their
 balance sheets' short-term lines together on 2026-12-03, read in the stored 10-Ks' tables (each
 row's `notes` cites them); StoneX's split-adjusted EPS became $5.89 over its two 3-for-2 splits
-since the 10-K (2.6178), which the split rule merged until then.
+since the 10-K (2.6178), which the split rule merged until then. American Tower's net income was its
+"NET INCOME" line (2,628.5M, `ProfitLoss`: its minority interests' share included), the one its 10-K
+tags with gold's best tag it carries; every other row reads the parent's share, and since 198 gold
+does for American Tower too: the row is now "NET INCOME ATTRIBUTABLE TO AMERICAN TOWER CORPORATION
+COMMON STOCKHOLDERS" (2,529.5M, the line its EPS divides).
 
 ### Against production
 
@@ -214,7 +218,9 @@ test's own lookup and tolerance, read-only, and lists every disagreement:
 `make reference-production PSQL="ssh tributary psql -d tributary -XAt"` (or `DATABASE_URL`). Run
 it after a gold rule change lands on hermes and monthly with the coverage sample.
 [`test_check_production.py`](test_check_production.py) replays production's answer of
-2026-12-03 (`fixtures/production/`): 0 disagreements today, the eight of origin/main's rows.
+2026-12-03 (`fixtures/production/`): one disagreement today, American Tower's net income, which
+production reads as before 198 until the owner's gold rebuild (`BEFORE_REBUILD`), and the eight of
+origin/main's rows.
 
 ### Exceptions (owner-visible)
 
