@@ -35,16 +35,18 @@
 -- unlinked, and the companies' figures start years later. rereg_found adds cause `predecessor`
 -- (pred): a registration that is no company here, whose revenue, net income, total assets or
 -- equity equal the figures of the company's own reports (10-K, 10-Q, 20-F, 40-F: an 8-K may carry
--- an acquired company's statements, 214) in its first three years of figures (75% of the periods
--- both give, at least four), that reported over 400 days before the company's first figures,
--- stopped within 400 days of the company's first report and has filed none for a year (a
--- subsidiary still reporting is no predecessor). Detail: its cik, predecessor_from and
--- predecessor_to, equal and shared. On hermes 18 listed companies: Texas Pacific Land, STERIS,
--- DXC (CSC), Viatris (Mylan), Alkermes, Antero Resources, Hillman, Waterstone Financial, Telesat,
--- Sibanye Stillwater and eight smaller; a company with an 8-K12 row keeps it. Linking each takes
--- a re_registrations.csv row with this evidence (the owner's call where there is no 8-K12: the
--- write-up has the rows). With both, 1,093 coverage rows (212: 1,132) become 1,148, and the
--- function reads in 67-70 s on hermes (212's 54 s).
+-- an acquired company's statements, 214), each read as one filed fact (not a derived fiscal Q4 or
+-- a bank's summed revenue), in its first three years of figures (75% of the periods both give, at
+-- least four), that reported over 400 days before the company's first figures, stopped within 400
+-- days of the company's first report and has filed none for a year (a subsidiary still reporting
+-- is no predecessor). Detail: its cik, predecessor_from and predecessor_to, equal and shared. On
+-- hermes 25 listed companies: Texas Pacific Land, STERIS, DXC (CSC), Viatris (Mylan), Alkermes,
+-- Antero Resources, Hillman, Telesat, Sibanye Stillwater, JBS N.V., seven savings banks'
+-- second-step conversions (Kearny, Capitol Federal, Waterstone, Lake Shore, Pathfinder, Ponce,
+-- Sound Financial) and eight smaller; a company with an 8-K12 row keeps it. Linking each takes a
+-- re_registrations.csv row with this evidence (the owner's call where there is no 8-K12: the
+-- write-up has the rows). With both, 1,093 coverage rows (212: 1,132) become 1,155, and the
+-- function reads in 63-73 s on hermes (212's 54 s).
 --
 -- Locks on hermes: one function (catalog only); the nightly coverage sweep writes the rows.
 -- Backout: db/backout/coverage_213.sql (212's body).
@@ -278,6 +280,9 @@ LANGUAGE sql STABLE AS $$
           -- the company's own reports' figures: an 8-K's may be an acquired company's statements
           -- (Kraft Foods Group's in Kraft Heinz's 8-K of 2015-08-10, 214), no predecessor's
           AND coalesce(q.form, '') ~ '^(10-K|10-Q|20-F|40-F)'
+          -- read as one filed fact: a derived fiscal Q4 or a bank's net interest plus noninterest
+          -- income equals no fact (Lake Shore Bancorp's second-step conversion)
+          AND q.value_source = 'reported' AND q.source_tag NOT LIKE '%+%'
     ),
     pred_silver AS MATERIALIZED (
         SELECT f.cik, f.metric, f.period_end, f.value

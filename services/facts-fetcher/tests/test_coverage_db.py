@@ -199,6 +199,23 @@ def test_a_predecessor_without_an_8k12_is_found_by_its_figures(listed):
     assert detail["equal"] == detail["shared"] >= 4
     assert detail["predecessor_from"] == str(flow - timedelta(days=800))
     assert detail["predecessor_to"] == str(began - timedelta(days=30))
+    # a bank's revenue is gold's sum of two tags and a fiscal Q4 is derived: neither is one filed
+    # fact, and the predecessor's facts for those days differ (Lake Shore Bancorp's second-step
+    # conversion); only figures read as one filed fact count
+    listed.execute("UPDATE gold.quarterly_financials SET source_tag ="
+                   " 'us-gaap:InterestIncomeExpenseNet+NoninterestIncome'"
+                   " WHERE company_id = %s AND metric = 'revenue'", (COST,))
+    derived = [r[0] for r in listed.execute(
+        "SELECT period_end FROM gold.quarterly_financials WHERE company_id = %s"
+        " AND metric = 'net_income' ORDER BY period_end LIMIT 3", (COST,))]
+    listed.execute("UPDATE gold.quarterly_financials SET value_source = 'derived'"
+                   " WHERE company_id = %s AND metric = 'net_income' AND period_end = ANY(%s)",
+                   (COST, derived))
+    listed.execute("UPDATE silver.financial_facts SET value = value + 1 WHERE cik = %s"
+                   " AND (metric = 'revenue' OR (metric = 'net_income' AND period_end = ANY(%s)))",
+                   (pred, derived))
+    cause, _, detail = found(listed)[(COST, "re_registration")]
+    assert cause == "predecessor" and detail["equal"] == detail["shared"] >= 4
     # still reporting: a parent's subsidiary, not a predecessor
     filing(listed, pred, "0009000008-26-000003", "10-Q", TODAY - timedelta(days=30))
     assert (COST, "re_registration") not in found(listed)

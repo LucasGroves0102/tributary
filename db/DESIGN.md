@@ -2459,19 +2459,22 @@ Alkermes Inc. became Alkermes plc in 2011; their earlier reports are in silver, 
 no company here, and the companies' figures start years later. Cause `predecessor` finds them by
 their figures, the evidence `re_registrations.csv` asks for: a registration that is no company
 here whose revenue, net income, total assets or equity equal the company's gold figures from its
-own reports (10-K, 10-Q, 20-F, 40-F) in its first three years (75% of the periods both give, at
-least four), that reported over 400 days
+own reports (10-K, 10-Q, 20-F, 40-F), each read as one filed fact (a derived fiscal Q4 or a bank's
+net interest plus noninterest income equals no fact), in its first three years (75% of the periods
+both give, at least four), that reported over 400 days
 before the company's first figures, stopped within 400 days of the company's own first report and
 has filed none for a year (a subsidiary still reporting, Northwest Natural Gas under its holding
 company, is no predecessor). Matching on equal values first and probing silver's (cik, metric,
-period_end) index for the shared periods keeps it to about 14 s on hermes. 18 listed companies:
+period_end) index for the shared periods keeps it to about 14 s on hermes. 25 listed companies:
 Texas Pacific Land, STERIS, DXC (CSC), Viatris (Mylan), Alkermes, Antero Resources, Hillman,
-Waterstone Financial, Telesat, Sibanye Stillwater and eight smaller; a company with an 8-K12 row
-keeps that. A first sweep without the stop rules matched 151 pairs, mostly parents and
+Telesat, Sibanye Stillwater, JBS N.V. (JBS S.A.'s 2025 reorganisation), seven savings banks'
+second-step conversions (Kearny, Capitol Federal, Waterstone, Lake Shore, Pathfinder, Ponce, Sound
+Financial: the mid-tier holding company files a Form 15 as the new one lists) and eight smaller; a
+company with an 8-K12 row keeps that. A first sweep without the stop rules matched 151 pairs, mostly parents and
 subsidiaries and SPAC trust balances that coincide. Gold's figures from an 8-K don't count: Kraft
 Heinz's 2013-2014 quarters are Kraft Foods Group's statements from its 8-K of 2015-08-10 (214), and
 read as figures they matched Kraft Foods Group, which is no predecessor (Heinz is). With both
-causes coverage holds 1,148 rows (212: 1,132) and the function reads in 67-70 s (212's 54 s).
+causes coverage holds 1,155 rows (212: 1,132) and the function reads in 63-73 s (212's 54 s).
 
 ContextLogic Holdings (OTC, so outside coverage) succeeded ContextLogic Inc. by 8-K12G3 on
 2025-08-07 with 26 of 30 shared facts equal: it is linked in `re_registrations.csv`. The no-8-K12
