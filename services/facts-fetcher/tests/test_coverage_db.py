@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 from facts_fetcher import coverage
 
@@ -156,6 +157,50 @@ def test_a_metric_missing_says_whose_gap(listed):
                    " WHERE company_id = %s", (COST,))
     assert found(listed)[(COST, "metric_missing")][:2] == ("partners_capital", "fixable")
 
+
+
+def report(conn, company_id, accession, concepts, lines):
+    """A latest 10-Q as stored and read: its document, the concepts it prints (parser v9's
+    printed facts) and the statement reader's lines."""
+    filed = TODAY - timedelta(days=20)
+    filing(conn, company_id, accession, "10-Q", filed)
+    conn.execute(
+        "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name, url,"
+        " content_gzip, content_sha256, size_bytes) VALUES (%s, %s, '10-Q', %s, 'q.htm', 'u',"
+        " '\\x00', 'x', 1)", (accession, company_id, filed))
+    conn.execute("INSERT INTO silver.printed_facts (accession_no, parser, parser_version, facts)"
+                 " VALUES (%s, 'rust', 'rust-9', %s)",
+                 (accession, Jsonb([{"c": c, "v": "1,000"} for c in concepts])))
+    conn.execute("INSERT INTO silver.statement_reads (accession_no, cik, form, period, filed,"
+                 " reader, lines) VALUES (%s, %s, '10-Q', %s, %s, 'test', %s)",
+                 (accession, company_id, filed - timedelta(days=40), filed, len(lines)))
+    for n, line in enumerate(lines):
+        conn.execute("INSERT INTO silver.statement_lines (accession_no, line, n, label, value,"
+                     " section_key, table_no, row_no, titled, loss_label) VALUES (%s, %s, %s,"
+                     " %s, 1000, 'I-1', 1, %s, true, false)", (accession, line, n, line, n))
+
+
+def test_revenue_a_latest_report_does_not_give(listed):
+    """180: revenue that stopped where the latest 10-Q's income statement has net income and no
+    revenue line, and the document prints nothing under a revenue name (a biotech after its last
+    collaboration revenue: Gain Therapeutics) is the SEC data's gap, not Tributary's. Net interest
+    income on its cash is revenue's part at a bank only; a REIT's lease income (an industry total
+    080 measured and left unmapped) keeps the gap Tributary's."""
+    shift_back(listed, NVDA, "revenue")
+    listed.execute("DELETE FROM silver.financial_facts WHERE cik = %s AND metric = 'revenue'",
+                   (NVDA,))
+    listed.execute("UPDATE silver.companies SET sic = '2834' WHERE company_id = %s", (NVDA,))
+    assert found(listed)[(NVDA, "metric_missing")][:2] == ("not_read", "fixable")  # none read
+    report(listed, NVDA, "0001045810-26-900001",
+           ["us-gaap:ResearchAndDevelopmentExpense", "us-gaap:InterestIncomeExpenseNet",
+            "us-gaap:NetIncomeLoss"], ["net_income"])
+    assert found(listed)[(NVDA, "metric_missing")][:2] == ("none_reported", "not_in_sec_data")
+    listed.execute("UPDATE silver.companies SET sic = '6022' WHERE company_id = %s", (NVDA,))
+    assert found(listed)[(NVDA, "metric_missing")][:2] == ("not_read", "fixable")
+    listed.execute("UPDATE silver.companies SET sic = '6798' WHERE company_id = %s", (NVDA,))
+    report(listed, NVDA, "0001045810-26-900002",
+           ["us-gaap:OperatingLeaseLeaseIncome", "us-gaap:NetIncomeLoss"], ["net_income"])
+    assert found(listed)[(NVDA, "metric_missing")][:2] == ("not_read", "fixable")
 
 def test_revenue_read_for_years_before_its_quarters(listed):
     """081: the 10-Ks' years give revenue long before the first quarter of it: the 10-Qs don't tag

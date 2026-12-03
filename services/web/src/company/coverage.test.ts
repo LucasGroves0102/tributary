@@ -30,6 +30,8 @@ describe("coverage notes", () => {
       "Reports to its bank regulator", "files its annual and quarterly reports with its banking regulator, not the SEC"],
     [gap("re_registration", "unlinked", "fixable", { moved_on: "2021-04-20", form: "8-K12B", figures_from: "2020-05-02" }),
       "Figures start at its 2021 re-registration", "re-registered with the SEC on Apr 20, 2021 (8-K12B)"],
+    [gap("metric_missing", "none_reported", "not_in_sec_data", { metrics: [{ metric: "revenue", last: "2023-12-31" }] }),
+      "No revenue reported lately", "Church & Dwight's latest report gives no revenue: its income statement has no revenue line, so there is no revenue after Dec 31, 2023."],
     [gap("metric_missing", "not_read", "fixable", { metrics: [{ metric: "net_income", last: "2015-12-31" }] }),
       "Net income missing lately", "Net income after Dec 31, 2015 isn't in the figures Tributary reads"],
     [gap("figures_behind", "companyfacts_lacks", "fixable", { form: "20-F", period_end: "2025-12-31", filed: "2026-04-16", figures_to: "2024-12-31" }),

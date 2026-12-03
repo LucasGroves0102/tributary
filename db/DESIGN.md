@@ -1535,3 +1535,20 @@ interest line, as gold already reads under the old name at 480 non-banks), bank 
 periods at Arrow and changed for 9 at ACNB and 5 at AmeriServ. Rules 179; the gold and known
 catch-ups stay paused, one rebuild with 172, 176 and 177 (172's budget). No function the backouts
 guard changes: the undo (header) deletes the tag's rows and silver facts, then the rebuild.
+
+### 180_revenue_none_reported.sql
+
+A metric_missing gap with no later fact in silver was `not_read`, `fixable` (081), and the company
+page said the metric "isn't in the figures Tributary reads". On hermes (2026-12-03) 95 companies had
+one, 93 for revenue alone, and for 61 the latest 10-K or 10-Q gives no revenue: the statement
+reader read its income statement (a net income line) and found no revenue line, and the document's
+printed inline XBRL (parser v9) has no fact under any revenue tag gold reads, a bank's sum parts at a
+bank, or the industry totals 080 measured and left unmapped. 49 are biotechs and device makers whose
+collaboration or grant revenue ended (Gain Therapeutics' last in 2023), the rest exploration-stage
+miners and 5 mortgage REITs whose statements stop at net interest income. Their cause is now
+`none_reported`, reason `not_in_sec_data`; the web says "the latest report gives no revenue". The
+other 34 stay Tributary's: revenue under a tag gold doesn't map (lease income at American Homes 4
+Rent, ILPT and One Liberty; Tredegar's own tags), banks with sum parts printed, Arrow (179), and
+companies with no read report to show. A biotech's net interest income on its cash is never revenue
+evidence outside a bank (081's rule). The status page's metric_missing `fixable` count goes from 107
+to 46 at the next nightly sweep; the rule adds 0.9 s on hermes. Backout: `db/backout/coverage_180.sql`.

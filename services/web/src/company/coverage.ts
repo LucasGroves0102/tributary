@@ -121,6 +121,13 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
           text: `${name} is a commodity trust: it states its net assets, not the balance-sheet totals and cash flows Tributary reads, so there is no ${list(ms)}.`,
         };
       }
+      if (g.cause === "none_reported") {
+        // migration 180: the latest 10-K or 10-Q's income statement has no revenue line
+        return {
+          title: "No revenue reported lately",
+          text: `${name}'s latest report gives no revenue: its income statement has no revenue line, so there is no ${list(ms)}.`,
+        };
+      }
       if (g.cause === "partners_capital") {
         return {
           title: "Equity as partners' capital",
