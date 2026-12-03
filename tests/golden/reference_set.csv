@@ -156,7 +156,7 @@ COCA COLA CO,KO,0000021344,2025,2025-12-31,eps_diluted_adjusted,3.04,USD/shares,
 COCA COLA CO,KO,0000021344,2025,2025-12-31,total_assets,104816000000,USD,1000000,balance,Total Assets,annual,0001628280-26-010047,table 8#3 row 18
 COCA COLA CO,KO,0000021344,2025,2025-12-31,cash,10270000000,USD,1000000,balance,Cash and cash equivalents,annual,0001628280-26-010047,table 8#3 row 3
 COCA COLA CO,KO,0000021344,2025,2025-12-31,long_term_debt,42119000000,USD,1000000,balance,Long-term debt,annual,0001628280-26-010047,table 8#3 row 27
-COCA COLA CO,KO,0000021344,2025,2025-12-31,long_term_debt_current,1822000000,USD,1000000,balance,Current maturities of long-term debt,annual,0001628280-26-010047,table 8#3 row 23
+COCA COLA CO,KO,0000021344,2025,2025-12-31,long_term_debt_current,3373000000,USD,1000000,balance,Loans and notes payable + Current maturities of long-term debt,differs,0001628280-26-010047,"table 8#3 rows 22-23 (1,551 + 1,822); gold 3,317: the line is tagged NotesAndLoansPayable, which gold does not read, so only its commercial paper (1,495) is added"
 COCA COLA CO,KO,0000021344,2025,2025-12-31,operating_cash_flow,7408000000,USD,1000000,cash_flow,Net Cash Provided by Operating Activities,annual,0001628280-26-010047,table 8#4 row 13
 COCA COLA CO,KO,0000021344,2025,2025-12-31,capex,2112000000,USD,1000000,cash_flow,"Purchases of property, plant and equipment",annual,0001628280-26-010047,table 8#4 row 19
 PEPSICO INC,PEP,0000077476,2025,2025-12-27,revenue,93925000000,USD,1000000,income,Net Revenue,annual,0000077476-26-000007,table 7#16 row 1
@@ -192,7 +192,7 @@ AbbVie Inc.,ABBV,0001551152,2025,2025-12-31,eps_diluted_adjusted,2.36,USD/shares
 AbbVie Inc.,ABBV,0001551152,2025,2025-12-31,total_assets,133960000000,USD,1000000,balance,Total assets,annual,0001551152-26-000008,table 8#4 row 14
 AbbVie Inc.,ABBV,0001551152,2025,2025-12-31,stockholders_equity,-3270000000,USD,1000000,balance,Total stockholders' equity (deficit),annual,0001551152-26-000008,table 8#4 row 31
 AbbVie Inc.,ABBV,0001551152,2025,2025-12-31,cash,5229000000,USD,1000000,balance,Cash and equivalents,annual,0001551152-26-000008,table 8#4 row 3
-AbbVie Inc.,ABBV,0001551152,2025,2025-12-31,long_term_debt_current,6056000000,USD,1000000,balance,Current portion of long-term debt and finance lease obligations,annual,0001551152-26-000008,table 8#4 row 18
+AbbVie Inc.,ABBV,0001551152,2025,2025-12-31,long_term_debt_current,8555000000,USD,1000000,balance,Short-term borrowings + Current portion of long-term debt and finance lease obligations,annual,0001551152-26-000008,"table 8#4 rows 17-18 (2,499 + 6,056): 155 debt due within a year"
 AbbVie Inc.,ABBV,0001551152,2025,2025-12-31,capex,1214000000,USD,1000000,cash_flow,Acquisitions of property and equipment,annual,0001551152-26-000008,table 8#6 row 24
 CHEVRON CORP,CVX,0000093410,2025,2025-12-31,net_income,12299000000,USD,1000000,income,Net Income (Loss) Attributable to Chevron Corporation,annual,0000093410-26-000078,table 14#56 row 21
 CHEVRON CORP,CVX,0000093410,2025,2025-12-31,eps_diluted,6.63,USD/shares,0.01,income,Earnings per share of common stock - Diluted,annual_per_share,0000093410-26-000078,table 14#95 row 14 (untitled)
@@ -475,7 +475,7 @@ Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,total_assets,6918
 Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,total_liabilities,77213000000,USD,1000000,balance,Total liabilities,annual,0001628280-26-005939,table 8#3 row 17 (untitled)
 Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,cash,4872000000,USD,1000000,balance,Cash and cash equivalents,annual,0001628280-26-005939,table 8#2 row 2
 Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,long_term_debt,45134000000,USD,1000000,balance,Long-term debt (Note 6),annual,0001628280-26-005939,table 8#3 row 13 (untitled)
-Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,long_term_debt_current,3533000000,USD,1000000,balance,Current portion of long-term debt (Note 6),annual,0001628280-26-005939,table 8#3 row 3 (untitled)
+Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,long_term_debt_current,3701000000,USD,1000000,balance,Short-term borrowings + Current portion of long-term debt,annual,0001628280-26-005939,"table 8#3 rows 2-3 (168 + 3,533): 155 debt due within a year"
 Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,operating_cash_flow,12233000000,USD,1000000,cash_flow,Net cash provided by (used in) operating activities,annual,0001628280-26-005939,table 8#4 row 18
 Philip Morris International Inc.,PM,0001413329,2025,2025-12-31,capex,1569000000,USD,1000000,cash_flow,Capital expenditures,annual,0001628280-26-005939,table 8#4 row 20
 GOLDMAN SACHS GROUP INC,GS,0000886982,2025,2025-12-31,revenue,58283000000,USD,1000000,income,Total net revenues,annual,0000886982-26-000091,table 8#0 row 12
@@ -558,8 +558,8 @@ Ally Financial Inc.,ALLY,0000040729,2025,2025-12-31,stockholders_equity,15498000
 Ally Financial Inc.,ALLY,0000040729,2025,2025-12-31,operating_cash_flow,3729000000,USD,1000000,cash_flow,Net cash provided by operating activities,annual,0000040729-26-000005,table 8#9 row 17
 StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,revenue,132378200000,USD,100000,income,Total revenues,annual,0000913760-25-000196,"table 8#1 row 8; physical commodities at gross: net operating revenues (2,052.8, RevenuesNetOfInterestExpense) are under 20% of it, a part (064)"
 StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,net_income,305900000.0,USD,1000000,income,Net income,annual,0000913760-25-000196,table 8#1 row 32
-StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,eps_diluted,5.89,USD/shares,0.01,income,Diluted,annual_per_share,0000913760-25-000196,table 8#1 row 35
-StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,eps_diluted_adjusted,5.89,USD/shares,0.01,income,Diluted,adjusted,0000913760-25-000196,no split since the 10-K: as filed
+StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,eps_diluted,5.89,USD/shares,0.01,income,Diluted,differs,0000913760-25-000196,"table 8#1 row 35; gold 2.62: the FY2026 10-K (2026-11-27) states FY2025 after two 3-for-2 splits, and annual EPS reads the latest 10-K, by design"
+StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,eps_diluted_adjusted,2.6178,USD/shares,0.01,income,Diluted,adjusted,0000913760-25-000196,"5.89 over two 3-for-2 splits since the 10-K (first restated 2026-05-06 and 2026-08-05); was ""no split since the 10-K"", the split rule then merging them"
 StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,total_assets,45268000000.0,USD,1000000,balance,Total assets,annual,0000913760-25-000196,table 8#0 row 17
 StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,total_liabilities,42890600000.0,USD,1000000,balance,Total liabilities,annual,0000913760-25-000196,table 8#0 row 33
 StoneX Group Inc.,SNEX,0000913760,2025,2025-09-30,stockholders_equity,2377400000.0,USD,1000000,balance,Total equity,annual,0000913760-25-000196,table 8#0 row 42
@@ -624,14 +624,14 @@ NEXTERA ENERGY INC,NEE,0000753308,2025,2025-12-31,total_liabilities,146242000000
 NEXTERA ENERGY INC,NEE,0000753308,2025,2025-12-31,stockholders_equity,54608000000,USD,1000000,balance,Total common shareholders' equity,annual,0000753308-26-000015,table 8#5 row 52
 NEXTERA ENERGY INC,NEE,0000753308,2025,2025-12-31,cash,2812000000,USD,1000000,balance,Cash and cash equivalents,annual,0000753308-26-000015,table 8#5 row 4
 NEXTERA ENERGY INC,NEE,0000753308,2025,2025-12-31,long_term_debt,89556000000,USD,1000000,balance,"Long-term debt ($190 and $436 related to VIEs, respectively)",annual,0000753308-26-000015,table 8#5 row 37
-NEXTERA ENERGY INC,NEE,0000753308,2025,2025-12-31,long_term_debt_current,3500000000,USD,1000000,balance,"Current portion of long-term debt ($9 and $25 related to VIEs, respectively)",annual,0000753308-26-000015,table 8#5 row 27
+NEXTERA ENERGY INC,NEE,0000753308,2025,2025-12-31,long_term_debt_current,6063000000,USD,1000000,balance,Commercial paper + Other short-term debt + Current portion of long-term debt,differs,0000753308-26-000015,"table 8#5 rows 25-27 (1,955 + 608 + 3,500); gold 5,455: other short-term debt is tagged OtherShortTermBorrowings, which gold does not read"
 NEXTERA ENERGY INC,NEE,0000753308,2025,2025-12-31,operating_cash_flow,12485000000,USD,1000000,cash_flow,Net cash provided by operating activities,annual,0000753308-26-000015,table 8#6 row 22
 Duke Energy CORP,DUK,0001326160,2025,2025-12-31,net_income,4968000000,USD,1000000,income,Net Income Attributable to Duke Energy Corporation,annual,0001326160-26-000014,table 8#2 row 28
 Duke Energy CORP,DUK,0001326160,2025,2025-12-31,total_assets,195736000000,USD,1000000,balance,Total Assets,annual,0001326160-26-000014,table 8#4 row 26
 Duke Energy CORP,DUK,0001326160,2025,2025-12-31,stockholders_equity,51842000000,USD,1000000,balance,Total Duke Energy Corporation stockholders' equity,annual,0001326160-26-000014,table 8#4 row 57
 Duke Energy CORP,DUK,0001326160,2025,2025-12-31,cash,245000000,USD,1000000,balance,Cash and cash equivalents,annual,0001326160-26-000014,table 8#4 row 4
 Duke Energy CORP,DUK,0001326160,2025,2025-12-31,long_term_debt,80108000000,USD,1000000,balance,"Long-Term Debt (includes $3,308 at 2025 and $1,842 at 2024 related to VIEs)",annual,0001326160-26-000014,table 8#4 row 39
-Duke Energy CORP,DUK,0001326160,2025,2025-12-31,long_term_debt_current,7104000000,USD,1000000,balance,"Current maturities of long-term debt (includes $118 at 2025 and $1,012 at 2024 related to VIEs)",annual,0001326160-26-000014,table 8#4 row 33
+Duke Energy CORP,DUK,0001326160,2025,2025-12-31,long_term_debt_current,9728000000,USD,1000000,balance,Notes payable and commercial paper + Current maturities of long-term debt,annual,0001326160-26-000014,"table 8#4 rows 30, 33 (2,624 + 7,104): 155 debt due within a year"
 Duke Energy CORP,DUK,0001326160,2025,2025-12-31,operating_cash_flow,12330000000,USD,1000000,cash_flow,Net cash provided by operating activities,annual,0001326160-26-000014,table 8#5 row 25
 Duke Energy CORP,DUK,0001326160,2025,2025-12-31,capex,14024000000,USD,1000000,cash_flow,Capital expenditures,annual,0001326160-26-000014,table 8#5 row 27
 DTE ENERGY CO,DTE,0000936340,2025,2025-12-31,net_income,1462000000,USD,1000000,income,Net Income Attributable to DTE Energy Company,annual,0000936340-26-000054,table 8#1 row 25
@@ -680,7 +680,7 @@ ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,total_assets,218475000000,USD,100000
 ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,stockholders_equity,62333000000,USD,1000000,balance,Total Enbridge Inc. shareholders’ equity,annual,0001193125-26-049810,table 8#4 row 41
 ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,cash,1094000000,USD,1000000,balance,Cash and cash equivalents,annual,0001193125-26-049810,table 8#4 row 4
 ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,long_term_debt,98963000000,USD,1000000,balance,Long-term debt (Note 17),annual,0001193125-26-049810,table 8#4 row 28
-ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,long_term_debt_current,5031000000,USD,1000000,balance,Current portion of long-term debt (Note 17),annual,0001193125-26-049810,table 8#4 row 26
+ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,long_term_debt_current,6061000000,USD,1000000,balance,Short-term borrowings + Current portion of long-term debt,annual,0001193125-26-049810,"table 8#4 rows 21, 26 (1,030 + 5,031): 155 debt due within a year"
 ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,operating_cash_flow,12270000000,USD,1000000,cash_flow,Net cash provided by operating activities,annual,0001193125-26-049810,table 8#3 row 14
 ENBRIDGE INC,ENB,0000895728,2025,2025-12-31,capex,8973000000,USD,1000000,cash_flow,Capital expenditures,annual,0001193125-26-049810,table 8#3 row 16
 "TIGO ENERGY, INC.",TYGO,0001855447,2025,2025-12-31,revenue,103536000,USD,1000,income,Net revenue,annual,0001193125-26-115952,table 8#2 row 2
@@ -766,7 +766,7 @@ KLA CORP,KLAC,0000319201,2026,2026-06-30,long_term_debt,5887415000,USD,1000,bala
 KLA CORP,KLAC,0000319201,2026,2026-06-30,operating_cash_flow,4143079000,USD,1000,cash_flow,Net cash provided by operating activities,annual,0000319201-26-000027,table 8#5 row 21
 KLA CORP,KLAC,0000319201,2026,2026-06-30,capex,375945000,USD,1000,cash_flow,Capital expenditures,annual,0000319201-26-000027,table 8#5 row 24
 "CrowdStrike Holdings, Inc.",CRWD,0001535527,2026,2026-01-31,revenue,4812005000,USD,1000,income,Total revenue,annual,0001535527-26-000010,table 8#2 row 5
-"CrowdStrike Holdings, Inc.",CRWD,0001535527,2026,2026-01-31,net_income,-162502000,USD,1000,income,Net income (loss) attributable to CrowdStrike,differs,0001535527-26-000010,"table 8#2 row 24; gold's TTM is -149.0M: Q1 and Q2 FY2026 were restated in the FY2027 10-Qs (by 13.5M), Q3 and the derived Q4 were not: a TTM of restated and original quarters (072's annual_sum, rule 'quarter')"
+"CrowdStrike Holdings, Inc.",CRWD,0001535527,2026,2026-01-31,net_income,-162502000,USD,1000,income,Net income (loss) attributable to CrowdStrike,annual,0001535527-26-000010,"table 8#2 row 24; the FY2027 10-Qs restated all four FY2026 quarters, so gold's TTM is the printed year again (was -149.0M with two restated, 072)"
 "CrowdStrike Holdings, Inc.",CRWD,0001535527,2026,2026-01-31,eps_diluted,-0.65,USD/shares,0.01,income,Diluted,annual_per_share,0001535527-26-000010,table 8#2 row 27
 "CrowdStrike Holdings, Inc.",CRWD,0001535527,2026,2026-01-31,eps_diluted_adjusted,-0.1625,USD/shares,0.0025,income,Diluted,adjusted,0001535527-26-000010,as filed -0.65 / 4 (4-for-1 split after the 10-K)
 "CrowdStrike Holdings, Inc.",CRWD,0001535527,2026,2026-01-31,total_assets,11086684000,USD,1000,balance,Total assets,annual,0001535527-26-000010,table 8#1 row 16

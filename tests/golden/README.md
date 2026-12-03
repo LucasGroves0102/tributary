@@ -120,11 +120,17 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    `NetIncomeLossAvailableToCommonStockholdersBasic` (26 facts) to its reference fixture; 080
    `LiabilitiesAndStockholdersEquity` to every reference fixture (1,900 facts, each fixture's own
    window; total assets must still read `Assets`). 080's revenue industry tags have no facts in the
-   fixtures' years (2024-2026): test_gold_selection.py has their cases. 155's tags (short-term
-   borrowings, commercial paper, convertibles, debt evidence) aren't in the reference fixtures:
-   [`test_analyst_fixes.py`](test_analyst_fixes.py) has its own (`fixtures/analyst/`, trim_facts'
-   rule with 155's tags, from bronze on hermes 2026-11-18: Apple, Walmart, Palantir, Rapid7,
-   Teradyne, Alnylam, Broadcom's FY2018).
+   fixtures' years (2024-2026): test_gold_selection.py has their cases.
+   [`test_analyst_fixes.py`](test_analyst_fixes.py) has its own for 155 (`fixtures/analyst/`,
+   trim_facts' rule with 155's tags, from bronze on hermes 2026-11-18: Apple, Walmart, Palantir,
+   Rapid7, Teradyne, Alnylam, Broadcom's FY2018). Until 2026-12-03 155's tags weren't in these
+   fixtures, so CI read the old debt figure while production read 155's and eight rows disagreed
+   with hermes, CI green. On 2026-12-03 every fixture gained the mapped tags it lacked, from the
+   latest payload in bronze on hermes, each fixture's own window, its other facts unchanged: 6,612
+   facts in 94 reference fixtures (155's debt tags, 077's net income fallback) and 1,088 in the
+   five 10-K fixtures (`services/facts-fetcher/tests/fixtures/golden/`). CrowdStrike's and
+   StoneX's were re-trimmed whole (payloads of 2026-11-24 and 11-28): later filings restated
+   CrowdStrike's FY2026 quarters and StoneX's shares for two splits.
 
 ## Reference set
 
@@ -160,6 +166,21 @@ way): not every company has every metric. Nobody has hand-checked these rows yet
 within a year" the balance sheet's short-term debt (the filer's DebtCurrent where larger than the
 current portion): Cisco's row is now its balance sheet's $10,161M and Qualcomm's $2,492M (both
 lines read in the stored 10-Ks' text), not the debt notes' current portions ($3,500M, $1,993M).
+AbbVie's, Philip Morris', Duke's, Enbridge's and Home Depot's rows (`10k_figures.csv`) became their
+balance sheets' short-term lines together on 2026-12-03, read in the stored 10-Ks' tables (each
+row's `notes` cites them); StoneX's split-adjusted EPS became $5.89 over its two 3-for-2 splits
+since the 10-K (2.6178), which the split rule merged until then.
+
+### Against production
+
+The rows above are checked on fixtures frozen when they were read, so production can drift with
+CI green. [`check_production.py`](check_production.py) reads production's gold for every `annual`
+and `differs` row of both CSVs (798; EPS rows run under RLS as a user and are left out) with each
+test's own lookup and tolerance, read-only, and lists every disagreement:
+`make reference-production PSQL="ssh tributary psql -d tributary -XAt"` (or `DATABASE_URL`). Run
+it after a gold rule change lands on hermes and monthly with the coverage sample.
+[`test_check_production.py`](test_check_production.py) replays production's answer of
+2026-12-03 (`fixtures/production/`): 0 disagreements today, the eight of origin/main's rows.
 
 ### Exceptions (owner-visible)
 
@@ -174,7 +195,9 @@ Rows where gold holds another figure (`differs`):
 
 | Company | Line | Printed | Gold | Why |
 |---|---|---|---|---|
-| CrowdStrike | net income | -162.5M | -149.0M | Q1-Q2 FY2026 restated in the FY2027 10-Qs, Q3 and Q4 not: TTM of restated and original quarters (072 `annual_sum` 'quarter') |
+| Coca-Cola | debt due within a year | 3,373 | 3,317 | its "Loans and notes payable" line is tagged `NotesAndLoansPayable`, which gold doesn't read, so only the commercial paper inside it (1,495) is added |
+| NextEra | debt due within a year | 6,063 | 5,455 | its "Other short-term debt" (608) is tagged `OtherShortTermBorrowings`, which gold doesn't read |
+| StoneX | diluted EPS (annual) | $5.89 | $2.62 | the FY2026 10-K states FY2025 after two 3-for-2 splits; annual EPS reads the latest 10-K, by design |
 | Zions | total assets, liabilities | 88,990; 81,810 | 88,690; 81,510 | the Q3 2026 10-Q restated Dec 31, 2025; the latest filing wins, by design |
 | FedEx | cash, current debt | 13,311; 1,676 | 13,060; 1,633 | the Q2 FY2027 10-Q restated May 31, 2026 (FedEx Freight's separation), by design |
 | Bank of America, American Express | long-term debt | 317,816; 56,387 | none | a bank: no noncurrent debt tag by design (012, 039), as JPMorgan |

@@ -98,6 +98,9 @@ coverage: ## gaps per kind, cause and reason for every listed company (KIND=hist
 coverage-sample: ## the monthly audit: 25 random listed companies (seeded by month) as a checklist against their filings (MONTH=2026-11, OUT=file)
 	@set -a; . ./.env; set +a; $(BIN)python -m facts_fetcher.coverage --sample $(if $(MONTH),--month $(MONTH)) $(if $(OUT),--out $(OUT))
 
+reference-production: ## the reference set and 10-K figures against the database, read-only (hermes: PSQL="ssh tributary psql -d tributary -XAt")
+	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; $(BIN)python tests/golden/check_production.py $(if $(PSQL),--psql "$(PSQL)")
+
 seed-documents: ## publish tracked companies' recent 10-K/10-Q/8-K filings to filings.raw
 	$(COMPOSE) --profile app build doc-fetcher
 	$(COMPOSE) --profile app run --rm -e SEC_CALLER_CLASS=bulk doc-fetcher doc-fetcher-seed
