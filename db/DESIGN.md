@@ -1332,3 +1332,18 @@ end of EDGAR's feed). `KubeJobFailed` sees a failed Job only, and its delivery i
 - Read on hermes before it shipped (2026-12-02 22:02 New York): exactly two rows stale, the trust
   count (never) and the recheck (13 hours).
 
+### 173_completeness_found.sql
+
+The nightly completeness check (027) re-checks every day of its window each night and upserts the
+day's row, so the night after it republishes a day's missing filings the row reads 0. The public
+figure (028's `ops.public_completeness`, the status page, the README) summed those: on 2026-12-02
+"131 missing, on 1 day" of 20, while bronze held the check's republished rows on all 20 (5,769
+accessions by filing day; 2,812 on 2026-11-16).
+
+- `found_missing`, `found_republished`: the most any check of the day found and republished
+  (normally the first). `missing`/`republished` stay the latest check's, what is still absent.
+- History from bronze: rows with source `daily-index` by the filing day the index gives them (a
+  row listed in a later day's index under an older date counts on its own day), or the table's
+  own count where larger (12-01: 131, SEC correspondence released under 2022-2026 dates).
+- `ops.public_completeness` keeps its columns and sums the found counts.
+

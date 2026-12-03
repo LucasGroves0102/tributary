@@ -2,7 +2,7 @@
 Every test runs inside a transaction that is rolled back."""
 
 import os
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -61,13 +61,37 @@ def test_one_missing_filer_of_two_is_republished_alone(conn):
     assert [f.key for f in absent] == [(FORM4, "0002058414")]
 
 
-def test_record_counts_accessions_and_rows_and_overwrites_the_day(conn):
+def test_record_counts_accessions_and_rows_and_keeps_what_the_first_check_found(conn):
+    """The night after a check republishes a day's missing filings, the re-check finds them in
+    bronze: until 173 the day then read 0 missing, and the status page summed those (hermes,
+    2026-12-02: 131 on one day of 20 against 5,769 republished on all 20)."""
     filings = parse_master(MASTER)
-    completeness.record(conn, DAY, filings, completeness.missing(conn, filings))
+    first = completeness.missing(conn, filings)
+    completeness.record(conn, DAY, filings, first)
     for f in filings:
         if f.key != (FORM4, "0002058414"):
-            store_feed(conn, f.accession_no, f.cik)
+            store_feed(conn, f.accession_no, f.cik)  # the republished rows land
     completeness.record(conn, DAY, filings, completeness.missing(conn, filings))
-    row = conn.execute("SELECT indexed, missing, republished FROM ops.filing_completeness_status"
-                       " WHERE day = %s", (DAY,)).fetchone()
-    assert row == (len({f.accession_no for f in filings}), 1, 1)
+    row = conn.execute("SELECT indexed, missing, republished, found_missing, found_republished"
+                       " FROM ops.filing_completeness_status WHERE day = %s", (DAY,)).fetchone()
+    accessions = len({f.accession_no for f in filings})
+    assert row == (accessions, 1, 1, accessions, len(first))
+    public = conn.execute("SELECT days, indexed, missing, republished, days_with_missing"
+                          " FROM ops.public_completeness()").fetchone()
+    if DAY >= date.today() - timedelta(days=30):  # the fixture's day leaves the window in time
+        assert public == (1, accessions, accessions, len(first), 1)
+    # a third check finding nothing changes nothing found
+    completeness.record(conn, DAY, filings, [])
+    assert conn.execute("SELECT missing, found_missing FROM ops.filing_completeness"
+                        " WHERE day = %s", (DAY,)).fetchone() == (0, accessions)
+
+
+def test_the_public_figure_sums_what_the_checks_found(conn):
+    """Two days in the window, each found missing by its first check and 0 the night after."""
+    today = date.today()
+    for day, found in ((today - timedelta(days=3), 7), (today - timedelta(days=2), 0)):
+        conn.execute("INSERT INTO ops.filing_completeness (day, indexed, missing, republished,"
+                     " found_missing, found_republished) VALUES (%s, 100, 0, 0, %s, %s)",
+                     (day, found, found + 2))
+    assert conn.execute("SELECT days, indexed, missing, republished, days_with_missing"
+                        " FROM ops.public_completeness()").fetchone() == (2, 200, 7, 9, 1)

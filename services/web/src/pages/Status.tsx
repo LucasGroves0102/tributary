@@ -201,7 +201,7 @@ function Completeness({ data, when }: { data: DataStatus; when: (iso: string | n
               <div className="k">Missing at a check, then fetched</div>
               <div className="v">{count(c.missing)}</div>
               <div className="p">
-                {c.days_with_missing ? `filings the feed had missed, all on ${count(c.days_with_missing)} of those days` : "on none of those days"}
+                {c.days_with_missing ? `filings not yet in the database, found on ${count(c.days_with_missing)} of those days` : "on none of those days"}
               </div>
             </div>
             <div>

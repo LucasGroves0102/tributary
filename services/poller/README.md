@@ -103,8 +103,11 @@ Without `DATABASE_URL` it publishes every filing of each day. With it (the night
 completeness check: each day's `(accession, filer)` rows are looked up in `bronze.filings` and
 `bronze.submission_filings` (what `silver.filings` unions), only the missing ones are published,
 and the day is recorded in `ops.filing_completeness` (migration 027: accessions indexed, missing
-at that check, rows republished; ops_reader reads `ops.filing_completeness_status`). The lookup
-takes a few seconds per day.
+at that check, rows republished; ops_reader reads `ops.filing_completeness_status`). Each night
+re-checks every day of its window, so a day also keeps the most any check found
+(`found_missing`, `found_republished`, migration 173: normally the first, which republishes
+them); the status page sums those. Until 173 it summed the latest check's, 0 the night after a
+republish. The lookup takes a few seconds per day.
 
 ```bash
 make backfill DAYS=7

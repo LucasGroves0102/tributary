@@ -633,11 +633,12 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         " ('9100000003-26-000001', %(s)s, '8-K', now() - interval '8 days',"
         "  '{\"source\": \"feed\"}', 0, 3, now() - interval '8 days')",
         {"c": C, "w": W, "s": S})
-    conn.execute(
-        "INSERT INTO ops.filing_completeness (day, indexed, missing, republished) VALUES"
-        " ((now() AT TIME ZONE 'America/New_York')::date - 1, 100, 1, 2),"
-        " ((now() AT TIME ZONE 'America/New_York')::date - 2, 50, 0, 0),"
-        " ((now() AT TIME ZONE 'America/New_York')::date - 40, 9, 9, 9)")  # outside the window
+    conn.execute(  # 173: what a day's checks found (the latest re-check finds them stored)
+        "INSERT INTO ops.filing_completeness (day, indexed, missing, republished, found_missing,"
+        " found_republished) VALUES"
+        " ((now() AT TIME ZONE 'America/New_York')::date - 1, 100, 0, 0, 1, 2),"
+        " ((now() AT TIME ZONE 'America/New_York')::date - 2, 50, 0, 0, 0, 0),"
+        " ((now() AT TIME ZONE 'America/New_York')::date - 40, 9, 9, 9, 9, 9)")  # outside
     conn.execute("INSERT INTO gold.quarterly_financials (company_id, metric, period_end, value,"
                  " unit, value_source, source_tag, accession_no, filed, source_accessions,"
                  " ingested_at) VALUES (%s, 'revenue', '2026-06-30', 1, 'USD', 'reported',"
