@@ -258,6 +258,10 @@ describe("ranked and grouped notes (M2)", () => {
     const parts = explain(note("mistagged_fact", { rule: "debt_parts_scale", form: "10-K", filed: "2020-03-11", factor: 1000 }, { metric: "long_term_debt_current", period_end: "2019-12-31" }));
     expect(parts.title).toBe("Debt: left out, parts in the wrong scale");
     expect(parts.text).toContain("add up to 1,000 times the total debt");
+    const minimum = explain(note("mistagged_fact", { rule: "regulatory_threshold", form: "10-Q", filed: "2022-08-08", tag: "CommonEquityTierOneCapitalRatio" }, { metric: "cet1_ratio", period_end: "2022-06-30" }));
+    expect(minimum.title).toBe("CET1 ratio: left out, a regulatory minimum");
+    expect(minimum.text).toContain("10-Q filed Aug 8, 2022");
+    expect(minimum.text).toContain("not the bank's own ratio");
   });
 });
 

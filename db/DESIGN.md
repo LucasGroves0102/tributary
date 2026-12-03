@@ -1855,3 +1855,30 @@ Fetching the 1,150: one SEC request each at the bulk class (about 4 minutes when
 room; a week of outage, ~3,500, took ~10), about 2.2 kB a filing in bronze and 1 kB in silver: about
 4 MB. It happens at the first 08:45 run after the deploy; nothing stored is re-processed.
 
+### 193_cet1_ratio.sql
+
+Two ways a bank's CET1 ratio (unit pure: 12.48% is 0.1248) was served wrong, found by the final
+survey (2026-12-03):
+
+- A hundred times too large. Filers tagged the percent printed without the scale of -2 their other
+  quarters carry: Alerus' 10-K for 2019 tags 12.48 between 0.1238 and 0.1236, International
+  Bancshares' five filings from 2020-09 to 2021-09 18.57 to 19.64, Catalyst Bancorp's 10-Q for
+  2022-06 58.51. Gold served them as filed and the pages read 1,248%: 110 of 1,836 gold quarters at
+  28 of 147 banks, 2019-12 to 2022-09. No CET1 ratio is 200% of risk-weighted assets, and none is
+  under 2% (under 4.5% a bank is undercapitalized), so gold reads a value above 2 as a percent. The
+  high real ratios of thrifts with few risk-weighted assets stay (Catalyst's 0.42 to 0.64,
+  Magnolia's 0.73 to 1.13).
+- The regulatory minimum read as the bank's ratio. First Hawaiian's 10-Qs tag their own ratio
+  under an extension (`fhb:CommonEquityTierOneRiskBasedCapitalToRiskWeightedAssets`, 11.98% in Q2
+  2022) and the standard tag on the capital table's 4.50% minimum; Unity and LCNB do the same, Dime
+  Commercial tags 7.0% (the minimum with the conservation buffer). Gold served 4.5%. A ratio of
+  exactly 4.5%, 6.5% or 7.0% is now left out, so the quarter has no CET1 ratio (or a later filing's
+  real one) rather than the minimum, and the check records each (`mistagged_fact`, rule
+  `regulatory_threshold`, info: kept out). 28 gold quarters at 6 banks (3 since 2025). 10% and
+  10.5% stay: they are real ratios as often as thresholds (Huntington's 0.1050 at 2024-12-31).
+
+`gold.cet1_ratio(value)` is the rule, once: `gold.usable_facts` reads every CET1 fact through it
+(NULL: left out) and `ops.check_financials` finds what it leaves out. Rules version 193, check
+version 193; the gold, known and check catch-ups stay paused for the one rebuild the owner starts
+(nothing measurable added). Backout `backout/cet1_193.sql` (176's `usable_facts`; `cet1_ratio` stays
+for the check). Test: `tests/golden/test_cet1.py` on the three banks' payloads.

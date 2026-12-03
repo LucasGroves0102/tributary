@@ -222,6 +222,14 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `The ${str(d.form) ?? "filing"}${filed} tags current and noncurrent debt for ${pe} that add up to ${factor ? `${factor.toLocaleString("en-US")} times` : "many times"} the total debt it tags for the same date, a scale slip in its XBRL. The parts aren't used.`,
         };
       }
+      if (str(d.rule) === "regulatory_threshold") {
+        // 193: First Hawaiian's 10-Qs, the standard CET1 tag on the 4.50% minimum, its own ratio
+        // under an extension tag
+        return {
+          title: `${m}: left out, a regulatory minimum`,
+          text: `The ${str(d.form) ?? "filing"}${filed} tags a CET1 ratio for ${pe} at exactly a regulatory threshold (4.5%, 6.5% or 7.0%): the requirement column of its capital table, not the bank's own ratio, which it tags under a tag of its own or not at all. The figure isn't used.`,
+        };
+      }
       return str(d.rule) === "debt_above_liabilities"
         ? {
             title: `${m}: left out, larger than total liabilities`,

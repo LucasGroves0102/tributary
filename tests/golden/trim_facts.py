@@ -24,7 +24,7 @@ def mapped_tags() -> set[str]:
     tags: set[str] = set()
     for sql in sorted(MIGRATIONS.glob("*.sql")):
         # (metric, tag, priority) rows; segment tags are QNames ("us-gaap:...") and don't match
-        tags.update(re.findall(r"\('[a-z_]+',\s*'(\w+)',\s*\d+\)", sql.read_text()))
+        tags.update(re.findall(r"\('[a-z0-9_]+',\s*'(\w+)',\s*\d+\)", sql.read_text()))
     return tags
 
 
