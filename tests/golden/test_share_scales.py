@@ -130,8 +130,8 @@ def test_the_per_share_reads_scale_it_too_and_q4_eps_is_derived(gold):
     assert [a["value"] for a in year] == [716_400_000]
     assert [o["value"] for o in original] == [708_300_000]
     out = per_share.compute({"quarters": quarters, "annual": annual, "findings": []}, "quarter")
-    q4 = {r["metric"]: r for r in out["rows"]
-          if str(r["period_end"])[:10] == "2025-12-31" and r.get("fiscal_quarter") == 4}
+    q4 = {r["metric"]: r for r in out["rows"]  # rows carry fiscal_period, not fiscal_quarter
+          if str(r["period_end"])[:10] == "2025-12-31" and r["value_source"] == "derived"}
     assert Decimal(str(q4["weighted_shares_diluted"]["value"])) == 713_952_174
     assert Decimal(str(q4["eps_diluted"]["value"])) == Decimal("3.031")
 

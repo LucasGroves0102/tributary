@@ -1641,13 +1641,20 @@ def tags_disagree(conn):
             for m, e, d in findings(conn, "tag_disagreement")]
 
 
-def test_a_total_under_a_fifth_of_its_own_part_is_a_tag_disagreement(conn):
-    # Sempra's 10-Q for 2010: receivables $141M under the accounts receivable it files beside them
+def test_a_total_under_a_fifth_of_its_own_part_gives_way_to_the_part(conn):
+    # Sempra's 10-Q for 2010: receivables $141M under the accounts receivable it files beside them.
+    # 072 read the $141M and found a total_below_part tag disagreement; since 177 best_facts reads
+    # the part, so the check has nothing left to find in this filing.
     put(conn, [("ReceivablesNetCurrent", None, END, 141_000_000, "q", FILED),
                ("AccountsReceivableNetCurrent", None, END, 891_000_000, "q", FILED)])
-    assert gold(conn, "receivables", END) == (141_000_000, "ReceivablesNetCurrent")
-    assert tags_disagree(conn) == [("receivables", END, "total_below_part", "ReceivablesNetCurrent",
-                                    "AccountsReceivableNetCurrent", 6.319149)]
+    assert gold(conn, "receivables", END) == (891_000_000, "AccountsReceivableNetCurrent")
+    assert tags_disagree(conn) == []
+
+
+def test_a_same_line_disagreement_keeps_its_finding_without_figures(conn):
+    # two names of one line 5x apart, which 177 doesn't resolve: still a finding, never the figures
+    put(conn, [("EarningsPerShareBasic", *Q3, Decimal("0.83"), "q", FILED),
+               ("EarningsPerShareBasicAndDiluted", *Q3, Decimal("13.91"), "q", FILED)])
     ((_, _, detail),) = findings(conn, "tag_disagreement")
     assert detail["accession_no"] == "q" and "value" not in detail  # never the figures (014)
 
