@@ -19,7 +19,7 @@ FOREVER = float("inf")
 
 @pytest.fixture(autouse=True)
 def unpaused(conn):
-    """172, 176, 177 and 179 ship the gold and known kinds paused, and 178 check_financials (a
+    """172, 176, 177 and 179 ship the gold and known kinds paused, 178 and 181 check_financials (a
     rebuild and a re-check of every company wait for the owner's OK of their budget): these tests
     run the catch-up as it runs once the owner unpauses them."""
     conn.execute("UPDATE ops.catchup SET paused = false"
@@ -54,7 +54,7 @@ def refreshed(conn) -> list[tuple]:
 def test_every_refresh_stamps_its_companies(loaded):
     assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 179)
     assert {c: v[0] for c, v in stamps(loaded, "check_financials").items()} == \
-        dict.fromkeys(ALL, 178)
+        dict.fromkeys(ALL, 181)
 
 
 def test_first_deploy_counts_every_company_current(loaded):
@@ -78,7 +78,8 @@ def test_a_rules_bump_rebuilds_every_company_in_budgeted_batches(loaded):
     rest = catchup.catch_up(loaded, "gold", FOREVER, batch=2)
     assert (rest.done, rest.behind) == (3, 0)
     assert gold(loaded) == before  # same rules, same gold
-    assert {v[0] for v in stamps(loaded, "check_financials").values()} == {167}
+    # the gold catch-up re-checks what it rebuilds, at today's check version
+    assert {v[0] for v in stamps(loaded, "check_financials").values()} == {181}
     # idempotent: nothing left, nothing touched
     at = stamps(loaded, "gold")
     again = catchup.catch_up(loaded, "gold", FOREVER)

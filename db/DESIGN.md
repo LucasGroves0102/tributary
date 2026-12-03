@@ -1552,3 +1552,22 @@ Rent, ILPT and One Liberty; Tredegar's own tags), banks with sum parts printed, 
 companies with no read report to show. A biotech's net interest income on its cash is never revenue
 evidence outside a bank (081's rule). The status page's metric_missing `fixable` count goes from 107
 to 46 at the next nightly sweep; the rule adds 0.9 s on hermes. Backout: `db/backout/coverage_180.sql`.
+
+### 181_annual_sum_quarters.sql
+
+`annual_sum` (072) compares each fiscal year the 10-K states with gold's derived TTM row at its end.
+172 lets the stated year stand where the quarters, one of them filed after the year, sum to more
+than 1% off it (IFF's FY2025 revenue: 10,890M stated, 11,683M of quarters on two bases). The stated
+year is a TTM row too, with the year as its one input, so the check compared the year with itself
+and found nothing, while the quarters gold serves still miss the year. On hermes, before 172's
+rebuild, 3,324 `annual_sum` findings at 1,267 companies have a quarter filed after the year: the
+comparisons 172's rule takes away.
+
+Where the derived row is a stated year, the check now also sums the four quarters gold serves by the
+TTM sum's own rule (four, each starting within 7 days of the one before, 350-380 days) and compares
+them with the year, under the year's dates. One finding per year end, the derived row's own first:
+149 findings at 69 companies compare a stated year with a different pick of the year today, and
+stay. Before the rebuild no additive stated year has four served quarters, so nothing changes until
+172's rules are built. Check version 181; the `check_financials` catch-up stays paused with 178's
+(one re-check of every company). No backout (a check, as 167 and 178): 167's body and version 178
+undo it.

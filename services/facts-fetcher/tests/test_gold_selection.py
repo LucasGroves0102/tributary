@@ -1145,7 +1145,8 @@ def test_quarters_win_over_the_stated_year(conn):
 def test_quarters_filed_after_the_year_that_miss_it_give_way_to_it(conn):
     """172: a TTM sum at a year end whose quarters, one filed after the year, are more than 1% off
     the year the annual report states is the stated year (IFF's FY2025 revenue 10,890M, not two
-    quarters recast for a divestiture: 11,683M)."""
+    quarters recast for a divestiture: 11,683M). 181: the quarters gold serves still miss the year,
+    and annual_sum says so (before 181 it compared the stated year with itself: no finding)."""
     quarters_and_a_year(conn, "2026-11-02")
     assert derived(conn, "capex", "2025-12-31", "ttm") == 45
     assert len(findings(conn, "annual_sum")) == 1
