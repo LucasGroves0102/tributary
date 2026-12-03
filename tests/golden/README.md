@@ -165,7 +165,11 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    2023-08, Essential Utilities' figures over its 8-K of American Water's statements, H&R Block's
    Jan-Mar quarters over its later 10-Q's Jul-Sep losses tagged with their dates, Interactive
    Brokers' net income its common holders' share, not ProfitLoss with IBG LLC's other holders,
-   trimmed to 2026-12-31). Until 2026-12-03 `trim_facts.py` skipped every metric with a
+   trimmed to 2026-12-31);
+   [`test_acquired_statements.py`](test_acquired_statements.py) for 214 (`fixtures/acquired/`:
+   Kraft Heinz's 8-K of Kraft Foods Group's statements and Six Flags' of Former Six Flags' give
+   gold nothing, Energy Vault's de-SPAC 8-K, which agrees with its own 10-K on a day, still gives
+   its 2019 balance). Until 2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
 ## Reference set

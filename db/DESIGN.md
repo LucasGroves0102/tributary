@@ -2455,21 +2455,63 @@ hermes 49 rows become 47: 24 go, 22 come.
 
 A predecessor that moved without an 8-K12 had no row at all: Texas Pacific Land Trust became Texas
 Pacific Land Corp in 2021 with a 25-NSE and a Form 15, STERIS Ltd became STERIS plc in 2019,
-H.J. Heinz merged into Kraft Heinz; their reports from 2008-2009 are in silver, under CIKs that are
+Alkermes Inc. became Alkermes plc in 2011; their earlier reports are in silver, under CIKs that are
 no company here, and the companies' figures start years later. Cause `predecessor` finds them by
 their figures, the evidence `re_registrations.csv` asks for: a registration that is no company
-here whose revenue, net income, total assets or equity equal the company's own gold figures in its
-first three years (75% of the periods both give, at least four), that reported over 400 days
+here whose revenue, net income, total assets or equity equal the company's gold figures from its
+own reports (10-K, 10-Q, 20-F, 40-F) in its first three years (75% of the periods both give, at
+least four), that reported over 400 days
 before the company's first figures, stopped within 400 days of the company's own first report and
 has filed none for a year (a subsidiary still reporting, Northwest Natural Gas under its holding
 company, is no predecessor). Matching on equal values first and probing silver's (cik, metric,
-period_end) index for the shared periods keeps it to about 14 s on hermes. 20 listed companies:
-Texas Pacific Land, STERIS, Kraft Heinz, DXC (CSC), Viatris (Mylan), Alkermes, Antero Resources,
-Hillman, Waterstone Financial, Telesat, Sibanye Stillwater and nine smaller; a company with an
-8-K12 row keeps that. A first sweep without the stop rules matched 151 pairs, mostly parents and
-subsidiaries and SPAC trust balances that coincide. With both causes coverage holds 1,150 rows
-(212: 1,132) and the function reads in 68 s (212's 54 s).
+period_end) index for the shared periods keeps it to about 14 s on hermes. 18 listed companies:
+Texas Pacific Land, STERIS, DXC (CSC), Viatris (Mylan), Alkermes, Antero Resources, Hillman,
+Waterstone Financial, Telesat, Sibanye Stillwater and eight smaller; a company with an 8-K12 row
+keeps that. A first sweep without the stop rules matched 151 pairs, mostly parents and
+subsidiaries and SPAC trust balances that coincide. Gold's figures from an 8-K don't count: Kraft
+Heinz's 2013-2014 quarters are Kraft Foods Group's statements from its 8-K of 2015-08-10 (214), and
+read as figures they matched Kraft Foods Group, which is no predecessor (Heinz is). With both
+causes coverage holds 1,148 rows (212: 1,132) and the function reads in 67-70 s (212's 54 s).
 
 ContextLogic Holdings (OTC, so outside coverage) succeeded ContextLogic Inc. by 8-K12G3 on
 2025-08-07 with 26 of 30 shared facts equal: it is linked in `re_registrations.csv`. The no-8-K12
 predecessors are the owner's to link (the file's rule names an 8-K12): the write-up has their rows.
+
+### 214_acquired_statements.sql
+
+198 (2) reads an 8-K as another company's statements when its total assets for a day lie more than
+5% outside every value the company's own reports (10-K, 10-Q, 20-F, 40-F) give that very day, and
+then leaves out its figures for the days those reports give. Two gaps, found on hermes on
+2026-12-03 by matching gold's 8-K figures against other registrants' own reports:
+
+- A 52-53-week year ends on another day than the company's own. Kraft Heinz's 8-K of 2015-08-10
+  (0001637459-15-000025) carries Kraft Foods Group's statements: total assets 22,947M at
+  2014-12-27 beside Kraft Heinz's own 36,535M at 2014-12-28. No day is the same, so gold read Kraft
+  Foods' quarters as Kraft Heinz's history: revenue 4,513M to 4,362M a quarter from 2013 to Q1
+  2014, then Heinz's 2,729M. (213's predecessor match then read Kraft Foods Group as Kraft Heinz's
+  predecessor; 213 reads only the company's own reports' figures.)
+- The 8-K's other days stay. Six Flags' 8-K of 2024 (0001999001-24-000014) carries Former Six
+  Flags' statements; 198 left out its figures for the company's own days, and its quarters to
+  2023-04-02 and 2023-07-02 (revenue 443.7M) sat beside Cedar Fair's to 2023-03-26 and 2023-06-25.
+
+Of gold's 6,079 quarterly rows from 480 8-Ks at 366 companies, 15 8-Ks lie outside the own reports'
+total assets within 7 days of some day and agree within 7 days of none (Kraft Foods', American
+Water's, Rowan's, Greenbrook's, Peak Bio's, Colonial's statements). After 198, which the owner's
+rebuild applies, 92 rows of theirs remain: Kraft Heinz 58, Six Flags 20, SurgePays 14 (one of the
+two businesses it bought in 2015: total assets 319,996 at 2014-12-31 beside its own 1,463,313).
+`gold.best_facts` now reads none of such an 8-K's figures, whatever the day. 53 8-Ks that lie
+outside on one day and agree on another keep 198's rule: a drop-down's recast (Enterprise Products,
+MPLX, Clearway), a reverse merger's or de-SPAC's history (Summit Therapeutics, SoundHound, Energy
+Vault), the company's own. The comparison is a window over each company's total assets ordered by
+day (`RANGE` 7 days each side): 3.7 s for 8 companies inline on hermes, 209's body 3.8-4.2 s.
+
+Not caught: Amcor's 8-K of Berry Global's statements (0001104659-25-041417). The two companies'
+total assets lie within 1% (Berry 16,587M at 2023-09-30, Amcor 16,683M), so no total-assets rule
+tells them apart, and gold reads Berry's balance sheet for 2023-09-30 (filed after Amcor's 10-Q) and
+2024-09-28: 18 rows. Telling them apart takes the acquiree's own reports, equal values filed by
+another registrant, a lookup silver has no index for (an index on its 32.8 million facts: the
+owner's call).
+
+Rules version 214, in the one rebuild the owner starts for 172 to 214. Backout:
+`db/backout/acquired_statements_214.sql`. Test: `tests/golden/test_acquired_statements.py` (Kraft
+Heinz's, Six Flags' and Energy Vault's stored companyfacts).

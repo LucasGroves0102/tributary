@@ -31,19 +31,20 @@
 --
 -- And a predecessor that moved without an 8-K12 had no row at all: Texas Pacific Land Trust became
 -- Texas Pacific Land Corp in 2021 (a 25-NSE and a Form 15, no 8-K12), STERIS Ltd became STERIS plc
--- in 2019, H.J. Heinz merged into Kraft Heinz; their reports from 2008-2009 are in the SEC's data,
+-- in 2019, Alkermes Inc. became Alkermes plc in 2011; their earlier reports are in the SEC's data,
 -- unlinked, and the companies' figures start years later. rereg_found adds cause `predecessor`
 -- (pred): a registration that is no company here, whose revenue, net income, total assets or
--- equity equal the company's own in its first three years of figures (75% of the periods both
--- give, at least four), that reported over 400 days before the company's first figures, stopped
--- within 400 days of the company's first report and has filed none for a year (a subsidiary still
--- reporting is no predecessor). Detail: its cik, predecessor_from and predecessor_to, equal and
--- shared. On hermes 20 listed companies: Texas Pacific Land, STERIS, Kraft Heinz, DXC (CSC),
--- Viatris (Mylan), Alkermes, Antero Resources, Hillman, Waterstone Financial, Telesat, Sibanye
--- Stillwater and nine smaller; a company with an 8-K12 row keeps it. Linking each takes a
--- re_registrations.csv row with this evidence (the owner's call where there is no 8-K12: the
--- write-up has the rows). With both, 1,093 coverage rows (212: 1,132) become 1,150, and the
--- function reads in 68 s on hermes (212's 54 s).
+-- equity equal the figures of the company's own reports (10-K, 10-Q, 20-F, 40-F: an 8-K may carry
+-- an acquired company's statements, 214) in its first three years of figures (75% of the periods
+-- both give, at least four), that reported over 400 days before the company's first figures,
+-- stopped within 400 days of the company's first report and has filed none for a year (a
+-- subsidiary still reporting is no predecessor). Detail: its cik, predecessor_from and
+-- predecessor_to, equal and shared. On hermes 18 listed companies: Texas Pacific Land, STERIS,
+-- DXC (CSC), Viatris (Mylan), Alkermes, Antero Resources, Hillman, Waterstone Financial, Telesat,
+-- Sibanye Stillwater and eight smaller; a company with an 8-K12 row keeps it. Linking each takes
+-- a re_registrations.csv row with this evidence (the owner's call where there is no 8-K12: the
+-- write-up has the rows). With both, 1,093 coverage rows (212: 1,132) become 1,148, and the
+-- function reads in 67-70 s on hermes (212's 54 s).
 --
 -- Locks on hermes: one function (catalog only); the nightly coverage sweep writes the rows.
 -- Backout: db/backout/coverage_213.sql (212's body).
@@ -263,7 +264,7 @@ LANGUAGE sql STABLE AS $$
     -- least four: revenue, net income, total assets, equity), that reported over 400 days before
     -- the company's first figures, stopped within 400 days of the company's first report and
     -- reports no more. Texas Pacific Land Trust (to 2020) for Texas Pacific Land Corp, STERIS Ltd
-    -- for STERIS plc, H.J. Heinz for Kraft Heinz.
+    -- for STERIS plc, Alkermes Inc. for Alkermes plc.
     pred_first AS MATERIALIZED (
         SELECT fg.company_id, fg.first_flow FROM figs fg
         WHERE fg.any_figures AND fg.first_flow IS NOT NULL
@@ -274,6 +275,9 @@ LANGUAGE sql STABLE AS $$
         JOIN gold.quarterly_financials q ON q.company_id = p.company_id
         WHERE q.metric IN ('revenue', 'net_income', 'total_assets', 'stockholders_equity')
           AND q.period_end < p.first_flow + 1100 AND q.value <> 0
+          -- the company's own reports' figures: an 8-K's may be an acquired company's statements
+          -- (Kraft Foods Group's in Kraft Heinz's 8-K of 2015-08-10, 214), no predecessor's
+          AND coalesce(q.form, '') ~ '^(10-K|10-Q|20-F|40-F)'
     ),
     pred_silver AS MATERIALIZED (
         SELECT f.cik, f.metric, f.period_end, f.value
