@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`share_classes_209.sql`](share_classes_209.sql) | 209: `gold.best_facts` back to 198's body (a share count of 0 read for a day a filing has shares weighted to: an empty class's count, Community West's "none issued" non-voting stock). The rules version stays 209: list the companies built at 209 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 209 then this, `best_facts` equal to 198's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`reading_207.sql`](reading_207.sql) | 207: `gold.reading` back to 155's body (an amount in another currency reads `other_currency` before its age again: an old or stale one shown, undated, as the company's figure). The screener's readings keep giving each figure's unit (additive). Same signature: no other image needed. Tested: 207 then this, the function equal to 155's | none (readings are computed when read) |
 | [`roe_202.sql`](roe_202.sql) | 202: `gold.not_meaningful` back to 155's body (a TTM return on equity whose year-ago equity was negative reads as a figure again). Same signature: no other image needed. Tested: 202 then this, the function equal to 155's | none (readings are computed when read) |
 | [`coverage_201.sql`](coverage_201.sql) | 201: `ops.coverage_found` back to 180's body (a 10-K or 10-Q stored under any CIK counts as stored for every filer of it: a co-registrant's gap unreported again). Same signature: no other image needed. Tested: 201 then this, the function equal to 180's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
@@ -50,37 +51,38 @@ in the order they run ([Order](#order)), the two independent groups last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `reading_207.sql`
-2. `roe_202.sql`
-3. `coverage_201.sql`
-4. `balance_sheet_198.sql`
-5. `cash_194.sql`
-6. `cet1_193.sql`
-7. `share_counts_184.sql`
-8. `coverage_180.sql`
-9. `picks_177.sql`
-10. `share_scales_176.sql`
-11. `year_basis_172.sql`
-12. `release_figures_165.sql`
-13. `analyst_fixes_155.sql`
-14. `point_in_time_085.sql`
-15. `revenue_fallbacks_080.sql`
-16. `screener_figures_078.sql`
-17. `net_income_077.sql`
-18. `readings_069.sql`
-19. `revenue_part_064.sql`
-20. `rebuild_speed_063.sql`
-21. `currency_speed_061.sql`
-22. `annual_currency_060.sql`
-23. `banks_058.sql`
-24. `currency_readings_057.sql`
-25. `ifrs_currencies_056.sql`
-26. `filing_xbrl_facts_055.sql`
-27. `filers_debt_050.sql`
-28. `kpis_049.sql`
-29. `bank_metrics_048.sql`
-30. `interest_expense_043.sql`
-31. `gold_rules_038_041.sql`
+1. `share_classes_209.sql`
+2. `reading_207.sql`
+3. `roe_202.sql`
+4. `coverage_201.sql`
+5. `balance_sheet_198.sql`
+6. `cash_194.sql`
+7. `cet1_193.sql`
+8. `share_counts_184.sql`
+9. `coverage_180.sql`
+10. `picks_177.sql`
+11. `share_scales_176.sql`
+12. `year_basis_172.sql`
+13. `release_figures_165.sql`
+14. `analyst_fixes_155.sql`
+15. `point_in_time_085.sql`
+16. `revenue_fallbacks_080.sql`
+17. `screener_figures_078.sql`
+18. `net_income_077.sql`
+19. `readings_069.sql`
+20. `revenue_part_064.sql`
+21. `rebuild_speed_063.sql`
+22. `currency_speed_061.sql`
+23. `annual_currency_060.sql`
+24. `banks_058.sql`
+25. `currency_readings_057.sql`
+26. `ifrs_currencies_056.sql`
+27. `filing_xbrl_facts_055.sql`
+28. `filers_debt_050.sql`
+29. `kpis_049.sql`
+30. `bank_metrics_048.sql`
+31. `interest_expense_043.sql`
+32. `gold_rules_038_041.sql`
 
 The checks since 072 (`ops.check_financials`, last 203's; `ops.check_segments`, last 200's) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,

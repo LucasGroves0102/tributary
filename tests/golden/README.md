@@ -143,8 +143,10 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    Johnson's cash over a sub-line or a zero tagged as the whole);
    [`test_interest_tag.py`](test_interest_tag.py) for 179 (`fixtures/interest/`: Arrow Financial's
    and ACNB's net interest income and revenue under the 2024 tag, the old name still first);
-   [`test_share_counts.py`](test_share_counts.py) for 184 (`fixtures/counts/`: Wave Life Sciences'
-   count over its Q3 2026 10-Q's "nil", a SPAC's zero that stands);
+   [`test_share_counts.py`](test_share_counts.py) for 184 and 209 (`fixtures/counts/`: Wave Life
+   Sciences' count over its Q3 2026 10-Q's "nil"; Community West's and a SPAC's 0, an empty class's
+   count beside shares weighted to the day, read as no count; a trust's 0 before its launch that
+   stands);
    [`test_check_rules.py`](test_check_rules.py) for 191, 195, 196 and 203 (`fixtures/checks/`:
    DarioHealth's EPS sign, Jefferson Capital's debt above its liabilities, Digital Realty's share
    count a thousandth of its neighbours, BridgeBio Oncology's EPS printed a thousand times too

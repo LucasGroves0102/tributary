@@ -2317,3 +2317,30 @@ seconds; the function replaces each filing's silver rows and findings):
 
 Backout: `db/backout/insider_numbers_208.sql` (before `insider_queue_059.sql`, never after).
 
+### 209_share_classes.sql
+
+`silver.metric_tags` reads `shares_outstanding` from the undimensioned `CommonStockSharesOutstanding`
+(012), and companyfacts drops the class dimension. A filer that tags its real share classes by class
+and leaves one empty class undimensioned gives gold a count of 0, which the filing prints ("none
+issued and outstanding"), so the gate agrees, 184 keeps it (no filing gives the tag and day a
+count) and the check's scale and outlier rules skip it. Community West Bancshares' 10-Qs since 2026
+tag its non-voting stock so (its common shares, 27,083,107 weighted over Q3 2026, by class);
+Ethos Technologies, ARKO Petroleum, Standard Nuclear, BOXABL and VIDA Global's latest counts read 0
+the same way, Morgan Stanley's in 2015, Kraft Heinz's in 2019, Robinhood's in 2021, and SPACs'
+before their listing (the founders' class weighted, the public class "0 issued"). The readers served
+0 shares outstanding and "market cap unknown".
+
+`gold.best_facts` now leaves out a `shares_outstanding` version of 0 for a day where a filing (not a
+merger statement) gives a weighted share count above 0, basic or diluted, for a period ending that
+day: the filings themselves say the company had shares. The day reads the next tag
+(`NumberOfSharesOutstanding`) or no count, "not reported", never 0. A 0 with nothing weighted to its
+day stays (a trust or holding company before its first shares: Canary HBAR ETF at 2025-09-30). As
+of a day, only the facts filed by then. On hermes' gold (2026-12-03) 141 of the 458 zero counts (90
+of 300 companies, 30 since 2024) have gold's own weighted count for the day, so at least those go;
+the six companies above read 0 as their latest count. The window shares 198's partition by company and day: 1.9-2.1 s for 8
+companies inline, 198's body 2.1-2.2 s.
+
+Rules version 209, in the one rebuild the owner starts for 172 to 209. Backout:
+`db/backout/share_classes_209.sql`. Test: `tests/golden/test_share_counts.py` (Community West's and
+Canary's stored companyfacts beside 184's two).
+

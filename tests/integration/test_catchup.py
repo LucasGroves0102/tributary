@@ -43,7 +43,8 @@ def test_versions_live_with_their_rules():
         # counts' scale and EPS growth, 177 merger statements and sub-lines, 179 net interest
         # income's 2024 tag, 184 a nil share count beside a count, 193 CET1 ratios, 194 a cash
         # total with disposal groups, 198 equity off a balance sheet, other companies' 8-Ks and
-        # mis-dated quarters (every company, paused below); 095 the parser-output
+        # mis-dated quarters, 209 a count of 0 for a day with shares weighted (every company,
+        # paused below); 095 the parser-output
         # checks' keys for 20-F, 40-F and 6-K (every
         # document re-checked); 167 the printed_mismatch finding, 178 the statement check's
         # spans, 181 annual_sum's served quarters, 191 EPS signs, debt above liabilities and scale
@@ -52,7 +53,7 @@ def test_versions_live_with_their_rules():
         # re-checked); 200 the negative segment quarter (every company re-checked, not paused)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (198, 203, 200, 95)
+                         ).fetchone() == (209, 203, 200, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

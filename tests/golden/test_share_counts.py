@@ -6,7 +6,13 @@ with their real SICs, once for the module.
   count is not read: Wave Life Sciences' Q3 2026 10-Q prints "197,213,583 and nil shares issued and
   outstanding at September 30, 2026 and December 31, 2025" (its common stock is new; its 2025 10-K
   and two 10-Qs give 187,660,263 ordinary shares at 2025-12-31). Gold served 0.
-- A 0 no filing contradicts stays: Clearthink 1 Acquisition (a SPAC) had no shares at 2025-12-31.
+- A 0 no filing contradicts stays: Canary HBAR ETF (a trust before its launch) had no shares at
+  2025-09-30.
+- Migration 209: a 0 for a day some filing has shares weighted to is an empty class's count, not
+  read: Community West Bancshares' 10-Qs since 2026 tag "Non-voting common stock ... none issued
+  and outstanding" undimensioned (its common shares by class; 27,083,107 weighted in Q3 2026), and
+  Clearthink 1 Acquisition's 0 at 2025-12-31 (a SPAC's public class before its listing) beside its
+  10-K's 4,166,667 founder shares weighted to that day.
 - As of a day, only what was filed by then: before the zero was filed the count was read anyway.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
@@ -24,10 +30,12 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
                                 reason="TEST_DATABASE_URL not set")
 
 HERE = Path(__file__).parent / "fixtures" / "counts"
-WAVE, CLEARTHINK = "0001631574", "0002094073"
+WAVE, CLEARTHINK, CWBC, CANARY = "0001631574", "0002094073", "0001127371", "0002039458"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (WAVE, "Wave Life Sciences, Inc.", "2834", "1231"),
     (CLEARTHINK, "Clearthink 1 Acquisition Corp.", "6770", "1231"),
+    (CWBC, "Community West Bancshares", "6022", "1231"),
+    (CANARY, "Canary HBAR ETF", "6199", "1231"),
 ]
 WAVE_Q3_2026 = "0001193125-26-432714"  # prints "nil" for 2025-12-31
 
@@ -85,7 +93,24 @@ def test_a_later_filings_nil_is_not_read_over_the_count(gold):
 
 
 def test_a_zero_nothing_contradicts_stays(gold):
-    assert shares(gold, CLEARTHINK, "2025-12-31")[0] == 0
+    # the trust's 10-Q for 2025-09-30, before its shares were issued: nothing weighted to the day
+    assert shares(gold, CANARY, "2025-09-30") == (0, "0001999371-25-019916")
+    assert shares(gold, CANARY, "2025-12-31")[0] == 3460000
+
+
+def test_a_zero_for_a_day_with_shares_weighted_to_it_is_not_read(gold):
+    """209: the plain count is an empty class's; the day reads no count, never 0."""
+    # Community West: the 10-Q for Q3 2026 (0001628280-26-071247) tags 0 for 2026-09-30 and
+    # 2025-12-31, and 27,083,107 shares weighted over its quarter (the 10-K: 18,996,714 over 2025)
+    assert gold.execute("SELECT value FROM gold.quarterly_financials WHERE company_id = %s"
+                        " AND metric = 'weighted_shares_basic' AND period_end = '2026-09-30'",
+                        (CWBC,)).fetchone() == (27083107,)
+    for day in ("2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"):
+        assert shares(gold, CWBC, day) is None, day
+    # before the class was tagged so, its counts stand
+    assert shares(gold, CWBC, "2025-09-30")[0] == 19138677
+    # the SPAC's public class "0 issued" beside its 10-K's founder shares weighted to the day
+    assert shares(gold, CLEARTHINK, "2025-12-31") is None
     assert shares(gold, CLEARTHINK, "2026-03-31")[0] == 315000
 
 
@@ -95,5 +120,8 @@ def test_as_of_a_day_reads_what_was_filed_by_then(gold):
     assert shares_as_of(gold, WAVE, "2025-12-31", date(2026, 2, 1)) is None
     assert shares_as_of(gold, WAVE, "2025-12-31", date(2026, 3, 1)) == 187660263
     assert shares_as_of(gold, WAVE, "2025-12-31", date(2026, 11, 1)) == 187660263
-    # the SPAC's zero, the only figure for its day, as soon as it was filed (2026-05-15)
-    assert shares_as_of(gold, CLEARTHINK, "2025-12-31", date(2026, 6, 1)) == 0
+    # the trust's zero, the only figure for its day, as soon as it was filed (2025-12-09)
+    assert shares_as_of(gold, CANARY, "2025-09-30", date(2025, 12, 10)) == 0
+    # 209: Community West's zero for 2025-12-31 (filed 2026-05-08) beside the 10-K's weighted
+    # count (2026-03-11): never read, as soon as it was filed
+    assert shares_as_of(gold, CWBC, "2025-12-31", date(2026, 5, 9)) is None
