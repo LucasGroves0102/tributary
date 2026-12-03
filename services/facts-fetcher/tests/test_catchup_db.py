@@ -55,7 +55,7 @@ def refreshed(conn) -> list[tuple]:
 def test_every_refresh_stamps_its_companies(loaded):
     assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 198)
     assert {c: v[0] for c, v in stamps(loaded, "check_financials").items()} == \
-        dict.fromkeys(ALL, 196)
+        dict.fromkeys(ALL, 203)
 
 
 def test_first_deploy_counts_every_company_current(loaded):
@@ -80,7 +80,7 @@ def test_a_rules_bump_rebuilds_every_company_in_budgeted_batches(loaded):
     assert (rest.done, rest.behind) == (3, 0)
     assert gold(loaded) == before  # same rules, same gold
     # the gold catch-up re-checks what it rebuilds, at today's check version
-    assert {v[0] for v in stamps(loaded, "check_financials").values()} == {196}
+    assert {v[0] for v in stamps(loaded, "check_financials").values()} == {203}
     # idempotent: nothing left, nothing touched
     at = stamps(loaded, "gold")
     again = catchup.catch_up(loaded, "gold", FOREVER)
