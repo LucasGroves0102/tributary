@@ -132,6 +132,13 @@ def checkpoint(conn: psycopg.Connection, source: str) -> Checkpoint | None:
     return Checkpoint(*row) if row else None
 
 
+def checked(conn: psycopg.Connection, source: str) -> None:
+    """Record that this run checked the file, an unchanged one (304) included: the job's output
+    in ops.pipeline_outputs (171). The SEC rebuilds companyfacts.zip on weeknights only, so a run
+    on a Sunday or Monday morning (New York) finds it unchanged and loads nothing."""
+    conn.execute("UPDATE bronze.bulk_loads SET checked_at = now() WHERE source = %s", (source,))
+
+
 def begin(conn: psycopg.Connection, source: str, last_modified: str | None) -> str | None:
     """Resume the unfinished load of this version of the file, or start a new one.
     Returns the entry to resume after."""
@@ -176,6 +183,7 @@ def run(conn: psycopg.Connection, path: Path, source: str, last_modified: str | 
     yet, and marks the load complete."""
     with conn.transaction():
         after = begin(conn, source, last_modified)
+        checked(conn, source)
         tags = metric_tags(conn)
         known = latest_hashes(conn)
     stats = RunStats()
@@ -233,6 +241,30 @@ def run_rounds(run_once: Callable[[], RunStats], rounds: int, pause_seconds: flo
     return stats
 
 
+def sweep(conn: psycopg.Connection, client: httpx.Client, dest: Path, limit: int = LIMIT,
+          rounds: int = 1, pause_seconds: float = 0) -> RunStats | None:
+    """The scheduled run: download companyfacts.zip unless it is unchanged since the last complete
+    load, then load it in up to `rounds` runs. None if unchanged (the check is still recorded)."""
+    with conn.transaction():
+        cp = checkpoint(conn, BULK_URL)
+    since = cp.last_modified if cp and cp.completed else None
+    started = time.monotonic()
+    got = download(client, dest, since)
+    if got is None:
+        log.info("companyfacts.zip unchanged since %s", since)
+        with conn.transaction():
+            checked(conn, BULK_URL)
+        return None
+    log.info("downloaded %d bytes (Last-Modified %s) in %.0fs", got.size_bytes,
+             got.last_modified, time.monotonic() - started)
+    path, version = got.path, got.last_modified
+    try:
+        return run_rounds(lambda: run(conn, path, BULK_URL, version, limit), rounds,
+                          pause_seconds)
+    finally:
+        path.unlink()
+
+
 def local_source(path: Path) -> tuple[str, str]:
     """(source, version) for a zip on disk: its file:// URI and modification time."""
     mtime = datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
@@ -259,40 +291,24 @@ def main(argv: Iterable[str] | None = None) -> None:
     started = time.monotonic()
 
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        got: Downloaded | None = None
         if args.zip:
-            path = args.zip
-            source, version = local_source(path)
+            source, version = local_source(args.zip)
+            stats: RunStats | None = run_rounds(
+                lambda: run(conn, args.zip, source, version, args.limit),
+                args.rounds, args.pause_seconds)
         else:
-            with conn.transaction():
-                cp = checkpoint(conn, BULK_URL)
-            since = cp.last_modified if cp and cp.completed else None
             with sec_client(os.environ["SEC_USER_AGENT"], timeout=60) as client:
-                got = download(client, args.dir / "companyfacts.zip", since)
-            if got is None:
-                log.info("companyfacts.zip unchanged since %s", since)
-                # the other nightly jobs and the catch-up changed gold
-                extremes.refresh_quietly(conn)
-                coverage.refresh_quietly(conn)
-                trust.refresh_quietly(conn)  # 168
-                return
-            log.info("downloaded %d bytes (Last-Modified %s) in %.0fs", got.size_bytes,
-                     got.last_modified, time.monotonic() - started)
-            path, source, version = got.path, BULK_URL, got.last_modified
-        try:
-            stats = run_rounds(lambda: run(conn, path, source, version, args.limit),
-                               args.rounds, args.pause_seconds)
-        finally:
-            if got is not None:
-                got.path.unlink()
+                stats = sweep(conn, client, args.dir / "companyfacts.zip", args.limit,
+                              args.rounds, args.pause_seconds)
+        # the other nightly jobs and the catch-up changed gold, whether the zip did or not
         extremes.refresh_quietly(conn)
         coverage.refresh_quietly(conn)
         trust.refresh_quietly(conn)  # 168
-    log.info("%s: %d entries, %d changed, %d new facts, %d gold rows refreshed in %.0fs",
-             "complete" if stats.completed else "limit reached, run again to continue",
-             stats.entries, stats.changed, stats.facts, stats.gold_rows,
-             time.monotonic() - started)
-
+    if stats is not None:
+        log.info("%s: %d entries, %d changed, %d new facts, %d gold rows refreshed in %.0fs",
+                 "complete" if stats.completed else "limit reached, run again to continue",
+                 stats.entries, stats.changed, stats.facts, stats.gold_rows,
+                 time.monotonic() - started)
 
 if __name__ == "__main__":
     main()

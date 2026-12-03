@@ -5,7 +5,7 @@ set; every test is rolled back."""
 import json
 import os
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from email.utils import formatdate
 from pathlib import Path
 
@@ -22,6 +22,7 @@ from facts_fetcher.bulk import (
     read_entry,
     run,
     run_rounds,
+    sweep,
 )
 from facts_fetcher.payload import Payload, digest, project
 
@@ -163,6 +164,46 @@ def test_full_run_loads_every_filer(conn, bulk_zip):
     assert conn.execute("SELECT DISTINCT company_id FROM gold.quarterly_financials"
                         " ORDER BY 1").fetchall() == [(JPM,), (XOM,), (NVDA,)]
     assert checkpoint(conn, "test").completed
+
+
+@needs_db
+def test_an_unchanged_zip_records_the_check_and_loads_nothing(conn, tmp_path):
+    """The SEC rebuilds companyfacts.zip on weeknights only: on hermes no new zip reached the
+    Sunday and Monday 10:00 UTC runs (2026-11-15 to 12-01). The run's 304 is still its output
+    (ops.pipeline_outputs reads checked_at), so a quiet weekend isn't a stopped job."""
+    stamp = "Sat, 28 Nov 2026 04:21:00 GMT"
+    conn.execute("INSERT INTO bronze.bulk_loads (source, last_modified, started_at, updated_at,"
+                 " completed_at, checked_at) VALUES (%s, %s, now() - interval '72 hours',"
+                 " now() - interval '72 hours', now() - interval '72 hours',"
+                 " now() - interval '72 hours')", (BULK_URL, stamp))
+
+    def handler(req):
+        assert req.headers["If-Modified-Since"] == stamp
+        return httpx.Response(304)
+
+    assert sweep(conn, client(handler), tmp_path / "companyfacts.zip") is None
+    assert conn.execute("SELECT checked_at = now(), now() - updated_at, last_modified"
+                        " FROM bronze.bulk_loads").fetchone() == (True, timedelta(hours=72), stamp)
+    assert counts(conn) == (0, 0, 0) and list(tmp_path.iterdir()) == []
+
+
+@needs_db
+def test_a_new_zip_is_loaded_and_its_check_recorded(conn, tmp_path, bulk_zip):
+    body = bulk_zip.read_bytes()
+    stamp = "Tue, 01 Dec 2026 04:43:00 GMT"
+
+    def handler(req):
+        assert "If-Modified-Since" not in req.headers  # no complete load yet
+        return httpx.Response(200, content=body, headers={"Last-Modified": stamp})
+
+    dest = tmp_path / "dl" / "companyfacts.zip"
+    dest.parent.mkdir()
+    stats = sweep(conn, client(handler), dest)
+    assert stats is not None and (stats.entries, stats.completed) == (6, True)
+    assert conn.execute("SELECT checked_at = now(), last_modified, completed_at IS NOT NULL"
+                        " FROM bronze.bulk_loads WHERE source = %s",
+                        (BULK_URL,)).fetchone() == (True, stamp, True)
+    assert not dest.exists()  # the download is removed after the load
 
 
 @needs_db

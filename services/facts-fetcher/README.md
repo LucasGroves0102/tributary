@@ -14,7 +14,10 @@ list and CIK mapping come from [company-loader](../company-loader); the
 transaction per company. Unchanged payloads (same SHA-256) only bump `last_checked_at`.
 
 **`facts-fetcher-bulk`**: every SEC filer, from the nightly `companyfacts.zip` (one request,
-streamed to `$BULK_DIR`; `If-Modified-Since` skips an unchanged file). Entries are read one at
+streamed to `$BULK_DIR`; `If-Modified-Since` skips an unchanged file, which the SEC serves on
+Sunday and Monday mornings: it rebuilds the zip on weeknights only). Every run records its check
+in `bronze.bulk_loads.checked_at`, an unchanged file included: the job's output in
+`ops.pipeline_outputs`. Entries are read one at
 a time; only those whose hash differs from the stored payload are parsed and written, in
 transactions of 50 (or fewer, once their compressed payloads reach 32 MB) that also advance the
 checkpoint in `bronze.bulk_loads`. A run stops after

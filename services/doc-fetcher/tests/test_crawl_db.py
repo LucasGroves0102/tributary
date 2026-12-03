@@ -208,9 +208,9 @@ def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
     # the bulk job stopped 31 hours ago while the financials job checked a payload just now
     conn.execute("DELETE FROM bronze.bulk_loads")
     conn.execute("INSERT INTO bronze.bulk_loads (source, last_modified, started_at, updated_at,"
-                 " completed_at) VALUES ('https://www.sec.gov/x/companyfacts.zip', 'Mon',"
-                 " now() - interval '31 hours', now() - interval '31 hours',"
-                 " now() - interval '31 hours')")
+                 " completed_at, checked_at) VALUES ('https://www.sec.gov/x/companyfacts.zip',"
+                 " 'Mon', now() - interval '31 hours', now() - interval '31 hours',"
+                 " now() - interval '31 hours', now() - interval '31 hours')")
     conn.execute("INSERT INTO bronze.company_facts (cik, payload_sha256, payload, source,"
                  " fetched_at, last_checked_at) VALUES ('9000000201', 'sha', '{}', 'api', now(),"
                  " now())")
@@ -237,6 +237,19 @@ def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
     conn.execute("SET LOCAL ROLE ops_reader")  # what ops-exporter logs in as
     assert conn.execute("SELECT count(*) FROM ops.pipeline_outputs").fetchone()[0] == len(OUTPUTS)
     conn.execute("RESET ROLE")
+
+
+def test_a_weekend_without_a_new_companyfacts_zip_is_no_stopped_job(conn):
+    """The SEC rebuilds companyfacts.zip on weeknights only: by Monday morning the last new zip
+    is 72 hours old, while the bulk job checked it (304) an hour ago."""
+    conn.execute("DELETE FROM bronze.bulk_loads")
+    conn.execute("INSERT INTO bronze.bulk_loads (source, last_modified, started_at, updated_at,"
+                 " completed_at, checked_at) VALUES ('https://www.sec.gov/x/companyfacts.zip',"
+                 " 'Sat', now() - interval '72 hours', now() - interval '72 hours',"
+                 " now() - interval '72 hours', now() - interval '1 hour')")
+    job, age, stale = outputs(conn)["companyfacts"]
+    assert (job, stale) == ("financials-bulk", False)
+    assert age == pytest.approx(3600, abs=5)
 
 
 def test_the_recheck_is_judged_weekdays_from_nine_new_york(conn):
