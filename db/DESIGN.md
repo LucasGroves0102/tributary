@@ -2203,3 +2203,35 @@ the reader, search and the gate had no latest annual report, and What changed co
   business still read 10-K and 10-Q only; a transition period's statements have no gold period to
   compare with, and peers' business text comes from the 10-K before.
 
+### 205_report_period.sql
+
+statements.py rule 3 takes as current the columns dated within 7 days of the filing's period of
+report, as bronze.filing_documents holds it (the index page's "Period of Report", or the crawl
+plan's report_date). For some filings the SEC gives the filing date there: Sonic Automotive's Q1
+and Q3 2026 10-Qs (0001628280-26-028847, 0001628280-26-068200) say 2026-04-30 and 2026-10-29 for
+the quarters to March and September. Both read 0 lines, so `statement_mismatch` and the confidence
+mark compared nothing, and their index rows paired What changed by the filing date.
+
+`silver.report_period(accession, form, period, filed)`: a periodic report's (10-K, 10-Q, 20-F,
+40-F, 10-KT, 10-QT and amendments) period within 10 days of filing is the latest end of the
+filing's own duration facts 20 to 190 days before it, else the period as given. Durations only: a
+cover page's share count is an instant near the filing date. 8-Ks and 6-Ks keep theirs. parser-index
+reads both the statement period and the index row's period through it.
+
+Measured on hermes 2026-12-03: of 91 10-K/10-Q statement reads within 10 days of filing, 82 are
+corrected (62 had no lines; Sonic's Q3 now reads 59, revenue 3,988.8M as its XBRL); 95 periodic
+index rows (10-K 11, 10-Q 68, 40-F 7, 20-F 5, amendments 4) move, 81 of them a later filing's
+prior. The stored history is the owner's call, two statements (minutes of the hourly
+section-index job: 82 re-reads, then at most a few hundred re-diffs):
+
+    DELETE FROM silver.statement_reads r USING bronze.filing_documents d
+    WHERE d.accession_no = r.accession_no
+      AND r.period <> silver.report_period(d.accession_no, d.form, d.period_of_report, d.filed);
+    UPDATE ops.section_index i SET period = silver.report_period(i.accession_no, i.form,
+                                                                 i.period, i.filed)
+    WHERE i.period <> silver.report_period(i.accession_no, i.form, i.period, i.filed);
+
+The first makes the 82 due for the statements catch-up (`ops.statement_backlog`); the second makes
+`ops.section_index_pending` re-pair and re-diff what moves. Re-parsed filings take it by
+themselves (the parser catch-up re-indexes them).
+

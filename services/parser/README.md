@@ -292,7 +292,10 @@ For each 10-K and 10-Q it indexes, section-index reads the filing's own statemen
 `filing_parser/statements.py` (its docstring is the spec; `READER`): revenue, net income, total
 assets and total liabilities and equity as printed in the current period's column, times the table's
 scale words, every candidate kept (`silver.statement_lines`, one `silver.statement_reads` row per
-filing, lines or none). `ops.check_financials` compares them with gold (`statement_mismatch`, a
+filing, lines or none). The current period is the filing's period of report read through
+`silver.report_period` (migration 205): where the SEC gives a 10-K's or 10-Q's filing date there
+(Sonic Automotive's 10-Qs), the latest end of the filing's own XBRL durations; the index rows'
+period (What changed's pairing) is read the same way. `ops.check_financials` compares them with gold (`statement_mismatch`, a
 warning; a 10-Q's quarter only with the shortest duration the filing states for the line, since
 migration 178: a cash flow statement prints only the year to date) and the company's confidence
 mark counts them; a read makes the company's check due, so

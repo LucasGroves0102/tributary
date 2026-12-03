@@ -142,6 +142,54 @@ def test_a_10k_after_a_transition_report_is_compared_with_it(conn):
     assert state(conn, kt[0])[:2] == (None, None)  # nothing before it
 
 
+def test_a_period_of_report_given_as_the_filing_date_reads_as_the_filing_s_own(conn):
+    """205: the SEC gives Sonic Automotive's Q3 2026 10-Q (0001628280-26-068200, the quarter to
+    2026-09-30) the period of report 2026-10-29, its filing date. No statement column is dated
+    near it, so the reader stored 0 lines and the statement check compared nothing. Its own
+    XBRL (silver.financial_facts, as stored on hermes) gives the quarter's end."""
+    sah, acc = "0001043509", "0001628280-26-068200"
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
+                 " VALUES (%s, 'SONIC AUTOMOTIVE INC', %s)", (sah, sah))
+    conn.execute("INSERT INTO silver.company_ciks VALUES (%s, %s)", (sah, sah))
+    conn.execute(
+        "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, period_of_report,"
+        " document_name, url, content_gzip, content_sha256, size_bytes) VALUES (%s, %s, '10-Q',"
+        " '2026-10-29', '2026-10-29', 'd.htm', 'https://example/sah', '\\x00', 'x', 1)",
+        (acc, sah))
+    write_sections(conn, acc, sections("sah-10-Q", "10-Q"))
+    for metric, tag, start, value in (
+            ("revenue", "RevenueFromContractWithCustomerExcludingAssessedTax", "2026-07-01",
+             3_988_800_000),
+            ("revenue", "RevenueFromContractWithCustomerExcludingAssessedTax", "2026-01-01",
+             11_611_300_000),
+            ("net_income", "NetIncomeLoss", "2026-07-01", 41_100_000)):
+        conn.execute(
+            "INSERT INTO silver.financial_facts (cik, metric, tag, unit, period_start, period_end,"
+            " value, accession_no, form, filed) VALUES (%s, %s, %s, 'USD', %s, '2026-09-30', %s,"
+            " %s, '10-Q', '2026-10-29')", (sah, metric, tag, start, value, acc))
+    # made up (none of the 95 on hermes has one): an instant after the quarter, as a cover
+    # page's share count, is never the period
+    conn.execute(
+        "INSERT INTO silver.financial_facts (cik, metric, tag, unit, period_end, value,"
+        " accession_no, form, filed) VALUES (%s, 'shares_outstanding', 'dei:X', 'shares',"
+        " '2026-10-05', 34000000, %s, '10-Q', '2026-10-29')", (sah, acc))
+    stats = index.run(conn)
+    assert stats.completed and stats.errors == 0
+    period, lines = conn.execute("SELECT period, lines FROM silver.statement_reads"
+                                 " WHERE accession_no = %s", (acc,)).fetchone()
+    assert (str(period), lines) == ("2026-09-30", 59)  # it read 0
+    revenue = conn.execute("SELECT value FROM silver.statement_lines WHERE accession_no = %s"
+                           " AND line = 'revenue' AND months = 3", (acc,)).fetchone()[0]
+    assert revenue == 3_988_800_000
+    assert str(conn.execute("SELECT period FROM ops.section_index WHERE accession_no = %s",
+                            (acc,)).fetchone()[0]) == "2026-09-30"
+    # an 8-K's period is its event's, and a filing without facts keeps the one it was given
+    assert [str(d) for d in conn.execute(
+        "SELECT silver.report_period(%s, '8-K', '2026-10-29', '2026-10-29'),"
+        " silver.report_period('none', '10-Q', '2026-10-29', '2026-10-29')", (acc,)).fetchone()
+    ] == ["2026-10-29", "2026-10-29"]
+
+
 def test_reparse_reindexes_the_filing_and_its_successors(conn):
     for f in (K25, K26):
         store(conn, f)

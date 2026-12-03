@@ -13,6 +13,7 @@ starting from the latest definition listed here (and regenerate the backout guar
 | `silver.refresh_filing_facts(text[])` (a filing's own XBRL into silver: a filing companyfacts lacks, a company's own tags, member sums, member picks; any currency) | `073_member_picks_cet1.sql` (before: `056_ifrs_currencies.sql`, `055_filing_xbrl_facts.sql`) |
 | `silver.filing_facts_caught_up()`, `silver.supersede_filing_facts(text[])` (hand a filing back to companyfacts once it has it) | `055_filing_xbrl_facts.sql` |
 | `silver.unit_fits(metric unit, fact unit)` (an amount in any ISO currency, or per share in one) | `056_ifrs_currencies.sql` |
+| `silver.report_period(accession, form, period, filed)` (a periodic report's period of report given as its filing date read from the filing's own XBRL durations; parser-index's statement lines and index rows) | `205_report_period.sql` |
 | `silver.refresh_company_metadata`, `silver.trading_tickers` (tickers and exchanges: the SEC's that company_tickers.json still lists) | `197_listed_tickers.sql` (before: `175_fiscal_year_ends.sql`, `013_submissions.sql`) |
 | `silver.refresh_segment_facts(text[])` | `018_segments.sql` |
 | `silver.refresh_insider_filings(text[])` (Forms 3/4/5 XML into insider filings and transactions; repeated elements and bad dates recorded as findings), with `silver.xml_date` | `059_fetch_outbox_insider_queue.sql` (before: `054_insider_transactions.sql`, which also has `silver.xml_flag` / `xml_number`) |
@@ -41,8 +42,8 @@ starting from the latest definition listed here (and regenerate the backout guar
 | `gold.refresh_segments(text[])` (stamps `check_segments`) | `071_auto_catchup.sql` (before: `018_segments.sql`) |
 | `gold.refresh_segment_financials(text[])` (a restated year-to-date difference from one reporting cycle; one company at a time) | `062_segment_refresh_speed.sql` (before: `053_segment_same_basis.sql`, `018_segments.sql`) |
 | `gold.refresh_section_search(text[])` (search passages, page furniture blanked) | `068_search_page_furniture.sql` (before: `021_section_diffs_search.sql`) |
-| `ops.section_index_priors(text[])` (parser-index work); the diffs themselves are Python (`filing_parser/diff.py`) | `021_section_diffs_search.sql` |
-| `ops.section_index_pending(text, int)` (filings never indexed or diffed first) | `071_auto_catchup.sql` (before: `021_section_diffs_search.sql`) |
+| `ops.section_index_priors(text[])` (parser-index work: a filing's prior within its form family, a 10-KT among the 10-Ks); the diffs themselves are Python (`filing_parser/diff.py`) | `204_transition_reports.sql` (before: `021_section_diffs_search.sql`) |
+| `ops.section_index_pending(text, int)` (filings never indexed or diffed first) | `204_transition_reports.sql` (before: `071_auto_catchup.sql`, `021_section_diffs_search.sql`) |
 
 Business profiles and peers (`gold.business_*`, `047_business_peers.sql`) are computed in Python by
 the parser image's `parser-peers` job, not in SQL.

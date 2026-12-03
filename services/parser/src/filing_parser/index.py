@@ -198,8 +198,11 @@ def write_statements(conn: psycopg.Connection, accessions: list[str]) -> int:
     """Read and store these filings' statement lines (the 10-K and 10-Q originals with a period of
     report among them): the served parser's tables (rust's when it has any) and the 600 characters
     of section text before each, every filing a silver.statement_reads row, lines or none."""
+    # migration 205: a period of report the SEC gives as the filing date reads as the filing's own
     docs = conn.execute(
-        "SELECT accession_no, cik, form, period_of_report, filed FROM bronze.filing_documents"
+        "SELECT accession_no, cik, form,"
+        " silver.report_period(accession_no, form, period_of_report, filed), filed"
+        " FROM bronze.filing_documents"
         " WHERE accession_no = ANY(%s) AND form IN ('10-K', '10-Q')"
         " AND period_of_report IS NOT NULL", (accessions,)).fetchall()
     if not docs:
@@ -366,7 +369,9 @@ def index(conn: psycopg.Connection, accessions: list[str]) -> int:
                                             sections_parsed_at, sections, passages,
                                             indexed_at)
         SELECT g.accession_no, min(g.company_id), min(g.form), min(g.filed),
-               coalesce(min(g.period_of_report), min(g.filed)),
+               silver.report_period(g.accession_no, min(g.form),  -- migration 205
+                                    coalesce(min(g.period_of_report), min(g.filed)),
+                                    min(g.filed)),
                (SELECT max(s.parsed_at) FROM silver.filing_sections s
                 WHERE s.accession_no = g.accession_no),
                count(*), 0, clock_timestamp()
