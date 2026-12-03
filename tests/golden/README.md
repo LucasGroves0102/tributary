@@ -161,7 +161,9 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    [`test_foreign_figures.py`](test_foreign_figures.py) for 198 (`fixtures/foreign/`: Strategy's
    2024-12-31 equity from its 10-K's balance sheet over its 10-Qs' opening balance after ASU
    2023-08, Essential Utilities' figures over its 8-K of American Water's statements, H&R Block's
-   Jan-Mar quarters over its later 10-Q's Jul-Sep losses tagged with their dates). Until 2026-12-03 `trim_facts.py` skipped every metric with a
+   Jan-Mar quarters over its later 10-Q's Jul-Sep losses tagged with their dates, Interactive
+   Brokers' net income its common holders' share, not ProfitLoss with IBG LLC's other holders,
+   trimmed to 2026-12-31). Until 2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
 ## Reference set

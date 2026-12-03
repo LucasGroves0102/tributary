@@ -2031,10 +2031,23 @@ kinds of filing give a period a figure that is not the company's own report of i
   value, ranks after the quarter's own filing (172 (2)'s rank for a 10-Q's year). Since 2024, 40
   gold quarter rows at 24 companies.
 
+A fourth, from the second re-survey: net_income read NetIncomeLoss, then us-gaap ProfitLoss
+(priority 2), then the common holders' share (NetIncomeLossAvailableToCommonStockholdersBasic, 5),
+so a filer that never tags NetIncomeLoss had its consolidated profit, noncontrolling interests
+included, served as net income. Interactive Brokers' Q3 2026 read 1,348M where its own share is
+314M (its EPS, 0.69 on 454M diluted shares, is the share's): a TTM of 5,058M for 1,177M and ROE of
+89% on its own 6,215M of equity. Where total equity with noncontrolling interests is more than 15%
+above the parent's at the period's end, and the period has the common holders' share, ProfitLoss
+now ranks after that share (5.5), ahead of 077's ProfitLoss-years rule. Preferred dividends alone
+don't move it: Occidental's ProfitLoss stands (noncontrolling interests 1.5% of equity), where the
+common share would be lower by Berkshire's preferred dividends. On hermes' facts 737 quarters at 64
+companies change, 443 by more than 20%, 183 since 2024; 155 more quarters of those companies keep
+ProfitLoss because no common share is tagged for them.
+
 Rules version 198, in the one rebuild the owner starts for 172 to 198 (no measurable cost: two more
-windows over best_facts' sort, 4.5-5.2 s for 8 companies inline either way). Backout:
-`db/backout/balance_sheet_198.sql`. Test: `tests/golden/test_foreign_figures.py` (the three
-companies' stored companyfacts).
+windows over best_facts' sort, 4.5-5.2 s for 8 companies inline either way; the fourth rule reads
+two small materialized sets). Backout: `db/backout/balance_sheet_198.sql`. Test:
+`tests/golden/test_foreign_figures.py` (the four companies' stored companyfacts).
 
 ### 199_listed_items.sql
 

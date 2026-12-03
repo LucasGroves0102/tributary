@@ -27,7 +27,7 @@ BEGIN
         ('gold.annual_per_share(text,integer)', NULL),
         ('gold.annual_per_share(text,integer,date)', '644d2e39b15eaed4cf66fa548f0a714b'),
         ('gold.best_facts(text[])', NULL),
-        ('gold.best_facts(text[],date)', 'e2cadac33b08330e96ef36853ce91cf7'),
+        ('gold.best_facts(text[],date)', 'cb031636f14736371be0fe7a817cfc2d'),
         ('gold.companies_for_ciks(text[])', '5f02b9f1e395d7f743635d0a399f8f6c'),
         ('gold.company_confidence(text,text,date)', '41c7e0fdee366021092db7988acda051'),
         ('gold.company_financials_at(text,date,text,text[])', '63de4900f9b4285f61d220d0141ceda7'),

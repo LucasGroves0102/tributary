@@ -46,7 +46,18 @@
 --    other values, or the period's own filing agrees, and nothing moves. Since 2024: 40 gold
 --    quarter rows at 24 companies where the quarter's own filing says otherwise (H&R Block's net
 --    income; EPS, share counts and dividends at the others).
--- 4. gold.rules_version() 198. The gold and known catch-ups stay paused: the one rebuild the owner
+-- 4. Net income with material noncontrolling interests (found in the second re-survey). net_income
+--    reads NetIncomeLoss, then us-gaap ProfitLoss (priority 2), then the common holders' share
+--    (NetIncomeLossAvailableToCommonStockholdersBasic, 5), so a filer that never tags NetIncomeLoss
+--    had its consolidated profit, noncontrolling interests included, served as its net income:
+--    Interactive Brokers' Q3 2026 1,348M where its own share is 314M (its EPS of 0.69 on 454M
+--    shares), a TTM of 5,058M for 1,177M, ROE 89% on its own 6,215M of equity. NextDecade,
+--    Freeport-McMoRan, Tenet and others alike. Where total equity with noncontrolling interests is
+--    more than 15% above the parent's at the period's end and the period has the common holders'
+--    share, ProfitLoss now ranks after it (5.5). Preferred dividends alone don't move it
+--    (Occidental's ProfitLoss stands: its noncontrolling interests are 1.5% of equity). On
+--    hermes' facts 737 quarters at 64 companies change (443 by more than 20%, 183 since 2024).
+-- 5. gold.rules_version() 198. The gold and known catch-ups stay paused: the one rebuild the owner
 --    starts for 172 to 198 takes this too. Speed, inline on hermes for 8 companies: 4.5-5.2 s,
 --    184's body 4.5-5.1 s (two more windows over the sort best_facts does already).
 --
@@ -56,7 +67,7 @@
 
 SET LOCAL lock_timeout = '3s';
 
--- 1. gold.best_facts: 184's body, the edits marked 198 (header, 1-3) ----------------------------
+-- 1. gold.best_facts: 184's body, the edits marked 198 (header, 1-4) ----------------------------
 CREATE OR REPLACE FUNCTION gold.best_facts(p_company_ids text[], p_as_of date DEFAULT NULL)
 RETURNS TABLE (company_id text, metric text, tag text, taxonomy text, unit text, period_start date,
                period_end date, period_type text, value numeric, accession_no text, form text,
@@ -330,9 +341,42 @@ LANGUAGE sql STABLE AS $$
                             AND n.period_end <= y.period_end
                             AND n.first_filed <= y.period_end + 100)
     ),
+    -- 198 (4): the days total equity with noncontrolling interests is more than 15% above the
+    -- parent's (Interactive Brokers' 23,251M beside its own 6,215M at 2026-09-30), and the periods
+    -- the common holders' share of net income is tagged for
+    nci_days AS MATERIALIZED (
+        SELECT t.company_id, t.period_end
+        FROM tag_latest t
+        WHERE t.metric = 'stockholders_equity' AND t.taxonomy = 'us-gaap'
+          AND t.period_type = 'instant'
+          AND t.tag IN ('StockholdersEquity',
+                        'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest')
+        GROUP BY t.company_id, t.period_end
+        HAVING max(t.value) FILTER (WHERE t.tag = 'StockholdersEquity') > 0
+           AND max(t.value) FILTER (
+                   WHERE t.tag = 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest')
+               > 1.15 * max(t.value) FILTER (WHERE t.tag = 'StockholdersEquity')
+    ),
+    common_periods AS MATERIALIZED (
+        SELECT DISTINCT t.company_id, t.period_start, t.period_end
+        FROM tag_latest t
+        WHERE t.metric = 'net_income' AND t.taxonomy = 'us-gaap'
+          AND t.tag = 'NetIncomeLossAvailableToCommonStockholdersBasic'
+    ),
     ranked AS (  -- 077: the order tags are believed in; priority, but for that rule
         SELECT t.*,
+               -- 198 (4): consolidated profit where noncontrolling interests are material at the
+               -- period's end and the common holders' share is tagged for it: after that share
                CASE WHEN t.metric = 'net_income' AND t.taxonomy = 'us-gaap' AND t.tag = 'ProfitLoss'
+                         AND EXISTS (SELECT 1 FROM nci_days n
+                                     WHERE n.company_id = t.company_id
+                                       AND n.period_end = t.period_end)
+                         AND EXISTS (SELECT 1 FROM common_periods c
+                                     WHERE c.company_id = t.company_id
+                                       AND c.period_start = t.period_start
+                                       AND c.period_end = t.period_end)
+                    THEN 5.5
+                    WHEN t.metric = 'net_income' AND t.taxonomy = 'us-gaap' AND t.tag = 'ProfitLoss'
                          AND EXISTS (SELECT 1 FROM profit_loss_years y
                                      WHERE y.company_id = t.company_id
                                        AND t.period_start >= y.period_start
