@@ -1337,6 +1337,11 @@ def test_expected_filings_recent_covers_only_readable_companies(client):
         for r in fn]
     assert rows(store.expected_filings("t-reader", None, as_of, 2)) == rows(
         store.expected_filings("t-reader", [B], as_of, 2))
+    # 206: B files a 15-12G after its last 10-Q: no more estimates, for any reader
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                 " VALUES (%s, %s, '15-12G', '2026-08-05')", (f"{B}-26-200000", B))
+    assert estimated("t-pro") == {A}
+    assert store.expected_filings("t-pro", [B], as_of, 2) == []
 
 
 def business_rows(conn):

@@ -2261,3 +2261,16 @@ The first makes the 82 due for the statements catch-up (`ops.statement_backlog`)
 `ops.section_index_pending` re-pair and re-diff what moves. Re-parsed filings take it by
 themselves (the parser catch-up re-indexes them).
 
+### 206_stopped_reporting.sql
+
+The calendar's estimates (`gold.expected_filings`, 017, and `gold.expected_filings_recent`, 032,
+the home page's) project a company's next two periods whenever its last 10-K or 10-Q was filed
+within 400 days. A company that files a Form 15 (15-12B, 15-12G, 15-15D; a foreign issuer's 15F;
+or an amendment) has ended or suspended its duty to file them, so its estimates went on falling
+due: Encision's 10-Q and 10-K "overdue" ten months after its 15-12G of 2026-01-29, Stratus
+Properties', Sleep Number's and Qwest's after theirs. On hermes (2026-12-03, every company as of
+that day) the overdue estimates go from 281 at 191 companies to 185 at 128, the due from 475 to
+470 and the upcoming from 9,876 to 9,815; the body over every company took 8.9 s against 8.2 s.
+Now a Form 15 filed on or after the day of the last report ends the estimates; a company that
+reports again after its Form 15 is estimated again. The Form 15s are read through `silver.filings`
+by form (the submissions index's form index; about 45,000 rows). Read time.

@@ -321,7 +321,9 @@ deadline (`deadline`); no history and no filer category → no date (`basis` nul
 (Form 10-K / 10-Q General Instruction A): 10-K 60 / 75 / 90 days, 10-Q 40 / 40 / 45 days after
 the period end for large accelerated / accelerated / non-accelerated filers, moved off weekends
 (Rule 0-3; holidays not modelled). `status`: `upcoming`, `due` (period over, before the
-deadline), `overdue`. Companies with no periodic report in 400 days get none.
+deadline), `overdue`. Companies with no periodic report in 400 days get none, nor a company that filed a
+Form 15 (15-12B, 15-12G, 15-15D, 15F, or an amendment) after its last 10-K or 10-Q: it has
+stopped reporting (206).
 
 ## Filing recap
 

@@ -149,6 +149,19 @@ def test_stale_filers_get_no_estimate(conn, token):
     assert expected(conn, token, S) == []
 
 
+def test_a_company_that_filed_form_15_is_expected_no_more(conn, token):
+    """206: Encision filed its 15-12G (0001079973-26-000133) on 2026-01-29, after its 10-Q of
+    2025-11-13, and the calendar still had its next 10-Q and 10-K overdue ten months on. A Form 15
+    after the last report ends the estimates; one before it (a company reporting again) doesn't."""
+    def form_15(cid, form, filed):
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                     " VALUES (%s, %s, %s, %s)", (f"{cid}-15-{filed}", cid, form, filed))
+    form_15(W, "15-12B", "2026-07-01")  # before W's last 10-Q (2026-08-01): reporting again
+    form_15(C, "15-12G", "2026-08-05")  # after C's last 10-Q (2026-07-30)
+    assert expected(conn, token, C) == []
+    assert [e["period_end"] for e in expected(conn, token, W)] == ["2026-09-26", "2026-12-26"]
+
+
 def test_last_reports_include_amendments(conn):
     last = Store(OneConnection(conn)).last_reports("t-nobody", [C, W])
     assert (last[C]["form"], str(last[C]["period_end"])) == ("10-Q/A", "2026-06-30")
