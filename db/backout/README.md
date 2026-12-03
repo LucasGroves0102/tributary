@@ -4,7 +4,7 @@ SQL to undo a migration's effect by hand, for when a rebuild shows its figures a
 migration: `scripts/migrate.sh` doesn't read this folder and `db/Dockerfile` doesn't copy it, so it
 can't run by accident. Migrations stay applied; a file here restores the functions they replaced and
 removes the rows they added, and the rebuild job then rebuilds gold the old way. The table lists them
-in the order they run ([Order](#order)), the two independent ones last.
+in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
@@ -42,6 +42,7 @@ in the order they run ([Order](#order)), the two independent ones last.
 | [`segment_year_200.sql`](segment_year_200.sql) | 200: `gold.refresh_segment_financials` back to 062's body (a 10-Q's figure dated as the year ranked by its filing day again); the segment check stays (undone by hand: the 200 header). Before 062's, never after. Tested: 200 then this, the function equal to 062's | the 200 header's refresh of the companies it reaches |
 | [`segments_speed_062.sql`](segments_speed_062.sql) | 062: `gold.refresh_segment_financials` back to 053's body (the same rows; refreshes quadratic in the companies of a call again). Before 053's, never after. Tested: 062 then this, the function equal to 053's | none |
 | [`segments_same_basis_053.sql`](segments_same_basis_053.sql) | 053: `gold.refresh_segment_financials` back to 018's body (derived quarters from the latest filings again). After 062's; independent of the chain. Tested on JPM, NVDA, DECK and VRT: gold equal to 018's row for row | the segments refresh (db/README "053") |
+| [`insider_numbers_208.sql`](insider_numbers_208.sql) | 208: `silver.xml_number` back to 054's body (an insider filing's number written without a leading zero, '.0959', is NULL again) and `silver.refresh_insider_filings` to 059's (no `bad_number` finding); the findings' CHECK loses the kind and its rows go. Before 059's, never after. Tested: 208 then this, both functions equal to 054's and 059's | none (lines refreshed since keep their numbers until refreshed again) |
 | [`insider_queue_059.sql`](insider_queue_059.sql) | 059: `silver.xml_date` and `silver.refresh_insider_filings` back to 054's bodies, `ops.document_outbox`, `ops.insider_queue` and `ops.insider_findings` dropped. Deploy the previous doc-fetcher image first, once the outbox is empty | none |
 
 ## Order
@@ -89,9 +90,10 @@ named in each migration's header (with their versions) undo them by hand.
 Two groups stand apart, replacing functions the list above never touches, so each runs at any point,
 once, newest first within it: `segment_year_200.sql`, `segments_speed_062.sql`, then
 `segments_same_basis_053.sql` (all `gold.refresh_segment_financials`: 200's file puts back 062's
-body, 062's 053's, 053's then 018's), and
-`insider_queue_059.sql` (`silver.xml_date`, `silver.refresh_insider_filings`; it also refuses while
-`ops.document_outbox` still owes an event).
+body, 062's 053's, 053's then 018's), and `insider_numbers_208.sql` then `insider_queue_059.sql`
+(`silver.xml_number`, `silver.xml_date`, `silver.refresh_insider_filings`: 208's file puts back
+054's number rule and 059's refresh, 059's then 054's; it also refuses while `ops.document_outbox`
+still owes an event).
 
 Each file starts with a guard that refuses, changing nothing, unless the database is exactly where that
 file belongs: every function any file above replaces or drops must have the body (md5 of its source)

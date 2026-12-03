@@ -181,6 +181,10 @@ RESTORES = {
         "gold.refresh_segment_financials(text[])": "053_segment_same_basis.sql"},
     "segments_same_basis_053.sql": {
         "gold.refresh_segment_financials(text[])": "018_segments.sql"},
+    "insider_numbers_208.sql": {
+        "silver.xml_number(text)": "054_insider_transactions.sql",
+        "silver.refresh_insider_filings(text[])": "059_fetch_outbox_insider_queue.sql",
+    },
     "insider_queue_059.sql": {
         "silver.xml_date(text)": "054_insider_transactions.sql",
         "silver.refresh_insider_filings(text[])": "054_insider_transactions.sql",

@@ -315,6 +315,65 @@ def test_a_parse_that_fails_keeps_bronze_and_records_it(conn):
     assert kind == "parse_failed" and detail.startswith("CardinalityViolation")
 
 
+# Real ownership documents as stored on hermes (bronze.ownership_documents, read 2026-12-03), each
+# with a number written without a leading zero: (issuer CIK, name, filed)
+LEADING_POINT = {
+    "0001493152-26-054896": ("0001289340", "Stereotaxis, Inc.", date(2026, 12, 2)),  # P at .0959
+    "0001667071-26-000004": ("0001111741", "DYNARESOURCE, INC.", date(2026, 9, 3)),  # warrants .51
+    "0002077096-26-000235": ("0000731122", "MUNCY COLUMBIA FINANCIAL Corp",
+                             date(2026, 8, 25)),  # a sale of .885 shares
+}
+
+
+def leading_point(conn, accession: str, xml: str | None = None) -> int:
+    cik, name, filed = LEADING_POINT[accession]
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik) VALUES (%s, %s, %s)"
+                 " ON CONFLICT (company_id) DO NOTHING", (cik, name, cik))
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)"
+                 " ON CONFLICT DO NOTHING", (cik, cik))
+    xml = xml or gzip.decompress((FIXTURES / f"{accession}.xml.gz").read_bytes()).decode()
+    return ownership.store(conn, accession, cik, "4", filed, "u", xml)
+
+
+@db
+def test_a_number_written_without_a_leading_zero_is_read(conn):
+    """208: silver.xml_number wanted a digit before the point, so Stereotaxis' purchase of 47,750
+    shares at $.0959 had no price, Muncy Columbia's sale of .885 shares no share count and
+    DynaResource's warrants no exercise price (77 stored documents on hermes)."""
+    assert conn.execute("SELECT silver.xml_number('.0959'), silver.xml_number('0.'),"
+                        " silver.xml_number(' -.5 '), silver.xml_number('1,000'),"
+                        " silver.xml_number('.')").fetchone() == (
+        Decimal("0.0959"), Decimal("0"), Decimal("-0.5"), None, None)
+    for accession in LEADING_POINT:
+        assert leading_point(conn, accession) == 1
+    lines = {(r[0], r[1]): r[2:] for r in conn.execute(
+        "SELECT accession_no, line, code, shares, price, shares_after, exercise_price"
+        " FROM silver.insider_transactions WHERE accession_no = ANY(%s)", (list(LEADING_POINT),))}
+    assert lines[("0001493152-26-054896", 1)] == (
+        "P", Decimal("47750"), Decimal("0.0959"), Decimal("227077"), None)
+    assert lines[("0002077096-26-000235", 1)][:4] == (
+        "S", Decimal("0.885"), Decimal("28.11"), Decimal("223088.069"))
+    assert lines[("0001667071-26-000004", 2)][::4] == ("P", Decimal("0.51"))
+    assert conn.execute("SELECT count(*) FROM ops.insider_findings").fetchone() == (0,)
+
+
+@db
+def test_a_number_that_is_not_one_is_recorded(conn):
+    """208: a value silver can't read as a number is NULL with a `bad_number` finding (054's rule
+    dropped '.0959' with nothing to say so); storing it again readable clears the finding."""
+    accession = "0001493152-26-054896"
+    xml = gzip.decompress((FIXTURES / f"{accession}.xml.gz").read_bytes()).decode()
+    assert xml.count("<value>.0959</value>") == 1
+    assert leading_point(conn, accession, xml.replace("<value>.0959<", "<value>0,0959<")) == 1
+    assert conn.execute("SELECT price FROM silver.insider_transactions WHERE accession_no = %s",
+                        (accession,)).fetchone() == (None,)
+    assert conn.execute("SELECT kind, detail FROM ops.insider_findings WHERE accession_no = %s",
+                        (accession,)).fetchall() == [
+        ("bad_number", "line 1 transactionPricePerShare 0,0959")]
+    assert leading_point(conn, accession) == 1
+    assert conn.execute("SELECT count(*) FROM ops.insider_findings").fetchone() == (0,)
+
+
 def queue(conn) -> dict:
     return {r[0]: r[1:] for r in conn.execute(
         "SELECT accession_no, status, attempts, not_before IS NOT NULL, last_error IS NOT NULL"

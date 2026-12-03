@@ -2295,3 +2295,25 @@ already gated currency for every status but n/a and not computed; models read `s
 they read a current amount in their own currency (gold keeps one currency per company, 056). Read
 time: nothing stored or rebuilt. Backout: `db/backout/reading_207.sql`.
 
+### 208_insider_numbers.sql
+
+`silver.xml_number` (054) read a Form 3/4/5 number only as `^-?[0-9]+(\.[0-9]+)?$`, so an
+xs:decimal written without a leading zero ('.0959') or with a bare point ('0.') was NULL. On hermes
+(2026-12-03) 77 of 41,548 stored ownership documents hold such values: 83 prices, 8 exercise prices,
+4 share counts and 4 holdings after the transaction, nearly all sub-dollar open-market purchases at
+small companies (Stereotaxis' 47,750 shares at $.0959, 0001493152-26-054896; Muncy Columbia's sale of
+.885 shares; DynaResource's warrants at .51). Every other value of those five fields reads under the
+new rule (an optional sign, digits with an optional point and fraction, or a point and digits).
+Nothing recorded the loss: `silver.refresh_insider_filings` now adds a `bad_number` finding, its
+detail the line, the element and the value, for any of the five it can't read (none on hermes today).
+
+New filings read by themselves. The 77 stored documents keep their NULLs until refreshed (the owner,
+seconds; the function replaces each filing's silver rows and findings):
+
+    SELECT silver.refresh_insider_filings(ARRAY(
+        SELECT accession_no FROM bronze.ownership_documents
+        WHERE xml ~ '<(transactionShares|transactionPricePerShare|sharesOwnedFollowingTransaction|conversionOrExercisePrice|underlyingSecurityShares)>\s*<value>\s*[+-]?\.'
+           OR xml ~ '<(transactionShares|transactionPricePerShare|sharesOwnedFollowingTransaction|conversionOrExercisePrice|underlyingSecurityShares)>\s*<value>\s*[+-]?[0-9]+\.\s*<'));
+
+Backout: `db/backout/insider_numbers_208.sql` (before `insider_queue_059.sql`, never after).
+

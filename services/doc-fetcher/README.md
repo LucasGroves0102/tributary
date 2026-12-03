@@ -180,9 +180,10 @@ skipped. No new Kafka client or topic: the live doc-fetcher already reads `filin
   and the company operating two days or more), `failed`, `missing`; doc-crawler reports it hourly
   as `tributary_insider_filings_missing{state}` (alert `InsiderFilingsOverdue`, 26 hours).
 
-One filing never stops the others: a date that doesn't exist (`2026-02-30`) is read as NULL and a
-repeated element as its first value, each with a row in `ops.insider_findings` (`bad_date`,
-`several_values`; also `not_well_formed`, and `parse_failed` when Postgres refused the parse: the
+One filing never stops the others: a date that doesn't exist (`2026-02-30`) is read as NULL, a
+repeated element as its first value and a number that isn't one as NULL, each with a row in
+`ops.insider_findings` (`bad_date`, `several_values`, `bad_number` (208: a number written `.0959`
+or `0.` is read); also `not_well_formed`, and `parse_failed` when Postgres refused the parse: the
 filing is then kept in bronze alone).
 
 An outage never loses one. A transient error (no connection, a timeout, a 5xx, a 429 or the SEC's
