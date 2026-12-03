@@ -35,8 +35,10 @@
 -- missing report never crossed `partial`'s threshold (half of 8 or more), so a company whose
 -- latest annual report has no document read as covered: documents_missing cause `latest_annual`
 -- where the latest 10-K (or 10-KT) filed a week or more ago isn't stored under the company's own
--- CIKs, detail latest_annual its accession. On hermes 52 listed companies (12 a 10-KT: Ferguson,
--- Greif, AnaptysBio; 13 a combined filing stored under a co-registrant; 27 not stored at all).
+-- CIKs, detail latest_annual its accession. On hermes (2026-12-03) 34 listed companies' latest
+-- annual report isn't stored under their own CIKs: 27 have no document (cause none), 1 is partial,
+-- and 6 had no row: five 10-KTs (AnaptysBio, Ferguson, IGC Pharma, Lifecore, Starz) and Consumers
+-- Energy's 10-K, combined with CMS Energy's and stored under its CIK.
 --
 -- Locks on hermes: one function (catalog only); the nightly coverage job writes the rows.
 -- Backout: db/backout/coverage_201.sql (180's body).
