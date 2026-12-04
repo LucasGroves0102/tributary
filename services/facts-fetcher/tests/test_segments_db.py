@@ -279,12 +279,18 @@ def test_quality_check_members_against_consolidated_totals(conn):
     # NVIDIA's Data Center sits next to its parts: one subtotal overlap passes
     add_total(conn, NVDA, "revenue", "2026-04-27", "2026-07-26", 96221000000)
     segments.run(conn)
+    # 231: each of the six segments is above three times that quarter's revenue of 1
+    over = json.dumps([f"pep:{m}" for m in (
+        "AsiaPacificFoodsSegmentMember", "EuropeMiddleEastAfricaSegmentMember",
+        "InternationalBeverageFranchiseMember", "LatinAmericaFoodsSegmentMember",
+        "PepsiCoBeveragesNorthAmericaMember", "PepsiCoFoodsNorthAmericaMember")])
     assert findings(conn, PEP) == [
+        ("segment_over_revenue", "revenue", date(2025, 12, 27), over),
         ("segment_sum_business_segment", "revenue", date(2025, 12, 27), "6")]
     assert findings(conn, NVDA) == []
     # the financials check keeps the segment findings
     conn.execute("SELECT ops.check_financials(%s)", ([PEP],))
-    assert len(findings(conn, PEP)) == 1
+    assert len(findings(conn, PEP)) == 2
     summary = dict(conn.execute("SELECT check_name, findings FROM ops.quality_summary"
                                 " WHERE check_name LIKE 'segment%'").fetchall())
     assert summary["segment_sum_business_segment"] == 1
