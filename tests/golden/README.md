@@ -184,7 +184,11 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    FY2024 revenue from the year as its nine months' filings knew it, not its FY2026 10-K's
    presentation; Sports Entertainment Gaming's 10-K/A years, one a later 10-Q confirms and one it
    doesn't; FormFactor's 2010 year filed with the other sign, no basis; Spectral Capital's S-1
-   years in thousands under Oct-Dec's dates read as none). Until
+   years in thousands under Oct-Dec's dates read as none; and CrowdStrike's FY2025 annual figure
+   the year as revised, in `test_point_in_time.py`);
+   [`test_scale_pairs.py`](test_scale_pairs.py) for 222 (`fixtures/scale_pairs/`: First Northern's
+   and InspireMD's D&A under two tags 1,000 times apart, Origin Investment Corp I's cash above its
+   total assets, Nordicus Partners' cash in thousands tagged as dollars). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

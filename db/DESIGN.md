@@ -2820,3 +2820,54 @@ rebuild the owner starts for 172 to 221. Backout: `db/backout/q4_basis_221.sql` 
 176's bodies). Tests: `tests/golden/test_q4_basis.py` (stored companyfacts of Becton Dickinson,
 Sports Entertainment Gaming, FormFactor and Spectral Capital); `test_point_in_time.py`
 (CrowdStrike's FY2025 net income as filed, then as revised, its Q4 unchanged).
+
+### 222_scale_pairs.sql
+
+One figure a filing gives in two scales, found on hermes on 2026-12-04 (the fifth re-survey) and
+measured with the new body inline beside 221's. A filing that tags a money line under two tags, one
+1,000 or 1,000,000 times the other (the filer's scale slip on one of them), gave gold whichever tag
+ranks first: First Northern Community Bancorp's 10-K of 2026 gives D&A as 1,057,000,000 for 2024
+and 996,000,000 for 2025 under `DepreciationDepletionAndAmortization` beside 1,057,000 and 996,000
+under `DepreciationAmortizationAndAccretionNet`, and gold served the bank's Q4 2025 D&A as 995.2M;
+InspireMD's 10-Ks give D&A of 476,000,000 for 2025 beside depreciation of 476,000 (nine months:
+333,000); Origin Investment Corp I's 10-Qs give cash of 834,106,000 beside 834,106 on total assets
+of 72.6M. `ops.check_financials` names each pair (`tag_disagreement`, rule scale, a warning) and
+064 resolves revenue's in `best_facts`; nothing resolved the others.
+
+`gold.best_facts` now leaves out the slip of such a pair (two tags of a money metric but revenue,
+one filing and period, within 0.5% of 1,000 or 1,000,000 times), chosen by the first vote that
+decides:
+
+1. For a part of the balance sheet (cash, receivables, inventory, current assets, loans; payables,
+   contract liabilities, deposits, current liabilities, debt), the one above every total assets (a
+   liability: total liabilities or assets) the company gives within 200 days while the other isn't.
+   Within 200 days, not on the day alone: a filing in thousands tagged as dollars gives its own
+   total in the same scale.
+2. The one fewer of the company's facts give, counted across every filing, tag and metric (the
+   year again in a later report, the quarter in a 10-Q, cash again as cash and restricted cash):
+   Nordicus Partners' 2019 filings, in thousands tagged as dollars, give March 2019 cash as 172 four
+   times; its later filings give 172,000 nine times, six of them as cash and restricted cash.
+3. For a flow that can't be negative, the one its shorter periods from the same start all disagree
+   with (all under the two's geometric mean, or all over): InspireMD's 2025 D&A.
+4. The tag the same filing slipped that way in another period: First Northern's 2025, by its 2024.
+
+Neither where no vote decides; the check still names every pair. Share counts stay 176's (a filer
+in thousands on one tag in every filing outvotes the units), revenue 064's.
+
+Measured on hermes (2026-12-04, read-only, the body inline beside 221's): the check names 589
+such pairs at 217 companies. With this body gold serves 77 figures differently at 27 of them (19
+balance-sheet days, 11 years, 45 quarters changed; Universal Display's Q4 2021 dividends of
+9,431,000 gained; RenovoRx's Q4 2025 D&A of 0 left out), each checked against the company's other
+filings, totals or printed line; at 60 other companies sampled, one: Keysight's contract
+liabilities of April and July 2019 (483 and 501 for 483M and 501M). CERO Therapeutics' June 2026
+cash goes back to its own cash and equivalents (862,756): 177's part rule had ranked it after the
+restricted total because the filing's `Cash` slipped to 937,512,000,000. A quarter a filing gives
+under the slipped tag alone has no pair and stays (RenovoRx's Q2 and Q3 2025 D&A of 1,000,000;
+its 10-K's note gives "$2,000 of depreciation" for the year, tagged as 2,000,000, and its cash flow
+statement, in thousands, prints "Depreciation 2"): the check names the 10-Q's half-year pair.
+
+`gold.quarterly_rows` with this `best_facts` for 8 companies, inline on hermes: 5.9 s against
+5.2-5.3 s with 221's (about 11 minutes more for the rebuild). Rules version 222, in the owner's one
+rebuild for 172 to 222. Backout: `db/backout/scale_pairs_222.sql` (221's body). Test:
+`tests/golden/test_scale_pairs.py` (stored companyfacts of First Northern, InspireMD, Origin
+Investment Corp I and Nordicus Partners).

@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`scale_pairs_222.sql`](scale_pairs_222.sql) | 222: `gold.best_facts` back to 221's body (of a figure a filing gives under two tags 1,000 or 1,000,000 times apart, whichever tag ranks first read again: First Northern Community Bancorp's Q4 2025 D&A 995.2M again, not 243,000). The rules version stays 222: list the companies built at 222 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 222 then this, the function equal to 221's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`q4_basis_221.sql`](q4_basis_221.sql) | 221: `gold.best_facts` back to 215's body, `gold.quarterly_rows` to 172's (a fiscal Q4 the latest year less the nine months whatever filed the year: Becton Dickinson's Q4 FY2024 revenue 2,079M again, not 5,437M; a quarter from a filing that isn't an annual report at 1,000 times its year read again: Spectral Capital's S-1) and `gold.derived_rows` to 176's (a TTM sum at a year end replaced by the stated year only where a quarter was filed after it). The rules version stays 221: list the companies built at 221 first (the file's header), run this, then rebuild them. Two columns fewer: DROP and CREATE, no image needed (no service reads them). Tested: 221 then this, the functions equal to 215's, 172's and 176's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`coverage_218.sql`](coverage_218.sql) | 218: `ops.coverage_found` back to 213's body (revenue printed under a name gold doesn't read gives no metric_missing gap where gold has under four quarters of it: the 39 rows 218 adds on hermes). Same signature: no other image needed. Tested: 218 then this, the function equal to 213's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
 | [`industry_revenue_217.sql`](industry_revenue_217.sql) | 217: `silver.refresh_financial_facts` back to 063's body (a tag mapped for one company read only from its stored filings' own XBRL, never its companyfacts), and the ten company-scoped revenue rows and their silver facts deleted (ONE Gas's, Moelis', Volaris' and six more companies' revenue as before 217). The rules version stays 217. Same signature: no other image needed. Tested: 217 then this, the function equal to 063's | `facts-fetcher --rebuild --ciks` for the nine companies (the file's header), then `gold.rebuild_known` of them |
@@ -58,45 +59,46 @@ in the order they run ([Order](#order)), the two independent groups last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `q4_basis_221.sql`
-2. `coverage_218.sql`
-3. `industry_revenue_217.sql`
-4. `shells_215.sql`
-5. `acquired_statements_214.sql`
-6. `coverage_213.sql`
-7. `coverage_212.sql`
-8. `share_classes_209.sql`
-9. `reading_207.sql`
-10. `roe_202.sql`
-11. `coverage_201.sql`
-12. `balance_sheet_198.sql`
-13. `cash_194.sql`
-14. `cet1_193.sql`
-15. `share_counts_184.sql`
-16. `coverage_180.sql`
-17. `picks_177.sql`
-18. `share_scales_176.sql`
-19. `year_basis_172.sql`
-20. `release_figures_165.sql`
-21. `analyst_fixes_155.sql`
-22. `point_in_time_085.sql`
-23. `revenue_fallbacks_080.sql`
-24. `screener_figures_078.sql`
-25. `net_income_077.sql`
-26. `readings_069.sql`
-27. `revenue_part_064.sql`
-28. `rebuild_speed_063.sql`
-29. `currency_speed_061.sql`
-30. `annual_currency_060.sql`
-31. `banks_058.sql`
-32. `currency_readings_057.sql`
-33. `ifrs_currencies_056.sql`
-34. `filing_xbrl_facts_055.sql`
-35. `filers_debt_050.sql`
-36. `kpis_049.sql`
-37. `bank_metrics_048.sql`
-38. `interest_expense_043.sql`
-39. `gold_rules_038_041.sql`
+1. `scale_pairs_222.sql`
+2. `q4_basis_221.sql`
+3. `coverage_218.sql`
+4. `industry_revenue_217.sql`
+5. `shells_215.sql`
+6. `acquired_statements_214.sql`
+7. `coverage_213.sql`
+8. `coverage_212.sql`
+9. `share_classes_209.sql`
+10. `reading_207.sql`
+11. `roe_202.sql`
+12. `coverage_201.sql`
+13. `balance_sheet_198.sql`
+14. `cash_194.sql`
+15. `cet1_193.sql`
+16. `share_counts_184.sql`
+17. `coverage_180.sql`
+18. `picks_177.sql`
+19. `share_scales_176.sql`
+20. `year_basis_172.sql`
+21. `release_figures_165.sql`
+22. `analyst_fixes_155.sql`
+23. `point_in_time_085.sql`
+24. `revenue_fallbacks_080.sql`
+25. `screener_figures_078.sql`
+26. `net_income_077.sql`
+27. `readings_069.sql`
+28. `revenue_part_064.sql`
+29. `rebuild_speed_063.sql`
+30. `currency_speed_061.sql`
+31. `annual_currency_060.sql`
+32. `banks_058.sql`
+33. `currency_readings_057.sql`
+34. `ifrs_currencies_056.sql`
+35. `filing_xbrl_facts_055.sql`
+36. `filers_debt_050.sql`
+37. `kpis_049.sql`
+38. `bank_metrics_048.sql`
+39. `interest_expense_043.sql`
+40. `gold_rules_038_041.sql`
 
 The checks since 072 (`ops.check_financials`, last 203's; `ops.check_segments`, last 200's) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
