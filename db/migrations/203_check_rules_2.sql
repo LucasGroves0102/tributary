@@ -223,8 +223,8 @@ BEGIN
           AND o.filed < g.filed AND o.value <> 0
           AND abs(g.value - o.value) > 0.005 * abs(o.value)
     ),
-    -- what gold.usable_facts drops, for the reader: facts of mapped tags that can't be a figure of
-    -- the period. Never the value (014's rule for detail).
+    -- what gold drops, for the reader: facts of mapped tags that can't be a figure of the period.
+    -- Never the value (014's rule for detail).
     mistagged AS (  -- one per company and metric, its latest, with how many periods
         SELECT DISTINCT ON (x.company_id, x.metric) x.*, count(*) OVER (PARTITION BY x.company_id, x.metric) AS periods
         FROM (
@@ -234,7 +234,9 @@ BEGIN
             JOIN silver.financial_facts f ON f.cik = k.cik
             JOIN silver.metric_tags t ON t.tag = f.tag AND t.gold_line
             WHERE k.company_id = ANY(p_company_ids)
-              AND f.period_end > f.filed + 7
+              -- 215: any day after its filing (gold.best_facts reads none; usable_facts' and this
+              -- check's 7 days let Bravo's 10-Q of 2023-07-28 date its balance sheet 2023-07-30)
+              AND f.period_end > f.filed
               AND coalesce(f.form, '') !~ '^(DEF|PRE)'
             ORDER BY k.company_id, t.metric, f.period_end, f.filed DESC, f.accession_no DESC
         ) x

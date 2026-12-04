@@ -532,8 +532,16 @@ def test_many_periods_after_a_filing_are_one_finding(conn):
     assert gold(conn, "long_term_debt", "2027-12-31") is None
 
 
-def test_a_few_days_after_the_filing_is_tolerated(conn):
+def test_a_few_days_after_the_filing_is_kept_out_and_reported(conn):
+    """215: no period ends after its filing; 1-7 days were read (Bravo's 10-Q of 2023-07-28 dated
+    its balance sheet 2023-07-30, Lockheed's 10-Q of 2010-07-29 gave July's buybacks) and the
+    check named only over 7 days."""
     put(conn, [("Assets", None, END, 100, "q", "2026-09-25")])
+    assert gold(conn, "total_assets", END) is None
+    ((metric, end, detail),) = findings(conn, "mistagged_fact")
+    assert (metric, end, detail["rule"]) == ("total_assets", date(2026, 9, 30),
+                                             "period_after_filing")
+    put(conn, [("Assets", None, END, 100, "q", END)])  # filed the day its period ends: read
     assert gold(conn, "total_assets", END)[0] == 100
     assert findings(conn, "mistagged_fact") == []
 

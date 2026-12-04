@@ -2579,7 +2579,11 @@ Four ways gold read a figure the company's own reports contradict, found on herm
 - **A figure dated after its filing.** A filer's typo (Bravo Multinational's 10-Q filed 2023-07-28
   dates its balance sheet 2023-07-30) or the release reader's (BrasilAgro's release of 2020-05-07
   read as Jul-Sep 2020; 216 corrects the reader): 11 rows at 3 companies. No figure for a period
-  ending after its filing's day is read.
+  ending after its filing's day is read. `gold.usable_facts` drops over 7 days and the check named
+  only those, so 1-7 days were read unreported; 203's `period_after_filing` rule now names any day
+  after: 20 silver facts at 9 companies on hermes, each a later event's figure (Lockheed's July
+  buybacks in its 10-Q of 2010-07-29, Associated Banc-Corp's notes payable on Aug 15 in one of Aug
+  8) or a misdated period.
 
 Inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp, Kraft Heinz, Six
 Flags): 4.6-4.7 s, 214's body 3.6 s, about 17 minutes more over the rebuild's 8,136 companies. For

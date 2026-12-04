@@ -45,7 +45,11 @@
 --    2026 5.0M after derivative losses) has no larger figure for the whole beside it.
 -- 4. A figure for a period ending after its filing was filed: a filer's date, or the release
 --    reader's (BrasilAgro's release of 2020-05-07 read as Jul-Sep 2020; 216 corrects the reader).
---    11 rows of today's gold at 3 companies.
+--    11 rows of today's gold at 3 companies. usable_facts drops a period ending over 7 days after
+--    its filing and the check named only those: gold read the 1-7 days unreported. 203's check
+--    (its period_after_filing rule, edited) now names any day after: on hermes 20 silver facts at
+--    9 companies, each a later event's figure (Lockheed's July buybacks in its 10-Q of 2010-07-29,
+--    Associated Banc-Corp's notes payable on Aug 15 in one of Aug 8) or a misdated period.
 -- 5. Speed, inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp,
 --    Kraft Heinz, Six Flags): 4.6-4.7 s, 214's body 3.6 s (about 17 minutes more over the
 --    rebuild's 8,136 companies). Unchanged for Apple, NVIDIA, JPMorgan, Microsoft and Southwest
