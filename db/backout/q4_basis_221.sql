@@ -1,7 +1,9 @@
 -- Backout of 221_q4_basis.sql (never a migration: README.md): gold.best_facts back to 215's body
 -- (no original_value or year_versions columns; a quarter from a filing that isn't an annual report
--- at 1,000 or 1,000,000 times its year read again) and gold.quarterly_rows to 172's (a fiscal Q4 the
--- latest year less the nine months on 172's basis, whatever filed the year). The rules version stays
+-- at 1,000 or 1,000,000 times its year read again), gold.quarterly_rows to 172's (a fiscal Q4 the
+-- latest year less the nine months on 172's basis, whatever filed the year) and gold.derived_rows
+-- to 176's (a TTM sum at a fiscal year end replaced by the stated year only where a quarter was
+-- filed after it). The rules version stays
 -- 221 (db/CLAUDE.md: a backout leaves the versions), so the catch-up rebuilds nothing by itself:
 -- list the companies built at 221 first, then run this, then rebuild them (facts-fetcher --rebuild
 -- --ciks, their CIKs; or the financials-rebuild job), and replay their history (gold.rebuild_known
@@ -39,7 +41,7 @@ BEGIN
         ('gold.companies_for_ciks(text[])', '5f02b9f1e395d7f743635d0a399f8f6c'),
         ('gold.company_confidence(text,text,date)', '41c7e0fdee366021092db7988acda051'),
         ('gold.company_financials_at(text,date,text,text[])', '63de4900f9b4285f61d220d0141ceda7'),
-        ('gold.derived_rows(text[],date,gold.quarter_row[])', 'd63e15797f6028d813c7ed0d1f086128'),
+        ('gold.derived_rows(text[],date,gold.quarter_row[])', '309a129a8e7d23285161caf38f36ccea'),
         ('gold.figure_facts(text,text,date)', '6789892e97611dd6c0260a25f695d7fc'),
         ('gold.filing_figures(text,text)', '51376508ac8a1a66d7e42cc92852346f'),
         ('gold.financial_rows(text[],date)', '341a1dec1ff52a3b51a05312c7e0de16'),
@@ -1123,6 +1125,504 @@ LANGUAGE sql STABLE AS $$
     FROM pairs p
     JOIN usual u USING (company_id)
     WHERE abs(p.margin - u.margin) <= 0.08
+$$;
+
+-- 176's body (176_share_scales.sql) -------------------------------------------------------------
+CREATE OR REPLACE FUNCTION gold.derived_rows(p_company_ids text[], p_as_of date DEFAULT NULL,
+                                  p_quarters gold.quarter_row[] DEFAULT NULL)
+RETURNS SETOF gold.derived_row
+LANGUAGE sql STABLE AS $$
+    -- 085: the quarters these rows are computed from: gold's (the build just wrote them), the
+    -- rows given, or the quarters as of p_as_of
+    WITH stored AS MATERIALIZED (
+        SELECT g.company_id, g.metric, g.period_start, g.period_end, g.value, g.unit,
+               g.value_source, g.source_tag, g.accession_no, g.form, g.filed,
+               g.source_accessions, g.ingested_at
+        FROM gold.quarterly_financials g
+        WHERE p_quarters IS NULL AND p_as_of IS NULL AND g.company_id = ANY(p_company_ids)
+        UNION ALL
+        SELECT u.* FROM unnest(p_quarters) u
+        WHERE p_quarters IS NOT NULL AND u.company_id = ANY(p_company_ids)
+        UNION ALL
+        SELECT r.* FROM gold.quarterly_rows(p_company_ids, p_as_of) r
+        WHERE p_quarters IS NULL AND p_as_of IS NOT NULL
+    ),
+    -- 176: each quarter's diluted EPS beside the quarter a year before, as the latest periodic
+    -- filing to state both under gold's tag gives them: one filing's two figures are on one share
+    -- basis (header, 2). Not for a figure gold computed, and none where no filing states both.
+    eps_pairs AS MATERIALIZED (
+        SELECT s.company_id AS pair_company, s.period_end AS pair_end, x.now_value AS pair_now,
+               x.ya_value AS pair_ya, x.accession_no AS pair_accession, x.form AS pair_form,
+               x.filed AS pair_filed, x.ingested_at AS pair_ingested_at
+        FROM stored s
+        CROSS JOIN LATERAL (
+            SELECT a.value AS now_value, b.value AS ya_value, a.accession_no, a.form, a.filed,
+                   a.ingested_at
+            FROM silver.company_ciks k
+            JOIN silver.financial_facts a
+              ON a.cik = k.cik AND a.taxonomy = split_part(s.source_tag, ':', 1)
+             AND a.tag = split_part(s.source_tag, ':', 2) AND a.unit = s.unit
+             AND a.period_start = s.period_start AND a.period_end = s.period_end
+            JOIN silver.financial_facts b
+              ON b.accession_no = a.accession_no AND b.cik = a.cik AND b.tag = a.tag
+             AND b.taxonomy = a.taxonomy AND b.unit = a.unit
+             AND b.period_end BETWEEN s.period_end - 380 AND s.period_end - 350
+             AND b.period_end - b.period_start BETWEEN 80 AND 100
+            WHERE k.company_id = s.company_id
+              AND coalesce(a.form, '') ~ '^(10-K|10-Q|20-F|40-F)'
+              AND (p_as_of IS NULL OR a.filed <= p_as_of)
+            ORDER BY a.filed DESC, a.accession_no DESC, b.period_end DESC
+            LIMIT 1
+        ) x
+        WHERE s.metric = 'eps_diluted' AND s.value_source = 'reported'
+          AND s.period_end - s.period_start BETWEEN 80 AND 100
+    ),
+    quarters AS (
+        SELECT g.*,
+               coalesce(g.period_start - lag(g.period_end) OVER w BETWEEN 0 AND 7, false)
+                   AS follows
+        FROM stored g
+        JOIN silver.metrics m ON m.metric = g.metric
+        WHERE m.kind = 'duration' AND m.additive
+        WINDOW w AS (PARTITION BY g.company_id, g.metric ORDER BY g.period_end)
+    ),
+    windows AS (
+        SELECT q.*,
+               count(*) OVER w4 AS n_quarters,
+               bool_and(follows) OVER w3 AS contiguous,
+               first_value(period_start) OVER w4 AS ttm_start,
+               sum(value) OVER w4 AS ttm_value,
+               max(ingested_at) OVER w4 AS ttm_ingested_at,
+               max(filed) OVER w4 AS ttm_last_filed,  -- 172
+               jsonb_agg(jsonb_build_object('period_start', period_start,
+                                            'period_end', period_end, 'value', value,
+                                            'accession_no', accession_no)) OVER w4 AS parts,
+               source_accessions || lag(source_accessions, 1) OVER w
+                   || lag(source_accessions, 2) OVER w || lag(source_accessions, 3) OVER w
+                   AS accessions
+        FROM quarters q
+        WINDOW w AS (PARTITION BY company_id, metric ORDER BY period_end),
+               w4 AS (w ROWS 3 PRECEDING),
+               w3 AS (w ROWS 2 PRECEDING)
+    ),
+    -- 014's TTM sums (the first INSERT); 172: with their latest quarter's filing day
+    all_sums AS MATERIALIZED (
+        SELECT company_id, 'ttm'::text AS span, metric, ttm_start AS period_start, period_end,
+               ttm_value AS value, unit, 'ttm'::text AS value_source, source_tag,
+               jsonb_build_object('quarters', parts) AS inputs, accession_no, form, filed,
+               ARRAY(SELECT DISTINCT a FROM unnest(accessions) a ORDER BY 1) AS source_accessions,
+               ttm_ingested_at AS ingested_at, ttm_last_filed AS last_filed
+        FROM windows
+        WHERE n_quarters = 4 AND contiguous AND period_end - ttm_start + 1 BETWEEN 350 AND 380
+    ),
+    -- a year the 10-K states, where four quarters don't exist to sum (header). Not the quarters'
+    -- gross_profit: a filing that printed one has it here, and revenue less cost is a quarter's rule.
+    -- Ends within 7 days are one period (031's rule): ATI's FY2021 is tagged ending 2021-12-31 in one
+    -- 10-K and 2022-01-02 in a later one, and was in gold twice. One per period end: two annual
+    -- facts can end on one day (a re-labelled start).
+    stated_years AS MATERIALIZED (
+        SELECT DISTINCT ON (f.company_id, f.metric, f.period_end) f.*
+        FROM gold.best_facts(p_company_ids, p_as_of) f  -- 085
+        JOIN silver.metrics m ON m.metric = f.metric AND m.kind = 'duration'
+        WHERE f.period_type = 'annual' AND f.additive
+        ORDER BY f.company_id, f.metric, f.period_end, f.priority, f.filed DESC,
+                 f.accession_no DESC, f.period_start DESC
+    ),
+    -- 085: 040's two reads of the quarters for each year (one ending on the year's end; the sum of
+    -- those inside it, from 7 days before its start to 7 days after its end) in one pass over the
+    -- quarters and the years. The quarters inside = those ending by its end + 7, less those starting
+    -- before its start - 7: a quarter lasts 120 days at most, so one starting that early ends long
+    -- before the year does.
+    year_marks AS (
+        SELECT x.*,
+               sum(x.quarter_value) OVER (PARTITION BY x.company_id, x.metric ORDER BY x.k_end
+                                          RANGE UNBOUNDED PRECEDING) AS ending_by,
+               sum(x.quarter_value) OVER (PARTITION BY x.company_id, x.metric ORDER BY x.k_start
+                                          RANGE BETWEEN UNBOUNDED PRECEDING AND '1 day' PRECEDING)
+                   AS starting_before,
+               bool_or(x.quarter_value IS NOT NULL)
+                   OVER (PARTITION BY x.company_id, x.metric, x.own_end) AS in_series
+        FROM (
+            SELECT y.company_id, y.metric, y.period_end + 7 AS k_end, y.period_start - 7 AS k_start,
+                   y.period_end AS own_end, NULL::numeric AS quarter_value, true AS is_year,
+                   y.tag, y.taxonomy, y.unit, y.period_start, y.period_end, y.value, y.accession_no,
+                   y.form, y.filed, y.ingested_at
+            FROM stated_years y
+            UNION ALL
+            SELECT q.company_id, q.metric, q.period_end, q.period_start, q.period_end, q.value, false,
+                   NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+            FROM stored q
+            WHERE q.metric IN (SELECT m.metric FROM silver.metrics m
+                               WHERE m.kind = 'duration' AND m.additive)
+        ) x
+    ),
+    years AS (
+        SELECT y.company_id, y.metric, y.tag, y.taxonomy, y.unit, y.period_start, y.period_end,
+               y.value, y.accession_no, y.form, y.filed, y.ingested_at, y.in_series
+        FROM year_marks y
+        WHERE y.is_year
+          -- a year that can't hold the quarters gold has for it is another tag's part, not the year
+          -- (Clover Health's 2022 revenue at 1,097 beside quarters of about 800 each; Peoples
+          -- Bancorp's 2018 at -127): only for the metrics that can't be negative (029's list)
+          AND NOT (y.metric IN ('revenue', 'cost_of_revenue', 'research_and_development', 'sga',
+                                'capex', 'depreciation_amortization', 'stock_based_compensation',
+                                'share_buybacks', 'dividends_paid')
+                   AND (y.value < 0 OR y.value < 0.99 * (coalesce(y.ending_by, 0)
+                                                         - coalesce(y.starting_before, 0))))
+    ),
+    -- 172: the TTM sums, less those at a fiscal year end that its quarters, one restated after the
+    -- year (filed later), no longer make: more than 1% off the year the annual report states
+    -- (ops.check_financials' annual_sum). The stated year below is that year's figure: IFF's
+    -- FY2025 revenue is its 10-K's 10,890M, not 11,683M of two quarters recast for a divestiture.
+    -- Without a join (the planner's estimates here are a few rows; a join runs as a nested loop):
+    -- the sums and the years in one order by end, each sum with the years ending within 7 days.
+    sum_years AS (
+        SELECT x.*,
+               array_agg(x.year_value) FILTER (WHERE NOT x.is_sum) OVER w AS year_values,
+               array_agg(x.year_filed) FILTER (WHERE NOT x.is_sum) OVER w AS years_filed
+        FROM (
+            SELECT s.company_id, s.span, s.metric, s.period_start, s.period_end, s.value, s.unit,
+                   s.value_source, s.source_tag, s.inputs, s.accession_no, s.form, s.filed,
+                   s.source_accessions, s.ingested_at, s.last_filed, true AS is_sum,
+                   NULL::numeric AS year_value, NULL::date AS year_filed
+            FROM all_sums s
+            UNION ALL
+            SELECT y.company_id, NULL, y.metric, NULL, y.period_end, NULL, NULL, NULL, NULL, NULL,
+                   NULL, NULL, NULL, NULL, NULL, NULL, false, y.value, y.filed
+            FROM years y
+            WHERE y.value <> 0
+        ) x
+        WINDOW w AS (PARTITION BY x.company_id, x.metric ORDER BY x.period_end
+                     RANGE BETWEEN '7 days' PRECEDING AND '7 days' FOLLOWING)
+    ),
+    sums AS MATERIALIZED (
+        SELECT s.company_id, s.span, s.metric, s.period_start, s.period_end, s.value, s.unit,
+               s.value_source, s.source_tag, s.inputs, s.accession_no, s.form, s.filed,
+               s.source_accessions, s.ingested_at
+        FROM sum_years s
+        WHERE s.is_sum
+          AND NOT EXISTS (SELECT 1 FROM unnest(s.year_values, s.years_filed) AS y(value, filed)
+                          WHERE s.last_filed > y.filed
+                            AND abs(s.value - y.value) > 0.01 * abs(y.value))
+    ),
+    -- 040's stated years (the second INSERT): none where a TTM sum ends within 7 days (085: in the
+    -- same pass as 063's window, the sums in the years' order); of two stated years ending within 7
+    -- days, one: the end gold's quarters use, then the later filing, then the later end (063: the
+    -- greatest (in_series, filed, period_end) among the years ending within 7 days of this one, as
+    -- text that sorts like the row)
+    year_choice AS (
+        SELECT x.*,
+               max(x.rank_key) OVER w AS best_key,
+               bool_or(x.is_sum) OVER w AS near_sum
+        FROM (
+            SELECT y.company_id, y.metric, y.period_end, false AS is_sum,
+                   y.in_series::int::text || to_char(y.filed, 'YYYYMMDD')
+                       || to_char(y.period_end, 'YYYYMMDD') AS rank_key,
+                   y.tag, y.taxonomy, y.unit, y.period_start, y.value, y.accession_no, y.form,
+                   y.filed, y.ingested_at
+            FROM years y
+            UNION ALL
+            SELECT s.company_id, s.metric, s.period_end, true, NULL, NULL, NULL, NULL, NULL, NULL,
+                   NULL, NULL, NULL, NULL
+            FROM sums s
+        ) x
+        WINDOW w AS (PARTITION BY x.company_id, x.metric ORDER BY x.period_end
+                     RANGE BETWEEN '7 days' PRECEDING AND '7 days' FOLLOWING)
+    ),
+    stated AS (
+        SELECT b.company_id, 'ttm'::text AS span, b.metric, b.period_start, b.period_end, b.value,
+               b.unit, 'ttm'::text AS value_source, b.taxonomy || ':' || b.tag AS source_tag,
+               jsonb_build_object('quarters', jsonb_build_array(jsonb_build_object(
+                   'period_start', b.period_start, 'period_end', b.period_end, 'value', b.value,
+                   'accession_no', b.accession_no))) AS inputs,
+               b.accession_no, b.form, b.filed, ARRAY[b.accession_no] AS source_accessions,
+               b.ingested_at
+        FROM year_choice b
+        WHERE NOT b.is_sum AND NOT b.near_sum AND b.rank_key = b.best_key
+    ),
+    ttm AS MATERIALIZED (
+        SELECT * FROM sums
+        UNION ALL
+        SELECT * FROM stated
+    ),
+
+    -- 056: a computed amount (free cash flow, net debt, cash and investments) is in the currency of
+    -- its inputs: the company's, which every monetary row of its gold shares (gold.usable_facts)
+    currency AS (
+        SELECT DISTINCT ON (q.company_id) q.company_id, q.unit
+        FROM stored q
+        WHERE q.unit ~ '^[A-Z]{3}$'
+        ORDER BY q.company_id, q.period_end DESC
+    ),
+    facts AS (
+        SELECT 'quarter' AS span, company_id, metric, period_start, period_end, value,
+               accession_no, form, filed, source_accessions, ingested_at
+        FROM stored
+        UNION ALL
+        SELECT 'ttm', company_id, metric, period_start, period_end, value,
+               accession_no, form, filed, source_accessions, ingested_at
+        FROM ttm  -- the TTM sums and stated years above
+        UNION ALL
+        SELECT 'ttm', g.company_id, g.metric, g.period_start, g.period_end, g.value,
+               g.accession_no, g.form, g.filed, g.source_accessions, g.ingested_at
+        FROM stored g
+        JOIN silver.metrics m ON m.metric = g.metric
+        WHERE m.kind = 'instant'
+    ),
+    base AS (  -- the inputs of derived metrics
+        SELECT * FROM facts
+        WHERE metric IN ('revenue', 'gross_profit', 'operating_income', 'net_income',
+                         'eps_diluted', 'operating_cash_flow', 'capex', 'dividends_paid',
+                         'long_term_debt', 'long_term_debt_current', 'cash',
+                         'short_term_investments', 'current_assets', 'current_liabilities',
+                         'stockholders_equity', 'total_assets', 'receivables', 'inventory',
+                         -- 048: the efficiency ratio's inputs
+                         'net_interest_income', 'noninterest_income', 'noninterest_expense',
+                         -- 084: gross margin on net sales
+                         'net_sales', 'cost_of_revenue')
+    ),
+    year_ago AS (
+        SELECT b.*,
+               last_value(value) OVER ya AS ya_value,
+               last_value(source_accessions) OVER ya AS ya_accessions,
+               -- 085: 040's two reads by key of each period (debt, below) in this pass: the latest
+               -- positive short-term investments of gold's quarters in the two years before the
+               -- period (its end and value as text: the latest sorts last), and the TTM interest
+               -- expense ending there (any span's period reads the TTM one)
+               max((to_char(b.period_end, 'YYYYMMDD') || b.value::text) COLLATE "C") FILTER (
+                   WHERE b.span = 'quarter' AND b.metric = 'short_term_investments'
+                     AND b.value > 0)
+                   OVER (PARTITION BY b.company_id ORDER BY b.period_end
+                         RANGE BETWEEN '730 days' PRECEDING AND '1 day' PRECEDING)
+                   AS investments_mark,
+               max(b.value) FILTER (WHERE b.span = 'ttm' AND b.metric = 'interest_expense')
+                   OVER (PARTITION BY b.company_id, b.period_end) AS interest_mark
+        FROM (
+            SELECT f.*, false AS mark_only FROM base f
+            UNION ALL
+            SELECT f.*, true FROM facts f WHERE f.span = 'ttm' AND f.metric = 'interest_expense'
+        ) b
+        WINDOW ya AS (PARTITION BY span, company_id, metric ORDER BY period_end
+                      RANGE BETWEEN '380 days' PRECEDING AND '350 days' PRECEDING)
+    ),
+    periods AS (  -- one row per (span, company, period end), with each input metric's value
+        SELECT span, company_id, period_end,
+               max(value) FILTER (WHERE metric = 'revenue') AS revenue,
+               max(value) FILTER (WHERE metric = 'gross_profit') AS gross_profit,
+               max(value) FILTER (WHERE metric = 'operating_income') AS operating_income,
+               max(value) FILTER (WHERE metric = 'net_income') AS net_income,
+               coalesce(max(pair_now), max(value) FILTER (WHERE metric = 'eps_diluted'))
+                   AS eps_diluted,  -- 176
+               max(value) FILTER (WHERE metric = 'operating_cash_flow') AS operating_cash_flow,
+               max(value) FILTER (WHERE metric = 'capex') AS capex,
+               max(value) FILTER (WHERE metric = 'dividends_paid') AS dividends_paid,
+               max(value) FILTER (WHERE metric = 'long_term_debt') AS long_term_debt,
+               max(value) FILTER (WHERE metric = 'long_term_debt_current')
+                   AS long_term_debt_current,
+               max(value) FILTER (WHERE metric = 'cash') AS cash,
+               max(value) FILTER (WHERE metric = 'short_term_investments')
+                   AS short_term_investments,
+               max(value) FILTER (WHERE metric = 'current_assets') AS current_assets,
+               max(value) FILTER (WHERE metric = 'current_liabilities') AS current_liabilities,
+               max(value) FILTER (WHERE metric = 'stockholders_equity') AS stockholders_equity,
+               max(value) FILTER (WHERE metric = 'total_assets') AS total_assets,
+               max(value) FILTER (WHERE metric = 'receivables') AS receivables,
+               max(value) FILTER (WHERE metric = 'inventory') AS inventory,
+               -- 048
+               max(value) FILTER (WHERE metric = 'net_interest_income') AS net_interest_income,
+               max(value) FILTER (WHERE metric = 'noninterest_income') AS noninterest_income,
+               max(value) FILTER (WHERE metric = 'noninterest_expense') AS noninterest_expense,
+               -- 084
+               max(value) FILTER (WHERE metric = 'net_sales') AS net_sales,
+               max(value) FILTER (WHERE metric = 'cost_of_revenue') AS cost_of_revenue,
+               max(ya_value) FILTER (WHERE metric = 'revenue') AS revenue_year_ago,
+               max(ya_value) FILTER (WHERE metric = 'net_income') AS net_income_year_ago,
+               CASE WHEN max(pair_accession) IS NOT NULL THEN max(pair_ya)  -- 176
+                    ELSE max(ya_value) FILTER (WHERE metric = 'eps_diluted') END
+                   AS eps_diluted_year_ago,
+               max(ya_value) FILTER (WHERE metric = 'stockholders_equity')
+                   AS stockholders_equity_year_ago,
+               max(ya_value) FILTER (WHERE metric = 'long_term_debt') AS long_term_debt_year_ago,
+               jsonb_object_agg(metric, jsonb_build_object(
+                   'period_start', period_start,
+                   'accession_no', coalesce(pair_accession, accession_no),  -- 176
+                   'form', CASE WHEN pair_accession IS NULL THEN form ELSE pair_form END,
+                   'filed', coalesce(pair_filed, filed),
+                   'accessions', CASE WHEN pair_accession IS NULL THEN source_accessions
+                                      ELSE ARRAY[pair_accession] END,
+                   'ingested_at', coalesce(pair_ingested_at, ingested_at),
+                   'year_ago_accessions', CASE WHEN pair_accession IS NULL THEN ya_accessions
+                                              ELSE ARRAY[pair_accession] END)) AS prov,
+               max(investments_mark) AS investments_mark,  -- 085: one value per period
+               max(interest_mark) AS interest_mark
+        FROM year_ago
+        LEFT JOIN eps_pairs ON span = 'quarter' AND metric = 'eps_diluted'  -- 176
+                           AND pair_company = company_id AND pair_end = period_end
+        WHERE NOT mark_only  -- 085
+        GROUP BY span, company_id, period_end
+    ),
+    debt AS (  -- the net debt rule's reading of each balance sheet (header)
+        SELECT p.*,
+               coalesce(p.short_term_investments, 0) AS investments_now,
+               p.current_assets - p.cash - coalesce(p.receivables, 0) - coalesce(p.inventory, 0)
+                   AS room,
+               -- 049: also where there is cash and no debt, for cash_and_investments (header);
+               -- net_debt reads it only with debt, so it doesn't change (085: year_ago's marks)
+               CASE WHEN p.short_term_investments IS NULL
+                         AND (p.long_term_debt IS NOT NULL OR p.cash IS NOT NULL)
+                    THEN substr(p.investments_mark, 9)::numeric END AS last_investments,
+               CASE WHEN p.short_term_investments IS NULL
+                         AND (p.long_term_debt IS NOT NULL OR p.cash IS NOT NULL)
+                    THEN to_date(left(p.investments_mark, 8), 'YYYYMMDD') END
+                   AS last_investments_end,
+               CASE WHEN p.long_term_debt IS NOT NULL THEN p.interest_mark END AS interest
+        FROM periods p
+    ),
+    derived AS (
+        SELECT p.span, p.company_id, p.period_end, p.prov, d.metric,
+               CASE WHEN dm.unit = 'ratio' THEN round(d.value, 6) ELSE d.value END AS value,
+               dm.unit, jsonb_strip_nulls(d.inputs) AS inputs
+        FROM debt p
+        CROSS JOIN LATERAL (
+            SELECT p.long_term_debt + coalesce(p.long_term_debt_current, 0) AS total,
+                   p.long_term_debt + coalesce(p.long_term_debt_current, 0) > 0
+                   AND p.interest > 2 * (p.long_term_debt + coalesce(p.long_term_debt_current, 0))
+                   AND coalesce(p.long_term_debt_year_ago <= 2 * (p.long_term_debt
+                                + coalesce(p.long_term_debt_current, 0)), true) AS sliver,
+                   p.short_term_investments > p.room * 1.01 AS in_cash,
+                   p.last_investments >= 0.01 * p.total_assets
+                   AND p.last_investments >= 0.10 * abs(p.long_term_debt
+                                                        + coalesce(p.long_term_debt_current, 0) - p.cash)
+                   AND (p.room IS NULL OR p.last_investments <= p.room) AS unknown,
+                   -- 049: investments missing here but reported lately: unknown, not zero
+                   -- (unknown's test without the part about net debt's size)
+                   p.last_investments >= 0.01 * p.total_assets
+                   AND (p.room IS NULL OR p.last_investments <= p.room) AS investments_unknown
+        ) r
+        CROSS JOIN LATERAL (VALUES
+            -- 084: on net sales where gold reads a company's net sales apart from its revenue
+            -- (membership and other income: Walmart, Costco), for every period that has both
+            ('gross_margin',
+             CASE WHEN p.net_sales > 0 AND p.cost_of_revenue IS NOT NULL
+                  THEN (p.net_sales - p.cost_of_revenue) / p.net_sales
+                  WHEN p.revenue > 0 THEN p.gross_profit / p.revenue END,
+             CASE WHEN p.net_sales > 0 AND p.cost_of_revenue IS NOT NULL
+                  THEN jsonb_build_object('net_sales', p.net_sales,
+                                          'cost_of_revenue', p.cost_of_revenue)
+                  ELSE jsonb_build_object('gross_profit', p.gross_profit, 'revenue', p.revenue)
+             END),
+            ('operating_margin',
+             CASE WHEN p.revenue > 0 THEN p.operating_income / p.revenue END,
+             jsonb_build_object('operating_income', p.operating_income, 'revenue', p.revenue)),
+            ('net_margin',
+             CASE WHEN p.revenue > 0 THEN p.net_income / p.revenue END,
+             jsonb_build_object('net_income', p.net_income, 'revenue', p.revenue)),
+            ('free_cash_flow',
+             p.operating_cash_flow - p.capex,
+             jsonb_build_object('operating_cash_flow', p.operating_cash_flow,
+                                'capex', p.capex)),
+            ('fcf_margin',
+             CASE WHEN p.revenue > 0 THEN (p.operating_cash_flow - p.capex) / p.revenue END,
+             jsonb_build_object('operating_cash_flow', p.operating_cash_flow,
+                                'capex', p.capex, 'revenue', p.revenue)),
+            ('revenue_growth',
+             CASE WHEN p.revenue_year_ago > 0 THEN p.revenue / p.revenue_year_ago - 1 END,
+             jsonb_build_object('revenue', p.revenue,
+                                'revenue_year_ago', p.revenue_year_ago)),
+            ('net_income_growth',
+             CASE WHEN p.net_income_year_ago > 0
+                  THEN p.net_income / p.net_income_year_ago - 1 END,
+             jsonb_build_object('net_income', p.net_income,
+                                'net_income_year_ago', p.net_income_year_ago)),
+            ('eps_growth',
+             CASE WHEN p.eps_diluted_year_ago > 0
+                  THEN p.eps_diluted / p.eps_diluted_year_ago - 1 END,
+             jsonb_build_object('eps_diluted', p.eps_diluted,
+                                'eps_diluted_year_ago', p.eps_diluted_year_ago)),
+            ('payout_ratio',
+             CASE WHEN p.net_income > 0 THEN p.dividends_paid / p.net_income END,
+             jsonb_build_object('dividends_paid', p.dividends_paid,
+                                'net_income', p.net_income)),
+            ('debt_to_equity',
+             CASE WHEN p.stockholders_equity > 0 AND r.sliver IS NOT TRUE
+                  THEN r.total / p.stockholders_equity END,
+             jsonb_build_object('long_term_debt', p.long_term_debt,
+                                'long_term_debt_current', p.long_term_debt_current,
+                                'stockholders_equity', p.stockholders_equity)),
+            ('net_debt',
+             CASE WHEN r.sliver IS NOT TRUE AND r.unknown IS NOT TRUE
+                  THEN r.total - p.cash
+                       - CASE WHEN r.in_cash THEN 0 ELSE p.investments_now END END,
+             jsonb_build_object('long_term_debt', p.long_term_debt,
+                                'long_term_debt_current', p.long_term_debt_current,
+                                'cash', p.cash,
+                                'short_term_investments',
+                                CASE WHEN r.in_cash IS NOT TRUE THEN p.short_term_investments END)),
+            ('current_ratio',
+             CASE WHEN p.current_liabilities > 0
+                  THEN p.current_assets / p.current_liabilities END,
+             jsonb_build_object('current_assets', p.current_assets,
+                                'current_liabilities', p.current_liabilities)),
+            ('roe',
+             CASE WHEN p.span = 'ttm'
+                       AND p.stockholders_equity + p.stockholders_equity_year_ago > 0
+                  THEN p.net_income
+                       / ((p.stockholders_equity + p.stockholders_equity_year_ago) / 2) END,
+             jsonb_build_object('net_income', p.net_income,
+                                'stockholders_equity', p.stockholders_equity,
+                                'stockholders_equity_year_ago',
+                                p.stockholders_equity_year_ago)),
+            -- 048: a bank's cost per dollar of revenue (header)
+            ('efficiency_ratio',
+             CASE WHEN p.net_interest_income + p.noninterest_income > 0
+                  THEN p.noninterest_expense / (p.net_interest_income + p.noninterest_income) END,
+             jsonb_build_object('noninterest_expense', p.noninterest_expense,
+                                'net_interest_income', p.net_interest_income,
+                                'noninterest_income', p.noninterest_income)),
+            -- 049: cash and short-term investments, by net debt's reading of them (header)
+            ('cash_and_investments',
+             CASE WHEN r.investments_unknown IS NOT TRUE
+                  THEN p.cash + CASE WHEN r.in_cash THEN 0 ELSE p.investments_now END END,
+             jsonb_build_object('cash', p.cash,
+                                'short_term_investments',
+                                CASE WHEN r.in_cash IS NOT TRUE THEN p.short_term_investments END))
+        ) d(metric, value, inputs)
+        JOIN gold.derived_metrics dm ON dm.metric = d.metric
+        WHERE d.value IS NOT NULL
+    )
+    SELECT t.company_id, t.span, t.metric, t.period_start, t.period_end, t.value, t.unit,
+           t.value_source, t.source_tag, t.inputs, t.accession_no, t.form, t.filed,
+           t.source_accessions, t.ingested_at
+    FROM ttm t
+    UNION ALL
+    -- the computed metrics (the third INSERT)
+    SELECT d.company_id, d.span, d.metric, c.period_start, d.period_end, d.value,
+           CASE WHEN d.unit = 'USD' THEN coalesce(cu.unit, 'USD') ELSE d.unit END,  -- 056
+           'computed', NULL, d.inputs, c.accession_no, c.form, c.filed, s.accessions, c.ingested_at
+    FROM derived d
+    LEFT JOIN currency cu ON cu.company_id = d.company_id  -- 056
+    -- provenance of the inputs at this period end: latest filing, and the earliest start
+    -- (NULL when all are instants)
+    CROSS JOIN LATERAL (
+        SELECT (array_agg(j->>'accession_no' ORDER BY j->>'filed' DESC,
+                          j->>'accession_no' DESC))[1] AS accession_no,
+               (array_agg(j->>'form' ORDER BY j->>'filed' DESC,
+                          j->>'accession_no' DESC))[1] AS form,
+               max((j->>'filed')::date) AS filed,
+               min((j->>'period_start')::date) AS period_start,
+               max((j->>'ingested_at')::timestamptz) AS ingested_at
+        FROM jsonb_object_keys(d.inputs) k
+        CROSS JOIN LATERAL (SELECT d.prov->k) x(j)
+        WHERE k NOT LIKE '%\_year\_ago'
+    ) c
+    -- every filing behind the inputs, year-ago ones included
+    CROSS JOIN LATERAL (
+        SELECT array_agg(DISTINCT a ORDER BY a) AS accessions
+        FROM jsonb_object_keys(d.inputs) k
+        CROSS JOIN LATERAL jsonb_array_elements_text(
+            CASE WHEN k LIKE '%\_year\_ago' THEN d.prov->left(k, -9)->'year_ago_accessions'
+                 ELSE d.prov->k->'accessions' END) a
+    ) s
 $$;
 
 COMMIT;

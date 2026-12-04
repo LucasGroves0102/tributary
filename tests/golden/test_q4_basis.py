@@ -6,7 +6,8 @@ with their real SICs and year ends, once for the module.
    the year as filed by the last day a filing gave the nine months (none by then: as its first
    annual report gave it), cited to the year's own report. A 10-K/A whose year a later 10-Q's nine
    months confirm stands. A year filed as zero or as the latest figure with the other sign is no
-   basis: a slip, not a presentation.
+   basis: a slip, not a presentation. The year itself, and the TTM at its end (the annual
+   column), stay the latest filing's.
 2. A filing that isn't an annual report giving a quarter ending on a year's last day at 1,000 or
    1,000,000 times the year its annual reports give (the year in another scale under a quarter's
    dates) gives none of its figures for that quarter.
@@ -69,7 +70,8 @@ def test_a_year_restated_years_later_less_its_nine_months_as_filed(gold):
     """Becton Dickinson's FY2024 revenue: 20,178M in its FY2024 and FY2025 10-Ks, 16,820M in its
     FY2026 10-K (a later presentation); the nine months 14,741M in its 10-Qs of 2024 and 2025,
     never recast. Q4 was 16,820 - 14,741 = 2,079M; on the nine months' basis it is 5,437M, cited
-    to the FY2024 10-K. The year itself stays the latest filing's."""
+    to the FY2024 10-K. The year itself stays the latest filing's, and so does the TTM at its end
+    (the four quarters sum to 20,178M on the nine months' basis)."""
     assert quarter(gold, BDX, "revenue", "2024-07-01", "2024-09-30") == (
         Decimal(5_437_000_000), "derived", "0000010795-24-000084",
         ["0000010795-25-000072", "0000010795-24-000084"])
@@ -77,6 +79,10 @@ def test_a_year_restated_years_later_less_its_nine_months_as_filed(gold):
         "SELECT value FROM gold.best_facts(ARRAY[%s]) WHERE metric = 'revenue'"
         " AND period_type = 'annual' AND period_end = '2024-09-30'", (BDX,)).fetchone() == (
         Decimal(16_820_000_000),)
+    assert gold.execute(
+        "SELECT value FROM gold.derived_financials WHERE company_id = %s"
+        " AND span = 'ttm' AND metric = 'revenue' AND period_end = '2024-09-30'",
+        (BDX,)).fetchone() == (Decimal(16_820_000_000),)
 
 
 def test_the_year_as_of_the_nine_months_last_filing(gold):

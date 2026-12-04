@@ -5,14 +5,16 @@ history replayed (gold.rebuild_known), and read back as of past days.
 - No look-ahead: as of every filing date D and the day before it, no figure, citation or input
   filing in the history was filed after D, and the history equals gold's own pipeline run over the
   facts filed by D (gold.financial_rows), row for row; the open versions equal gold today.
-- Original vs restated: CrowdStrike's Q4 FY2025 net income as first filed (-92,282,000, 10-K of
-  2025-03-10) until the FY2026 10-K restated it (-88,252,000, 2026-03-05), each citing its filing.
+- Original vs restated: CrowdStrike's FY2025 net income as first filed (-19,271,000, 10-K of
+  2025-03-10) until the FY2026 10-K revised it (-15,241,000, 2026-03-05), each citing its filing;
+  its Q4 stays -92,282,000 (221: the 10-K says the revision's quarterly impacts "have not been
+  presented as they are not individually material", so they are no quarter's).
 - The incremental path: a later filing's facts change only the history from its date on.
 - gold.financials_at(D) is the history believed at D; the single-company read
   (gold.company_financials_at) equals it, and with the history missing replays at read time to the
   same values; neither reads for a user without access.
 - The three kinds of restatement: a split (Booking's 25-for-1), another line (Plexus' revenue read
-  from another contract-revenue tag), the same line (CrowdStrike's restated net income).
+  from another contract-revenue tag), the same line (CrowdStrike's revised FY2025 net income).
 - The Query API as of a day: /financials (and `originals`), the screener equal to the company
   page, /per-share applying only the splits restated by then, /restatements, and today's screen
   after an as-of one.
@@ -140,17 +142,25 @@ def figure(conn, d, company, metric, end, span="quarter"):
 
 def test_original_then_restated_each_with_its_filing(gold):
     crwd, end = IDS["CRWD"], date(2025, 1, 31)
-    assert figure(gold, date(2025, 3, 9), crwd, "net_income", end) is None  # not filed yet
-    first = figure(gold, date(2025, 3, 10), crwd, "net_income", end)
-    assert first[0] == Decimal(-92282000) and first[2] == date(2025, 3, 10)
-    assert figure(gold, date(2026, 3, 4), crwd, "net_income", end) == first
-    later = figure(gold, date(2026, 3, 5), crwd, "net_income", end)
-    assert later[0] == Decimal(-88252000) and later[2] == date(2026, 3, 5)
+    assert figure(gold, date(2025, 3, 9), crwd, "net_income", end, "ttm") is None  # not filed
+    first = figure(gold, date(2025, 3, 10), crwd, "net_income", end, "ttm")
+    assert first[0] == Decimal(-19271000) and first[2] == date(2025, 3, 10)
+    assert figure(gold, date(2026, 3, 4), crwd, "net_income", end, "ttm") == first
+    later = figure(gold, date(2026, 3, 5), crwd, "net_income", end, "ttm")
+    assert later[0] == Decimal(-15241000) and later[2] == date(2026, 3, 5)
     assert later[3] == date(2026, 3, 5) and later[1] != first[1]
-    # today's gold is the restated figure
+    # the year's revision is no quarter's: Q4 is the year as first filed less the nine months,
+    # before and after (221)
+    q4 = figure(gold, date(2025, 3, 10), crwd, "net_income", end)
+    assert q4[0] == Decimal(-92282000) and q4[2] == date(2025, 3, 10)
+    assert figure(gold, date(2026, 3, 5), crwd, "net_income", end) == q4
+    # today's gold: the revised year, the quarter as first derived
+    assert gold.execute("SELECT value FROM gold.derived_financials WHERE company_id = %s"
+                        " AND span = 'ttm' AND metric = 'net_income' AND period_end = %s",
+                        (crwd, end)).fetchone()[0] == Decimal(-15241000)
     assert gold.execute("SELECT value FROM gold.quarterly_financials WHERE company_id = %s"
                         " AND metric = 'net_income' AND period_end = %s",
-                        (crwd, end)).fetchone()[0] == Decimal(-88252000)
+                        (crwd, end)).fetchone()[0] == Decimal(-92282000)
 
 
 def test_a_new_filing_changes_only_the_history_from_its_date(gold):
@@ -236,7 +246,7 @@ def test_the_three_kinds_of_restatement(gold):
          "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax", "another_line")]
 
     _, crwd = kinds_of(gold, IDS["CRWD"])
-    same = [r for r in crwd if r["metric"] == "net_income" and r["span"] == "quarter"
+    same = [r for r in crwd if r["metric"] == "net_income" and r["span"] == "ttm"
             and r["period_end"] == date(2025, 1, 31)]
     assert [(r["kind"], r["original"]["filed"], r["restated"]["known_from"]) for r in same] == [
         ("same_line", date(2025, 3, 10), date(2026, 3, 5))]
@@ -323,18 +333,21 @@ def get(conn, path, **params):
 def test_financials_as_of_a_day_and_the_original_beside_the_restated(gold):
     crwd = IDS["CRWD"]
     path = f"/v1/companies/{crwd}/financials"
-    for day, value, filed in (("2025-03-10", -92282000, "2025-03-10"),
-                              ("2026-03-05", -88252000, "2026-03-05")):
-        body = get(gold, path, metrics="net_income", quarters=8, as_of=day)
+    for day, value, filed in (("2025-03-10", -19271000, "2025-03-10"),
+                              ("2026-03-05", -15241000, "2026-03-05")):
+        body = get(gold, path, metrics="net_income", quarters=8, view="ttm", as_of=day)
         assert body["known_on"] == day and "as_of" in body
         row = next(r for r in body["rows"] if r["period_end"] == "2025-01-31")
         assert Decimal(str(row["value"])) == value and row["citation"]["filed"] == filed
         assert "original" not in row  # opt-in only: the JSON is as before without it
-    body = get(gold, path, metrics="net_income", quarters=8, originals="true")
+    body = get(gold, path, metrics="net_income", quarters=8, view="ttm", originals="true")
     row = next(r for r in body["rows"] if r["period_end"] == "2025-01-31")
     assert row["original"]["kind"] == "same_line"
-    assert Decimal(str(row["original"]["value"])) == -92282000
+    assert Decimal(str(row["original"]["value"])) == -19271000
     assert row["original"]["filed"] == "2025-03-10"
+    body = get(gold, path, metrics="net_income", quarters=8, originals="true")
+    q4 = next(r for r in body["rows"] if r["period_end"] == "2025-01-31")
+    assert Decimal(str(q4["value"])) == -92282000 and q4["original"] is None  # 221"
     # the fixture's payload of 2026-11-24 (re-trimmed 2026-12-03) holds the FY2027 10-Qs that
     # restated every FY2026 quarter: Q3's first filing is the original; Q3 FY2025, given the same
     # value by both its filings, has none

@@ -2783,10 +2783,26 @@ fifth re-survey) and measured with the new bodies inline beside 215's and 172's:
   companies' own Q4 earnings releases (their 8-Ks' EX-99), 19 had a release printing one of the
   two figures, all 19 the new one.
 
-  The year itself stays the latest filing's figure. A restated year's four quarters therefore sum
-  to the year as the nine months knew it: its TTM at the year's end is that sum, on one basis, and
-  `ops.check_financials`' `annual_sum` reports the difference as `info`, `restated: year` (072's
-  rule, unchanged).
+  The year itself stays the latest filing's figure, and so does the TTM at its end (below).
+- **The TTM at a fiscal year end, the year as stated.** 172 let the stated year replace a TTM sum
+  at a year end its quarters miss by more than 1% only where a quarter was filed after the year; a
+  year restated after its quarters went into Q4 and so into the sum. With Q4 on the nine months'
+  basis such a sum stays the year as first filed: CrowdStrike's FY2025 net income would read
+  -19,271,000 (its FY2026 10-K revised it to -15,241,000; the quarters unrevised, "not individually
+  material to any quarterly period"), Becton Dickinson's FY2024 revenue 20,178M (16,820M).
+  `gold.derived_rows` now takes the stated year whichever was filed later: the year
+  `gold.best_facts` believes. The quarters stay as filed, and `ops.check_financials`' `annual_sum`
+  names the difference as `info`, `restated: year` (072's rule, unchanged).
+
+  On the same 400 companies 1,589 TTMs at year ends change at 234 (786 by over 10%) against the
+  new quarters with 172's rule: 677 at 176 back to production's figure (the restated years the new
+  Q4 took out of the sum), 816 at 190 from a sum production serves to the year as the latest report
+  states it (a Q4 an annual report gave, or quarters a later filing gave anew, kept the sum off it:
+  KVH's 2013 net income is its three 10-Ks' 4,533,000, not -1,282,000 with three quarters its 10-K
+  of 2016 gives under 2013's dates; XPO's 2016 69.0M, not 71.3M; Mueller Water's FY2010 operating
+  income 69.7M as its FY2012 10-K restated it for a sold business, not the first 4.0M), 95 at 54 to
+  a figure production gives neither. The reference set compares the latest 10-K's printed years,
+  which is this rule.
 - **A year in thousands under a quarter's dates.** Spectral Capital's S-1 and S-1/A of 2026 give
   Oct-Dec 2025 revenue of 21,839,868,000, its 2025 10-K's year (21,839,868) times 1,000, and every
   figure of that quarter and of Oct-Dec 2024 the same way; gold read them (TTM revenue 22.7B, 250th
@@ -2799,6 +2815,8 @@ fifth re-survey) and measured with the new bodies inline beside 215's and 172's:
 
 Inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp, Kraft Heinz, Six
 Flags): quarterly_rows with its best_facts 5.4-5.5 s against 5.0-5.1 s for 172's and 215's
-bodies, about 7 minutes more over the rebuild's 8,136 companies. Rules version 221, in the one rebuild the owner starts for
-172 to 221. Backout: `db/backout/q4_basis_221.sql`. Test: `tests/golden/test_q4_basis.py` (stored
-companyfacts of Becton Dickinson, Sports Entertainment Gaming, FormFactor and Spectral Capital).
+bodies, about 7 minutes more over the rebuild's 8,136 companies. Rules version 221, in the one
+rebuild the owner starts for 172 to 221. Backout: `db/backout/q4_basis_221.sql` (215's, 172's and
+176's bodies). Tests: `tests/golden/test_q4_basis.py` (stored companyfacts of Becton Dickinson,
+Sports Entertainment Gaming, FormFactor and Spectral Capital); `test_point_in_time.py`
+(CrowdStrike's FY2025 net income as filed, then as revised, its Q4 unchanged).

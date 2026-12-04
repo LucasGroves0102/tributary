@@ -167,13 +167,15 @@ def test_a_count_tagged_in_thousands_on_whole_shares_is_read_in_shares(gold):
 
 
 def test_a_slipped_net_income_scales_nothing(gold):
-    """Spectral Capital's 10-K (0001213900-26-085798) tags Q4 2025 net income 918,355,000 (its
-    year's ProfitLoss is 1,050,906): 76,406,977 shares stand, since its other quarters' net income
-    over EPS is the count itself."""
+    """Spectral Capital's S-1/A (0001213900-26-085798) tags Q4 2025 net income 918,355,000 (its
+    year's ProfitLoss is 1,050,906): no share count is rescaled, since its other quarters' net
+    income over EPS is the count itself. The S-1/A's Oct-Dec figures are its year's under a
+    quarter's dates and gold reads none of them (221, test_q4_basis.py): its Q3 2025 count from the
+    10-Q of 2026-11-13 stands as tagged."""
     assert gold.execute("SELECT count(*) FROM gold.share_scales(ARRAY[%s])",
                         (SPECTRAL,)).fetchone() == (0,)
-    q = quarter(gold, SPECTRAL, "weighted_shares_diluted", "2025-12-31")
-    assert q["value"] == 76_406_977
+    assert quarter(gold, SPECTRAL, "weighted_shares_diluted", "2025-09-30")["value"] == 73_029_654
+    assert quarter(gold, SPECTRAL, "weighted_shares_diluted", "2025-12-31") is None
 
 
 def test_a_count_whose_values_span_two_scales_keeps_them(gold):

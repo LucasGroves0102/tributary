@@ -28,6 +28,7 @@ RESTORES = {
     "q4_basis_221.sql": {
         "gold.best_facts(text[],date)": "215_shells.sql",
         "gold.quarterly_rows(text[],date)": "172_year_basis.sql",
+        "gold.derived_rows(text[],date,gold.quarter_row[])": "176_share_scales.sql",
     },
     "coverage_218.sql": {"ops.coverage_found()": "213_re_registrations.sql"},
     "industry_revenue_217.sql": {
