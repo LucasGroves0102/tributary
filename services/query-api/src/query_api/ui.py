@@ -72,7 +72,8 @@ RECAP_METRICS: tuple[str, ...] = (
     "revenue", "gross_profit", "operating_income", "net_income", "eps_diluted",
     "operating_cash_flow", "free_cash_flow", "gross_margin", "operating_margin", "net_margin",
     "cash", "total_assets", "long_term_debt", "stockholders_equity")
-RECAP_FORMS = ("10-K", "10-Q", "10-K/A", "10-Q/A")
+# 10-KT and 10-QT: a transition period's report is the quarter's (events.py lists them as periodic)
+RECAP_FORMS = ("10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT", "10-QT", "10-KT/A", "10-QT/A")
 # A foreign filer's 6-K (165: its quarter read from the results release's tables, or the 6-K's
 # own XBRL). Its period of report is often just its filing day, so its quarter is the one asked
 # for (`period_end`: the earnings answer's) or the latest one gold cites the 6-K for.

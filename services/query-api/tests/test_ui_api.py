@@ -175,6 +175,7 @@ def test_calendar_of_readable_companies(client, token):
 
 
 ACC_NVDA, ACC_TSLA, ACC_8K = "0001045810-26-000075", "0001318605-26-000010", "0001045810-26-000080"
+ACC_KT = "0001045810-26-000090"  # a 10-KT: a transition period's report
 
 
 def recap_row(comparison, metric, value, period_end, unit="USD"):
@@ -196,6 +197,8 @@ class RecapStore(UIStore):
                            "filing_date": date(2026, 7, 23), "period_end": date(2026, 6, 30)},
                 ACC_8K: {"company_id": NVDA, "cik": "0001045810", "form": "8-K",
                          "filing_date": date(2026, 8, 26), "period_end": None},
+                ACC_KT: {"company_id": NVDA, "cik": "0001045810", "form": "10-KT",
+                         "filing_date": date(2026, 8, 26), "period_end": date(2026, 7, 26)},
                 }.get(accession_no)
 
     def recap(self, user_id, company_id, accession_no, period_end, metrics):
@@ -299,6 +302,14 @@ def test_recap_denied_and_unknown_look_the_same(token):
 def test_recap_only_for_periodic_reports(token):
     c = recap_client({"alice": {NVDA: {"financials"}}})
     assert c.get(f"/v1/filings/{ACC_8K}/recap", headers=token("alice")).status_code == 422
+
+
+def test_a_transition_report_is_recapped(token):
+    """AnaptysBio's 10-KT is its quarter's report on the Earnings tab (events.py's PERIODIC)."""
+    c = recap_client({"alice": {NVDA: {"financials"}}})
+    r = c.get(f"/v1/filings/{ACC_KT}/recap", headers=token("alice"))
+    assert r.status_code == 200
+    assert ("recap", NVDA, date(2026, 7, 26), RECAP_METRICS) in c.store.calls
 
 
 TSMC, ACC_6K, ACC_20F = "0001046179", "0001046179-26-000726", "0001046179-26-000210"
