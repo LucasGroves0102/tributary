@@ -191,6 +191,8 @@ RESTORES = {
         "gold.refresh_derived_financials(text[])": "014_gold_calendar.sql",
         "ops.check_financials(text[])": "023_data_notes.sql",
     },
+    "segments_entity_230.sql": {
+        "gold.refresh_segment_financials(text[])": "200_segment_year.sql"},
     "segment_year_200.sql": {
         "gold.refresh_segment_financials(text[])": "062_segment_refresh_speed.sql"},
     "segments_speed_062.sql": {

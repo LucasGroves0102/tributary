@@ -70,11 +70,12 @@ CHAIN = [
     "interest_expense_043.sql",
     "gold_rules_038_041.sql",
 ]
-# Touch only functions the chain above doesn't: each group runs newest first on its own (200's
-# segments backout before 062's, 062's before 053's; 208's insider one before 059's), checked
-# against its own migrations' bodies.
+# Touch only functions the chain above doesn't: each group runs newest first on its own (230's
+# segments backout before 200's, 200's before 062's, 062's before 053's; 208's insider one before
+# 059's), checked against its own migrations' bodies.
 INDEPENDENT_CHAINS = [
-    ["segment_year_200.sql", "segments_speed_062.sql", "segments_same_basis_053.sql"],
+    ["segments_entity_230.sql", "segment_year_200.sql", "segments_speed_062.sql",
+     "segments_same_basis_053.sql"],
     ["insider_numbers_208.sql", "insider_queue_059.sql"],
 ]
 INDEPENDENT = [name for group in INDEPENDENT_CHAINS for name in group]

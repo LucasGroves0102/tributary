@@ -1,7 +1,8 @@
 """Stored documents → bronze.filing_xbrl → silver.segment_facts → gold.segment_financials and the
 segment quality check, against a real Postgres with migrations applied. Real documents (NVIDIA,
 PepsiCo, Apple, Coca-Cola fixtures), real extracts as stored on hermes (fixtures/segments: Comfort
-Systems, Zoetis), plus small synthetic iXBRL documents for renames and TTM.
+Systems, Zoetis, Entergy, L3Harris, Tractor Supply, CarMax), plus small synthetic iXBRL documents
+for renames and TTM.
 Skipped unless TEST_DATABASE_URL is set; every test is rolled back."""
 
 import gzip
@@ -26,8 +27,11 @@ PARSER = HERE.parents[1] / "parser" / "tests" / "fixtures"
 IXBRL = HERE / "fixtures" / "ixbrl"
 NVDA, PEP, AAPL, KO = "0001045810", "0000077476", "0000320193", "0000021344"
 FIX, ZTS = "0001035983", "0001555280"  # Comfort Systems USA, Zoetis (fixtures/segments)
+ETR, EAI = "0000065984", "0000007323"  # Entergy Corp, Entergy Arkansas (fixtures/segments)
+LHX, TSCO, KMX = "0000202058", "0000916365", "0001170010"  # L3Harris, Tractor Supply, CarMax
 X, Y = "9000000003", "9000000004"  # synthetic companies
 COMPANIES = {NVDA: "0126", PEP: "1227", AAPL: "0927", KO: "1231", FIX: "1231", ZTS: "1231",
+             ETR: "1231", EAI: "1231", LHX: "1231", TSCO: "1227", KMX: "0228",
              X: "1231", Y: "1231"}
 SEGMENTS = HERE / "fixtures" / "segments"
 DOCS = [  # accession, cik, form, filed, file
@@ -350,7 +354,7 @@ def recorded(conn, *accessions: str) -> None:
             (accession, r["cik"], r["entity_cik"], hashlib.sha256(accession.encode()).hexdigest(),
              EXTRACTOR_VERSION, json.dumps(r["facts"]), json.dumps(r["labels"]),
              len(r["facts"])))
-        ciks.append(r["cik"])
+        ciks += segments.filing_ciks([(r["cik"], r["entity_cik"])])  # 230: the XBRL's company too
     segments.refresh_silver(conn, list(accessions))
     segments.refresh_gold(conn, segments.company_ids(conn, ciks))
 
@@ -394,3 +398,70 @@ def test_a_derived_quarter_below_zero_names_the_filings_that_make_it(conn):
     assert conn.execute("SELECT findings, tier FROM ops.quality_tiers"
                         " WHERE check_name = 'segment_negative_quarter'").fetchall() == [
         (2, "warning")]
+
+
+def test_a_filing_s_segments_belong_to_the_company_its_xbrl_names(conn):
+    """230 (1): Entergy Corp's Q3 2026 10-Q (0000065984-26-000325) is stored under Entergy
+    Arkansas' CIK; its XBRL names Entergy Corp's, one of the filing's filers. Its Utility and
+    Corporate and Other segments are Entergy Corp's, as gold financials read its other facts (050):
+    the batch's refresh writes them there, none on Entergy Arkansas, and keeps the SEC's filer on
+    the row (the EDGAR link)."""
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                 " VALUES (%s, %s, '10-Q', '2026-11-02') ON CONFLICT DO NOTHING",
+                 ("0000065984-26-000325", ETR))
+    recorded(conn, "0000065984-26-000325")
+    assert gold(conn, EAI, "etr:UtilityMember") == []
+    assert [r[1:4] for r in gold(conn, ETR, "etr:UtilityMember")] == [
+        (date(2025, 9, 30), Decimal(3797332000), "reported"),
+        (date(2026, 9, 30), Decimal(4352903000), "reported")]
+    assert [r[1:4] for r in gold(conn, ETR, "us-gaap:CorporateAndOtherMember")] == [
+        (date(2025, 9, 30), Decimal(14709000), "reported"),
+        (date(2026, 9, 30), Decimal(12265000), "reported")]
+    assert conn.execute("SELECT DISTINCT filer_cik FROM gold.segment_financials"
+                        " WHERE company_id = %s", (ETR,)).fetchall() == [(EAI,)]
+
+
+def test_a_filing_s_segments_stay_with_the_filer_its_xbrl_names_without_a_record(conn):
+    """230 (1), as gold.filed_by reads it: without a record of Entergy Corp filing it (bronze
+    filings or submissions), the 10-Q stays Entergy Arkansas'."""
+    recorded(conn, "0000065984-26-000325")
+    assert gold(conn, ETR, "etr:UtilityMember") == []
+    assert len(gold(conn, EAI, "etr:UtilityMember")) == 2
+
+
+def test_an_annual_report_s_year_under_q4_dates_is_not_the_quarter(conn):
+    """230 (2): L3Harris' FY2025 10-K (0000202058-26-000015) gives Communication Systems' revenue
+    5,673,000,000 for the year and for Q4 (2025-10-04 to 2026-01-02), and FY2024's 5,459,000,000
+    likewise. Q4 is the year less the nine months its Q3 2025 10-Q gives (0000202058-25-000173):
+    1,483M and 1,437M, derived, not the year marked reported."""
+    recorded(conn, "0000202058-25-000173", "0000202058-26-000015")
+    both = ["0000202058-25-000173", "0000202058-26-000015"]
+    q4 = {r[1]: r[2:5] for r in gold(conn, LHX, "hrs:CommunicationSystemsSegmentMember")
+          if r[1].month == 1}
+    assert q4 == {date(2025, 1, 3): (Decimal(1437000000), "derived", both),
+                  date(2026, 1, 2): (Decimal(1483000000), "derived", both)}
+
+
+def test_a_year_under_q4_dates_alone_is_read_as_the_member_s_year(conn):
+    """230 (2): Tractor Supply's FY2025 10-K (0000916365-26-000014) gives its one segment's revenue
+    for the year, 15,524,046,000, only under Q4's dates (2025-09-28 to 2025-12-27), the company's
+    year being the same figure. Its Q3 2025 quarter (0000916365-26-000079) says that can't be Q4:
+    it is read as the member's year, and Q4 is the year less the nine months, 3,898,320,000."""
+    recorded(conn, "0000916365-26-000014", "0000916365-26-000079")
+    ten_q = ["0000916365-26-000079"]
+    assert [r[:5] for r in gold(conn, TSCO, "tsco:ReportableSegmentMember")] == [
+        (date(2025, 6, 29), date(2025, 9, 27), Decimal(3719044000), "reported", ten_q),
+        (date(2025, 9, 28), date(2025, 12, 27), Decimal(3898320000), "derived",
+         ten_q + ["0000916365-26-000014"]),
+        (date(2026, 6, 28), date(2026, 9, 26), Decimal(3910455000), "reported", ten_q)]
+
+
+def test_two_qnames_one_label_far_apart_are_two_members(conn):
+    """230 (3): CarMax's Q2 FY2027 10-Q (0001170010-26-000104) tags two lines "Other" (the label
+    is the QName's words): kmx:OtherDomain, 5.5M for the quarter, and kmx:OtherMember, 208.4M.
+    One member before, with OtherDomain's figures; now two."""
+    recorded(conn, "0001170010-26-000104")
+    assert [r[2] for r in gold(conn, KMX, "kmx:OtherDomain")] == [
+        Decimal(3000000), Decimal(5500000)]
+    assert [r[2] for r in gold(conn, KMX, "kmx:OtherMember")] == [
+        Decimal(174400000), Decimal(208400000)]

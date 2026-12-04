@@ -318,7 +318,8 @@ How it runs (module docstrings hold the exact rules):
 - **Batches and checkpoint**: pending = documents with no extract for their current
   `content_sha256` and extractor version, in (CIK, accession) order. Batches of
   `SEGMENTS_BATCH` (25) commit the extracts with their silver rows, gold rows and quality
-  check; a run stops after `SEGMENTS_LIMIT` (2000) documents; `SEGMENTS_ROUNDS` /
+  check (since 230 for the companies of the filer's CIK and of the CIK the XBRL names, which gold
+  reads the filing as); a run stops after `SEGMENTS_LIMIT` (2000) documents; `SEGMENTS_ROUNDS` /
   `SEGMENTS_PAUSE_SECONDS` run several per process. One document is in memory at a time. A
   completed run then builds the companies with segment facts but no gold rows, unless built
   (`ops.company_builds` `check_segments`) since their latest fact: facts for years only make no
@@ -336,7 +337,11 @@ How it runs (module docstrings hold the exact rules):
   80-120 days, so 16-week quarters fit; since 053 a year restated after it was first reported is
   paired with the nine months of its own reporting cycle, so a recast never makes one inflated
   quarter: JPMorgan's FY2022 Q4 CIB; since 200 a 10-Q's figure dated as a whole year ranks after
-  an annual report's, as gold's does: Comfort Systems' Q1 2026 10-Q dates Q1 2025 as the year),
+  an annual report's, as gold's does: Comfort Systems' Q1 2026 10-Q dates Q1 2025 as the year;
+  since 230 a filing is read as the company its XBRL names, as gold's are (Entergy Corp's 10-Qs
+  stored under Entergy Arkansas), an annual report's year under Q4's dates ranks after the derived
+  quarter (L3Harris' Communication Systems), and two QNames with one label are two members when
+  every filing giving both puts them more than half apart: CarMax's two "Other" lines),
   then TTM over four contiguous quarters. `gold.segments`
   adds fiscal and calendar labels with 014's rules. Since 062 it works one company at a time, so a
   call's cost grows with its companies, not with the square of their facts (053's body took 83 s for

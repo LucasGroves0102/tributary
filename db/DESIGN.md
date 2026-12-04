@@ -3096,3 +3096,55 @@ Advanced Biomed, Securetech), each wrong in its filing. A price against the comp
 class A at 2,168, prices after a reverse split, option prices) and missed InnSuites, whose prices
 are all wrong. One page of 100 filings reads in 3 ms. Function only (catalog). Test:
 `services/query-api/tests/test_rls.py` (the Store and route under RLS) and `test_insiders.py`.
+
+### 230_segment_entity.sql
+
+Three faults in `gold.refresh_segment_financials`, found by the segments survey and re-measured on
+hermes on 2026-12-04 with the new body inline beside 200's, over every company with segment facts
+(3,927): 34 change, the rest are identical.
+
+- The filer, not the company. A combined 10-K or 10-Q stored under a subsidiary's CIK put the
+  parent's segments on the subsidiary: Entergy Arkansas served Entergy Corp's Utility revenue
+  (4,352,903,000 for Q3 2026, 0000065984-26-000325), NSTAR Electric Eversource's, EIDP Corteva's,
+  and the parents had none. Segments now read a filing as the company its XBRL names, with
+  `gold.usable_facts`' rule (050: `lent` and `borrowed`, the entity one of the filing's filers by
+  `gold.filed_by`); silver keeps the SEC's CIK, so `filer_cik` still links the filing. 7
+  subsidiaries lose 1,860 quarter and 1,575 TTM rows; Entergy, Eversource, Corteva, Ameren, CMS,
+  TXNM and PG&E Corp gain 1,780 and 1,555 (the rest their own filings already give). The segments
+  job refreshes the company the XBRL names as well as the filer's (`segments.filing_ciks`).
+- A year under Q4's dates. An annual report that tags a member's year with Q4's context too
+  (L3Harris' FY2025 10-K: Communication Systems 5,673M as the year and as Q4) made Q4 the year,
+  marked reported: the segment twin of gold's 172/215 rule. Such a figure, equal within 0.1% to a
+  year of the member ending within 7 days or to the year the same filing gives the company, now
+  ranks after the derived quarter: 1,483M. Where there is no nine months to derive from it stays (a
+  member with revenue only in Q4), unless the member has a figure above zero earlier that year of a
+  metric never below zero: then it can't be Q4. If it equals the company's year and the member has
+  no year of its own, it is read as the member's year (Tractor Supply's FY2025 10-K gives its one
+  segment's year only under Q4's dates: Q4 2025 reads 3,898,320,000 derived, not 15,524,046,000;
+  no other figure on hermes is so); else it isn't read. 24 companies reached, 73 quarters change
+  value at 15; against the member's 10-Q quarters on either side, 69 move closer and 4 farther.
+  Left: 16 quarters at 6 companies whose only other figures that year are annual (Oracle's FY2021
+  country revenue in its FY2022 10-K): a member with revenue only in Q4 looks the same.
+- One label, two lines. Labels are the QName's words with "Member", "Domain" and "Segment" dropped,
+  so CarMax's kmx:OtherDomain (10.3M for six months) and kmx:OtherMember (403M) were one member
+  keeping the first QName's figures. Two QNames are now two members when every filing that gives
+  both for one period and tag gives values more than half apart (3 companies: CarMax, Dragonfly,
+  BWXT). Splitting at any difference above 0.1% reached 16 companies and made quarters worse where
+  a filer splits one line across two QNames in one filing (B. Riley) or segment and external
+  revenue share a label (Martin Midstream): derived quarters below zero went from 6 to 12. Closer
+  values stay one member, the first QName in the filing as before.
+
+Considered for #79's positive side (derived quarters far above a member's reported ones) and not
+shipped: 053's pairing the other way, taking nine months a later 10-Q restated as filed by the
+year's day. It fixes Pentair's Flow Q4 2025 (818.7M, the old-basis year less the recast nine
+months; 394.4M) but over all companies it changes 2,146 quarters at over 700, and of the 1,423
+revenue ones with reported quarters on either side 879 move closer and 544 farther: a 10-K that
+already recast the year (DuPont after Qnity's spin-off: Asia Pacific Q4 2025 419M became -2,380M)
+reads the same as one that didn't. As 200 found, the date doesn't say which basis a figure is on;
+231's check names those quarters instead.
+
+Reads take 15-35% longer per company (Rayonier, the most facts: 149-192 ms against 133-140 ms).
+Stored gold changes as companies refresh; the owner's statement in the header refreshes the 34 (6.1
+s of reads, their 14,024 rows rewritten in place). Backout: `db/backout/segments_entity_230.sql`
+(200's body). Tests: `services/facts-fetcher/tests/test_segments_db.py` (Entergy's, L3Harris',
+Tractor Supply's and CarMax's extracts as stored on hermes).
