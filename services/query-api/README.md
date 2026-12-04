@@ -742,9 +742,10 @@ answer is exactly the stored one. Details and measurements:
 
 `GET /v1/companies/{id}/insiders` (`insiders.py`, its docstring is the spec): Forms 3, 4 and 5 from
 `silver.insider_filings` / `insider_transactions` (migration 054) under RLS after
-`require(filings)`. Per filing: owners and roles, a summary, each line with its Form 4 code in
-words, and a citation; numbers as exact decimal strings. Pages by `cursor`. Not an agent tool.
-Details: [DESIGN.md](DESIGN.md#insider-filings).
+`require(filings)`. Per filing: owners and roles, a summary (bought, sold, and other shares
+acquired and disposed of apart), each line with its Form 4 code in words, and a citation; numbers
+as exact decimal strings. Pages by `cursor`. Not an
+agent tool. Details: [DESIGN.md](DESIGN.md#insider-filings).
 
 ## Backlog and orders from the text
 

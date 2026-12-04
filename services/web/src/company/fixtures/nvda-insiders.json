@@ -17,7 +17,7 @@
     }
    ],
    "summary": {
-    "other": {
+    "other_disposed": {
      "shares": "500000",
      "value": "0"
     }
@@ -107,7 +107,7 @@
     }
    ],
    "summary": {
-    "other": {
+    "other_acquired": {
      "shares": "160418",
      "value": "0"
     }
@@ -157,7 +157,7 @@
     }
    ],
    "summary": {
-    "other": {
+    "other_disposed": {
      "shares": "40747",
      "value": "8645290.99"
     },

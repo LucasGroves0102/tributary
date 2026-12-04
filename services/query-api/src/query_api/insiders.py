@@ -8,9 +8,12 @@ Rules (the web app only words them):
 - `code_label` is the SEC's Form 4 transaction code in words (General Instructions 8; CODES).
 - `value` = shares x price, only for a transaction with both (a holding has none; a gift or an
   award at $0 is $0). Numbers are strings (str(Decimal)), like segments: exact as filed.
-- `summary` per filing, for a filing index: the open-market purchases (P) and sales (S) and
-  everything else, each as shares and value, so "sold 25,050 shares for $5.5M" needs no maths in
-  the browser. Shares are the non-derivative table's only: a derivative line (Table II: options,
+- `summary` per filing, for a filing index: the open-market purchases (P) and sales (S), and the
+  shares acquired and disposed of otherwise (`other_acquired`, `other_disposed`: awards and
+  exercises; withholding, gifts), each as shares and value, so "sold 25,050 shares for $5.5M"
+  needs no maths in the browser. One total of the other lines added acquired and disposed shares
+  alike (Microsoft's 29,724 awarded and 18,081 withheld read 47,805); a line without a direction
+  goes to `other`. A kind's value is null where a line of it has no price. Shares are the non-derivative table's only: a derivative line (Table II: options,
   swaps, depositary receipts, units) counts its own security, never the issuer's shares, so it is
   never added to them (an option exercise's options are not more shares; Aura Minerals' 4 of
   2026 sold 80,000 shares, not 494,767 with its swaps). `summary.derivative` gives the filing's
@@ -93,9 +96,9 @@ def line_shape(r: dict) -> dict:
 
 
 def summary(lines: list[dict]) -> dict:
-    """Shares and value per kind of transaction: bought (P), sold (S), other (acquired or
-    disposed some other way: awards, withholding, gifts, exercises), from the non-derivative
-    lines; the derivative lines counted apart (module docstring)."""
+    """Shares and value per kind of transaction: bought (P), sold (S), and acquired or disposed
+    of some other way (other_acquired: awards, exercises; other_disposed: withholding, gifts),
+    from the non-derivative lines; the derivative lines counted apart (module docstring)."""
     out: dict[str, dict[str, Decimal]] = {}
     derivative: list[dict] = []
     for r in lines:
@@ -106,7 +109,9 @@ def summary(lines: list[dict]) -> dict:
             continue
         if r["shares"] is None:
             continue
-        key = "bought" if r["code"] == "P" else "sold" if r["code"] == "S" else "other"
+        key = ("bought" if r["code"] == "P" else "sold" if r["code"] == "S"
+               else "other_acquired" if r["acquired_disposed"] == "A"
+               else "other_disposed" if r["acquired_disposed"] == "D" else "other")
         s = out.setdefault(key, {"shares": Decimal(0), "value": Decimal(0), "priced": True})
         s["shares"] += r["shares"]
         if r["price"] is None:

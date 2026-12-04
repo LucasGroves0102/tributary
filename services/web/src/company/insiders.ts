@@ -124,11 +124,21 @@ export function filingLine(f: InsiderFiling): string {
   if (s.sold) parts.push(trade("sold", s.sold));
   if (s.bought) parts.push(trade("bought", s.bought));
   const label = (l: InsiderLine) => (l.code_label ?? l.code ?? "other").toLowerCase();
+  const labels = (ls: InsiderLine[]) => [...new Set(ls.map(label))].join(", ");
   const trades = f.lines.filter((l) => l.kind === "transaction");
   const others = trades.filter((l) => !l.derivative && l.code !== "S" && l.code !== "P");
-  if (others.length) {
-    const labels = [...new Set(others.map(label))];
-    parts.push(`${labels.join(", ")}: ${sharesText(s.other?.shares ?? null)} shares`);
+  if (others.length && s.other && !s.other_acquired && !s.other_disposed) {
+    // an older API's one total of every other line
+    parts.push(`${labels(others)}: ${sharesText(s.other.shares)} shares`);
+  } else {
+    // acquired and disposed of apart: one total added both (Microsoft's 29,724 awarded and 18,081
+    // withheld read 47,805 shares)
+    const ways = [["A", s.other_acquired, " acquired"], ["D", s.other_disposed, " disposed of"],
+      [null, s.other, ""]] as const;
+    for (const [dir, total, verb] of ways) {
+      const these = others.filter((l) => (l.acquired_disposed ?? null) === dir);
+      if (these.length) parts.push(`${labels(these)}: ${sharesText(total?.shares ?? null)} shares${verb}`);
+    }
   }
   const derivative = new Map<string, Set<string>>();
   for (const l of trades.filter((t) => t.derivative)) {

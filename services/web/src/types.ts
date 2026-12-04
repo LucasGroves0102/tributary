@@ -954,9 +954,12 @@ export interface InsiderFiling {
   period_of_report: string | null;
   aff10b5_one: boolean | null;
   owners: { cik: string | null; name: string | null; roles: string[] }[];
-  /** per kind of trade, the non-derivative table's shares: open-market purchases, sales, everything
-   * else (awards, withholding, gifts); `derivative`: Table II's transactions, never added to shares */
-  summary: Partial<Record<"bought" | "sold" | "other", { shares: string; value: string | null }>> & {
+  /** per kind of trade, the non-derivative table's shares: open-market purchases, sales, and the
+   * shares acquired (awards, exercises) and disposed of (withholding, gifts) otherwise; `other`: a
+   * line without a direction, or every other line from an older API; `derivative`: Table II's
+   * transactions, never added to shares */
+  summary: Partial<Record<"bought" | "sold" | "other_acquired" | "other_disposed" | "other",
+    { shares: string; value: string | null }>> & {
     derivative?: { transactions: number; securities: string[] };
   };
   lines: InsiderLine[];

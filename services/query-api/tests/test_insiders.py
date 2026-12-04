@@ -61,7 +61,7 @@ def test_insiders_are_checked_first_and_shaped(token):
     assert (sale["code"], sale["code_label"], sale["shares"], sale["price"], sale["value"]) == (
         "S", "Open-market sale", "4681", "218.0144", "1020525.4064")
     assert f["lines"][2]["value"] is None  # a holding has no value
-    assert f["summary"] == {"other": {"shares": "40747", "value": "8645290.99"},
+    assert f["summary"] == {"other_disposed": {"shares": "40747", "value": "8645290.99"},
                             "sold": {"shares": "4681", "value": "1020525.4064"}}
     assert f["citation"]["filing_url"] == (
         "https://www.sec.gov/Archives/edgar/data/1045810/000158867026000014/")
@@ -111,7 +111,7 @@ def test_derivative_lines_are_never_added_to_shares():
     (0001823742-26-000007): 255 call contracts on 25,500 shares were "bought 255 shares"."""
     def row(n, derivative, title, code, shares, price):
         return line(n, derivative=derivative, security_title=title, code=code, shares=shares,
-                    price=price)
+                    price=price, acquired_disposed="A" if code in ("C", "P") else "D")
     swap, bdr = "Cash-Settled Total Return Swap", "Brazilian Depositary Receipts"
     aura = [row(1, False, "Common Shares", "C", "12370", "67.495"),
             row(2, False, "Common Shares", "C", "8300", "68.0203"),
@@ -128,8 +128,23 @@ def test_derivative_lines_are_never_added_to_shares():
             row(13, True, bdr, "S", "1501", "22.4915")]
     assert summary(aura) == {
         "sold": {"shares": "80000", "value": "5394328.0000"},
-        "other": {"shares": "21600", "value": "1462285.4700"},
+        "other_acquired": {"shares": "21600", "value": "1462285.4700"},
         "derivative": {"transactions": 9, "securities": [swap, bdr]}}
     calumet = [row(1, True, "Call Option (right to buy)", "P", "255", "590")]
     assert summary(calumet) == {
         "derivative": {"transactions": 1, "securities": ["Call Option (right to buy)"]}}
+
+
+def test_other_lines_are_split_by_direction():
+    """Microsoft's Form 4 0000789019-26-000153 (lines as stored on hermes): 29,724 shares awarded
+    (A) and 18,080.548 withheld for tax (F, disposed). One "other" total read 47,804.548 shares,
+    neither what the insider received, gave up nor the net."""
+    award = line(1, code="A", shares="29724", price="0", acquired_disposed="A")
+    withheld = line(2, code="F", shares="18080.548", price="513.53")
+    assert summary([award, withheld]) == {
+        "other_acquired": {"shares": "29724", "value": "0"},
+        "other_disposed": {"shares": "18080.548", "value": "9284903.81444"}}
+    # a line without a direction (none on hermes today) stays apart, never added to either
+    assert summary([line(1, code="J", acquired_disposed=None)]) == {
+        "other": {"shares": "100", "value": "20000"}}
+

@@ -14,9 +14,9 @@ const byAcc = (acc: string) => DATA.filings.find((f) => f.accession_no === acc)!
 
 it("#117: a filing's line in the index names the insider, their role and the trade", () => {
   expect(filingLine(byAcc("0001588670-26-000014"))).toBe(
-    "Kress Colette, EVP & Chief Financial Officer · sold 34,918 shares ($7.65M) · shares withheld for tax or exercise price: 40,747 shares");
+    "Kress Colette, EVP & Chief Financial Officer · sold 34,918 shares ($7.65M) · shares withheld for tax or exercise price: 40,747 shares disposed of");
   expect(filingLine(byAcc("0001199039-26-000014"))).toBe("Mark A Stevens, Director · sold 1,022,239 shares ($235.6M)");
-  expect(filingLine(byAcc("0001197647-26-000013"))).toBe("Tench Coxe, Director · gift: 500,000 shares");
+  expect(filingLine(byAcc("0001197647-26-000013"))).toBe("Tench Coxe, Director · gift: 500,000 shares disposed of");
   expect(filingLine(byAcc("0002152188-26-000003"))).toBe("Parker Nicholas P., EVP, Worldwide Field Ops · no securities listed");
 });
 
@@ -25,22 +25,40 @@ it("a derivative trade is worded apart, never added to the shares (Aura Minerals
   // gives them: before, "sold 494,767 shares" with the swaps and receipts, "bought 255 shares"
   const base = byAcc("0001588670-26-000014");
   const ln = (n: number, derivative: boolean, title: string, code: string, label: string, shares: string) => ({
-    ...base.lines[0]!, line: n, derivative, security_title: title, code, code_label: label, shares });
+    ...base.lines[0]!, line: n, derivative, security_title: title, code, code_label: label, shares,
+    acquired_disposed: code === "C" || code === "P" ? "A" as const : "D" as const });
   const swap = "Cash-Settled Total Return Swap", bdr = "Brazilian Depositary Receipts";
   const aura: InsiderFiling = { ...base, summary: {
-    sold: { shares: "80000", value: "5394328.0000" }, other: { shares: "21600", value: "1462285.4700" },
+    sold: { shares: "80000", value: "5394328.0000" }, other_acquired: { shares: "21600", value: "1462285.4700" },
     derivative: { transactions: 9, securities: [swap, bdr] } },
   lines: [ln(1, false, "Common Shares", "C", "Conversion of a derivative", "21600"),
     ln(2, false, "Common Shares", "S", "Open-market sale", "80000"),
     ln(3, true, swap, "P", "Open-market purchase", "372478"), ln(4, true, bdr, "C", "Conversion of a derivative", "2790"),
     ln(5, true, swap, "S", "Open-market sale", "24651"), ln(6, true, bdr, "S", "Open-market sale", "1501")] };
   expect(filingLine(aura)).toBe("Kress Colette, EVP & Chief Financial Officer · sold 80,000 shares ($5.39M)"
-    + " · conversion of a derivative: 21,600 shares"
+    + " · conversion of a derivative: 21,600 shares acquired"
     + " · Cash-Settled Total Return Swap: open-market purchase, open-market sale;"
     + " Brazilian Depositary Receipts: conversion of a derivative, open-market sale");
   const calumet: InsiderFiling = { ...base, summary: { derivative: { transactions: 1, securities: ["Call Option (right to buy)"] } },
     lines: [ln(1, true, "Call Option (right to buy)", "P", "Open-market purchase", "255")] };
   expect(filingLine(calumet)).toBe("Kress Colette, EVP & Chief Financial Officer · Call Option (right to buy): open-market purchase");
+});
+
+it("other trades are worded acquired and disposed of apart, never one total (Microsoft)", () => {
+  // 0000789019-26-000153 as stored on hermes: 29,724 shares awarded, 18,080.548 withheld for tax;
+  // one "other" total read 47,805 shares, neither what was received, given up nor the net
+  const base = byAcc("0001588670-26-000014");
+  const ln = (n: number, code: string, label: string, ad: "A" | "D", shares: string) => ({
+    ...base.lines[0]!, line: n, code, code_label: label, acquired_disposed: ad, shares });
+  const msft: InsiderFiling = { ...base, summary: {
+    other_acquired: { shares: "29724", value: "0" }, other_disposed: { shares: "18080.548", value: "9284903.81444" } },
+  lines: [ln(1, "A", "Grant or award", "A", "29724"), ln(2, "F", "Shares withheld for tax or exercise price", "D", "18080.548")] };
+  expect(filingLine(msft)).toBe("Kress Colette, EVP & Chief Financial Officer · grant or award: 29,724 shares acquired"
+    + " · shares withheld for tax or exercise price: 18,081 shares disposed of");
+  // an older API's one total stays worded as it was
+  const old: InsiderFiling = { ...msft, summary: { other: { shares: "47804.548", value: "9284903.81444" } } };
+  expect(filingLine(old)).toBe("Kress Colette, EVP & Chief Financial Officer"
+    + " · grant or award, shares withheld for tax or exercise price: 47,805 shares");
 });
 
 it("#117: every trade, newest first, signed by direction; holdings stay in the filing", () => {
