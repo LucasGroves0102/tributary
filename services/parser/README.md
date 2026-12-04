@@ -312,9 +312,9 @@ stored document a day old with no section of its own: its exhibits' are counted 
 unless a section's title names it: 199; some filers' index lists an item their 8-K never names) and
 `text_between` (a 10-K's or 10-Q's core item followed by over 5,000 characters in no section, over
 3 times its own: a Part line ended it, rules 4 and 20; 199, `invariants.text_between` its twin) and
-`figures_outside` (a 10-K or 10-Q whose printed facts, at least 50 and dei's aside, lie more than
-half in no section: a contents read as the body, statements before the first section, a
-cross-reference index layout; 210, `invariants.figures_outside` its twin) and `cover_only` (a
+`figures_outside` (a 10-K, 10-Q or 20-F whose printed facts, at least 50 and dei's aside, lie
+more than half in no section: a contents read as the body, statements before the first section, a
+cross-reference index layout; 210, 20-Fs since 211, `invariants.figures_outside` its twin) and `cover_only` (a
 40-F whose sections, its exhibits' included, hold under 50,000 characters: its annual report not
 stored; 211, `invariants.cover_only` its twin).
 Findings in `ops.section_findings` (keys and counts, never text), stamps in `ops.section_checks`; counts for ops_reader in

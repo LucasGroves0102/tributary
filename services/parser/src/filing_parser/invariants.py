@@ -96,10 +96,10 @@ FIGURES_MIN = 50  # figures_outside's threshold (migration 210)
 
 
 def figures_outside(form: str, facts: Iterable) -> bool:
-    """Whether more than half of a 10-K's or 10-Q's (amendments too) printed facts, at least
-    FIGURES_MIN of them and dei's aside, lie in no section: facts with concept and section (None
-    for none), as parse_document gives them."""
-    if not form.startswith(("10-K", "10-Q")):
+    """Whether more than half of a 10-K's, 10-Q's or 20-F's (amendments too; 20-Fs since 211)
+    printed facts, at least FIGURES_MIN of them and dei's aside, lie in no section: facts with
+    concept and section (None for none), as parse_document gives them."""
+    if not form.startswith(("10-K", "10-Q", "20-F")):
         return False
     own = [f for f in facts if not f.concept.startswith("dei:")]
     return len(own) >= FIGURES_MIN and 2 * sum(f.section is None for f in own) > len(own)

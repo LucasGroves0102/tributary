@@ -15,6 +15,7 @@ from filing_parser.db import write_sections
 from filing_parser.sections import parse, parse_document
 
 psycopg = pytest.importorskip("psycopg")
+Jsonb = pytest.importorskip("psycopg.types.json").Jsonb
 DSN = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
 
@@ -308,6 +309,25 @@ def test_most_printed_figures_in_no_section(conn, monkeypatch):
     assert summary["figures_outside"] == ("warning", 1)
     write_sections(conn, "expe", *parse_document(raw, "10-Q"))
     assert check(conn, "expe") == 0
+
+
+def test_a_20f_laid_out_by_a_cross_reference_index(conn):
+    """211: a 20-F whose items were read from the cross-reference index of its annual report
+    (Stellantis' 0001605484-26-000021: 31 sections of 5,885 characters, all 1,315 printed facts
+    outside them; missing_core_item spares the layout, so it had no finding): figures_outside, as
+    for a 10-K. A 6-K with the same printed facts has none (rule 13 keeps it whole). Made-up
+    rows."""
+    index = "Cross-reference index to Form 20-F. Item 3 Key information: page 112. " * 30
+    facts = ([{"c": "ifrs-full:Revenue", "a": 9_000 + n * 10, "b": 9_000 + n * 10 + 5}
+              for n in range(60)] + [{"c": "dei:EntityRegistrantName", "a": 1, "b": 5}])
+    doc(conn, "stla", "20-F", {"3": index, "4": "y" * 3_000})
+    doc(conn, "stla-6k", "6-K", {"6-K": "z" * 5_000})
+    for acc in ("stla", "stla-6k"):
+        conn.execute("INSERT INTO silver.printed_facts (accession_no, parser, parser_version,"
+                     " facts) VALUES (%s, 'rust', 'rust-9', %s)", (acc, Jsonb(facts)))
+    assert check(conn, "stla", "stla-6k") == 1
+    assert findings(conn) == {("stla", "figures_outside"): (
+        "warning", {"facts": 60, "outside": 60, "before": 0, "after": 60})}
 
 
 def test_a_40f_stored_as_its_cover(conn):

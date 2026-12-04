@@ -104,7 +104,9 @@ def test_figures_outside_finds_a_contents_read_as_the_body(monkeypatch):
     assert sum(f.section is None for f in facts if not f.concept.startswith("dei:")) == 474
     assert invariants.figures_outside("10-Q", facts)
     assert invariants.figures_outside("10-Q/A", facts)
+    assert invariants.figures_outside("20-F", facts)  # 211: a cross-reference index layout
     assert not invariants.figures_outside("8-K", facts)
+    assert not invariants.figures_outside("6-K", facts)
 
     def fact(concept: str, section: str | None) -> PrintedFact:
         return PrintedFact(section, concept, "c1", None, None, None, "2026-09-30", None, None,
@@ -134,10 +136,13 @@ def test_cover_only_is_the_databases():
 
 
 def test_figures_outside_is_the_databases():
-    """ops.check_sections' figures_outside (210) uses the same threshold and share."""
-    sql = (MIGRATION.parent / "210_figures_outside.sql").read_text()
+    """ops.check_sections' figures_outside (210; 211's body, the latest, adds 20-Fs) uses the same
+    threshold, share and forms."""
+    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
     assert f"AND c.facts >= {invariants.FIGURES_MIN} AND c.outside * 2 > c.facts" in sql
-    assert "WHERE f->>'c' NOT LIKE 'dei:%'" in sql and "(d.form LIKE '10-K%' OR d.form LIKE" in sql
+    assert "WHERE f->>'c' NOT LIKE 'dei:%'" in sql
+    assert ("WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%' OR d.form LIKE '20-F%')"
+            in sql)
 
 
 def test_text_between_is_the_databases():

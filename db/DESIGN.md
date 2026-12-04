@@ -2400,6 +2400,14 @@ once (1,335 with the amendments, 2.2 s of reads on hermes, 129 finding rows) and
 0.35 MB stored and 0.63 MB of parsed text a 40-F's exhibits, about 0.2 GB); each 40-F that gains
 exhibits is re-parsed and re-checked.
 
+211 also has 210's `figures_outside` read 20-Fs (the fourth re-survey): a 20-F laid out as the
+annual report with a cross-reference index to the form's items (Stellantis, Unilever, HSBC, ING,
+BP, ASML, Ecopetrol) has its items read from the index, its text and every printed figure in no
+section, and 095's missing_core_item spares that layout. On hermes 92 stored 20-Fs (31 filers) and
+4 20-F/As (3) fire, 18 filed since 2025-06, 30 with no finding of any kind: in each at least 99.9% of
+its printed facts (339 or more) lie outside its sections, in every other 20-F with 50 or more at most
+3.3% (4,860; reads 3.5 s). The owner's once-over check of 210 takes them in (96 documents more).
+
 ### 212_currency_change.sql
 
 A company that changed its reporting currency lost every period before the change, and coverage

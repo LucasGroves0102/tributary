@@ -15,6 +15,15 @@
 -- call, write-up). Orion Digital's and BriaCell's 2021 40-Fs hold only certifications and consents,
 -- their annual report incorporated from earlier 6-Ks: as the filing says, they stay findings.
 --
+-- figures_outside (210) reads 20-Fs too (the fourth re-survey, 2026-12-03): a 20-F laid out as the
+-- annual report with a cross-reference index to the form's items (Stellantis, Unilever, HSBC, ING,
+-- BP, ASML, Ecopetrol) has its items read from the index, so its text and every printed figure lie
+-- in no section, and 210 looked at 10-Ks and 10-Qs alone. On hermes 92 stored 20-Fs (31 filers)
+-- and 4 20-F/As (3) fire, 18 filed since 2025-06; 30 had no finding of any kind (missing_core_item
+-- spares a cross-reference index layout); in each at least 99.9% of its printed facts (339 or
+-- more) lie outside its sections, and in every other 20-F with 50 or more at most 3.3% (4,860;
+-- 4,691 20-Fs and 458 20-F/As with printed facts, their reads 3.5 s).
+--
 -- ops.check_sections_version() stays 95, as in 199 and 210. The owner checks the stored 40-Fs once
 -- after the deploy (write-up: one statement over the 1,335 40-Fs and 40-F/As, its reads 2.2 s on
 -- hermes, 129 finding rows), then runs `doc-fetcher-exhibits --form 40-F --cover-only` (121 index
@@ -172,7 +181,8 @@ BEGIN
                                        ELSE ARRAY['I-1', 'I-2'] END)
         GROUP BY g.accession_no
         UNION ALL
-        -- 210 (the third re-survey): most of a 10-K's or 10-Q's printed figures in no section:
+        -- 210 (the third re-survey): most of a 10-K's or 10-Q's (211: or a 20-F's) printed
+        -- figures in no section:
         -- more than half its printed facts (at least 50, dei aside) on the served parser's row
         -- (rust's when it has one) lie outside its own sections. Detail: the counts, and how many
         -- lie before its first section and after its last, no values (invariants.py
@@ -201,7 +211,7 @@ BEGIN
             FROM jsonb_array_elements(p.facts) f
             WHERE f->>'c' NOT LIKE 'dei:%'
         ) c
-        WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%')
+        WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%' OR d.form LIKE '20-F%')  -- 211: 20-F
           AND c.facts >= 50 AND c.outside * 2 > c.facts
         UNION ALL
         -- 211: a 40-F stored as its cover: its sections, its exhibits' included, hold under 50,000
