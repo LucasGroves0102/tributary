@@ -388,7 +388,10 @@ diffs (`diff.ALGORITHM`) needs nothing run by hand (migration 071, `filing_parse
    live parser. Only while the crawl has under 1,000 targets of its own pending, its outbox under
    3,000 events and under 6,000 of the last day's requests wait for parser-backfill. A document the
    live doc-fetcher stored has no crawl target; it gets the row the crawl writes for a filing it
-   finds already stored. Each document is re-queued once per version;
+   finds already stored. Each document is re-queued once per version. Paused, the kind is measured
+   again only 23 hours after its last measurement (the count is kept between, note "paused: last
+   count kept"): its selection took 7-9 s an hourly run on hermes at version 9 and 48-91 s at
+   version 10's scope (185's header), so a kind that has caught up is paused again;
 2. runs the parser-output checks (072) on every stored document no check of
    `ops.check_sections_version()` has seen, oldest filing first, 10,000 a transaction, for up to 5 of
    those minutes (kind `check_sections`; 634,653 documents on hermes; the backlog query took 149 s

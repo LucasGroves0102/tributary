@@ -297,6 +297,28 @@ def test_paused_measures_and_queues_nothing_until_unpaused(conn):
                         ).fetchone() == ("catching_up",)
 
 
+def test_a_paused_parser_measures_about_daily(conn):
+    """Its selection is the catch-up's dearest query (48-91 s an hourly run on hermes at version
+    10's scope): paused, the parser kind keeps its last count for PAUSED_MEASURE_HOURS."""
+    doc(conn, "a", "2020-05-01")
+    conn.execute("UPDATE ops.catchup SET paused = true WHERE kind = 'parser'")
+    assert catchup.parser(conn, per_run=5, version=7).behind == 1
+    doc(conn, "b", "2021-05-01")
+    r = catchup.parser(conn, per_run=5, version=7)
+    assert (r.paused, r.behind, r.done) == (True, 1, 0)  # not measured: the last count kept
+    assert conn.execute("SELECT state, behind, note FROM ops.catchup_status WHERE kind = 'parser'"
+                        ).fetchone() == ("paused", 1, catchup.PAUSED_NOTE)
+    conn.execute("UPDATE ops.catchup_runs SET run_at = run_at - interval '1 day'")
+    assert catchup.parser(conn, per_run=5, version=7).behind == 2  # measured again
+    conn.execute("UPDATE ops.catchup SET paused = false WHERE kind = 'parser'")  # the owner
+    r = catchup.parser(conn, per_run=5, version=7)
+    assert (r.paused, r.done, r.behind) == (False, 2, 0)  # every run measures and queues
+    # a new version is measured at once, paused or not
+    conn.execute("UPDATE ops.catchup SET paused = true WHERE kind = 'parser'")
+    r = catchup.parser(conn, per_run=5, version=8)
+    assert (r.paused, r.behind + r.in_flight) == (True, 2)  # measured (requested in version 7)
+
+
 def test_a_paused_parser_leaves_the_other_kinds_running(conn):
     doc(conn, "a", "2020-05-01", version="rust-7")
     doc(conn, "b", "2021-05-01")
