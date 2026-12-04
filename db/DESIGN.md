@@ -2010,7 +2010,8 @@ final survey, 2026-12-03).
   (Inhibikase's 2025-12-31: 178.8M of cash in the 10-K, 139.2M from a 2026 10-Q). Not an IFRS total,
   which may net bank overdrafts. Detail: the total's filing and the cash's, never values. Choosing
   the filing to read where one is a scale slip (a scale pair rule in `best_facts` for every metric)
-  is the owner's call.
+  is the owner's call. (222 then made that rule within a filing: Zura's 2026-06-30 total is read
+  from the filing's other tag, 205,134,000, and only the pair a scale apart stays an error.)
 
 Rules version 194, check version 194; the gold, known and check catch-ups stay paused for the one
 rebuild the owner starts (nothing measurable added). Backout `backout/cash_194.sql` (193's

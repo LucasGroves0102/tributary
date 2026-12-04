@@ -6,8 +6,10 @@ bronze -> silver -> gold with their real SICs, once for the module; gold's refre
   cash, cash equivalents and restricted cash including disposal groups, the tag gold reads first,
   beside the plain total of 132,629,006: gold reads the plain total.
 - Zura Bio's 10-Qs since 2026-08 tag the total in thousands (205,134) beside cash in dollars
-  (205,134,000): impossible_value, rule 'cash > cash_and_restricted_cash', an error, also where
-  the cash comes from an earlier filing (2025-06-30) but the two are a scale apart.
+  (205,134,000). Within one filing (2026-06-30) the total's other tag gives 205,134,000: since
+  222 gold reads that one (one figure in two scales). Where the cash comes from an earlier filing
+  (2025-06-30), the two are a scale apart: impossible_value, rule 'cash > cash_and_restricted_cash',
+  an error.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -79,10 +81,12 @@ def test_a_disposal_group_total_below_the_filings_own_total_is_not_read(gold):
 
 def test_a_total_below_the_cash_it_holds_is_an_error(gold):
     found = findings(gold, ZURA)
-    # one filing: the 10-Q for 2026-06-30 tags 205,134 beside its own 205,134,000 of cash
-    assert found["2026-06-30"] == ("error", {"rule": RULE,
-                                             "accession_no": "0001855644-26-000006",
-                                             "cash_accession_no": "0001855644-26-000006"})
+    # one filing: the 10-Q for 2026-06-30 tags the total 205,134 under one tag and 205,134,000
+    # under another (cash's): 222 reads the latter, so nothing is below the cash
+    assert "2026-06-30" not in found
+    assert totals(gold, ZURA)["2026-06-30"] == (
+        Decimal(205_134_000), "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+        "0001855644-26-000006")
     # two filings, a scale apart: the later 10-Q's comparative in thousands, cash as first filed
     assert found["2025-06-30"] == ("error", {"rule": RULE,
                                              "accession_no": "0001855644-26-000006",
