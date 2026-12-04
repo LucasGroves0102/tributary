@@ -2748,3 +2748,57 @@ query_api, which reads no bronze table) and leaves those filings out of both. Me
 were read so (United States Commodity Index Funds Trust, MAN AHL Diversified I, Equus Total Return,
 VS Trust); the ninth (Mount Logan's 10-Q) has no inline XBRL. The view's 22 rows (tracked
 companies) are unchanged, compared column by column with EXCEPT ALL both ways (0 and 0).
+
+### 221_q4_basis.sql
+
+Two ways gold's quarters came out of a year on another basis, found on hermes on 2026-12-04 (the
+fifth re-survey) and measured with the new bodies inline beside 215's and 172's:
+
+- **A fiscal Q4 from a year changed after its nine months.** Gold derives a fiscal Q4 as the year
+  less the nine months. 172 put the nine months on the year's basis where a later filing recast
+  them. Where a later filing changed the year instead (a later annual report's comparative on a
+  new presentation, a restatement, an 8-K recast) and no filing recast the nine months, Q4 absorbed
+  the whole change: Becton Dickinson's FY2024 revenue is 20,178M in its FY2024 and FY2025 10-Ks and
+  16,820M in its FY2026 10-K, the nine months 14,741M in two 10-Qs, so Q4 read 2,079M (its release:
+  5,437M); Ball's Q4 2022 revenue read 1,571M (3,548M), Dover's 1,475M (2,139M), AIG's Q4 2009 net
+  income -6,286M (-8,873M), Cresud's (IAS 29, each later 20-F restating in later pesos) three times
+  its own. `gold.best_facts` now carries, where a later filing changed the period's figure, a
+  year-to-date figure's `original_value` (as first filed) and a year's `year_versions` (each
+  version with the first day any of the metric's tags gave its value: a figure re-tagged is the same
+  figure). `gold.quarterly_rows` derives Q4, where the nine months never changed, from the year as
+  filed by the last day a periodic report gave the nine months, or, when none was by then, as its
+  first annual report gave it, and cites that year's own report. So a 10-K/A whose year a later
+  10-Q's nine months confirm stands (Sports Entertainment Gaming's 2021 revenue: the 10-K/A of
+  2023-05-10, the nine months filed on 2023-05-24), and one they were given after doesn't win over
+  what they were given beside (its 2020 net income: -2,548,083 on the 10-K/A's year, not -5,194,199
+  on its 2021 10-K's). Nine months a filing changed keep 172's rule. A year filed as zero or as
+  the latest figure with the other sign is no basis (one of the filings slipped), nor one that
+  leaves a quarter that can't be negative negative where the latest year doesn't (Omnicom's 2008
+  capex: -212.2M in its 10-K of 2010, 212.2M in its 10-K/A; FormFactor's 2010 D&A).
+
+  On 400 random companies: 1,762 quarters change at 213 (832 by over 10%, at 184; 290 of revenue,
+  net income or operating income at 121; 443 since 2021), 97 appear at 44 (a negative quarter
+  left out before), one goes (a gross margin outside the company's usual band once its other
+  quarters moved), and 187 companies are unchanged. Of the changed quarters checked against the
+  companies' own Q4 earnings releases (their 8-Ks' EX-99), 19 had a release printing one of the
+  two figures, all 19 the new one.
+
+  The year itself stays the latest filing's figure. A restated year's four quarters therefore sum
+  to the year as the nine months knew it: its TTM at the year's end is that sum, on one basis, and
+  `ops.check_financials`' `annual_sum` reports the difference as `info`, `restated: year` (072's
+  rule, unchanged).
+- **A year in thousands under a quarter's dates.** Spectral Capital's S-1 and S-1/A of 2026 give
+  Oct-Dec 2025 revenue of 21,839,868,000, its 2025 10-K's year (21,839,868) times 1,000, and every
+  figure of that quarter and of Oct-Dec 2024 the same way; gold read them (TTM revenue 22.7B, 250th
+  by revenue in the screener). A filing that isn't an annual report giving a flow for a quarter
+  ending on a year's last day at 1,000 or 1,000,000 times the figure the company's annual reports
+  give the tag and unit for that year now gives none of its figures for that quarter (its EPS and
+  share counts equal the year's). Across silver: the 26 facts of those two filings, at no other
+  company. Annual reports' own quarters at 1,000 times a year are share counts (3 companies) and
+  stay.
+
+Inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp, Kraft Heinz, Six
+Flags): quarterly_rows with its best_facts 5.4-5.5 s against 5.0-5.1 s for 172's and 215's
+bodies, about 7 minutes more over the rebuild's 8,136 companies. Rules version 221, in the one rebuild the owner starts for
+172 to 221. Backout: `db/backout/q4_basis_221.sql`. Test: `tests/golden/test_q4_basis.py` (stored
+companyfacts of Becton Dickinson, Sports Entertainment Gaming, FormFactor and Spectral Capital).

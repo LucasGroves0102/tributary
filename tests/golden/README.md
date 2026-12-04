@@ -179,7 +179,12 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    revenue, Bravo Multinational's balance sheet dated after its filing isn't read);
    [`test_industry_revenue.py`](test_industry_revenue.py) for 217 (`fixtures/industry_revenue/`:
    nine companies whose revenue is under a tag mapped for them only, ONE Gas's total not its gas
-   line, five 20-F filers' years among them). Until
+   line, five 20-F filers' years among them);
+   [`test_q4_basis.py`](test_q4_basis.py) for 221 (`fixtures/q4_basis/`: Becton Dickinson's Q4
+   FY2024 revenue from the year as its nine months' filings knew it, not its FY2026 10-K's
+   presentation; Sports Entertainment Gaming's 10-K/A years, one a later 10-Q confirms and one it
+   doesn't; FormFactor's 2010 year filed with the other sign, no basis; Spectral Capital's S-1
+   years in thousands under Oct-Dec's dates read as none). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
