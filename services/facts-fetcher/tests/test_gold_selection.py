@@ -39,6 +39,7 @@ METRICS = {
     "IncomeTaxExpenseBenefit": "income_tax",
     "NetCashProvidedByUsedInOperatingActivities": "operating_cash_flow",
     "PaymentsToAcquireProductiveAssets": "capex",
+    "DepreciationAmortizationAndAccretionNet": "depreciation_amortization",  # 225, 226
     "PaymentsOfDividends": "dividends_paid",
     "InterestExpense": "interest_expense",
     "InterestExpenseNonoperating": "interest_expense",
@@ -1636,9 +1637,53 @@ def test_a_negative_stock_compensation_quarter_is_a_benefit_as_filed(conn):
     assert sign_flips(conn) == [(date(2026, 6, 30), "info", "benefit")]
 
 
-def test_a_benefit_another_filing_reports_positive_is_still_a_warning(conn):
+def test_a_benefit_another_filing_reports_positive_reads_positive(conn):
+    # 225: the quarter at the same magnitude positive in another filing: the negative one slipped
     put(conn, [*SBC, ("ShareBasedCompensation", *Q2, 866000, "q2-orig", "2026-07-30")])
-    assert sign_flips(conn) == [(date(2026, 6, 30), "warning", None)]
+    assert gold(conn, "stock_based_compensation", "2026-06-30") == (866000,
+                                                                     "ShareBasedCompensation")
+    assert sign_flips(conn) == []
+
+
+def test_a_filing_that_gave_a_cost_negative_beside_a_positive_twin_is_not_read_negative(conn):
+    # 225: a 10-K's quarterly data with the sign slipped (Carver Bancorp's fiscal 2012): its
+    # quarter the 10-Q gives positive, and its other quarters, are none of gold's
+    put(conn, [("PaymentsToAcquireProductiveAssets", *Q1, 100, "q1", "2026-05-01"),
+               ("PaymentsToAcquireProductiveAssets", *Q1, -100, "k", "2026-08-01", "10-K"),
+               ("PaymentsToAcquireProductiveAssets", *Q2, -90, "k", "2026-08-01", "10-K")])
+    assert gold(conn, "capex", "2026-03-31") == (100, "PaymentsToAcquireProductiveAssets")
+    assert gold(conn, "capex", "2026-06-30") is None
+
+
+def test_a_benefit_for_part_of_a_year_still_derives_its_quarter(conn):
+    # 225's opposite signs rule spares stock-based compensation (050): SUNation Energy's 2013
+    # six months -50,702 (forfeitures), nine months 7,763: its Q3 is 58,465
+    put(conn, [("ShareBasedCompensation", "2013-01-01", "2013-06-30", -50702, "q2", "2013-08-09"),
+               ("ShareBasedCompensation", "2013-01-01", "2013-09-30", 7763, "q3", "2013-11-12")])
+    assert gold(conn, "stock_based_compensation", "2013-09-30") == (58465,
+                                                                    "ShareBasedCompensation")
+
+
+def test_stock_compensation_from_a_filing_that_slipped_its_signs_is_not_read(conn):
+    # 225: Kartoon Studios' 10-Q for Q2 2026 gives its 2025 comparatives negative (its 2025
+    # 10-Qs give them positive) and 2026's quarter -193,000 after Q1's 191,000: the column
+    # slipped, so its other negative quarter is none of gold's either (a benefit a filing gives
+    # without such a slip stays: Aurinia's, above)
+    put(conn, [("ShareBasedCompensation", *Q1, 191000, "q1", "2026-05-01"),
+               ("ShareBasedCompensation", *Q1, -191000, "q2", "2026-08-01"),
+               ("ShareBasedCompensation", *Q2, -193000, "q2", "2026-08-01")])
+    assert gold(conn, "stock_based_compensation", "2026-03-31") == (191000,
+                                                                     "ShareBasedCompensation")
+    assert gold(conn, "stock_based_compensation", "2026-06-30") is None
+
+
+def test_d_and_a_net_of_accretion_keeps_its_sign(conn):
+    # 225: a bank's accretion can exceed its depreciation: below zero isn't a slip for that tag
+    put(conn, [("DepreciationAmortizationAndAccretionNet", *Q1, 100, "q1", "2026-05-01"),
+               ("DepreciationAmortizationAndAccretionNet", *Q1, -100, "k", "2026-08-01", "10-K"),
+               ("DepreciationAmortizationAndAccretionNet", *Q2, -90, "k", "2026-08-01", "10-K")])
+    assert gold(conn, "depreciation_amortization", "2026-06-30") == (
+        -90, "DepreciationAmortizationAndAccretionNet")
 
 
 def test_a_cost_that_flips_sign_is_still_a_warning(conn):

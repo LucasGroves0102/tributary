@@ -3071,6 +3071,53 @@ the owner's one rebuild for 172 to 224. Backout: `db/backout/wrong_scale_224.sql
 Test: `tests/golden/test_wrong_scale.py` (stored companyfacts of Dyadic, Great Southern and New
 Concept Energy).
 
+### 225_sign_twins.sql
+
+A line that can't be negative read negative where another filing gives the same figure positive,
+found on hermes on 2026-12-04 (the sixth re-survey) and measured with the new bodies inline beside
+224's `best_facts` and 221's `quarterly_rows`. Some filings give a cost or an outflow with its
+sign slipped, and gold read the latest filing's: Carver Bancorp's 10-K of 2013 gives its fiscal
+2012 quarters' noninterest expense negative (-7,294,000 for Apr-Jun 2011) where its 10-Qs give
+them positive; Cinemark's 10-Qs of 2024 and 2025 give their comparative quarters' stock-based
+compensation negative. A year given both ways derived a Q4 from the wrong one (National Rural
+Utilities' fiscal 2011 noninterest expense Q4 read 137.5M), and a Q4 from a year and nine months
+of opposite signs was their sum: Southwest's 2009 capex, the year 585M and the nine months
+-471M, read 1,056M. 039 dropped a derived quarter below zero; nothing dropped one inflated so.
+
+`gold.best_facts` doesn't read a figure of cost of revenue, R&D, SG&A, capex, D&A, stock-based
+compensation, buybacks, dividends, interest expense or noninterest expense below zero where a
+filing gives the metric, unit and period the same figure positive (a twin), nor from a filing
+that gives any of that metric's figures negative beside a positive twin: its column slipped
+(Carver's 10-K for its Q4, which no 10-Q gives; Kartoon Studios' 10-Q for Q2 2026, -193,000 after
+Q1's 191,000). D&A under `DepreciationAmortizationAndAccretionNet` keeps its sign (a bank's
+accretion can exceed its depreciation). `gold.quarterly_rows` derives no quarter of those lines
+or revenue from a year and a shorter period, or a year and three quarters, of opposite signs;
+noninterest expense joins 039's lines that can't be negative. Nothing is flipped (gold keeps
+signs as filed): the figure comes from the twin's filing, else gold has none for the period.
+
+Stock-based compensation can be a benefit (050), so two choices were measured. The filing rule
+covers it: filings that slipped another of its figures give 276 negative figures at 62
+companies with no twin of their own, 180 of them 0.5-2 times the company's usual expense (Gen
+Digital's fiscal 2008 -164M; Lilly's Q1 2009 -66.1M, which made its Q2 226.5M for the 94.3M its
+10-Q/A gives); a benefit a filing gives without such a slip stays (Aurinia's). The
+opposite-signs rule spares it: on 124 of the 513 companies with year-to-date figures of opposite
+signs, covering it would gap 67 derived quarters, 31 near the company's typical quarter
+(Coca-Cola's Q2 2020, Emerson's Q2 fiscal 2019, SUNation's Q3 2013 58,465), 11 above twice it.
+Left as it is: Scienjoy's 6-Ks give the column negative where its 20-Fs give it positive, so its
+Q2 2022 reads 11,163,000 (the six months less Q1's -3,726,000).
+
+Measured on hermes (2026-12-04, read-only) over every company whose gold serves such a quarter
+below zero that another filing gives positive (110): 107 change; 217 negative quarters read the
+twin's figure, 12 another positive one, 40 become gaps; 74 positive quarters derived across
+opposite signs become gaps, 102 change value and 67 appear; 24 change and stay below zero (226
+names them). Annual: 51 read the twin's figure, 26 become gaps. Of 100 other companies drawn at
+random, 4 change; of the reference set's 57 companies with capex checks, 4 change, none at a
+reference period. `quarterly_rows` over 8 large companies 10.6-10.8 s, as 224's and 221's.
+Rules version 225, in the owner's one rebuild for 172 to 225. Backout
+`db/backout/sign_twins_225.sql` (224's `best_facts`, 221's `quarterly_rows`). Tests:
+`tests/golden/test_sign_twins.py` (stored companyfacts of Carver, Timberland, Southwest, Gen
+Digital and Kartoon Studios) and `test_gold_selection.py` (each rule on made-up rows).
+
 ### 227_insider_prices.sql
 
 An insider line whose price is the trade's total, found on hermes on 2026-12-04 (the sixth
