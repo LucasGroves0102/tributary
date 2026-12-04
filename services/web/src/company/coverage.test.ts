@@ -38,6 +38,13 @@ describe("coverage notes", () => {
       "Earlier reports under another registration", "Church & Dwight's figures start in 2018. The business reported earlier under another SEC registration (CIK 0000097517), from 2008 until Nov 5, 2020, whose figures for the same periods match these; it isn't linked here yet."],
     [gap("metric_missing", "none_reported", "not_in_sec_data", { metrics: [{ metric: "revenue", last: "2023-12-31" }] }),
       "No revenue reported lately", "Church & Dwight's latest report gives no revenue: its income statement has no revenue line, so there is no revenue after Dec 31, 2023."],
+    // 218: Volaris' transport services, never read; ONE Gas's regulated revenue, years to 2022
+    [gap("metric_missing", "revenue_tag", "fixable", { metrics: [{ metric: "revenue", last: null }], concepts: ["ifrs-full:RevenueFromRenderingOfTransportServices"], accession_no: "0001292814-26-002559" }),
+      "Revenue under a line Tributary doesn't read yet", "Church & Dwight's latest report prints its revenue under an industry or IFRS line that is only part of revenue at most companies, so Tributary doesn't read it as the total yet, and there is no revenue."],
+    [gap("metric_missing", "revenue_tag", "fixable", { metrics: [{ metric: "revenue", last: "2022-12-31" }], concepts: ["us-gaap:RegulatedOperatingRevenue"] }),
+      "Revenue under a line Tributary doesn't read yet", "and there is no revenue after Dec 31, 2022."],
+    [gap("metric_missing", "own_tag", "fixable", { metrics: [{ metric: "revenue", last: null }], concepts: ["sb:NetRevenues"] }),
+      "Revenue under the company's own tag", "tags its revenue only under a name of its own, which Tributary doesn't read yet, so there is no revenue."],
     [gap("metric_missing", "not_read", "fixable", { metrics: [{ metric: "net_income", last: "2015-12-31" }] }),
       "Net income missing lately", "Net income after Dec 31, 2015 isn't in the figures Tributary reads"],
     [gap("figures_behind", "companyfacts_lacks", "fixable", { form: "20-F", period_end: "2025-12-31", filed: "2026-04-16", figures_to: "2024-12-31" }),

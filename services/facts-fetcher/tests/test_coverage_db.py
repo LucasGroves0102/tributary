@@ -326,6 +326,80 @@ def test_revenue_a_latest_report_does_not_give(listed):
            ["us-gaap:OperatingLeaseLeaseIncome", "us-gaap:NetIncomeLoss"], ["net_income"])
     assert found(listed)[(NVDA, "metric_missing")][:2] == ("not_read", "fixable")
 
+def printed(conn, company_id, accession, facts, filed_days_ago=20):
+    """A latest 10-Q whose printed facts (parser v9) are these (concept, start, end, value)."""
+    filed = TODAY - timedelta(days=filed_days_ago)
+    filing(conn, company_id, accession, "10-Q", filed)
+    conn.execute("INSERT INTO silver.printed_facts (accession_no, parser, parser_version, facts)"
+                 " VALUES (%s, 'rust', 'rust-9', %s)",
+                 (accession, Jsonb([{"c": c, "s": str(a), "e": str(b), "v": v,
+                                     "f": "ixt:num-dot-decimal"} for c, a, b, v in facts])))
+
+
+def test_revenue_under_a_name_gold_does_not_read(listed):
+    """218: revenue gold never read (or read for fewer than four quarters, long ago) while the
+    latest report prints it every period under an industry or IFRS line gold maps for no company
+    (Volaris' transport services, an IFRS bank's interest income) or only under the company's own
+    tag (Safe Bulkers' sb:NetRevenues) is Tributary's gap; a pre-revenue report, a line gold
+    reads at every company, or a comparative of a period gold has, is not this gap."""
+    listed.execute("DELETE FROM gold.quarterly_financials WHERE company_id = %s"
+                   " AND metric = 'revenue'", (NVDA,))
+    listed.execute("DELETE FROM gold.derived_financials WHERE company_id = %s"
+                   " AND metric = 'revenue'", (NVDA,))
+    listed.execute("UPDATE silver.companies SET sic = '4512' WHERE company_id = %s", (NVDA,))
+    q_start, q_end = TODAY - timedelta(days=130), TODAY - timedelta(days=40)
+    assert (NVDA, "metric_missing") not in found(listed)
+    printed(listed, NVDA, "0001045810-26-900101",  # pre-revenue: no revenue line
+            [("us-gaap:ResearchAndDevelopmentExpense", q_start, q_end, "5,000"),
+             ("us-gaap:NetIncomeLoss", q_start, q_end, "1,000")])
+    assert (NVDA, "metric_missing") not in found(listed)
+    transport = ("ifrs-full:RevenueFromRenderingOfTransportServices", q_start, q_end, "9,000")
+    printed(listed, NVDA, "0001045810-26-900102", [transport])
+    cause, reason, detail = found(listed)[(NVDA, "metric_missing")]
+    assert (cause, reason) == ("revenue_tag", "fixable")
+    assert detail == {"metrics": [{"metric": "revenue", "last": None}],
+                      "concepts": ["ifrs-full:RevenueFromRenderingOfTransportServices"],
+                      "accession_no": "0001045810-26-900102"}
+    # a line gold reads at every company printed too: gold has it, another cause's gap
+    printed(listed, NVDA, "0001045810-26-900103",
+            [transport, ("us-gaap:Revenues", q_start, q_end, "9,000")])
+    assert (NVDA, "metric_missing") not in found(listed)
+    printed(listed, NVDA, "0001045810-26-900104", [("nvda:NetRevenues", q_start, q_end, "9,000")])
+    assert found(listed)[(NVDA, "metric_missing")][:2] == ("own_tag", "fixable")
+    # an IFRS bank's interest income at a bank only; a zero is no revenue
+    interest = ("ifrs-full:RevenueFromInterest", q_start, q_end, "9,000")
+    printed(listed, NVDA, "0001045810-26-900105", [interest])
+    assert (NVDA, "metric_missing") not in found(listed)
+    listed.execute("UPDATE silver.companies SET sic = '6029' WHERE company_id = %s", (NVDA,))
+    assert found(listed)[(NVDA, "metric_missing")][:2] == ("revenue_tag", "fixable")
+    printed(listed, NVDA, "0001045810-26-900106", [interest[:3] + ("0",)])
+    assert (NVDA, "metric_missing") not in found(listed)
+    # ONE Gas's kind: a year of revenue long ago (fewer than four quarters); the report prints
+    # the line for that year only (a comparative), then for a later quarter
+    last_any = listed.execute("SELECT max(period_end) FROM gold.quarterly_financials"
+                              " WHERE company_id = %s", (NVDA,)).fetchone()[0]
+    listed.execute(
+        "INSERT INTO gold.quarterly_financials (company_id, metric, period_start, period_end,"
+        " value, unit, value_source, source_tag, accession_no, form, filed, source_accessions,"
+        " ingested_at) SELECT company_id, 'revenue', period_start, period_end, 1, unit,"
+        " value_source, 'us-gaap:Revenues', accession_no, form, filed, source_accessions,"
+        " ingested_at FROM gold.quarterly_financials"
+        " WHERE company_id = %s AND metric = 'net_income' AND period_end <= %s"
+        " ORDER BY period_end DESC LIMIT 2", (NVDA, last_any - timedelta(days=800)))
+    last = listed.execute("SELECT max(period_end) FROM gold.quarterly_financials"
+                          " WHERE company_id = %s AND metric = 'revenue'", (NVDA,)).fetchone()[0]
+    regulated = "us-gaap:RegulatedOperatingRevenue"
+    printed(listed, NVDA, "0001045810-26-900107",
+            [(regulated, last - timedelta(days=90), last, "9,000")])
+    assert (NVDA, "metric_missing") not in found(listed)
+    printed(listed, NVDA, "0001045810-26-900108",
+            [(regulated, last - timedelta(days=90), last, "9,000"),
+             (regulated, q_start, q_end, "9,000")])
+    cause, reason, detail = found(listed)[(NVDA, "metric_missing")]
+    assert (cause, detail["metrics"]) == ("revenue_tag",
+                                          [{"metric": "revenue", "last": last.isoformat()}])
+
+
 def test_revenue_read_for_years_before_its_quarters(listed):
     """081: the 10-Ks' years give revenue long before the first quarter of it: the 10-Qs don't tag
     it (not in the SEC's data); without those years it stays revenue_tag."""

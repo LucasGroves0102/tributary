@@ -131,7 +131,8 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
         text: `${name} has filed reports with structured data since ${year(d.first_xbrl_report)}, but its figures before ${year(d.figures_from)} haven't reached Tributary yet; the filings are on EDGAR.`,
       };
     case "metric_missing": {
-      const ms = (d.metrics ?? []).map((m) => `${metricLabel(m.metric).toLowerCase()} after ${on(m.last)}`);
+      // migration 218: revenue gold never read has no last day
+      const ms = (d.metrics ?? []).map((m) => `${metricLabel(m.metric).toLowerCase()}${m.last ? ` after ${on(m.last)}` : ""}`);
       if (g.cause === "trust") {
         return {
           title: "A trust's statements",
@@ -143,6 +144,20 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
         return {
           title: "No revenue reported lately",
           text: `${name}'s latest report gives no revenue: its income statement has no revenue line, so there is no ${list(ms)}.`,
+        };
+      }
+      if (g.cause === "revenue_tag") {
+        // migration 218: the latest report prints revenue under a line Tributary reads at no company
+        return {
+          title: "Revenue under a line Tributary doesn't read yet",
+          text: `${name}'s latest report prints its revenue under an industry or IFRS line that is only part of revenue at most companies, so Tributary doesn't read it as the total yet, and there is no ${list(ms)}.`,
+        };
+      }
+      if (g.cause === "own_tag") {
+        // migration 218: the latest report prints revenue only under the company's own tag
+        return {
+          title: "Revenue under the company's own tag",
+          text: `${name}'s latest report tags its revenue only under a name of its own, which Tributary doesn't read yet, so there is no ${list(ms)}.`,
         };
       }
       if (g.cause === "partners_capital") {

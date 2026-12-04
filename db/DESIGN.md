@@ -2672,3 +2672,38 @@ their own tags now) and rebuild those four companies' gold in its next daily run
 `industry_revenue_217.sql` (063's function, the rows and their facts deleted). Test:
 `tests/golden/test_industry_revenue.py` (nine companies' stored companyfacts; `trim_facts.py` now
 keeps mapped ifrs-full tags too).
+
+### 218_revenue_coverage.sql
+
+The `metric_missing` gap (076) needs four quarters of a metric before it goes quiet, so a company
+whose revenue gold never read, or read only as years, never had one, though its reports print the
+revenue every period: ONE Gas (years to 2022, no quarter), Moelis, the IFRS banks. 218 adds a
+branch to `ops.coverage_found`: revenue gold never read, or not for over 400 days before the
+company's latest figures, with under four quarters of it, at a company with net income in gold.
+When the latest 10-K, 10-Q, 20-F or 40-F the parser has read (its `silver.printed_facts`) prints a
+positive amount for a quarter to a year ending after gold's last revenue:
+
+- under an industry or IFRS revenue line gold maps for no company, the cause is `revenue_tag`: the
+  industry totals 080 measured and left unmapped (regulated, collaboration and grant revenue,
+  royalties, ...; not lease income, a REIT's part), IFRS sales of goods, services, telecommunication
+  and transport services and "revenue and operating income", investment banking revenue at SIC 62,
+  and an IFRS bank's interest income at SIC 60 (the top of its income statement). Each fails 080's
+  bar as the general mapping (217 measured them) and is read only where 217 maps it for a company;
+- under only the company's own revenue tag (`sb:NetRevenues`), `own_tag`.
+
+Both are `fixable`. The detail adds the printed names (`concepts`) and the report (`accession_no`),
+never values. A report that also prints a line gold reads at every company has a gap of another
+cause and no row, as before (Antelope Enterprise: its 20-F is a nine-month transition period). The
+gap merges with 076's: one `metric_missing` row a company, revenue among its metrics, the cause
+after `trust`, `gold_dropped` and `partners_capital`.
+
+On hermes (2026-12-03, the body run as a query): 39 new rows and the other 1,155 unchanged.
+`revenue_tag` 35: 18 IFRS banks' interest income (BBVA, HSBC, UBS, SMFG, KB Financial, Bradesco,
+...), Novartis and Sanofi (sales of goods: their revenue adds other revenues), Telkom and
+Telefonica Brasil, Volaris and BW LPG, StoneCo, argenx, Oculis, Abivax, Vinci Compass, Nyxoah,
+Samfine, Aprea, Werewolf, ONE Gas, Moelis. `own_tag` 4: Aegon, Safe Bulkers, EuroDry, Immatics. 29
+never read, 10 not since 2010-2023. 217's nine companies' rows close once their gold is rebuilt; the
+other 30 wait on the owner. The other 619 companies the branch looks at print neither (blank checks,
+BDCs and holding companies, pre-revenue biotechs); 5 print a line gold reads, for a comparative year
+only. The function reads in 68-88 s (213's 76 s the same hour). Backout `coverage_218.sql`; test
+`services/facts-fetcher/tests/test_coverage_db.py::test_revenue_under_a_name_gold_does_not_read`.

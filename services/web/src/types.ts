@@ -1566,7 +1566,10 @@ export interface CoverageGap {
     last_10x?: string;
     last_foreign?: string;
     parent?: string;
-    metrics?: { metric: string; last: string }[];
+    /** metric_missing: each metric and its last period in the figures (null: never read, 218) */
+    metrics?: { metric: string; last: string | null }[];
+    /** metric_missing causes revenue_tag and own_tag (218): the revenue names the report prints */
+    concepts?: string[];
     expected?: number;
     stored?: number;
     /** documents_missing (201): filings combined with another company's, stored under its CIK */
