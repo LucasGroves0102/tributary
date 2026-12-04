@@ -21,6 +21,13 @@ document, fetched from EDGAR once and stored (bronze.filing_instances). A run:
    mapped tags, else the instance: two SEC requests (the folder's index.json and the instance),
    through libs/sec's shared rate limit. IFRS and US GAAP facts alike, each in its own currency
    (migration 056: silver keeps any ISO currency, gold reads a company in one; nothing converts).
+   And 6-Ks (and 6-K/As) with XBRL filed since --six-k-since (default SIX_K_SINCE): companyfacts
+   stopped carrying them in April 2026 (of 652 XBRL 6-Ks filed April-November, 59 reached silver,
+   all US GAAP filers': Shell's, TotalEnergies', Novartis' and the Canadian banks' interim
+   statements none), so foreign filers' quarters stopped in gold. A 6-K's XBRL is usually an
+   exhibit (Shell's EX-99.2): the one stored document of the filing (its own or an exhibit) that
+   holds inline XBRL, read in place with no SEC request, else the instance as above. The 6-Ks filed
+   before SIX_K_SINCE are the owner's backfill (README, "Filings companyfacts lacks").
 3. Extras: the stored documents of companies with their own tags, member sums or member picks
    (silver.metric_tags with a company_id, silver.member_sums, silver.member_picks) not read yet, or
    read before the company's latest pick was added (073: a new pick reads the history by itself).
@@ -50,7 +57,7 @@ from datetime import date
 import httpx
 import psycopg
 
-from facts_fetcher import instance
+from facts_fetcher import instance, ixbrl
 from facts_fetcher.ixbrl import EXTRACTOR_VERSION
 from facts_fetcher.segments import decompress, fact_dict
 from tributary_sec import sec_client
@@ -59,6 +66,8 @@ from tributary_telemetry import configure_logging
 log = logging.getLogger("facts_fetcher.filings")
 
 GAP_FORMS = ("10-K", "10-Q", "20-F", "40-F", "20-F/A", "40-F/A")  # module docstring, 2
+SIX_K_FORMS = ("6-K", "6-K/A")  # module docstring, 2: read from SIX_K_SINCE
+SIX_K_SINCE = date(2026, 12, 4)  # 6-Ks filed before: the owner's backfill (--six-k-since)
 SINCE_DAYS = 400
 AFTER_DAYS = 3
 LIMIT = 500             # filings per run
@@ -206,14 +215,17 @@ def mapping(conn: psycopg.Connection) -> Mapping:
                    {k: dict(v) for k, v in picks.items()})
 
 
-def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int) -> list[Filing]:
+def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int,
+         six_k_since: date = SIX_K_SINCE) -> list[Filing]:
     """Filings companyfacts lacks (module docstring, 2), oldest first."""
     rows = conn.execute(
         """
         WITH s AS (
             SELECT DISTINCT ON (z.accession_no) z.accession_no, z.cik, z.form, z.filing_date
             FROM bronze.submission_filings z
-            WHERE z.form = ANY(%(forms)s) AND z.is_xbrl
+            WHERE (z.form = ANY(%(forms)s)
+                   OR (z.form = ANY(%(six_k)s) AND z.filing_date >= %(six_k_since)s))
+              AND z.is_xbrl
               AND z.filing_date >= %(since)s AND z.filing_date <= current_date - %(after)s
             ORDER BY z.accession_no,
                      EXISTS (SELECT 1 FROM silver.company_ciks k WHERE k.cik = z.cik) DESC, z.cik
@@ -229,8 +241,8 @@ def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int) -> 
         ORDER BY s.filing_date, s.accession_no
         LIMIT %(limit)s
         """,
-        {"forms": list(GAP_FORMS), "since": since, "after": after_days,
-         "limit": limit}).fetchall()
+        {"forms": list(GAP_FORMS), "six_k": list(SIX_K_FORMS), "six_k_since": six_k_since,
+         "since": since, "after": after_days, "limit": limit}).fetchall()
     return [Filing(a, c, f, d, True) for a, c, f, d in rows]
 
 
@@ -293,6 +305,29 @@ def stored_extract(conn: psycopg.Connection,
     if row is None:
         return None
     return row[0], row[1], decompress(bytes(row[2]))
+
+
+def stored_inline(conn: psycopg.Connection,
+                  accession_no: str) -> tuple[str, str | None, list[dict]] | None:
+    """(document URL, entity CIK, every fact) of the one stored document of a 6-K, its own or an
+    exhibit, that holds inline XBRL (Shell's EX-99.2); None when none or several do (a document
+    set's facts may need another document's contexts: the instance has them all)."""
+    found = []
+    for url, content in conn.execute(
+            """
+            SELECT coalesce(d.url, d.document_name), d.content_gzip
+            FROM bronze.filing_documents d WHERE d.accession_no = %(a)s
+            UNION ALL
+            SELECT coalesce(e.url, e.document_name), e.content_gzip
+            FROM bronze.filing_exhibits e WHERE e.accession_no = %(a)s
+            """, {"a": accession_no}):
+        ex = ixbrl.extract_gzip(bytes(content))
+        if ex.facts:
+            found.append((url, ex))
+    if len(found) != 1:
+        return None
+    url, ex = found[0]
+    return url, ex.entity_cik, [fact_dict(f) for f in ex.facts]
 
 
 def stored_instance(conn: psycopg.Connection, accession_no: str) -> tuple[str, bytes] | None:
@@ -374,10 +409,13 @@ Fetch = Callable[[str, str], tuple[str, bytes] | None]
 
 def read_filing(conn: psycopg.Connection, filing: Filing, m: Mapping, fetch: Fetch | None,
                 stats: RunStats) -> Row | None:
-    """The bronze.filing_facts row of one filing: its stored extract when that has the statements,
-    else its instance (stored, or fetched when `fetch` is given)."""
+    """The bronze.filing_facts row of one filing: its stored extract (a 6-K's: its stored inline
+    document) when that has the statements, else its instance (stored, or fetched when `fetch` is
+    given)."""
     with conn.transaction():
         stored = stored_extract(conn, filing.accession_no)
+        if stored is None and filing.form in SIX_K_FORMS:
+            stored = stored_inline(conn, filing.accession_no)
     if stored is not None:
         document, entity, facts = stored
         with conn.transaction():
@@ -477,13 +515,13 @@ def rebuild(conn: psycopg.Connection, stats: RunStats) -> None:
 
 def run(conn: psycopg.Connection, fetch: Fetch | None, since: date, after_days: int = AFTER_DAYS,
         limit: int = LIMIT, accessions: Sequence[str] = (),
-        stats: RunStats | None = None) -> RunStats:
+        stats: RunStats | None = None, six_k_since: date = SIX_K_SINCE) -> RunStats:
     stats = stats or RunStats()
     catch_up(conn, stats)
     with conn.transaction():
         m = mapping(conn)
         todo = named(conn, accessions) if accessions else []
-        todo += gaps(conn, since, after_days, limit)
+        todo += gaps(conn, since, after_days, limit, six_k_since)
         todo += extras(conn, limit)
     seen: set[str] = set()
     unique = [f for f in todo if not (f.accession_no in seen or seen.add(f.accession_no))]
@@ -503,6 +541,10 @@ def main(argv: Iterable[str] | None = None) -> None:
     parser.add_argument("--limit", type=int,
                         default=int(os.environ.get("FILING_FACTS_LIMIT", LIMIT)),
                         help=f"gap and extra filings per run, each (default {LIMIT})")
+    parser.add_argument("--six-k-since", type=date.fromisoformat,
+                        default=os.environ.get("FILING_FACTS_SIX_K_SINCE") or SIX_K_SINCE,
+                        help=f"oldest 6-K filing date for gaps (default {SIX_K_SINCE}; earlier"
+                             " ones are a backfill)")
     parser.add_argument("--accessions", default=os.environ.get("FILING_FACTS_ACCESSIONS", ""),
                         help="comma-separated filings to read whatever they are")
     parser.add_argument("--rebuild", action="store_true",
@@ -520,7 +562,8 @@ def main(argv: Iterable[str] | None = None) -> None:
                 def fetch(cik: str, accession_no: str) -> tuple[str, bytes] | None:
                     return fetch_instance(client, cik, accession_no, stats)
                 accessions = [a.strip() for a in args.accessions.split(",") if a.strip()]
-                run(conn, fetch, since, args.after_days, args.limit, accessions, stats)
+                run(conn, fetch, since, args.after_days, args.limit, accessions, stats,
+                    args.six_k_since)
     log.info("%d filings read, %d instances fetched (%d SEC requests), %d caught up,"
              " %d silver rows,"
              " %d gold rows, %d skipped in %.0fs", stats.filings, stats.instances_fetched,

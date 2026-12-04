@@ -498,7 +498,8 @@ too. `gold.latest_reading` gives an amount in another currency the status `other
 put it beside dollars; ratios compare as before. A year or a half-year is never split into quarters
 (gold derives a quarter only from year-to-date figures 80-120 days apart): a 20-F filer has fiscal
 years (040's stated-year TTM) and year-end balances; one whose 6-Ks tag quarters (Birkenstock) has
-them. On the 517 such companies with a payload, rebuilt locally from production's payloads: 490 get
+them (companyfacts stopped carrying 6-Ks in April 2026; since finding 147, 2026-12-04,
+facts-fetcher-filings reads them from the 6-K's own XBRL). On the 517 such companies with a payload, rebuilt locally from production's payloads: 490 get
 gold (revenue 426, net income 487, total assets 484, operating cash flow 477), 113 of them with
 quarters since 2024, none with two currencies; about 200 companies with gold today (Alibaba, Toyota,
 ASML, Canadian National...) move from scraps of convenience-translated dollars to their own
