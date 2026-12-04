@@ -181,11 +181,14 @@ def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
 
 
 def cover_candidates(conn: psycopg.Connection, *, since: date, silent: bool = False,
+                     silent_before: date | None = None,
                      limit: int | None = None) -> list[tuple[str, str]]:
     """(accession_no, cik) of 6-Ks filed on or after `since` by operating companies (gold
     financials, the crawl's set) that ops.results_release doesn't take, that aren't stored and
-    whose cover no run has read (ops.cover_checks), newest first; `silent`: only filers none of
-    whose 6-Ks since `since` the rule takes (183)."""
+    whose cover nothing has read (ops.cover_checks: a run, or since 235 the live path), newest
+    first; `silent`: only filers none of whose 6-Ks since `since` the rule takes (183);
+    `silent_before`: the same for 6-Ks filed before that day, every filer's after (235: XP's 3Q26
+    releases, filed under generic names after its 3Q25 one was taken)."""
     return [(r[0], r[1]) for r in conn.execute(
         """
         WITH f AS MATERIALIZED (
@@ -206,17 +209,28 @@ def cover_candidates(conn: psycopg.Connection, *, since: date, silent: bool = Fa
           AND NOT EXISTS (SELECT 1 FROM bronze.filing_documents d
                           WHERE d.accession_no = f.accession_no)
           AND NOT EXISTS (SELECT 1 FROM ops.cover_checks x WHERE x.accession_no = f.accession_no)
-          AND NOT (%(silent)s AND EXISTS (SELECT 1 FROM f g
-                                         WHERE g.company_id = f.company_id AND g.taken))
+          AND NOT ((%(silent)s OR coalesce(f.filing_date < %(silent_before)s::date, false))
+                   AND EXISTS (SELECT 1 FROM f g WHERE g.company_id = f.company_id AND g.taken))
         ORDER BY f.filing_date DESC, f.accession_no
         LIMIT %(limit)s
-        """, {"since": since, "silent": silent, "limit": limit}).fetchall()]
+        """, {"since": since, "silent": silent, "silent_before": silent_before,
+              "limit": limit}).fetchall()]
 
 
 def record_cover(conn: psycopg.Connection, accession_no: str, results: bool) -> None:
+    """Rule D's answer on a 6-K's cover (183): written by doc-fetcher-covers and, since 235, by
+    the live path, so the covers runs never read a cover the live path decided."""
     conn.execute("INSERT INTO ops.cover_checks (accession_no, results) VALUES (%s, %s)"
                  " ON CONFLICT (accession_no) DO UPDATE SET results = EXCLUDED.results,"
                  " checked_at = now()", (accession_no, results))
+
+
+def record_cover_run(conn: psycopg.Connection, since: date, candidates: int, read: int,
+                     stored: int) -> None:
+    """One finished doc-fetcher-covers run (235): the nightly run's evidence in
+    ops.pipeline_outputs."""
+    conn.execute("INSERT INTO ops.cover_runs (since, candidates, read, stored)"
+                 " VALUES (%s, %s, %s, %s)", (since, candidates, read, stored))
 
 
 def record_live_failure(conn: psycopg.Connection, accession_no: str, attempt: int, cik: str,

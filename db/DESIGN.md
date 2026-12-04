@@ -3363,6 +3363,44 @@ companies resting on half-way rows. Tests: `services/parser/tests/test_gate_db.p
 `test_gate_fixtures_db.py` (Adobe's 10-Q whole, its 115 silver facts from hermes). No backout
 file (no db/backout file touches the gate).
 
+### 235_cover_runs.sql
+
+Rule D (183, `ops.results_cover`: a 6-K whose cover lists its results) ran in two places: the live
+path's `handle`, and `doc-fetcher-covers`, whose only schedule was the owner's `--silent` history
+Job. Every fallback decided 6-Ks with rules A-C alone: the crawl's plan (095, 204), and so a live
+fetch that gave up after its retries (187), a retry a consumer restart lost, and a 6-K that reached
+bronze only through the daily index. `--silent` skipped any filer with one 6-K rules A-C took, which
+is the case of a filer whose naming changed: XP Inc.'s 3Q25 release `dp237481_6k-3q25.htm` was
+taken, its 3Q26 ones `dp256942_6k-pr`, `dp256943_6k-er` and `dp256944_6k-fs` ("FORM 6-K", dated the
+filing day, by the daily index only on 2026-11-17) were not and are stored nowhere; nor are
+Suncor's 2026 `su-2026MMDDx6k` releases, dated the day before filing. XP's gold has no 2026-09-30
+quarter (165 reads it from the release). XP's stored 2Q26 covers, the same template, pass rule D.
+
+On hermes (2026-12-04, read-only): in the 60 days to 2026-12-03 rules A-C rejected 4,248 6-Ks of
+1,004 operating filers, about 104 a filing day; none is stored, so no cover of theirs can be read
+here. 3,247 came live, 1,001 only by the daily index, none of those since the hourly recheck began
+(2026-11-30). Beyond `--silent`'s 29,596 candidates at 379 filers, 166,675 at 978 filers were never
+to be read (37,165 since 2025, 18,125 since 2026).
+
+The shape: `doc-fetcher-covers --days 7` runs nightly (Helm `covers-recent`, 07:30 New York, after
+the submissions load that lists the day's 6-Ks and EDGAR's 6 am feed), every filer, over 6-Ks rules
+A-C reject that aren't stored and whose cover nothing has read. The live path now records its rule
+D answer in `ops.cover_checks` (a no when it passes the 6-K, a yes in the document's own
+transaction), so a night reads only what the live path left: a handful a day, and on the first night
+the week it decided before (about 600 covers, 1,200 requests at the batch class). A recorded yes is
+always stored, so the crawl's plan needs no change and nothing is re-planned. Rejected: the crawl
+reading covers (its plan spans 11 years: every unread 6-K since 2015-11-17, about 196,000, would
+have been planned at the deploy, and a target the crawl reads but doesn't store breaks its "stored
+iff done"); the crawl's plan taking a 6-K with a recorded yes (none can be unstored).
+
+This migration is the run's record: `ops.cover_runs` (each finished run, its window, candidates,
+covers read, results stored) and `ops.pipeline_outputs` with `6-K covers` (`covers-recent`, 30
+hours like 171's daily outputs; a run that reads nothing is recorded too). The owner's history Job,
+`covers-backfill`, becomes `--since 2015-11-17 --silent-before 2025-01-01`: every filer's since
+2025, the silent filers' before. A cover over 8,000 characters reads as none (PagSeguro's releases
+are the 6-K's own `MainDocument.htm`, 1.78 MB for 3Q25): no rule takes those. Catalog only; undo:
+171's view, then drop the table.
+
 ### 236_registrant_members.sql
 
 Finding 150 (the final re-survey, 2026-12-04). Cinemark Holdings files one 10-K/10-Q with its

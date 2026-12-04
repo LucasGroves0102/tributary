@@ -31,7 +31,9 @@ fetch fails (an SEC error, a page it can't read, a database error on its data) i
 consumer itself after 2 minutes, 10, 30 and 60 (between messages, through the same path and the
 `live` class), and every failed attempt is a row in `ops.live_fetch_failures` with the error;
 `retrying = false` on the last, which the crawl's next plan takes. The queue is in memory: a restart
-leaves its filings to the crawl. Before, a failure was a log line and the filing waited for the
+leaves its filings to the crawl. A 6-K rules A-C reject is never the crawl's (its plan reads rules
+A-C only): the nightly covers run reads its cover ([below](#results-6-ks-by-their-covers)).
+Before, a failure was a log line and the filing waited for the
 crawl's plan, every 6 hours: over the 14 weekdays from 2026-11-10 to 2026-12-01, of 4,359 10-Ks,
 10-Qs and material 8-Ks accepted in EDGAR's listing hours, 201 were stored by the crawl instead, a
 median 2.6 hours after acceptance, 1-3.4% on a normal day and 81 of 265 on 2026-11-23 (42 of 190
@@ -57,7 +59,9 @@ Which filings (`main.py` `Coverage`):
 
 The [document crawl](#document-crawl) still takes everything else (amendments, daily-index
 filings, the 8-Ks left out here, a filing whose retries all failed) at its next plan, and skips what
-this stored first. Before 2026-11-09 untracked companies waited for that plan: over the week to
+this stored first; but a 6-K that only its cover shows to be results (rule D) is the nightly covers
+run's ([below](#results-6-ks-by-their-covers)), whichever way it came. Before 2026-11-09
+untracked companies waited for that plan: over the week to
 2026-11-09 (feed 10-K/10-Q/8-K of operating companies), the median document arrived 138 minutes after
 acceptance for 10-Qs (90th percentile 323) and 140 for 8-Ks (322), against 1-2 minutes for tracked
 companies; sections followed within a minute either way. After the change went live (2026-11-09,
@@ -78,7 +82,7 @@ filing a minute or two.
 | Input | `filings.raw` (consumer group `doc-fetcher`); tracked CIKs (`silver.companies.tracked`) and operating CIKs (companies with `gold.quarterly_financials`) via `silver.company_ciks`, re-read every 5 minutes |
 | Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.fetched`; insider filings: `bronze.ownership_documents` → `silver.insider_filings`, `silver.insider_transactions` (below) |
 | Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_documents_live_failed_total{form,reason}` (first attempts that failed), `tributary_documents_live_retried_total{outcome}` (done, failed, gave_up), `tributary_documents_live_retry_queued`, `tributary_insider_filings_fetched_total{form}`, shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
-| Ops tables | `ops.document_outbox` (events owed), `ops.live_fetch_failures` (every failed live attempt and its error, 187), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
+| Ops tables | `ops.document_outbox` (events owed), `ops.live_fetch_failures` (every failed live attempt and its error, 187), `ops.cover_checks` (rule D's answer on each 6-K cover it read, 235), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
 
 Documents are referenced, not embedded, in `documents.fetched`: a 10-K is ~2 MB of HTML,
 over Kafka's default 1 MB message limit. Event shapes are in
@@ -91,7 +95,7 @@ over Kafka's default 1 MB message limit. Event shapes are in
 | `doc-fetcher` | `make up-all` | the consumer above |
 | `doc-fetcher-seed` | `make seed-documents` | publishes each tracked company's last 2 10-Ks and last 4 10-Qs (within 2 years) and last 180 days of 8-Ks to `filings.raw` with `source: seed` and the SEC's acceptance time (UTC, `tributary_sec.acceptance_time`), so history flows through the same path as live filings without counting as live in the freshness views |
 | `doc-fetcher-exhibits` | `make exhibits` | the [exhibits back-fill](#exhibits-back-fill): a stored filing's exhibits where it has none, then queues it for re-parsing |
-| `doc-fetcher-covers` | `make covers` | [results 6-Ks by their covers](#results-6-ks-by-their-covers): 6-Ks the results rule missed, stored when the cover names results, queued for parsing |
+| `doc-fetcher-covers` | `make covers` (Helm `covers-recent` nightly, `covers-backfill`) | [results 6-Ks by their covers](#results-6-ks-by-their-covers): 6-Ks the results rule missed, stored when the cover names results, queued for parsing |
 | `doc-crawler` | `make crawl` | the document crawl below: every operating company's filings, not just tracked ones |
 | `doc-fetcher-insiders` | (Helm `insiders-backfill`, `insiders-catchup`) | the bounded insider backfill below, and its daily 90-day catch-up |
 
@@ -131,16 +135,37 @@ grants, buy-backs, disclosure returns). The live path asks it of every 6-K rules
 more request, the document: about 70 a day); the recorded covers of Alibaba, NetEase, PDD,
 Trip.com, Baidu, Toyota and MUFG are its tests.
 
-`doc-fetcher-covers` (`covers.py`) applies it to history: 6-Ks of operating companies filed
-`--since` a day, not stored, not taken by rules A-C, newest first (`--silent`: only filers none of
-whose 6-Ks rules A-C take; `--limit`). Two requests a 6-K (index, cover); a results one's exhibits
-are stored with it in one transaction and queued for parser-backfill (`db.queue_parse`). Each cover
-read is recorded in `ops.cover_checks`, so a run resumes where the last stopped. For the 29,543:
-~59,000 requests for indexes and covers plus ~2,000-7,000 for exhibits (5-15% results, 1.5 exhibits
-each) at the bulk class; 81 KB stored and 128 KB of section text a stored 6-K (2025-2026's), about
-0.5-1.3 GB:
+The live path records its answer in `ops.cover_checks` (a yes with the document, in its
+transaction). Nothing else applied rule D until migration 235: the crawl's plan reads rules A-C
+only, so a 6-K whose results only its cover names was lost when it came only by the daily index, its
+live fetch gave up after the retries, or a restart lost its retry. XP's 3Q26 releases
+(`dp256943_6k-er.htm`, "FORM 6-K", dated the filing day, daily index only) and Suncor's 2026 ones
+are stored nowhere (2026-12-04).
 
-    doc-fetcher-covers --silent --since 2015-11-17
+`doc-fetcher-covers` (`covers.py`) is that fallback and the history: 6-Ks of operating companies
+filed `--since` a day or in the last `--days`, not stored, not taken by rules A-C, whose cover
+nothing has read (`ops.cover_checks`), newest first (`--silent`: only filers none of whose 6-Ks rules
+A-C take; `--silent-before` a day: the same for older 6-Ks, every filer's after; `--limit`). Two
+requests a 6-K (index, cover); a results one's exhibits are stored with it in one transaction and
+queued for parser-backfill (`db.queue_parse`). Each cover read is recorded in `ops.cover_checks`, so
+a run resumes where the last stopped, and each finished run in `ops.cover_runs` (235). A cover
+over 8,000 characters is the material itself and reads as no results: PagSeguro's releases are
+the 6-K's own document, `MainDocument.htm` dated the filing day (1.78 MB for 3Q25), which no rule
+takes.
+
+- Nightly (Helm `covers-recent`, 07:30 New York, after the submissions load): `--days 7`, every
+  filer. Rules A-C reject about 104 6-Ks a filing day on hermes (4,248 of 1,004 filers in the 60 days
+  to 2026-12-03, none stored), which the live path decides; a night reads what it didn't, a
+  handful (none came only by the daily index from 2026-11-30, when the hourly recheck began). The
+  first night reads the week decided before 235: about 600 covers, 1,200 requests.
+- History (Helm `covers-backfill`, the owner's): every filer's 6-Ks since 2025 and, before that,
+  the 379 filers' none of whose 6-Ks rules A-C take. On 2026-12-04, 66,761 6-Ks (46,658 since 2025,
+  9,493 of them the 379's; 20,103 older): ~133,500 requests for indexes and covers plus ~5,000-15,000
+  for exhibits (5-15% results, 1.5 exhibits each) at the bulk class, 10-23 hours at 2-4 requests a
+  second; 81 KB stored and 128 KB of section text a stored 6-K (2025-2026's): 0.7-2.1 GB, about
+  1-3 GB with search passages:
+
+    doc-fetcher-covers --since 2015-11-17 --silent-before 2025-01-01
 
 On k3s, `seed-documents` is a suspended CronJob for filling a new database
 (`kubectl -n tributary create job --from=cronjob/seed-documents seed-1`).
@@ -228,7 +253,9 @@ statements by name, description or XBRL, 23 opaque names filed when interim resu
 of them now excluded). A release dated its filing day under a generic name was missed: 379 filers
 had none taken (Alibaba 0 of 126 6-Ks since 2025, Toyota 0 of 59; 2026-12-03). Since migration 183
 the live path asks rule D of such a 6-K's cover ([below](#results-6-ks-by-their-covers)), and
-`doc-fetcher-covers` back-fills them. The plan adds 9,568 annual reports (20-F 7,296 at
+`doc-fetcher-covers` back-fills them; since 235 it also runs nightly for the week's 6-Ks the live
+path didn't decide (the crawl's plan reads rules A-C only). The plan adds 9,568 annual reports
+(20-F 7,296 at
 1,171 companies, 20-F/A 956, 40-F 1,184 at 187, 40-F/A 132): with the 6-Ks about 64,000 SEC
 requests, about 4 GB stored and about 18 GB with sections and search passages (db/DESIGN.md "095").
 
@@ -236,8 +263,9 @@ requests, about 4 GB stored and about 18 GB with sections and search passages (d
 
 `doc-crawler` (`crawl.py`, `crawl_fetch.py`, `crawl_db.py`; migration `020_doc_crawl.sql`, plan
 replaced in 095 and 204) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 20-F/A, 40-F, 40-F/A and
-results-release 6-K primary documents (and the 10-KT, 10-KT/A, 10-QT and 10-QT/A transition reports
-once the owner sets `ops.doc_crawl_control.transition_reports`: 167 on hermes, about 37 MB; until
+results-release 6-K primary documents (by rules A-C: a 6-K only its cover shows to be results is the
+covers run's, [above](#results-6-ks-by-their-covers); and the 10-KT, 10-KT/A, 10-QT and 10-QT/A
+transition reports once the owner sets `ops.doc_crawl_control.transition_reports`: 167 on hermes, about 37 MB; until
 then none was ever stored), 8-K and 6-K EX-99.x, 40-F `index.FORTY_F` and 10-K EX-13 exhibits (a 10-K,
 6-K or 40-F reads its index first: one more request) of
 every company with gold financials (the operating companies, ~6,000) for the last `CRAWL_YEARS`

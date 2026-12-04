@@ -185,7 +185,7 @@ def test_catchup_status_reads_every_kind(conn):
 OUTPUTS = {"filings recheck", "daily index check", "submissions history", "company identity",
            "companyfacts",
            "extremes", "coverage", "trust count", "segments and gold catch-up",
-           "search index and What changed", "business peers"}
+           "search index and What changed", "business peers", "6-K covers"}  # 235
 TRUST_COUNTS = ("figures, since_ixbrl, reported, linked, agreeing, disagreeing,"
                 " filings_gated, facts_gated, facts_agree, facts_disagree, facts_not_located,"
                 " facts_not_applicable")
@@ -204,7 +204,7 @@ def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
     conn.execute("INSERT INTO ops.catchup_runs (kind, run_at, version, behind)"
                  " VALUES ('gold', now() - interval '5 hours', '1', 0),"
                  "        ('diffs', now() - interval '50 minutes', '1', 0)")
-    conn.execute("DELETE FROM ops.company_loads")
+    conn.execute("DELETE FROM ops.company_loads; DELETE FROM ops.cover_runs")
     # the bulk job stopped 31 hours ago while the financials job checked a payload just now
     conn.execute("DELETE FROM bronze.bulk_loads")
     conn.execute("INSERT INTO bronze.bulk_loads (source, last_modified, started_at, updated_at,"
@@ -219,6 +219,7 @@ def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
     assert rows["companyfacts"][2] is True
     assert rows["trust count"] == ("financials-bulk", None, True)
     assert rows["company identity"] == ("companies", None, True)  # the nightly job never recorded
+    assert rows["6-K covers"] == ("covers-recent", None, True)    # 235: nor the covers run
     job, age, stale = rows["coverage"]
     assert (job, stale) == ("financials-bulk", True) and age == pytest.approx(31 * 3600, abs=5)
     assert rows["segments and gold catch-up"][2] is True       # hourly job, 5 hours since

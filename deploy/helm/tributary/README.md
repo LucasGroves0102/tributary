@@ -40,7 +40,7 @@ kubectl -n tributary create job --from=cronjob/financials financials-1
 kubectl -n tributary create job --from=cronjob/seed-documents seed-documents-1
 kubectl -n tributary create job --from=cronjob/insiders-backfill insiders-backfill-1  # Forms 3/4/5, last 90 days
 kubectl -n tributary create job --from=cronjob/exhibits-backfill exhibits-backfill-1  # earnings 8-Ks' EX-99
-kubectl -n tributary create job --from=cronjob/covers-backfill covers-backfill-1  # results 6-Ks by cover
+kubectl -n tributary create job --from=cronjob/covers-backfill covers-backfill-1  # results 6-Ks by cover (history)
 ```
 
 ## Deployments and CronJobs
@@ -75,6 +75,7 @@ first).
 | `financials` | facts-fetcher | daily 04:00 | on | tracked companies' XBRL companyfacts → bronze, silver, gold |
 | `financials-bulk` | facts-fetcher (`facts-fetcher-bulk`) | daily 05:00 | on | every filer's XBRL facts from `companyfacts.zip`, in batches of 500 changed companies; then the extremes report (072, `ops.extremes`) and the coverage report (076, `ops.coverage`) |
 | `submissions` | company-loader (`company-loader-submissions`) | daily 05:30 | on | every filer's filing history and metadata from `submissions.zip` |
+| `covers-recent` | doc-fetcher (`doc-fetcher-covers --days 7`) | daily 07:30 | on | results 6-Ks only their cover names (183) of the last 7 days that the live path didn't decide (a daily-index arrival, a fetch that gave up, a retry a restart lost; the crawl's plan never takes them) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks`, `ops.cover_runs` (235) |
 | `insiders-catchup` | doc-fetcher (`doc-fetcher-insiders`) | daily 08:45 | on | Forms 3/4/5 of the last 90 days not stored: what the live doc-fetcher missed, and a newly operating company's history (059, 192) |
 | `filing-facts` | facts-fetcher (`facts-fetcher-filings`) | daily 09:30 | on (Flux release) | filings companyfacts lacks, from their own XBRL (055; 6-Ks since 2026-12-04, finding 147) |
 | `demo-cleanup` | query-api (`query-api-demo-cleanup`) | hourly at :15 | on | deletes expired demo sandboxes |
@@ -84,7 +85,7 @@ first).
 | `business-peers` | parser (`parser-peers`) | Sundays 05:30 | on | peers by business (047, 160) |
 | `financials-rebuild` | facts-fetcher (`facts-fetcher --rebuild`) | suspended | emergency only | re-derives silver and gold from bronze, all at once (the `segments` catch-up does it by itself) |
 | `exhibits-backfill` | doc-fetcher (`doc-fetcher-exhibits --items 2.02 --since 2016-01-01`) | suspended | by hand | stored earnings 8-Ks' missing releases → `bronze.filing_exhibits`, queued for parser-backfill |
-| `covers-backfill` | doc-fetcher (`doc-fetcher-covers --silent --since 2015-11-17`) | suspended | by hand | results 6-Ks rules A-C missed, by their covers (183) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks` |
+| `covers-backfill` | doc-fetcher (`doc-fetcher-covers --since 2015-11-17 --silent-before 2025-01-01`) | suspended | by hand | results 6-Ks rules A-C missed, by their covers (183): every filer's since 2025, before that the filers none of whose 6-Ks rules A-C take (235) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks` |
 | `insiders-backfill` | doc-fetcher (`doc-fetcher-insiders`, 90 days) | suspended | by hand | Forms 3/4/5 history |
 | `seed-documents` | doc-fetcher (`doc-fetcher-seed`) | suspended | by hand | tracked companies' recent 10-K/10-Q/8-K → `filings.raw` |
 | `section-passages` | parser (`parser-index --passages`) | suspended | emergency only | rebuilds older search passages all at once; no diffs (the `section-index` catch-up does it by itself) |
