@@ -77,7 +77,7 @@ the parser image's `parser-peers` job, not in SQL.
 
 | Function | Latest definition |
 |---|---|
-| `ops.company_backlog(kind)` (a statement read or a filing gated after a company's check makes the check due; a results release read after its gold build makes gold due; 'known' waits for gold and is due without a `gold.known_companies` row) | `167_fact_gate.sql` (before: `165_release_figures.sql`, `086_financials_known.sql`, `074_statement_reconciliation_confidence.sql`, `071_auto_catchup.sql`) |
+| `ops.company_backlog(kind)` (a statement read or a filing gated after a company's check makes the check due; a results release read after its gold build makes gold due; gold financials built after a company's segment check make that check due, 232; 'known' waits for gold and is due without a `gold.known_companies` row) | `232_segment_recheck.sql` (before: `167_fact_gate.sql`, `165_release_figures.sql`, `086_financials_known.sql`, `074_statement_reconciliation_confidence.sql`, `071_auto_catchup.sql`) |
 | `ops.company_rule_version(kind)` | `086_financials_known.sql` (before: `071_auto_catchup.sql`) |
 | `ops.release_backlog(reader)` (6-Ks with tables this releases.READER hasn't read) | `165_release_figures.sql` |
 | `ops.statement_backlog(reader)` (10-K/10-Qs with tables this statements.READER hasn't read) | `079_catchup_status_cleanups.sql` (before: `074_statement_reconciliation_confidence.sql`) |

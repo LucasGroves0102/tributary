@@ -3185,3 +3185,24 @@ Two holes in `ops.check_segments`, found by the segments survey and counted on h
 re-checks every company (41 s of reads for 3,848 companies, 4.3 s more for the two findings). No
 backout file, as for 200: undo by hand with 200's bodies. Tests:
 `services/facts-fetcher/tests/test_segments_db.py` (Kopin's and Zoetis' extracts as stored).
+
+### 232_segment_recheck.sql
+
+`ops.check_segments` compares each member with gold's quarter, but it ran only inside
+`gold.refresh_segments`, when the segments job wrote a company's segments, and again only when its
+version changed. The financials job lands a quarter's revenue later, so a company's newest quarter
+was often checked before its total existed: the survey found 413 of 3,702 companies so, and the
+check re-run on today's gold made 113 findings production lacks (78 companies) and dropped 31 it
+still shows (20): La-Z-Boy's quarter to 2026-10-24 (Wholesale 362,192,000 and Retail 252,487,000
+against revenue of 526,057,000) had none.
+
+`ops.company_backlog('check_segments')` now also lists a company whose gold financials were built
+(`ops.company_builds` 'gold') after its segment check, if it has segment gold; the hourly segments
+job's catch-up re-checks it with `ops.recheck`. The gold build writes nothing more (no lock taken
+on another kind's stamp, nothing for the financials job to wait on). On hermes: 3,835 of 3,848 are
+due today (checks of 2026-11-16, gold of the 2026-11-20/21 rebuild), which 231's version bump
+re-checks anyway; since, 19 to 99 gold builds a day of companies with segment gold, about a second
+of checks (41 s for all). The backlog reads in 76 ms. Stamps carry their transaction's start, so a
+gold build that started before a check and committed after the check read gold waits for the
+company's next build. Test: `services/facts-fetcher/tests/test_catchup_db.py`. No backout file (no
+gold); the backouts' guards expect this body, and `release_figures_165.sql` puts back 086's.

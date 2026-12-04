@@ -103,10 +103,11 @@ the rebuild its row names once, after the last file:
 40. `interest_expense_043.sql`
 41. `gold_rules_038_041.sql`
 
-The checks since 072 (`ops.check_financials`, last 203's; `ops.check_segments`, last 200's) and 073's
+The checks since 072 (`ops.check_financials`, last 203's; `ops.check_segments`, last 231's) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
 `currency_readings_057.sql` puts back 050's `ops.check_financials` as before, and the older bodies
-named in each migration's header (with their versions) undo them by hand.
+named in each migration's header (with their versions) undo them by hand. So does 167's body for
+232's `ops.company_backlog` (the guards expect 232's; `release_figures_165.sql` puts back 086's).
 
 Two groups stand apart, replacing functions the list above never touches, so each runs at any point,
 once, newest first within it: `segments_entity_230.sql`, `segment_year_200.sql`,

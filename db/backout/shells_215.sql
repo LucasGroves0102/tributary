@@ -80,7 +80,7 @@ BEGIN
         ('gold.usable_facts(text[])', NULL),
         ('gold.usable_facts(text[],date)', 'c76f3f80a5eb1c023c49b2ec7fda7f7e'),
         ('ops.check_financials(text[])', '4fda9e8a2aee5078e46297474b6a14fa'),
-        ('ops.company_backlog(text)', '4e4978be5644d784e226fceef84f81bb'),
+        ('ops.company_backlog(text)', '1d6d5583356cff2d3a35413896f22ab7'),
         ('ops.company_rule_version(text)', 'c42c4ab6b3199df8659901cfcff470c4'),
         ('ops.coverage_found()', '98b6823ac7db61af80c2321ba1f52868'),
         ('ops.rebuild_soon(text[])', '9426fba21e20547353faa6ed8bc0824e'),

@@ -56,7 +56,8 @@ it built in `ops.company_builds`, and the hourly `segments` job, once its own wo
 to `CATCHUP_SECONDS` (1,200; never past 50 minutes into the job) on `catchup.py`: first the
 screener's stored figures (078) for companies with none (all of them after that deploy, then new
 companies), 200 a transaction under their gold locks; then companies an older version built, those whose CIKs changed first (`ops.rebuild_soon`, 076: a re-registration linked), then oldest build first,
-the checks re-run 100 at a time (nothing re-derived; a check waits while the company's gold is due),
+the checks re-run 100 at a time (nothing re-derived; a check waits while the company's gold is due;
+since 232 a company's segment check is also due once its gold financials are built after it),
 then gold rebuilt 25 at a time by the `--rebuild` path (no SEC requests; `gold.companies_for_ciks`
 borrowers included), then gold's history (086, kind `known`) replayed 5 companies a transaction
 (`gold.rebuild_known`: one view per filing date; only companies whose gold is current). Each batch commits alone and takes the companies' gold locks, so a stopped run

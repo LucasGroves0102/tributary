@@ -142,6 +142,30 @@ def test_a_check_bump_reruns_the_check_without_rebuilding(loaded):
     assert {v[0] for v in stamps(loaded, "check_segments").values()} == {998}
 
 
+def test_gold_built_after_a_segment_check_makes_the_check_due(loaded):
+    """232: the segment check compares members with gold's quarter, which the financials job lands
+    after the segments job checked; gold built after a company's segment check makes the check due
+    again, for a company with segment gold only. Stamps share the test transaction's now(): the
+    test moves the checks an hour back, as if run before the gold build."""
+    loaded.execute("SELECT ops.recheck('check_segments', %s)", (ALL,))
+    loaded.execute(
+        "INSERT INTO gold.segment_financials (company_id, span, axis, member, member_label,"
+        " member_aliases, metric, period_start, period_end, value, unit, value_source,"
+        " source_tag, axis_qname, accession_no, filer_cik, form, filed, source_accessions,"
+        " ingested_at) VALUES (%s, 'quarter', 'business_segment', 'nvda:ComputeMember',"
+        " 'Compute', '{}', 'revenue', '2026-04-27', '2026-07-26', 1, 'USD', 'reported',"
+        " 'us-gaap:Revenues', 'us-gaap:StatementBusinessSegmentsAxis', 'acc', %s, '10-Q',"
+        " '2026-08-26', ARRAY['acc'], now())", (NVDA, NVDA))
+    backlog = "SELECT company_id FROM ops.company_backlog('check_segments') ORDER BY 1"
+    assert loaded.execute(backlog).fetchall() == []
+    loaded.execute("UPDATE ops.company_builds SET built_at = built_at - interval '1 hour'"
+                   " WHERE kind = 'check_segments' AND company_id = ANY(%s)", ([NVDA, COST],))
+    assert loaded.execute(backlog).fetchall() == [(NVDA,)]  # Costco has no segment gold
+    results = {r.kind: r for r in catchup.run(loaded, 60)}
+    assert results["check_segments"].done == 1 and results["gold"].done == 0
+    assert loaded.execute(backlog).fetchall() == []
+
+
 def known(conn) -> list[tuple]:
     return conn.execute(
         "SELECT company_id, span, metric, period_end, known_from, known_to, value"

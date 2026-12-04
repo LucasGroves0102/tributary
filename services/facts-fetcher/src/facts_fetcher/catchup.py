@@ -8,7 +8,9 @@ deploy that adds them, then new companies) or read live since a future period be
 
 Kinds, in this order (the cheap ones first, so a long gold catch-up never holds them up):
 
-- check_segments: `ops.recheck('check_segments', batch)`, nothing re-derived.
+- check_segments: `ops.recheck('check_segments', batch)`, nothing re-derived; also a company whose
+  gold financials were built after its segment check (232: the check compares members with gold's
+  quarter, which the financials job lands after the segments job checked).
 - check_financials: `ops.recheck('check_financials', batch)`, only companies whose gold is current
   (a gold rebuild runs the check itself).
 - gold: the financials-rebuild path for the batch's CIKs: their stored companyfacts payloads
