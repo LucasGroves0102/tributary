@@ -2611,8 +2611,8 @@ Brasil's derivatives total (no scale named, far from its 20-F's size).
 
 The reader is `releases-2`. Every other `releases-1` read is relabelled: both readers read the same
 tables to the same figures when the period of report is no later than the filing date, so the
-catch-up kind `releases` re-reads only the 164 (about 2 minutes; all 16,191 took about 3 hours on
-2026-11-26). It ships paused for the owner. Tests: `services/parser/tests/test_releases.py` and
+catch-up kind `releases` re-reads only the 164 (about 10 seconds: on 2026-11-26 it read 16,182 in
+949 s of four hourly runs). It ships paused for the owner. Tests: `services/parser/tests/test_releases.py` and
 `test_releases_db.py` (BrasilAgro's release as stored, `fixtures/releases`).
 
 ### 217_industry_revenue.sql

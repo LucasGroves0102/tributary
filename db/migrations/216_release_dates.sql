@@ -22,9 +22,9 @@
 -- So that only those 164 are read again, every other releases-1 read is relabelled releases-2:
 -- both readers read the same tables to the same figures when the period of report is no later than
 -- the filing. The catch-up kind 'releases' then finds the 164 behind; it is paused here for the
--- owner: about 2 minutes (16,191 6-Ks took about 3 hours on 2026-11-26), a few hundred rows
--- rewritten, and the 35 filers' gold due (the facts-fetcher catch-up's hourly run, or the owner's
--- one rebuild).
+-- owner: about 10 seconds of its next hourly run (on 2026-11-26 it read 16,182 6-Ks in 949 s of
+-- four runs, 17 a second), a few hundred rows rewritten, and the 35 filers' gold due (the
+-- facts-fetcher catch-up's hourly run, or the owner's one rebuild).
 --
 -- Locks: 16,027 rows of silver.release_reads updated (no trigger, not streamed), one ops.catchup
 -- row. No backout: the previous image's reader (releases-1) would find every read behind and
