@@ -47,16 +47,16 @@ def test_versions_live_with_their_rules():
         # company's statements in an 8-K, 215 shells' balance sheets, years under quarters'
         # dates and parts of revenue, 217 two companies' industry revenue tags, 221 a fiscal Q4
         # on its nine months' basis and the year as stated, 222 a figure under two tags 1,000
-        # times apart (every company, paused below); 095 the parser-output
-        # checks' keys for 20-F, 40-F and 6-K (every
-        # document re-checked); 167 the printed_mismatch finding, 178 the statement check's
-        # spans, 181 annual_sum's served quarters, 191 EPS signs, debt above liabilities and scale
-        # dips, 193 CET1 thresholds, 194 cash below cash, 195 EPS scales, 196 a quarter missing
-        # after two, 203 the newest quarter's scale, EPS pairs and gross profit (every company
-        # re-checked); 200 the negative segment quarter (every company re-checked, not paused)
+        # times apart, 224 a report in the wrong scale (every company, paused below); 095 the
+        # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
+        # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
+        # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
+        # cash below cash, 195 EPS scales, 196 a quarter missing after two, 203 the newest quarter's
+        # scale, EPS pairs and gross profit (every company re-checked); 200 the negative segment
+        # quarter (every company re-checked, not paused)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (222, 203, 200, 95)
+                         ).fetchone() == (224, 203, 200, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

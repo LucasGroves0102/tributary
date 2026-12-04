@@ -188,7 +188,10 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    the year as revised, in `test_point_in_time.py`);
    [`test_scale_pairs.py`](test_scale_pairs.py) for 222 (`fixtures/scale_pairs/`: First Northern's
    and InspireMD's D&A under two tags 1,000 times apart, Origin Investment Corp I's cash above its
-   total assets, Nordicus Partners' cash in thousands tagged as dollars). Until
+   total assets, Nordicus Partners' cash in thousands tagged as dollars);
+   [`test_wrong_scale.py`](test_wrong_scale.py) for 224 (`fixtures/wrong_scale/`: Dyadic's 10-Q
+   a thousand times too large, Great Southern Bancorp's in thousands tagged as dollars, and New
+   Concept Energy's 10-Q/A in dollars among reports in thousands, read). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

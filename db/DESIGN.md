@@ -2935,3 +2935,54 @@ statement, in thousands, prints "Depreciation 2"): the check names the 10-Q's ha
 rebuild for 172 to 222. Backout: `db/backout/scale_pairs_222.sql` (221's body). Test:
 `tests/golden/test_scale_pairs.py` (stored companyfacts of First Northern, InspireMD, Origin
 Investment Corp I and Nordicus Partners).
+
+### 224_wrong_scale.sql
+
+A report in the wrong scale, found on hermes on 2026-12-04 (the sixth re-survey) and measured with
+the new body inline beside 222's. Some reports tag every money figure a thousand times too large or
+too small: Dyadic's 10-Q for Q1 2022 gives total assets of 18,530,241,000 (its other reports: 21.3M
+at the year end before, 17.2M after) and its Q1 2021 comparatives the same way, so gold's Q1 2021
+operating cash flow read -1,906,513,000 and its derived Q2 2021 1,902M; Great Southern Bancorp's
+10-Q for Q3 2020 gives total assets of 5,443,010 for a $5.4B bank (thousands tagged as dollars), and
+its 2019 comparatives replaced the 2019 10-Q's (Q4 2019 revenue read 211,190,288 for 52,637,000);
+BankUnited's March 2012 and Groupon's 2011 10-K the same way, StoneX's of December 2018 in millions.
+222 resolves one figure in two scales inside one filing; a report whose figures all slipped has no
+second tag, only other reports. `ops.check_financials` named the quarters (`restatement` as info,
+`statement_mismatch` rule scale) and gold served them.
+
+`gold.best_facts` now reads none of a report's money figures where the report is in the wrong
+scale. Two kinds of evidence, both required:
+
+1. Other reports: at least three of its money figures are 1,000 or 1,000,000 times (within 0.5%)
+   what two or more of the company's other own reports (10-K, 10-Q, 20-F, 40-F) give the tag,
+   unit and period, ten times as many as agree or go the other way.
+2. Its own per-share figures: its basic EPS times its weighted share count (else its count on
+   the period's last day) over its net income is a thousandth or a millionth where its figures
+   are the larger (1,000 or 1,000,000 times where they are the smaller) for a period, and for no
+   period does that EPS times that count, or a count on a day the company's own reports give
+   within 200 days, make the figure within a factor of 2.
+
+Counting reports alone decides wrongly: New Concept Energy's 10-Q/A for Q2 2011 is in dollars
+between 10-Ks in thousands tagged as dollars, so its figures are 1,000 times theirs. Its weighted
+shares are in thousands too (1,947), so its own EPS says the same; its 10-Ks' count of 1,946,935
+shares makes its net income of 66,000 at 0.03 a share, and it stays. Weighted counts can't excuse
+a report: Great Southern's correct 10-Qs of 2020 give them in thousands (14,084), which would
+make the slipped 10-Q's net income of 13,454. The decision runs per report in its own CTEs after
+`versions_raw` (`scale_reports`, then `scale_counts`, `scale_eps` and `wrong_scale` for the few
+candidates). Its EPS and share counts stay; the period's figures come from the company's other
+reports where they give it (a later 10-Q's comparative quarter), else gold has none for it.
+
+Measured on hermes (2026-12-04, read-only, the body inline beside 222's): of the 42 companies gold
+covers among the 93 CIKs with a candidate report, gold serves 11 differently: 137 quarterly figures
+take another report's value, 139 become gaps (84 balance-sheet), 15 appear (a fiscal Q4 or a
+comparative quarter the slipped report hid), 8 annual figures change and 34 become gaps; at 60 other
+companies, nothing. Every report left out is visibly off by the factor (BK Technologies' 10-Q for Q2
+2011: total assets of 33,018 between 34,792,000 and 33,193,000; PMGC's 10-Q for Q3 2023: its 2022
+year end 1,892,183,000 for its 10-K's 1,892,183). Reports that slipped alike in a row vouch for each
+other and stay (Transcontinental Realty's 2013 10-K and Q1 2014 10-Q, both in thousands: its
+2014-03-31 total assets 900,404 as today); so do Southern Missouri Bancorp's, American Realty
+Investors', Rave Restaurant Group's, IES Holdings' FY2013, Neonode's and Big Digital Energy's.
+`quarterly_rows` over 8 large companies took 7.1 s against 222's 6.2-6.7 s. Rules version 224, in
+the owner's one rebuild for 172 to 224. Backout: `db/backout/wrong_scale_224.sql` (222's body).
+Test: `tests/golden/test_wrong_scale.py` (stored companyfacts of Dyadic, Great Southern and New
+Concept Energy).
