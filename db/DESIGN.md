@@ -3167,6 +3167,44 @@ class A at 2,168, prices after a reverse split, option prices) and missed InnSui
 are all wrong. One page of 100 filings reads in 3 ms. Function only (catalog). Test:
 `services/query-api/tests/test_rls.py` (the Store and route under RLS) and `test_insiders.py`.
 
+### 228_parser_11.sql
+
+Parser version 11 fixes finding 142: 10-Ks whose Item 1 (Business) the parser lost, so the company
+had no business profile (`gold.business_profiles` reads Item 1 of the latest 10-K) and no peers by
+business. Of the 239 10-Ks filed 2024-2026 whose `missing_core_item` finding names Item 1 alone,
+version 10 still left 84 without it, in three shapes, each a rule (services/parser README): rule 3,
+the form's first item unlisted in the contents (P&G's "PART I Item 1. Business" contents line is a
+Part heading, so the body's "Item 1." was no repeat and 1A started the body: 37 of the 84); rule
+18c, Item 1 written "ITEM I.", "ITEM l.", "ITEM1." (PulteGroup, Herc: 28); rule 15, a 10-K whose
+body heads Business with its Part I heading alone (Hamilton, BioCardia: 14). 83 of the 84 gain Item
+1; 24 companies gain a business profile. A review added two guards, each a rule's limit: rule 3
+never steps back onto Item 1's own contents entry (a 10-K's first two Item headings, a 10-Q
+contents listing Item 1 alone), and rule 18c reads no line naming another item number after a
+comma (Interparfums' 10-Qs' "Items 1. Legal Proceedings, 3. Defaults ..." cut Item 5 short: 14
+stored, outside the scope). Re-run on all 838 documents of the measurements, the guarded version
+changes the same 142, identically. Known limit, not measured: a 10-K with an Item-numbered index
+and then a title-only contents with its own "PART I" line gets Item 1 at that line, so Item 1
+opens with contents lines (version 10 had none); the last Part I heading instead would land on
+running page headers.
+
+Its re-parse is scoped as 166's and 185's were: `ops.parser_catchup` re-queues below 11 (a) a 10-K
+or 10-K/A without section 1 but with section 1A, 1B, 1C, 2, 3 or 4 (1,060 on hermes), (b) a 10-Q
+or 10-Q/A without I-1 (6,863) and (c) one whose I-1 text starts on no Item line, where rule 15 or a
+title placed it (9,402): 17,325, 7,775 of them in 185's scope already, so 9,550 more (21.85 GB of
+HTML). Every one of the 142 documents that changed in the measurements (the 239, the twelve named
+companies' 72 10-Ks since 2021, 250 random, 300 sampled from the clauses) is in it; 13, 10 and 7 of
+100 sampled from (a), (b) and (c) change, each gaining or moving Item 1 / I-1. The scope's selection
+takes 10.6 s; the catch-up's whole selection 104 s at 11 against 92 s at 10.
+
+185 counted a document no version gave sections as parsed by the version before the current one; at
+11 that is 10, so its 477 8-Ks (rule 16) would never have been due if 185 and 228 deploy together,
+as hermes (at 169) will. 228 counts them as version 9 at most: a version after 11 still re-queues
+them. With 185's 33,835, 43,385 documents (82.8 GB of HTML), 14.5 hours at 3,000 an hour; 228 alone
+3.2. About 1,500 of the 17,325 change (about 700 of the 9,550), gaining about 56M characters (0.12
+GB at 2.2 bytes a character of sections, passages and tables) and rewriting their section rows;
+every one rewrites its tables (0.50 GB) and printed facts (0.09 GB), dead until autovacuum. Test:
+`services/parser/tests/test_catchup_db.py`. No backout: 185's body of the function undoes it.
+
 ### 230_segment_entity.sql
 
 Three faults in `gold.refresh_segment_financials`, found by the segments survey and re-measured on

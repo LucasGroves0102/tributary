@@ -108,8 +108,8 @@ def test_each_document_is_requeued_once_per_version(conn):
 
 def test_version_9_requeues_only_the_documents_it_changes(conn):
     """Migration 166: below 9, a document is due only when version 9 changes it (inline XBRL,
-    a 20-F, a 10-Q missing Part I items); anything below 8 stays due; version 11 scopes nothing
-    (10 scopes itself, 185: the test below)."""
+    a 20-F, a 10-Q missing Part I items); anything below 8 stays due; version 12 scopes nothing
+    (10 and 11 scope themselves, 185 and 228: the tests below)."""
     for acc in ("ix", "plain", "twenty", "missing", "old"):
         doc(conn, acc, "2024-05-01", version="rust-6" if acc == "old" else "rust-8")
     conn.execute("UPDATE bronze.filing_documents SET form = '20-F' WHERE accession_no = 'twenty'")
@@ -124,7 +124,7 @@ def test_version_9_requeues_only_the_documents_it_changes(conn):
         "ix", "twenty", "missing", "old"}
     published(conn)
     parsed(conn, "rust-9")
-    assert catchup.parser(conn, per_run=10, version=11).done == 5
+    assert catchup.parser(conn, per_run=10, version=12).done == 5
 
 
 def test_version_10_requeues_only_the_documents_it_changes(conn):
@@ -137,7 +137,7 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
     an 8-K with a section headed by a cross-reference, its title lower-case (rule 19), or without a
     section for an item EDGAR lists for it (rules 3 and 19). Another form without sections waits,
     a 10-K whose Item 1 is its Business, a 20-F whose titles are whole and an 8-K titled as its
-    items with a section for each but 9.01; version 11 scopes nothing, the 8-K still without
+    items with a section for each but 9.01; version 12 scopes nothing, the 8-K still without
     sections included."""
     for acc in ("plain", "backward"):
         doc(conn, acc, "2024-05-01", version="rust-9")
@@ -193,7 +193,7 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
         "cut-20f", "quote-20f", "xref-8k", "listed-8k"}
     published(conn)
     parsed(conn, "rust-10")  # the 8-K still has no sections
-    assert catchup.parser(conn, per_run=20, version=11).done == 16
+    assert catchup.parser(conn, per_run=20, version=12).done == 16
 
 
 def test_version_10_requeues_items_a_running_part_header_cut(conn):
@@ -313,6 +313,43 @@ def test_version_10_requeues_running_page_headers(conn):
     due = {"aig-q", "dal-k", "cont-q", "page-k"}
     assert (r.done, r.behind) == (len(due), 0)
     assert set(targets(conn)) == due
+
+
+def test_version_11_requeues_only_the_documents_it_changes(conn):
+    """Migration 228: below 11, a document is due when version 11 changes it: a 10-K or 10-K/A
+    without section 1 but with another Part I item (Procter & Gamble's Item 1, rules 3, 18c and
+    15), a 10-Q without I-1, a 10-Q whose I-1 starts on no Item line (rule 15 placed it at a
+    balance sheet's title or the Part I line); and still an 8-K version 10 changes that no version
+    gave sections (185 counted it as version 10 at 11). A 10-K with its Business, a 10-K/A with
+    Part III only, a 10-Q whose I-1 starts at its own "Item 1." or "ITEM I." and an 8-K are not.
+    Once parsed at 11 nothing is due again; at 12 everything is."""
+    sectioned(conn, (
+        ("pg-k", "10-K", "1A", "Risk Factors", TEXT),
+        ("amended-k", "10-K/A", "2", "Properties", TEXT),
+        ("noi1-q", "10-Q", "I-2", "MD&A", TEXT),
+        ("title-q", "10-Q", "I-1", "Financial Statements",
+         "CONDENSED CONSOLIDATED BALANCE SHEETS\n" + TEXT),
+        ("partline-q", "10-Q", "I-1", "Financial Statements",
+         "PART I. FINANCIAL INFORMATION\n" + TEXT),
+        ("business-k", "10-K", "1", "Business", TEXT),
+        ("part-iii-k", "10-K/A", "10", "Directors", TEXT),
+        ("item-q", "10-Q", "I-1", "Financial Statements", "Item 1. Financial Statements\n" + TEXT),
+        ("roman-q", "10-Q", "I-1", "Financial Statements", "ITEM I. FINANCIAL STATEMENTS\n" + TEXT),
+        ("eight-k", "8-K", "2.02", "Results of Operations", TEXT)))
+    conn.execute(
+        "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name, url,"
+        " content_gzip, content_sha256, size_bytes, fetched_at) VALUES ('item-dot', %s, '8-K',"
+        " '2019-07-29', 'd.htm', 'https://e/item-dot', '\\x00', 'x', 1, '2026-01-01')", (CO,))
+    conn.execute("INSERT INTO ops.section_findings (accession_no, check_name, severity, detail)"
+                 " VALUES ('item-dot', 'no_sections', 'error', '{}')")
+    r = catchup.parser(conn, per_run=20, version=11)
+    due = {"pg-k", "amended-k", "noi1-q", "title-q", "partline-q", "item-dot"}
+    assert (r.done, r.behind) == (len(due), 0)
+    assert set(targets(conn)) == due
+    published(conn)
+    parsed(conn, "rust-11")  # the 8-K still has no sections: requested once at 11
+    assert catchup.parser(conn, per_run=20, version=11).done == 0
+    assert catchup.parser(conn, per_run=20, version=12).done == 11
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):

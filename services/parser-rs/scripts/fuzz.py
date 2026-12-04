@@ -188,7 +188,22 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "\nPart I, Item 2. Management's\n", "\nFINANCIAL STATEMENTS\n",
         # rule 17: a Part I heading over the statements after Part IV
         "\nPART IV\nItem 15.\nPART I - FINANCIAL INFORMATION\nREPORT\n"
-        "Item 1. Financial Statements\n"]
+        "Item 1. Financial Statements\n",
+        # rule 18c: Item 1 written otherwise (and lines that are none); rule 3: the form's first
+        # item right before the first repeat; rule 15: a 10-K's item 1 by its Part I heading
+        "\nITEM I. BUSINESS\n", "\nITEM l. BUSINESS (Continued)\n", "\nITEM1. BUSINESS\n",
+        "\nItem\nI. Financial Statements\n", "\nItems 1.Business\n", "\nITEM. 1 BUSINESS\n",
+        "\nITEM - 1. Business\n", "\nItem Il\n", "\nItemized\n", "\nItem I, Part\n",
+        "\n\u0130tem I. Business\n", "\nITEM I\u00a0\u2013 Business\n", "\nItem\u017f I.\n",
+        "\nItem I1\n", "\nITEM I.\nBUSINESS\n", "\nItem l. Reserved\n",
+        "\nPART I Item 1. Business\nItem 1A. Risk\nPART I\nItem 1. Business.\nItem 1A. Risk\n",
+        "\nPART I.\nBusiness\nItem 7. MD&A\nItem 1. Business.\nItem 7. MD&A\n",
+        "\nItem 1. Business\nItem 1A.\nPART I\nBUSINESS\nItem 1A. Risk\n",
+        "\nPART I. BUSINESS\n",
+        # rule 18c's list of items; rule 3 never back onto Item 1's own contents entry
+        "\nItems 1. Legal Proceedings, 3. Defaults and 4. Mine Safety\n",
+        "\nITEM I. BUSINESS OVERVIEW, 1A. RISK\n", "\nITEM I. BUSINESS OVERVIEW,\u00a02025\n",
+        "\nItem 1. Business\nItem 1. Business\nItem 1A. Risk\nItem 1. Business more\n"]
 BYTES = [b"\xff", b"\x80", b"\xe2\x80", b"\xc3\xa9"]
 RARE = [b"\x0c", b"\x01", b"&#12;", b"&#xFFFE;", b"\xef\xbf\xbe"]  # lxml rejects them in tails
 PREFIXES = [b"", b"<?xml version='1.0' encoding='ASCII'?>", b"<html>", b"<!DOCTYPE html>",

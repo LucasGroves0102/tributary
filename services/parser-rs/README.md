@@ -119,12 +119,12 @@ attributes rule 14 reads (`IX_ATTRIBUTES`, first of each name, a valueless one a
 `:`); `read_header` reads contexts and units on the tree before `drop_hidden`; the walk records each
 fact's byte range (`Frame::Fact`) and `printed_facts` lands them as cells are landed;
 `parse_document` assigns each fact its section. `contents_items` (rule 15) runs after `body_from` on
-10-Qs, over `contents_end`'s contents. The service writes `silver.printed_facts` with the sections;
-`parser-rs` prints `facts` beside `sections`, and `bench.py` / `fuzz.py` compare both (fuzz tokens now
-include headers, contexts, units, facts and rule 15's contents). Written without a local build
-(formatted with rustfmt 1.99.1 only): `tests/sections.rs` copies the Python tests; CI's cargo test,
-clippy, fmt, `test_rust_service.py` (both services' printed facts rows on the NVIDIA fixtures) and
-fuzz check it.
+10-Qs (10-Ks too since version 11), over `contents_end`'s contents. The service writes
+`silver.printed_facts` with the sections; `parser-rs` prints `facts` beside `sections`, and
+`bench.py` / `fuzz.py` compare both (fuzz tokens now include headers, contexts, units, facts and
+rule 15's contents). Written without a local build (formatted with rustfmt 1.99.1 only):
+`tests/sections.rs` copies the Python tests; CI's cargo test, clippy, fmt, `test_rust_service.py`
+(both services' printed facts rows on the NVIDIA fixtures) and fuzz check it.
 
 Rules 16 and 4 (2026-12-03, `rust-10` / `python-10`, migration 185): `items_8k` (`match_item_8k`,
 `item_word`, `item_8k` over `ITEMS_8K`) reads an 8-K's item headings without "Item " when
@@ -194,6 +194,21 @@ characters; `contents_items` (rule 15) starts the gap after the contents' last I
 a missing item 1 at the first Part I heading after it that is not a cross-reference, and matches an
 item without entries by its title. Tests on Lifetime Brands', Caesars', Cyanotech's and AVITA
 Medical's 10-K/As, Arrow Financial's 10-Q and Aditxt's 10-K; `fuzz.py` has their tokens.
+
+Rules 3, 18c and 15 (2026-12-04, `rust-11` / `python-11`, migration 228; finding 142, Item 1 lost):
+`contents_end` records each heading's key (`keys`) and, when the heading right before the first
+repeat is the form's first item, of another key than the start's, and its key's only one before it
+(`first_item_before`), starts the body there; `unread_headings` adds Item 1 written "ITEM I.", "ITEM
+l.", "ITEM1.", "ITEM. 1" (`match_item_one`: `strip_folded`, an optional folded "s", `is_space` or
+`separator`, one of "1Iil" not followed by an ASCII letter or digit), kept when `titled`, not a list
+of items (`lists_another_item`: a comma, then another item number) and only when rule 2's headings
+(`read`) or rule 18a/b's hold an Item heading; `find_sections` runs `contents_items` on 10-Ks too,
+which places a missing Item 1 at the body's Part I heading only (no entries, no title fallback).
+Written without a local build (not formatted with rustfmt either: CI's fmt, clippy, cargo test and
+fuzz check it): tests on Procter & Gamble's, PulteGroup's, Herc's and BioCardia's recorded 10-Ks and
+Waterstone's and Interparfums' 10-Qs (`fixtures/contents/`); `fuzz.py` has their tokens.
+`lists_another_item` agrees with sections.py's `_ITEM_LISTED` on 400,000 random strings (a Python
+port of the Rust, 2026-12-04).
 
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from

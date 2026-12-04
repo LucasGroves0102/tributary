@@ -12,7 +12,7 @@ a new filing:
    day's requests wait for parser-backfill. A document is re-queued once per version: a crawl
    target published since the catch-up first saw the version counts as requested. Paused, it
    measures again only PAUSED_MEASURE_HOURS after its last measurement and keeps that count between
-   (the selection is the catch-up's dearest query: 48-91 s at version 10's scope).
+   (the selection is the catch-up's dearest query: 48-91 s at version 10's scope, 104 s at 11's).
 2. check_sections: ops.check_sections (migration 072, the parser-output checks) on every stored
    document no check of ops.check_sections_version() has seen, oldest filing first, SECTIONS_BATCH
    documents a transaction, for up to SECTIONS_SECONDS of the budget. section-index itself checks
@@ -77,7 +77,8 @@ GATE_SECONDS = 300        # filings gated per run, in seconds, out of SECONDS (1
 GATE_BATCH = 200          # ... a transaction
 JOB_SECONDS = 3000  # ... within 50 minutes of the job's start: the next hourly run is never skipped
 PAUSED_MEASURE_HOURS = 23  # a paused parser kind re-measures about daily: its selection read
-#   7-9 s an hourly run on hermes at version 9, 48-91 s at version 10's scope (185's header)
+#   7-9 s an hourly run on hermes at version 9, 48-91 s at version 10's scope (185's header),
+#   104 s at 11's (228's)
 PAUSED_NOTE = "paused: last count kept"
 
 
