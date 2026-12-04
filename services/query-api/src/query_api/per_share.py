@@ -177,11 +177,18 @@ def _factor(applied: Iterable[dict]) -> Decimal:
     return f
 
 
+def _plain(value: Decimal) -> Decimal:
+    """`value` without trailing zeros, written in plain digits: normalize() alone writes a
+    multiple of 10 as an exponent (-50 as "-5E+1"), which verify.py and clients don't read."""
+    value = value.normalize()
+    return value.quantize(Decimal(1)) if value.as_tuple().exponent > 0 else value  # type: ignore[operator]
+
+
 def _scaled(metric: str, value: Decimal, factor: Decimal) -> Decimal:
     if factor == 1:
         return value
     if metric in EPS:
-        return (value / factor).quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN).normalize()
+        return _plain((value / factor).quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN))
     return (value * factor).quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
 
 
@@ -367,7 +374,7 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
     if not _q4_checks(eps4, shares4, year_eps, year_shares, eps3, firsts):
         return []
     shares4 = shares4.quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
-    eps4 = eps4.quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN).normalize()
+    eps4 = _plain(eps4.quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN))
     at = {**ni4.row, "fiscal_quarter": 4}
     share_inputs = [_input(year_shares, "year"), *(_input(f, f"Q{i}") for i, f in
                                                   enumerate(firsts, start=1))]
@@ -453,7 +460,7 @@ def _ttm(series: dict[str, list[dict]], basis: Basis) -> list[dict]:
                     continue
                 values = [Decimal(r["value"]) for r in four]
                 if how == "ttm_eps":
-                    value = sum(values, Decimal(0)).normalize()
+                    value = _plain(sum(values, Decimal(0)))
                 else:
                     days = [_days(_day(r["period_start"]), _day(r["period_end"])) for r in four]
                     total = sum(v * d for v, d in zip(values, days, strict=True))  # type: ignore

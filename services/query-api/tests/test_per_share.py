@@ -4,6 +4,7 @@ production's Store.per_share_inputs answers (hermes, 2026-11-15) for NVIDIA (4-f
 10-for-1 in 2024), JPMorgan (preferred dividends) and Deckers (6-for-1 in 2024)."""
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -372,3 +373,31 @@ def test_two_splits_in_one_window_put_sunshine_on_one_share_basis():
     assert got == [(Decimal("-50"), "-0.25"), (Decimal("-23"), "-1.15"), (Decimal("-5.2"), "-5.2")]
     assert [s["label"] for s in at(rows, "eps_basic", "2026-03-31")["splits"]] == [
         "1-for-10", "1-for-20"]
+
+
+PLAIN = re.compile(r"-?\d+(?:\.\d+)?")  # tributary_agent/verify.py `_number`: a value it reads
+
+
+def _strings(out: dict) -> list[tuple[str, str]]:
+    """Every value string compute() serves: each row's value and as-filed figure and its
+    derivation's inputs."""
+    got = []
+    for r in out["rows"]:
+        where = f'{r["metric"]} {r["period_end"]}'
+        got += [(where, r[k]) for k in ("value", "as_filed") if r.get(k) is not None]
+        got += [(where, i["value"]) for i in (r.get("derivation") or {}).get("inputs", [])
+                if i.get("value") is not None]
+    return got
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in FIXTURES.glob("*.json")))
+def test_every_value_is_a_plain_decimal(name):
+    """A computed figure that is a multiple of 10 was served in exponent form: Sunshine
+    Biopharma's split-adjusted Q1 2026 basic EPS as "-5E+1" (Decimal.normalize()), a TTM of
+    exactly 10 as "1E+1". The agent's verify.py reads a value only as plain digits, so a correct
+    citation of such a quarter went unverified; the API, MCP tools and add-ins served the
+    exponent."""
+    for view in ("quarter", "ttm", "annual"):
+        for basis in ("adjusted", "as_filed"):
+            for where, v in _strings(compute(inputs(name), view, basis)):  # type: ignore[arg-type]
+                assert isinstance(v, str) and PLAIN.fullmatch(v), (view, basis, where, v)
