@@ -11,6 +11,10 @@ dependencies = [
     "prometheus-client>=0.20",
     "tributary-telemetry",
     "fastapi>=0.115",  # tributary_telemetry.http imports it (RequestMiddleware); no FastAPI app here
+    # fastapi 0.165 calls opentelemetry._logs.get_logger(name, version, provider) and 1.46.0
+    # made its arguments keyword-only: every request raised TypeError (2026-12-04). Lift it
+    # once a fastapi release passes them by keyword.
+    "opentelemetry-api<1.46",
     # verify_figures imports tributary_agent.verify (the standard library only). The image installs
     # services/agent with --no-deps so the Anthropic SDK isn't pulled in; locally and in CI (the
     # python job's pip install) the agent package is installed beside this one.
