@@ -1273,9 +1273,11 @@ class Store:
                      start: date | None, end: date | None, limit: int, offset: int,
                      sections_for: list[str] | None) -> list[dict]:
         """The public SEC filing index (silver.filings) of these companies, newest first, one
-        row per accession. `sections` counts parsed sections only for companies in
-        `sections_for` (layer 1 said the caller may read their filings); RLS on
-        silver.filing_sections filters that count again. NULL for every other company.
+        row per accession: the company the filing is about where the feed names it (a 13G's
+        Subject, a Form 4's Issuer, 219), not the holder that filed it. `sections` counts parsed
+        sections only for companies in `sections_for` (layer 1 said the caller may read their
+        filings); RLS on silver.filing_sections filters that count again. NULL for every other
+        company.
 
         company_ids None: every company the caller can read, without an id list (the catalog
         is public): filtered on their CIKs and a window on filed_on, the two base columns that
@@ -1300,7 +1302,8 @@ class Store:
                       AND (cardinality(%(forms)s::text[]) = 0 OR f.form = ANY(%(forms)s))
                       AND (%(start)s::date IS NULL OR f.filing_date >= %(start)s)
                       AND (%(end)s::date IS NULL OR f.filing_date <= %(end)s)
-                    ORDER BY f.accession_no, f.report_date IS NULL, f.cik
+                    ORDER BY f.accession_no, f.role IN ('Issuer', 'Subject') IS NOT TRUE,
+                             f.report_date IS NULL, f.cik
                 ),
                 page AS (
                     SELECT * FROM f

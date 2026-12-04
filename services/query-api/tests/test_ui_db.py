@@ -836,6 +836,33 @@ def test_a_filing_index_period_on_the_filing_date_reads_as_unknown(conn):
         "10-K": None, "10-Q": date(2008, 4, 27), "8-K": date(2008, 5, 8)}
 
 
+def test_a_filing_index_row_is_the_company_the_filing_is_about(conn):
+    """219: EDGAR lists a 13G or a Form 4 under the holder and the company it is about (BlackRock's
+    13G on Navient). With both in scope the row is the feed's Subject or Issuer; co-registrants
+    (each a Filer) and daily-index rows (role Unknown) keep the lowest CIK."""
+    filings = [  # accession, form, (cik, role) for each company it names
+        ("9100000001-26-000101", "SCHEDULE 13G", ((C, "Filed by"), (W, "Subject"))),
+        ("9100000001-26-000102", "4", ((C, "Reporting"), (W, "Issuer"))),
+        ("9100000001-26-000103", "10-K", ((C, "Filer"), (W, "Filer"))),
+        ("9100000001-26-000104", "SCHEDULE 13G", ((C, "Unknown"), (W, "Unknown"))),
+    ]
+    offset = 0
+    for accession, form, rows in filings:
+        for cik, role in rows:
+            source = "daily-index" if role == "Unknown" else "feed"
+            offset += 1
+            conn.execute("INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at,"
+                         " payload, kafka_partition, kafka_offset) VALUES (%s, %s, %s,"
+                         " '2026-11-04T15:00:00Z', %s, 0, %s)",
+                         (accession, cik, form,
+                          f'{{"role": "{role}", "source": "{source}"}}', offset))
+    rows = Store(OneConnection(conn)).filing_index(
+        "t-nobody", [C, W], [], date(2026, 11, 1), date(2026, 11, 30), 10, 0, None)
+    assert {r["accession_no"]: r["company_id"] for r in rows} == {
+        "9100000001-26-000101": W, "9100000001-26-000102": W,
+        "9100000001-26-000103": C, "9100000001-26-000104": C}
+
+
 def test_edgar_listing_hours(conn):
     """186: weekdays 06:00 to before 17:30 New York time, when EDGAR lists a filing as it accepts
     it, in winter (EST) and summer (EDT)."""

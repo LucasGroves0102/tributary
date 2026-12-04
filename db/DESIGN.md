@@ -2715,3 +2715,19 @@ other 30 wait on the owner. The other 619 companies the branch looks at print ne
 BDCs and holding companies, pre-revenue biotechs); 5 print a line gold reads, for a comparative year
 only. The function reads in 68-88 s (213's 76 s the same hour). Backout `coverage_218.sql`; test
 `services/facts-fetcher/tests/test_coverage_db.py::test_revenue_under_a_name_gold_does_not_read`.
+
+### 219_filing_role.sql
+
+EDGAR lists a Schedule 13G, a Form 4 or a 425 under each company it names: the filer ("Filed by",
+"Reporting") and the company the filing is about ("Subject", "Issuer"). The filing index
+(`query_api/store.py` `filing_index`) keeps one row per accession and broke the tie on the lowest
+CIK, so with both companies in scope (the catalog-wide index, or a list naming both) BlackRock's 13G
+on Navient Holdings was listed as BlackRock's, Blackstone's Form 4 on Medline as Blackstone's,
+GameStop's 425 on eBay as GameStop's. The live feed gives each row's role (`bronze.filings` payload
+`role`); `silver.filings` had no column for it. 219 appends `role` to the view (170's body
+otherwise) and the index prefers the Issuer or Subject row, then the old order. Measured on hermes
+(2026-12-03, read-only): of November 2026's accessions with two or more company rows, 569 change
+company (SCHEDULE 13G 258, 13G/A 175, 425 61, Form 4 32, 13D/A 28, F-6EF 6, 13D 3, DFAN14A 3, Form
+3 2, F-6 POS 1), each from the filer to the company the filing is about; 10-Ks, 10-Qs and 8-Ks
+(each co-registrant a Filer) none. Daily-index rows (role `Unknown`) and rows only the submissions
+data has (NULL) keep the old pick: neither source names the subject.
