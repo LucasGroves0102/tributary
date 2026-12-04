@@ -504,7 +504,11 @@ else by SIC and size (`basis: "sic"`). The ranking is specified in `query_api/pe
 - **Relations** (business-2, Morgan 11-14; `gold.business_relations`, 160, RLS like the mentions): a
   company either text names outside competition (a customer, supplier, partner, distributor or
   owner) is no peer unless one names the other as a competitor or they share a 4-digit SIC; one
-  that holds a majority of the other never is, by business, size or SIC.
+  that holds a majority of the other never is, by business, size or SIC, and neither is one whose
+  business section is nearly the company's own (similarity at least 0.98, `SAME_TEXT`: a parent
+  and its operating partnership, Restaurant Brands International and its LP at 0.995, Empire State
+  Realty Trust and its OP at 0.993; every other related pair on hermes outside commodity pools and
+  blank checks is under 0.94).
 - **Size floor** (Riley 27): where both sizes count, a candidate needs revenue of at least 2% of the
   target's (no current revenue counts as $10M), else it is no peer. On 38 targets from hermes'
   profiles (2026-11-17): 13 top tens change, all over $40B; NVIDIA loses GSI Technology ($25M) and
