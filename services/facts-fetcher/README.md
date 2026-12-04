@@ -223,6 +223,9 @@ facts. A run:
    JPMorgan's, Bank of America's and Wells Fargo's CET1 ratio, filed only per approach and entity;
    084: Costco's net sales, filed only by product), not read yet, or projected
    before the company's newest pick (`added_at`): a new pick reads the history on the next daily run.
+   A company's own row on a standard tag (217: ONE Gas's regulated revenue, Volaris' transport
+   services) is read from its companyfacts too (`silver.refresh_financial_facts`); the extras add
+   what companyfacts lacks (one fact once in silver).
 4. `--accessions A,B`: these filings whatever they are, fetching the instance when no document is
    stored (history before the document crawl: NVIDIA's FY2018 and FY2020 10-Ks).
 

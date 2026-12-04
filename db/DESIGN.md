@@ -2656,11 +2656,19 @@ InvestmentBankingRevenue 0 / 1,055 / 2 (2012-2026 documents), RegulatedOperating
 services 0 / 5 / 0, RevenueAndOperatingIncome 20 / 22 / 41, sales of goods 25 / 86 / 10, services
 8 / 101 / 0, telecommunication services 0 / 12 / 0. So each is mapped for its company only, through
 `silver.metric_tags.company_id` as 084's net sales rows are, after every other revenue tag (ONE
-Gas's total before its gas line). The projection stores a company-scoped tag's facts for every
-company and gold reads them for its company only: about 38,000 silver rows (17 MB; the stored
-documents print 16,451 facts under the ten tags). Rules version 217: the catch-up re-projects the
-stored companyfacts, in the one rebuild the owner starts for 172 to 217. Before it,
-facts-fetcher-filings' extras read the four US filers' 107 stored 10-K and 10-Qs (they have their
-own tags now) and rebuild those four companies' gold in its next daily run. Test:
+Gas's total before its gas line).
+
+A tag mapped for one company was read only from the company's stored filings' own XBRL
+(facts-fetcher-filings' extras, 073), never from companyfacts: `silver.refresh_financial_facts`
+took `company_id IS NULL` rows alone (063), and the five 20-F filers have no stored XBRL filings.
+217 reads each from its own company's companyfacts too, unless the tag is mapped for every company
+(Walmart's net sales are its revenue tag's facts, 084: silver keeps a fact once). No other
+company-scoped row on hermes is in companyfacts (NVIDIA's own-taxonomy capex tag, the member
+picks), so only these nine companies' silver changes: 735 facts (about 330 KB). Rules version 217:
+the catch-up re-projects the stored companyfacts, in the one rebuild the owner starts for 172 to
+217. Before it, a company takes 217 when its own refresh runs: a new companyfacts payload, or
+facts-fetcher-filings' extras, which read the four US filers' 107 stored 10-K and 10-Qs (they have
+their own tags now) and rebuild those four companies' gold in its next daily run. Backout
+`industry_revenue_217.sql` (063's function, the rows and their facts deleted). Test:
 `tests/golden/test_industry_revenue.py` (nine companies' stored companyfacts; `trim_facts.py` now
 keeps mapped ifrs-full tags too).

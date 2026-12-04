@@ -9,7 +9,7 @@ starting from the latest definition listed here (and regenerate the backout guar
 
 | Function | Latest definition |
 |---|---|
-| `silver.refresh_financial_facts(text[])` (companyfacts payloads into typed facts: the taxonomy recorded, any currency; each payload's facts read once) | `063_rebuild_speed.sql` (before: `056_ifrs_currencies.sql`, `011_bulk_financials.sql`, first in `003_financials.sql`); metric tags in `003_financials.sql` and `012_more_metrics.sql`, more in `024`, `038`, `048`, `049`, `077`, `080`, company tags in `055`, IFRS tags in `056` |
+| `silver.refresh_financial_facts(text[])` (companyfacts payloads into typed facts: the taxonomy recorded, any currency; each payload's facts read once; a tag mapped for one company read from that company's payload, 217) | `217_industry_revenue.sql` (before: `063_rebuild_speed.sql`, `056_ifrs_currencies.sql`, `011_bulk_financials.sql`, first in `003_financials.sql`); metric tags in `003_financials.sql` and `012_more_metrics.sql`, more in `024`, `038`, `048`, `049`, `077`, `080`, company tags in `055`, IFRS tags in `056` |
 | `silver.refresh_filing_facts(text[])` (a filing's own XBRL into silver: a filing companyfacts lacks, a company's own tags, member sums, member picks; any currency) | `073_member_picks_cet1.sql` (before: `056_ifrs_currencies.sql`, `055_filing_xbrl_facts.sql`) |
 | `silver.filing_facts_caught_up()`, `silver.supersede_filing_facts(text[])` (hand a filing back to companyfacts once it has it) | `055_filing_xbrl_facts.sql` |
 | `silver.unit_fits(metric unit, fact unit)` (an amount in any ISO currency, or per share in one) | `056_ifrs_currencies.sql` |
