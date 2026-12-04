@@ -3335,3 +3335,30 @@ Embotelladora Andina). The SEC's own dotted tickers (4, all retired: ALDF.U, NON
 ARES.PRB) still resolve as themselves first, and no dashed ticker has a dotted twin, so no name
 reaches a second company. Test: `services/query-api/tests/test_sheets_db.py`. No backout file
 (nothing stored).
+
+### 234_gate_half_unit.sql
+
+Finding 149 (the final re-survey, 2026-12-04). 167's gate agreed an occurrence when the silver value
+rounded to the printed precision gave the printed number (`silver.printed_round`, a half away from
+zero) and called the fact disagreeing when any occurrence didn't. The silver value is itself a
+rounding, so a filer that prints a figure twice, at its tagged precision and once coarser, read as
+two numbers: Adobe's 10-Q 0000796343-26-000156 tags diluted shares of 395,500,000 at decimals -5 and
+prints "395.5" in the per-share note and "395" on the income statement; 395.5 rounds to 396. Both
+printings are consistent (395.45-395.55 million against 394.5-395.5): the filer rounded about 395.47
+million down. The fact was served as "the filing prints another number", kept out of "stated by
+the filing" and counted as a `printed_mismatch` warning on the status page.
+
+`silver.printed_agrees(value, printed, decimals)`: within half a unit of the printed precision, both
+ends included (INF or none: equal). Every occurrence that agreed by rounding still agrees, so the
+rule turns only disagreements into agreements; `silver.gate_facts` is 167's body with that line and
+the gate version is 234. The re-gate is scoped: `ops.gate_backlog(234)` counts a gate of 167
+without a disagreement as current, so the catch-up re-gates only the 104 filings holding one (and
+gates new filings as before); a later version scopes nothing. On hermes: 116 disagreeing facts in
+104 filings at 61 companies; under this rule 103 at 54 companies agree (each a half-way value with
+an exact printing elsewhere in its filing) and 13 at 7 still disagree (EPS of 0.000178 against
+0.0001779, and five older ones). The backlog reads in 1.4 s (1.1 s at 167); the 104 gate in about a
+second; the re-gated filings make their companies' checks due, which drops the 70 findings at 54
+companies resting on half-way rows. Tests: `services/parser/tests/test_gate_db.py`,
+`test_gate_fixtures_db.py` (Adobe's 10-Q whole, its 115 silver facts from hermes). No backout
+file (no db/backout file touches the gate).
+

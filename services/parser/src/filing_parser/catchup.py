@@ -28,9 +28,10 @@ a new filing:
    transaction, for up to RELEASES_SECONDS of the budget. section-index reads what it indexes;
    this covers the rest once per READER. Each read makes its company's gold due
    (ops.company_backlog), so the facts-fetcher catch-up rebuilds it within the hour.
-5. gate: silver.gate_facts (migration 167) on every filing with printed facts (parser v9, rule
-   14) and no current gate (ops.gate_backlog: none yet, another silver.gate_version(), printed facts
-   rewritten, or the filer's gold rebuilt since), newest filing first, GATE_BATCH a transaction, for
+5. gate: silver.gate_facts (migrations 167, 234) on every filing with printed facts (parser v9,
+   rule 14) and no current gate (ops.gate_backlog: none yet, another silver.gate_version(), printed
+   facts rewritten, or the filer's gold rebuilt since; at 234 only 167's gates holding a
+   disagreement), newest filing first, GATE_BATCH a transaction, for
    up to GATE_SECONDS of the budget. A gate makes the company's financial check due
    (ops.company_backlog), so a printed mismatch becomes a finding within the hour.
 6. passages: index.refresh_passages for the rest of `seconds` (filings whose passages an older

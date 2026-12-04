@@ -98,7 +98,7 @@ def test_every_fact_of_the_filing_gets_a_status_and_its_line(conn):
     assert conn.execute("SELECT silver.gate_facts(%s)", ([ACC],)).fetchone() == (len(FACTS),)
     gate = conn.execute("SELECT facts, agrees, disagrees, not_located, not_applicable, parser,"
                         " gate_version, cik FROM silver.fact_gates").fetchall()
-    assert gate == [(7, 4, 1, 1, 1, "python", 167, CIK)]
+    assert gate == [(7, 4, 1, 1, 1, "python", 234, CIK)]
     found = lines(conn)
     revenue = found[("Revenues", *Q)]
     assert (revenue["st"], revenue["k"], revenue["c"], revenue["u"]) == ("a", "I-1", CIK, "USD")
@@ -139,12 +139,12 @@ def test_a_filing_without_printed_facts_has_no_gate_and_a_regate_replaces_it(con
 
 def test_the_backlog_and_the_catchup_kind(conn):
     def backlog():
-        return [r[0] for r in conn.execute("SELECT accession_no FROM ops.gate_backlog(167)")]
+        return [r[0] for r in conn.execute("SELECT accession_no FROM ops.gate_backlog(234)")]
     assert backlog() == []
     printed(conn)
     assert backlog() == [ACC]
     r = catchup.gates(conn, 60)
-    assert (r.kind, r.version, r.done, r.behind) == ("gate", "167", 1, 0)
+    assert (r.kind, r.version, r.done, r.behind) == ("gate", "234", 1, 0)
     assert backlog() == []
     # printed facts rewritten, the filer's gold rebuilt, another rule version: due again
     conn.execute("UPDATE silver.printed_facts SET written_at = clock_timestamp()")
@@ -158,10 +158,42 @@ def test_the_backlog_and_the_catchup_kind(conn):
     assert backlog() == [ACC]
     conn.execute("SELECT silver.gate_facts(%s)", ([ACC],))
     assert backlog() == []
-    assert [r[0] for r in conn.execute("SELECT accession_no FROM ops.gate_backlog(168)")] == [ACC]
+    assert [r[0] for r in conn.execute("SELECT accession_no FROM ops.gate_backlog(235)")] == [ACC]
     # the company's financial check is due once a filing of it is gated since its check
     assert CIK in [r[0] for r in conn.execute(
         "SELECT company_id FROM ops.company_backlog('check_financials')")]
+
+
+def test_234_rejudges_only_the_gates_of_167_that_hold_a_disagreement(conn):
+    """234 turns only disagreements into agreements (half a unit, both ends): a gate of 167
+    without one is current at 234, one with a disagreement is due."""
+    printed(conn)
+    conn.execute("SELECT silver.gate_facts(%s)", ([ACC],))
+    conn.execute("UPDATE silver.fact_gates SET gate_version = 167")
+    due = "SELECT accession_no FROM ops.gate_backlog(234)"
+    assert [r[0] for r in conn.execute(due)] == [ACC]  # NVIDIA's net income disagrees by 1M
+    conn.execute("UPDATE silver.fact_gates SET disagrees = 0")
+    assert [r[0] for r in conn.execute(due)] == []
+    assert [r[0] for r in conn.execute("SELECT accession_no FROM ops.gate_backlog(235)")] == [ACC]
+
+
+def test_a_value_half_a_unit_from_its_printing_agrees_and_one_further_does_not():
+    """234's rule on its own (no tables): Adobe's 395,500,000 at "395" (decimals -6) agrees, as
+    does "396"; 395,600,000 doesn't; INF and no decimals compare exactly."""
+    with psycopg.connect(DSN) as c:
+        def agrees(value, printed, decimals):
+            return c.execute("SELECT silver.printed_agrees(%s, %s, %s)",
+                             (Decimal(value), Decimal(printed) if printed else None,
+                              decimals)).fetchone()[0]
+        assert agrees("395500000", "395000000", "-6") and agrees("395500000", "396000000", "-6")
+        assert agrees("-395500000", "-395000000", "-6")
+        assert not agrees("395600000", "395000000", "-6")
+        assert agrees("59689000000", "59689000000", "-6")
+        assert not agrees("59689000000", "59688000000", "-6")
+        assert agrees("2.46", "2.46", "2") and agrees("2.455", "2.46", "2")
+        assert not agrees("2.454", "2.46", "2")
+        assert agrees("7", "7", "INF") and not agrees("7.1", "7", "INF")
+        assert agrees("7", "7", None) and not agrees("7", None, "-6")
 
 
 def test_a_disagreement_is_a_printed_mismatch_finding_without_values(conn):

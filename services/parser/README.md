@@ -528,8 +528,8 @@ diffs (`diff.ALGORITHM`) needs nothing run by hand (migration 071, `filing_parse
 5. gates every filing with printed facts (rule 14) and no current gate (migration 167:
    `ops.gate_backlog`, `silver.gate_facts`), newest filing first, 200 a transaction, for up to 5
    minutes (kind `gate`): each silver fact of the filing against the number the filing prints at
-   its line; a gate makes the company's financial check due (a disagreement is a
-   `printed_mismatch` finding);
+   its line (agreeing within half a unit of the printed precision, 234); a gate makes the company's
+   financial check due (a disagreement is a `printed_mismatch` finding);
 6. rebuilds older passages for the rest of `CATCHUP_SECONDS` (never past 50 minutes into the job, so
    the next hour's run is never skipped), oldest filing first, under the same lock as
    `section-passages` (one waits for the other; both take the same filings, so they can overlap in
