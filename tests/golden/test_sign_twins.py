@@ -129,3 +129,12 @@ def test_stock_compensation_from_a_filing_that_slipped_its_signs_is_not_read(gol
         Decimal(36_000_000), "0000950123-10-100162")
     assert quarter(gold, GEN_DIGITAL, "stock_based_compensation", "2009-04-04", "2009-07-03") == (
         Decimal(49_000_000), "0000950123-10-072515")
+
+
+def test_a_negative_quarter_no_filing_gives_positive_is_named(gold):
+    """226: Southwest's Q1 2008 buybacks, -54M in its 10-Q/A of 2009 between quarters of none, had
+    no finding: sign_flip named only a quarter between two of the other sign."""
+    assert gold.execute(
+        "SELECT severity, detail->>'rule' FROM ops.quality_findings WHERE company_id = %s"
+        " AND check_name = 'sign_flip' AND metric = 'share_buybacks'"
+        " AND period_end = '2008-03-31'", (SOUTHWEST,)).fetchone() == ("warning", "negative")

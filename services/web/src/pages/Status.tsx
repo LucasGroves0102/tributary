@@ -279,7 +279,7 @@ const MEANING: Record<string, string> = {
   "printed_mismatch:warning": "A figure's XBRL value differs from the number its own filing prints at that line (the filing's inline XBRL, read to the printed precision): the data and the page disagree, so the line is shown, not trusted",
   "outlier:warning": "A quarter 10× or more the quarters around it, or a thousandth of them: a one-off, or a scale slip in the filing",
   "outlier:info": "A 10× swing, or a thousandth, on a line that swings by nature (cash flow subtotals, the change in cash, buybacks, dividends, income tax)",
-  "sign_flip:warning": "A cost or outflow with the opposite sign to the quarters around it, usually a sign slip in the filing",
+  "sign_flip:warning": "A cost or outflow below zero, or with the opposite sign to the quarters around it: usually a sign slip in the filing",
   "sign_flip:info": "Negative stock-based compensation that the filing's own year to date confirms: a benefit, not a slip",
   "annual_sum:warning": "Four quarters more than 1% off the year's reported figure, with no restatement to explain it",
   "annual_sum:info": "Four quarters off a year that a later filing restated (the year or one of its quarters): the restatement explains it",

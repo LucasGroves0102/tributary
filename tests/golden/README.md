@@ -195,7 +195,8 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    [`test_sign_twins.py`](test_sign_twins.py) for 225 (`fixtures/sign_twins/`: Carver Bancorp's
    and Timberland Bancorp's 10-Ks whose quarters' noninterest expense slipped negative, the 10-Qs'
    read; Southwest's Q4s from a year and quarters of opposite signs, none; Kartoon Studios' and
-   Gen Digital's stock-based compensation from filings that slipped its sign, not read). Until
+   Gen Digital's stock-based compensation from filings that slipped its sign, not read; and 226's
+   finding on Southwest's Q1 2008 buybacks, negative as filed). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

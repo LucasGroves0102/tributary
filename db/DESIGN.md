@@ -3118,6 +3118,29 @@ Rules version 225, in the owner's one rebuild for 172 to 225. Backout
 `tests/golden/test_sign_twins.py` (stored companyfacts of Carver, Timberland, Southwest, Gen
 Digital and Kartoon Studios) and `test_gold_selection.py` (each rule on made-up rows).
 
+### 226_negative_lines.sql
+
+A line that can't be negative, served negative, went unnamed unless it sat between two quarters of
+the other sign (the sixth re-survey, hermes, 2026-12-04). 050's `sign_flip` names a quarter whose
+sign differs from both its neighbours'. A company whose filings give a line negative quarter
+after quarter (Southwest's 10-Qs of 2008-2010: capex, dividends and buybacks), or one negative
+quarter beside quarters of zero (its Q1 2008 buybacks, -54M), had no finding for any of them, and
+noninterest expense wasn't checked at all. Production gold serves 837 negative quarters of cost of
+revenue, R&D, SG&A, interest expense, capex, D&A, dividends, buybacks and noninterest expense at
+363 companies; 542 of them, at 211 companies (12 since 2024), had no finding.
+
+`sign_flip` now names every quarter of those lines below zero, rule `negative`, a warning (a
+quarter between two of the other sign keeps 050's finding without a rule); noninterest expense is
+checked too. Stock-based compensation keeps 050's rules (a negative quarter can be a benefit as
+filed), and D&A under `DepreciationAmortizationAndAccretionNet` (261 negative quarters at 53
+companies: banks whose accretion exceeds their depreciation) is named only between two of the other
+sign. 225 reads such a line positive where another filing gives the same figure so; what this check
+names is as filed. The web words the rule ("below zero as filed": `company/notes.ts`, the
+screener's and the status page's labels). Check version 226, in the owner's one re-check (no
+backout: 203's body and version undo it; the guards expect this body). Tests:
+`test_gold_selection.py` (a run of negative capex quarters, accretion-net D&A unnamed) and
+`tests/golden/test_sign_twins.py` (Southwest's Q1 2008 buybacks).
+
 ### 227_insider_prices.sql
 
 An insider line whose price is the trade's total, found on hermes on 2026-12-04 (the sixth

@@ -1693,6 +1693,27 @@ def test_a_cost_that_flips_sign_is_still_a_warning(conn):
     assert sign_flips(conn) == [(date(2026, 6, 30), "warning", None)]
 
 
+def test_every_negative_quarter_of_a_cost_is_a_warning(conn):
+    # 226: not only a quarter between two of the other sign (Southwest's 10-Qs of 2008-2010 give
+    # capex negative quarter after quarter: none was named)
+    put(conn, [("PaymentsToAcquireProductiveAssets", *Q1, -100, "q1", "2026-05-01"),
+               ("PaymentsToAcquireProductiveAssets", *Q2, -90, "q2", "2026-08-01"),
+               ("PaymentsToAcquireProductiveAssets", *Q3, -110, "q3", "2026-11-02")])
+    assert sorted(sign_flips(conn)) == [(date(2026, 3, 31), "warning", "negative"),
+                                        (date(2026, 6, 30), "warning", "negative"),
+                                        (date(2026, 9, 30), "warning", "negative")]
+
+
+def test_d_and_a_net_of_accretion_may_be_negative(conn):
+    # 226: a bank's accretion of discounts can exceed its depreciation
+    put(conn, [("DepreciationAmortizationAndAccretionNet", *Q1, -100, "q1", "2026-05-01"),
+               ("DepreciationAmortizationAndAccretionNet", *Q2, -90, "q2", "2026-08-01"),
+               ("DepreciationAmortizationAndAccretionNet", *Q3, -110, "q3", "2026-11-02")])
+    assert gold(conn, "depreciation_amortization", "2026-06-30") == (
+        -90, "DepreciationAmortizationAndAccretionNet")
+    assert sign_flips(conn) == []
+
+
 # --- 072: checks that say what they mean --------------------------------------------------------
 
 

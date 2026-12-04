@@ -19,6 +19,7 @@ it.each([
   ["impossible_value", { rule: "debt > total_liabilities" }, "Debt exceeds total liabilities", "debt is larger than total liabilities"],
   ["impossible_value", { rule: "sign" }, "Revenue: the sign contradicts net income", "matches net income in size but not in sign"],
   ["sign_flip", {}, "Revenue: sign flips for one quarter", "opposite sign"],
+  ["sign_flip", { rule: "negative" }, "Revenue: below zero as filed", "reversed the sign"],
   ["outlier", { vs_neighbours: 12.5 }, "Revenue: one-quarter spike", "12.5× the size of the quarters around it"],
   ["outlier", { vs_neighbours: 0.0010164, rule: "scale" }, "Revenue: one quarter at another scale", "about a thousandth of the quarters around it"],
   ["outlier", { vs_neighbours: 0.000001, rule: "scale" }, "Revenue: one quarter at another scale", "about a millionth of the quarters around it"],

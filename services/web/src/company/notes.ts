@@ -421,6 +421,13 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `${m} for ${pe} is negative as filed, unlike the quarters around it: forfeited awards reversing expense booked earlier, or cash-settled awards remeasured. The filing's own year-to-date figures agree, so it isn't a slip.`,
         };
       }
+      // 226: any quarter of a cost or outflow below zero, not only one between two of the other sign
+      if (str(d.rule) === "negative") {
+        return {
+          title: `${m}: below zero as filed`,
+          text: `${m} for ${pe} is below zero as filed, which this line can't be: the filing's XBRL most likely reversed the sign (the amount itself is usually right). Check the filing before using it.`,
+        };
+      }
       return {
         title: `${m}: sign flips for one quarter`,
         text: `${m} for ${pe} has the opposite sign from the quarters around it, usually a sign convention slip in the filing's XBRL rather than a real change.`,

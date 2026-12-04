@@ -20,7 +20,7 @@ FOREVER = float("inf")
 @pytest.fixture(autouse=True)
 def unpaused(conn):
     """Every gold rules migration since 172 ships the gold and known kinds paused, 178, 181,
-    191-196 and 203 check_financials (a rebuild and a re-check of every company wait for the
+    191-196, 203 and 226 check_financials (a rebuild and a re-check of every company wait for the
     owner's OK of their budget): these tests run the catch-up as it runs once the owner unpauses
     them."""
     conn.execute("UPDATE ops.catchup SET paused = false"
