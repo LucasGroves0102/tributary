@@ -12,7 +12,9 @@ filing to state that quarter), the 10-K's own per-share facts by fiscal year (go
 1. Splits. A stock split is what query_api.notes calls one (`_split_events`): restated share counts
    at a clean ratio and EPS at its reciprocal, for the same period, each split placed between the
    filings its restatements bracket (StoneX's four 3-for-2s, two inside one year's comparatives).
-   It takes effect for the figures filed before its first restating filing (`first_filed`); a
+   It takes effect for the figures filed before its first restating filing (`first_filed`, and
+   `first_accession` the filing that dates it, which need not restate a figure of this split:
+   HEICO's June 2018 5-for-4, dated by the 10-Q of 2018-05-31); a
    figure filed on or after it is already on the new basis (a company restates every period it
    presents). NVIDIA: 4-for-1 (first restated in the 10-Q filed 2021-08-20) and 10-for-1
    (2024-08-28). The findings compare quarters only, so a
@@ -116,13 +118,12 @@ def splits(findings: list[dict]) -> list[dict]:
     first_accession}. `factor` is what a share count filed before `first_filed` is multiplied by."""
     out = []
     for e in _split_events(findings):  # one per split, two of one ratio a year apart included
-        first = next(r for r in e["findings"]
-                     if _day(r["detail"].get("restated_filed")) == e["first_filed"])
         ratio = Decimal(str(e["ratio"]))
         out.append({"label": e["label"], "ratio": float(ratio), "reverse": e["reverse"],
                     "factor": (1 / ratio) if e["reverse"] else ratio,
                     "first_filed": e["first_filed"],
-                    "first_accession": first["detail"].get("restated_accession")})
+                    # the filing that dates it, not always one of the restatements it explains
+                    "first_accession": e["first_accession"]})
     return sorted(out, key=lambda s: s["first_filed"])
 
 

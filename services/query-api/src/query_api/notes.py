@@ -270,7 +270,8 @@ def _split_events(findings: list[dict]) -> list[dict]:
     """Stock splits established by the findings themselves: for one company, restatements whose
     share counts moved by a split ratio (or a power of one, module docstring) and whose EPS moved by
     its reciprocal in the same period and filing. Each event, oldest first: {company_id, ratio,
-    label, reverse, first_filed, findings: every finding it explains}."""
+    label, reverse, first_filed, first_accession (the restating filing that dates it, which need
+    not be one it explains: HEICO's 2018-05-31), findings: every finding it explains}."""
     by_company: dict[str, list[dict]] = {}
     for r in findings:
         if r["check_name"] == "restatement" and r["metric"] in SHARE_METRICS | EPS_METRICS \
@@ -299,7 +300,7 @@ def _split_events(findings: list[dict]) -> list[dict]:
             # by the ratio while its diluted count, in the same filing, moved by 2% is no split
             others = {(r["period_end"], r["detail"].get("restated_accession")) for r in shares
                       if all(r is not c for c, _ in counted)}
-            for at, explained in _placed(counted, eps):
+            for at, dating, explained in _placed(counted, eps):
                 # shares and EPS of one period both moved across it (the same filing, or
                 # AMETEK's 2010 split: shares restated in the 2011 10-Qs, EPS in the 2012 10-K)
                 periods = {r["period_end"] for r in explained if r["metric"] in SHARE_METRICS
@@ -307,7 +308,9 @@ def _split_events(findings: list[dict]) -> list[dict]:
                            not in others}
                 if any(r["period_end"] in periods for r in explained if r["metric"] in EPS_METRICS):
                     events.append({"company_id": company_id, "ratio": ratio, "label": label,
-                                   "reverse": reverse, "first_filed": at, "findings": explained})
+                                   "reverse": reverse, "first_filed": at,
+                                   "first_accession": dating["detail"].get("restated_accession"),
+                                   "findings": explained})
     return sorted(events, key=lambda e: e["first_filed"])
 
 
@@ -328,27 +331,30 @@ def _bracket(r: dict) -> tuple[date, date] | None:
 
 
 def _placed(counted: list[tuple[dict, set[int]]], eps: list[tuple[dict, set[int]]]
-            ) -> list[tuple[date, list[dict]]]:
+            ) -> list[tuple[date, dict, list[dict]]]:
     """Split dates for restatements of one ratio (module docstring). Placed: single-split
     restatements in the order of their restating filing each place a split there unless one
     already lies in their window (the fewest dates); then a restatement of k splits whose window
     lacks one adds it, only beside those already there (one restatement never makes two). Dated:
     each moved back to the earliest restating filing, share count's or EPS's, that leaves every
     share count's number of splits as it was (the first filing on the new basis). Each date with
-    the restatements it explains: their window holds as many dates as their factor has splits."""
-    brackets = [(b, ks) for r, ks in counted if (b := _bracket(r))]
-    dates: list[date] = []
+    the restatements it explains: their window holds as many dates as their factor has splits. And
+    the restatement whose restating filing dates it (its first filing on the new basis)."""
+    brackets = [(r, b, ks) for r, ks in counted if (b := _bracket(r))]
+    placed: list[tuple[date, dict]] = []  # (date, the restatement that dates it)
 
     def inside(b: tuple[date, date], ds: list[date]) -> int:
         return sum(1 for d in ds if b[0] < d <= b[1])
 
-    for b, ks in sorted(brackets, key=lambda x: (min(x[1]) > 1, x[0][1])):
-        k, n = min(ks), inside(b, dates)
+    for r, b, ks in sorted(brackets, key=lambda x: (min(x[2]) > 1, x[1][1])):
+        k, n = min(ks), inside(b, [d for d, _ in placed])
         if (k == 1 and n == 0) or (k > 1 and n == k - 1):
-            dates.append(b[1])
-    dates.sort()
-    counts = [inside(b, dates) for b, _ in brackets]
-    candidates = sorted({b[1] for _, b, _ in _windows(counted, eps)})
+            placed.append((b[1], r))
+    placed.sort(key=lambda p: p[0])
+    dates = [d for d, _ in placed]
+    counts = [inside(b, dates) for _, b, _ in brackets]
+    windows = _windows(counted, eps)
+    candidates = sorted({b[1] for _, b, _ in windows})
     for i, d in enumerate(dates):
         for c in candidates:
             if c >= d:
@@ -356,12 +362,14 @@ def _placed(counted: list[tuple[dict, set[int]]], eps: list[tuple[dict, set[int]
             if i and c <= dates[i - 1]:
                 continue
             trial = [*dates[:i], c, *dates[i + 1:]]
-            if [inside(b, trial) for b, _ in brackets] == counts and any(
-                    b[1] == c and inside(b, trial) in ks for _, b, ks in _windows(counted, eps)):
-                dates[i] = c
+            if [inside(b, trial) for _, b, _ in brackets] != counts:
+                continue
+            dating = next((r for r, b, ks in windows if b[1] == c and inside(b, trial) in ks), None)
+            if dating is not None:
+                dates[i], placed[i] = c, (c, dating)
                 break
-    return [(d, [r for r, b, ks in _windows(counted, eps) if b[0] < d <= b[1]
-                 and inside(b, dates) in ks]) for d in dates]
+    return [(d, dating, [r for r, b, ks in windows if b[0] < d <= b[1]
+                         and inside(b, dates) in ks]) for d, dating in placed]
 
 
 def _windows(*lists: list[tuple[dict, set[int]]]) -> list[tuple[dict, tuple[date, date], set[int]]]:

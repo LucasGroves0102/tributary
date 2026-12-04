@@ -42,6 +42,10 @@
   Caterpillar, Emerson, Eaton, Lockheed Martin, Northrop Grumman, Vertiv), one per backlog or
   orders rule; the file name is the company, form, filing date and section. `test_text_kpis.py`
   reads them.
+- `per_share/heico.json`: `Store.per_share_inputs`' quarters (`gold.financials`) and findings
+  (`ops.quality_findings`) for HEICO on hermes, 2026-12-04, with no annual or original rows (read
+  only): seven 5-for-4 splits, the June 2018 one dated by a 10-Q (2018-05-31) that restates none of
+  the figures it explains. `test_per_share.py` reads it through the route.
 - `sic_codes.csv`: the 399 SIC codes the SEC assigns and their titles (2026-11-09);
   `test_sectors.py` checks every one falls in exactly one range of migration 046.
 - `per_share/{xom,snex}.json`: `Store.per_share_inputs` for Exxon Mobil and StoneX on hermes,

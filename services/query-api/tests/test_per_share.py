@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from query_api.app import create_app
+from query_api.notes import _split_events
 from query_api.per_share import compute, splits
 
 from .conftest import SECRET
@@ -255,6 +256,33 @@ def test_the_route_checks_the_tier_first_and_cites_each_figure(client, token):
     store.calls.clear()
     c.get(f"/v1/companies/{NVDA}/per-share", headers=token("alice"))
     assert store.calls == [NVDA]
+
+
+def test_a_split_dated_by_a_filing_it_doesnt_explain_still_serves(token):
+    """HEICO's seven 5-for-4s (production's inputs, 2026-12-04): the 2018 June split is dated by
+    the 10-Q of 2018-05-31, which restates no figure that split explains (theirs are 2018-08-31 and
+    later). The route raised StopIteration (HTTP 500) looking for that filing among them."""
+    heico = "0000046619"
+    data = inputs("heico")
+
+    class HeicoStore:
+        def per_share_inputs(self, user_id, company_id, as_of=None):
+            return data
+
+    auth = FakeAuthorizer({"alice": {heico: {"financials"}}})
+    c = TestClient(create_app(auth, HeicoStore(), SECRET))  # type: ignore[arg-type]
+    for view in ("quarter", "ttm"):
+        r = c.get(f"/v1/companies/{heico}/per-share", params={"view": view},
+                  headers=token("alice"))
+        assert r.status_code == 200, r.text
+    got = [(s["label"], s["first_filed"], s["first_accession"]) for s in r.json()["splits"]]
+    assert [g[1] for g in got] == ["2011-09-01", "2012-05-31", "2013-12-19", "2017-05-25",
+                                   "2018-03-01", "2018-05-31", "2019-05-30"]
+    assert got[5] == ("5-for-4", "2018-05-31", "0000046619-18-000056")
+    assert all(s["first_accession"] for s in r.json()["splits"])
+    june = next(e for e in _split_events(data["findings"]) if str(e["first_filed"]) == "2018-05-31")
+    assert "0000046619-18-000056" not in {f["detail"]["restated_accession"]
+                                          for f in june["findings"]}
 
 
 def test_a_filer_with_no_diluted_share_count_gets_its_fiscal_q4_and_ttm_from_basic_shares():
