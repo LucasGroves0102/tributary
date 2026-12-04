@@ -3148,3 +3148,40 @@ Stored gold changes as companies refresh; the owner's statement in the header re
 s of reads, their 14,024 rows rewritten in place). Backout: `db/backout/segments_entity_230.sql`
 (200's body). Tests: `services/facts-fetcher/tests/test_segments_db.py` (Entergy's, L3Harris',
 Tractor Supply's and CarMax's extracts as stored on hermes).
+
+### 231_segment_checks.sql
+
+Two holes in `ops.check_segments`, found by the segments survey and counted on hermes on
+2026-12-04 on today's segment gold.
+
+- A member above the whole. The cover rule (070, 072) passes a group of members when some set of
+  them makes the quarter's revenue, so nothing limited one member: Kopin's Q1 2026 10-Q gives Q1
+  2025's Medical revenue as 358,920,000 (its table prints 358,920 in a whole-dollar table) against
+  revenue of 10,538,492, and its "ASC 606 revenues" line alone made revenue. `segment_over_revenue`
+  (warning): a member of revenue on the business segment, geography or product axis above three
+  times the quarter's revenue (same unit). By factor, one finding per company and quarter: 1.5 times
+  831 at 388 companies, 2 times 580 at 288, 3 times 355 at 191, 5 times 204 at 108, 10 times 135 at
+  71. Below three most are another basis rather than a fault (banks' segment revenue before
+  interest expense against net revenue, Bristol Myers' gross sales line at 1.8). At three, 151 of
+  the 355 are at quarters with no segment finding today; 78 at 31 financial companies, whose
+  revenue nets losses or leaves out investees, which a reader comparing a segment with the total
+  needs to know as much. The detail names the members, the largest ratio, the member's filing
+  (`accession_no`) and the total's (`total_accession`).
+- A derived quarter far above. 200 named a derived segment quarter below zero; one far above the
+  member's reported quarters went unnamed (finding #79's other side). The big ones are the filers':
+  Tigo's FY2025 10-K gives EMEA 69,478M for the year beside 10-Q quarters of 12M to 22M,
+  Medtronic's Q2 FY2027 10-Q gives Diabetes the half year's total revenue (17,620M), Broadridge's
+  2026 10-Qs tag single items of Global Technology and Operations. The middle ones are often a
+  recast on one side (230 measured a gold rule for it and didn't ship it). `segment_high_quarter`
+  (warning), 200's rule above zero: a derived quarter of revenue, capex or depreciation above five
+  times the member's largest quarter reported within 400 days, three at least, all above zero; the
+  detail as 200's (`annual_accession`, `quarter_accessions`, members, ratio). By factor (revenue,
+  capex, depreciation): 2.5 times 581, 61, 53; 3 times 433, 39, 39; 5 times 204, 12, 25; 10 times
+  104, 6, 13. Under five many are seasonal or lumpy lines (eHealth's open-enrollment commissions at
+  3.4, Invesco's performance fees at 2.6). At five: 241 findings at 175 companies, 114 at quarters
+  with no segment finding today.
+
+`ops.quality_tiers` lists both (warning tier, by severity). Check version 231: the unpaused catch-up
+re-checks every company (41 s of reads for 3,848 companies, 4.3 s more for the two findings). No
+backout file, as for 200: undo by hand with 200's bodies. Tests:
+`services/facts-fetcher/tests/test_segments_db.py` (Kopin's and Zoetis' extracts as stored).

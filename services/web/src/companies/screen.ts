@@ -42,6 +42,8 @@ export const CHECKS: Record<string, string> = {
   segment_sum_geography: "Geographic segments not adding up to the company total (±1%)",
   segment_sum_product_service: "Product and service lines not adding up to the company total (±1%)",
   segment_negative_quarter: "A segment's derived quarter below zero: its year and nine months come from filings on different bases",
+  segment_over_revenue: "A segment's revenue above three times the company's for the quarter: another scale or basis",
+  segment_high_quarter: "A segment's derived quarter above five times its reported ones: its year and nine months come from filings on different bases",
   restatement: "A figure a later filing changed by more than 0.5%",
 };
 

@@ -352,7 +352,12 @@ How it runs (module docstrings hold the exact rules):
   revenue, capex or depreciation below zero by more than a tenth of the member's largest reported
   quarter, where its reported quarters (two at least) are all above zero; the detail names the
   year's filing and the nine months' (the two are on different bases: a recast the other never
-  made, or a filer's mistagged row, Zoetis' Dogs and Cats).
+  made, or a filer's mistagged row, Zoetis' Dogs and Cats). Since 231, `segment_over_revenue`
+  (warning): a member of revenue above three times the quarter's revenue, which the cover rule
+  passes when another set of members makes the total (Kopin's Medical); and
+  `segment_high_quarter` (warning): a derived quarter of revenue, capex or depreciation above five
+  times the member's largest quarter reported within 400 days (three at least, all above zero:
+  Tigo's EMEA in another scale).
 - `--rebuild` re-projects `raw_gzip` with the current axes and labels and re-derives silver
   and gold, without reading a document (after changing `segment_axes`, `segment_metric_tags`
   or label rules; label rule changes need it). The web app repairs labels stored before the

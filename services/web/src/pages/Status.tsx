@@ -288,6 +288,8 @@ const MEANING: Record<string, string> = {
   segment_sum_geography: "Geographic areas that add up to the company total in no combination (±0.5%)",
   segment_sum_product_service: "Products and services that add up to the company total in no combination (±0.5%)",
   segment_negative_quarter: "A segment's fiscal quarter of revenue, capex or depreciation below zero where every quarter its filings report is above: the year and the nine months it's derived from come from filings on different bases",
+  segment_over_revenue: "A segment, area or product line whose quarter's revenue is above three times the company's: the filing gives it in another scale or on another basis, or the total is off",
+  segment_high_quarter: "A segment's derived fiscal quarter of revenue, capex or depreciation above five times the largest quarter its filings report within a year: the year and the nine months it's derived from come from filings on different bases or scales",
   mistagged_fact: "A source figure the data leaves out: a period ending after its filing, debt above total liabilities and assets, or a CET1 ratio at a regulatory minimum",
   series_gap: "A quarter missing from a series (often capex, buybacks or stock compensation the 10-Qs don't tag): TTM and growth that need it are left blank",
   net_debt_gap: "Debt and cash on file but net debt left out, where investments or debt can't be told apart",

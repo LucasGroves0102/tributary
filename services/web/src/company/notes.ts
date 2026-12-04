@@ -37,7 +37,7 @@ export const NOTE_GROUPS: { key: string; label: string; kinds: (k: string) => bo
   { key: "fiscal_year", label: "Fiscal year changes", kinds: (k) => k === "fiscal_year_changed" },
   { key: "restated", label: "Restated figures", kinds: (k) => k === "restatement" || k === "annual_sum" },
   { key: "periods", label: "Gaps and overlapping periods", kinds: (k) => ["series_gap", "overlapping_quarters", "calendar_collision", "net_debt_gap"].includes(k) },
-  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter"].includes(k) || k.startsWith("segment_sum_") },
+  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter", "segment_over_revenue", "segment_high_quarter"].includes(k) || k.startsWith("segment_sum_") },
   { key: "derived", label: "Derived quarters", kinds: (k) => k === "derived_quarters" },
 ];
 
@@ -528,6 +528,35 @@ function explainOne(n: DataNote, now: number): Explained {
           "although every quarter the filings report for it is above zero. The quarter is the year in one filing less the " +
           "first nine months in another, and the two give the segment on different bases: a recast the other filing never " +
           "made, or a row tagged with another member. Read the two filings linked here before using that quarter.",
+      };
+    }
+    case "segment_over_revenue": {
+      // migration 231: a member of revenue above three times the company's revenue for the quarter
+      const axis = AXES[str(d.axis) ?? ""] ?? "segments";
+      const members = Array.isArray(d.members) ? d.members.length : 1;
+      const ratio = num(d.ratio);
+      return {
+        title: `${m}: a segment larger than the company`,
+        text:
+          `For ${pe}, ${members === 1 ? "one of the" : `${members} of the`} ${axis} is ` +
+          `${ratio !== null ? `${times(ratio)} times` : "several times"} the company's revenue. A part can't be larger than the ` +
+          "whole: the filing gives that line in another scale or on another basis (an investee's revenue, sales before " +
+          "deductions), or the company's revenue is off. Read the filing linked here before comparing the segment with the total.",
+      };
+    }
+    case "segment_high_quarter": {
+      // migration 231: a derived quarter above five times the member's largest reported quarter within 400 days
+      const axis = AXES[str(d.axis) ?? ""] ?? "segments";
+      const members = Array.isArray(d.members) ? d.members.length : 1;
+      const ratio = num(d.ratio);
+      return {
+        title: `${m}: a segment's quarter far above its others`,
+        text:
+          `For ${pe}, ${members === 1 ? "one of the" : `${members} of the`} ${axis} comes out at ` +
+          `${ratio !== null ? `${times(ratio)} times` : "several times"} the largest quarter the filings report for it within a year. ` +
+          "The quarter is a year (or year to date) in one filing less the months before it in another, and the two give the " +
+          "segment on different bases or scales, or one tags a row with another member. Read the two filings linked here before " +
+          "using that quarter.",
       };
     }
     default: {

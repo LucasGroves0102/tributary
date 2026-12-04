@@ -1,8 +1,8 @@
 """Stored documents → bronze.filing_xbrl → silver.segment_facts → gold.segment_financials and the
 segment quality check, against a real Postgres with migrations applied. Real documents (NVIDIA,
 PepsiCo, Apple, Coca-Cola fixtures), real extracts as stored on hermes (fixtures/segments: Comfort
-Systems, Zoetis, Entergy, L3Harris, Tractor Supply, CarMax), plus small synthetic iXBRL documents
-for renames and TTM.
+Systems, Zoetis, Entergy, L3Harris, Tractor Supply, CarMax, Kopin), plus small synthetic iXBRL
+documents for renames and TTM.
 Skipped unless TEST_DATABASE_URL is set; every test is rolled back."""
 
 import gzip
@@ -29,9 +29,10 @@ NVDA, PEP, AAPL, KO = "0001045810", "0000077476", "0000320193", "0000021344"
 FIX, ZTS = "0001035983", "0001555280"  # Comfort Systems USA, Zoetis (fixtures/segments)
 ETR, EAI = "0000065984", "0000007323"  # Entergy Corp, Entergy Arkansas (fixtures/segments)
 LHX, TSCO, KMX = "0000202058", "0000916365", "0001170010"  # L3Harris, Tractor Supply, CarMax
+KOPN = "0000771266"  # Kopin
 X, Y = "9000000003", "9000000004"  # synthetic companies
 COMPANIES = {NVDA: "0126", PEP: "1227", AAPL: "0927", KO: "1231", FIX: "1231", ZTS: "1231",
-             ETR: "1231", EAI: "1231", LHX: "1231", TSCO: "1227", KMX: "0228",
+             ETR: "1231", EAI: "1231", LHX: "1231", TSCO: "1227", KMX: "0228", KOPN: "1231",
              X: "1231", Y: "1231"}
 SEGMENTS = HERE / "fixtures" / "segments"
 DOCS = [  # accession, cik, form, filed, file
@@ -465,3 +466,42 @@ def test_two_qnames_one_label_far_apart_are_two_members(conn):
         Decimal(3000000), Decimal(5500000)]
     assert [r[2] for r in gold(conn, KMX, "kmx:OtherMember")] == [
         Decimal(174400000), Decimal(208400000)]
+
+
+def test_a_member_far_above_revenue_is_named_whatever_the_cover_says(conn):
+    """231 (1): Kopin's Q1 2026 10-Q (0001493152-26-022534) gives Q1 2025's Medical revenue as
+    358,920,000 (its table prints 358,920 in dollars) against revenue of 10,538,492. "ASC 606
+    revenues" alone makes revenue, so the cover rule passes the group; segment_over_revenue names
+    the member and the two filings, never a value."""
+    add_total(conn, KOPN, "revenue", "2024-12-29", "2025-03-29", 10538492)
+    recorded(conn, "0001493152-26-022534")
+    assert conn.execute(
+        "SELECT period_end, check_name, metric, severity, detail FROM ops.quality_findings"
+        " WHERE company_id = %s ORDER BY 1, 2", (KOPN,)).fetchall() == [
+        (date(2025, 3, 29), "segment_over_revenue", "revenue", "warning",
+         {"axis": "product_service", "members": ["KOPN:MedicalMember"], "ratio": 34.06,
+          "accession_no": "0001493152-26-022534", "total_accession": "acc"})]
+
+
+def test_a_derived_quarter_far_above_the_member_s_reported_ones_names_its_filings(conn):
+    """231 (2): Zoetis' FY2025 10-K (0001555280-26-000011) tags its Dogs and Cats row with
+    HorsesMember contexts (200's test): Horses' Q4 2024 and Q4 2025, the year less the nine months
+    its Q3 2025 10-Q gives (0001555280-25-000274), come out at 5,801M and 6,080M beside quarters of
+    58M to 72M its first three 10-Qs of 2025 report. segment_high_quarter names the two filings."""
+    recorded(conn, "0001555280-25-000203", "0001555280-25-000261", "0001555280-25-000274",
+             "0001555280-26-000011")
+    q4 = {r[1]: r[2] for r in gold(conn, ZTS, "zts:HorsesMember") if r[1].month == 12}
+    assert q4 == {date(2024, 12, 31): Decimal(5801000000),
+                  date(2025, 12, 31): Decimal(6080000000)}
+    detail = {"axis": "product_service", "members": ["zts:HorsesMember"],
+              "annual_accession": "0001555280-26-000011",
+              "quarter_accessions": ["0001555280-25-000274"]}
+    assert conn.execute(
+        "SELECT period_end, metric, severity, detail FROM ops.quality_findings"
+        " WHERE company_id = %s AND check_name = 'segment_high_quarter' ORDER BY 1",
+        (ZTS,)).fetchall() == [
+        (date(2024, 12, 31), "revenue", "warning", {**detail, "ratio": 80.57}),
+        (date(2025, 12, 31), "revenue", "warning", {**detail, "ratio": 84.44})]
+    assert conn.execute("SELECT findings, tier FROM ops.quality_tiers"
+                        " WHERE check_name = 'segment_high_quarter'").fetchall() == [
+        (2, "warning")]

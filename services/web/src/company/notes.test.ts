@@ -26,6 +26,10 @@ it.each([
     "4 geographic areas sum to 3.1% more than consolidated revenue"],
   ["segment_negative_quarter", { axis: "product_service", members: ["zts:DogsAndCatsMember"], ratio: -2.67 },
     "Revenue: a segment's quarter below zero", "one of the products and services comes out below zero"],
+  ["segment_over_revenue", { axis: "product_service", members: ["KOPN:MedicalMember"], ratio: 34.06 },
+    "Revenue: a segment larger than the company", "one of the products and services is 34 times the company's revenue"],
+  ["segment_high_quarter", { axis: "geography", members: ["us-gaap:EMEAMember"], ratio: 3330.7 },
+    "Revenue: a segment's quarter far above its others", "one of the geographic areas comes out at 3,331 times the largest quarter"],
   ["something_new", {}, "Revenue: something new", "A data check flagged revenue"],
 ])("explains %s", (kind, detail, title, text) => {
   const e = explain(note(kind, detail));
