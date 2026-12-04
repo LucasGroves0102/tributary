@@ -694,7 +694,8 @@ export interface MetricTable {
   /** the amounts' currency (migration 056: a 20-F filer's own); absent = USD */
   currency?: string;
   /** `blanks[i]` is what `cells[i]` reads when it's null */
-  rows: { metric: string; label: string; cells: (TableCell | null)[]; blanks: BlankCell[]; opts?: LineOpts }[];
+  /** `kind`: how the row's figures read (absent: amounts, "usd"), for words about them (callouts.ts) */
+  rows: { metric: string; label: string; kind?: Fmt; cells: (TableCell | null)[]; blanks: BlankCell[]; opts?: LineOpts }[];
 }
 
 /** Per-share figures come from the Query API's one per-share pipeline (`/per-share`, query_api/per_share.py:
@@ -891,6 +892,7 @@ export function metricTable(
         return {
           metric,
           label: name,
+          ...(kind !== "usd" ? { kind } : {}),
           ...(opts ? { opts } : {}),
           blanks: ends.map((_, i) => blankCell(metric, name, period, columns[i]!.label, notApplicable, notComputed)),
           cells: ends.map((end, i): TableCell | null => {

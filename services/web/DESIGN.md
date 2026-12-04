@@ -615,7 +615,11 @@ Statements since F5 (migration 049; `company/data.ts` `STATEMENTS`, `cashBridges
   table in **Worth a look** with a link to its filing: "Dividends paid, FY2027 Q2: -$6.05B, 25 times the two
   quarters before it (-$242.00M and -$243.00M). The filing says why." A row whose sign changes in three or
   more of the shown quarters is said once ("Net cash from operating activities changes sign in 6 of these
-  8 quarters, from -$251.84B to $147.76B"). The page never decides one; it never calls a figure wrong.
+  8 quarters, from -$251.84B to $147.76B"). Each figure in a sentence reads as the row's cells do: in the
+  table's currency, per share to the cent ("EPS (diluted), FY2026 Q3: $15.72, 10 times the two quarters
+  before it, $1.51 and $1.21"), a share count without "$" (until 2026-12-04 every one was whole US dollars:
+  Alnylam's EPS "$16 ... $2 and $1", a euro filer's in "$"). The page never decides one; it never calls a
+  figure wrong.
 - **Reported vs standardised**: a standardised line (a derived figure such as net debt, cash and
   investments, free cash flow or a ratio; gross profit computed as revenue less cost; a line tagged as
   parts) has ▸. Opened, its lines show under it across the periods (from each column's `inputs`, signed:

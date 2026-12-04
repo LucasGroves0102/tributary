@@ -208,7 +208,8 @@ export function MetricTableView({ table, first, companyId, open = null, onOpen }
   const notes = new Map<string, string>();
   for (const r of table.rows) {
     r.cells.forEach((c, i) => {
-      if (c?.callout) notes.set(`${r.metric}|${i}`, calloutText(c.callout, r.label, table.columns[i]!.label, r.opts?.outflow ? -1 : 1));
+      if (c?.callout) notes.set(`${r.metric}|${i}`, calloutText(c.callout, r.label, table.columns[i]!.label, r.opts?.outflow ? -1 : 1,
+        false, r.kind, table.currency));
     });
   }
   // the one tab stop: the first row's newest figure (the table opens at its newest end)
