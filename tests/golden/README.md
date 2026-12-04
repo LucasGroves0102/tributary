@@ -175,7 +175,9 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    Golden Sun's 6-K beside its 20-F's 1,000 times as much stays, LabCorp's 10-K quarters that
    are 2014's year rank after its 10-Qs' while Titan's restated Q2 2018 EPS a 10-Q agrees with
    stays, GE Capital's revenues rank after GE's sales, FVCBankcorp's fee income isn't its
-   revenue, Bravo Multinational's balance sheet dated after its filing isn't read). Until
+   revenue, Bravo Multinational's balance sheet dated after its filing isn't read);
+   [`test_industry_revenue.py`](test_industry_revenue.py) for 217 (`fixtures/industry_revenue/`:
+   ONE Gas's total revenues, not its gas line, and Moelis' investment banking revenue). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

@@ -2614,3 +2614,27 @@ tables to the same figures when the period of report is no later than the filing
 catch-up kind `releases` re-reads only the 164 (about 2 minutes; all 16,191 took about 3 hours on
 2026-11-26). It ships paused for the owner. Tests: `services/parser/tests/test_releases.py` and
 `test_releases_db.py` (BrasilAgro's release as stored, `fixtures/releases`).
+
+### 217_industry_revenue.sql
+
+Of the 23 companies whose latest 10-K or 10-Q has a revenue line gold has never read (statement
+lines against gold, on hermes 2026-12-03), 14 are pre-revenue (the line reads 0 or nothing) and 7
+are BDCs and mortgage REITs, whose income is investment income and no revenue in gold (the
+statement reader takes some of their gains on investments sold for a sales line; nothing compares
+it with gold). Two have revenue gold never read, because each tags it only under an industry tag:
+
+- ONE Gas prints "Total revenues" (Q3 2026: 391,313 thousand) and tags them
+  RegulatedOperatingRevenue since 2018, equal to its 10-Ks' Revenues (which it gives for years
+  only), and RegulatedOperatingRevenueGas for 2012-2017, when gas sales were the whole (equal to
+  Revenues for 2016 and 2017; since 2018 the gas line, about 99% of the total).
+- Moelis prints "Revenues" (Q3 2026: 425,577 thousand) and tags them only InvestmentBankingRevenue,
+  2012 to 2026.
+
+080's bar keeps both tags out of the general mapping, measured again on the documents that print
+them: InvestmentBankingRevenue is a part of the company's revenue in 1,055 of 1,057 periods at 27
+companies (Moelis' periods are the others: it has no other revenue tag); RegulatedOperatingRevenue
+is equal in 197 periods, a part in 318 and above in 32 at 23 companies (Southwest Gas's is a part).
+So each is mapped for its company only, through `silver.metric_tags.company_id` as 084's net
+sales rows are: ONE Gas's two after every other revenue tag, the total before the gas line, and
+Moelis' one. Rules version 217: the catch-up re-projects the stored companyfacts with the new tags,
+in the one rebuild the owner starts for 172 to 217. Test: `tests/golden/test_industry_revenue.py`.
