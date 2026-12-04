@@ -369,6 +369,94 @@ fn an_item_repeated_after_another_still_ends_the_contents() {
     assert_eq!(keys(&sections), ["1", "1A", "7"]);
 }
 
+/// Rule 3 (sections.py's
+/// test_the_first_items_own_next_heading_starts_the_body_when_its_key_repeats_later): Lifetime
+/// Brands' 10-K/A and Caesars' 10-K/A start their bodies at the first item's own next heading.
+#[test]
+fn the_first_items_own_next_heading_starts_the_body_when_its_key_repeats_later() {
+    let sections = contents("lcut-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("8", 23259, 123151), ("15", 123151, 124646)]);
+    let start = "Item 8 \u{2013} Financial Statements and Supplementary Data.";
+    assert!(sections[0].text.starts_with(start));
+    let sections = contents("czr-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("9A", 4516, 14300), ("15", 14300, 16209)]);
+    let start = "Item 9A. Controls and Procedures.\nEvaluation";
+    assert!(sections[0].text.starts_with(start));
+    // an own next heading whose key doesn't repeat later is still no repeat: no contents
+    let text = [
+        "Item 9A. Controls and Procedures",
+        &"Effective. ".repeat(20),
+        "Item 9A. Controls and Procedures (continued)",
+        &"Still effective. ".repeat(20),
+        "Item 15. Exhibits",
+        &"Exhibit list. ".repeat(20),
+    ]
+    .join("\n");
+    let found: Vec<(String, usize)> = find_sections(&text, "10-K/A")
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.key, s.char_start))
+        .collect();
+    assert_eq!(found, [("9A".to_string(), 0), ("15".to_string(), 640)]);
+}
+
+/// Rule 3 (sections.py's test_an_items_own_next_heading_after_another_parts_heading_is_a_repeat):
+/// Cyanotech's 10-K/A lists "Item 8." and "PART IV 15." over its body's "Item 8.".
+#[test]
+fn an_items_own_next_heading_after_another_parts_heading_is_a_repeat() {
+    let sections = contents("cyan-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("8", 5467, 76359), ("15", 76367, 80367)]);
+    let text = [
+        "Item 8. Financial Statements",
+        "PART IV",
+        "Item 15. Exhibits",
+        "Item 8. Financial Statements",
+        &"Revenue. ".repeat(20),
+        "PART IV",
+        "Item 15. Exhibits",
+        &"Exhibit list. ".repeat(20),
+    ]
+    .join("\n");
+    let found: Vec<(String, usize)> = find_sections(&text, "10-K/A")
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.key, s.char_start))
+        .collect();
+    assert_eq!(found, [("8".to_string(), 55), ("15".to_string(), 273)]);
+    // a page header naming the item's own Part changes nothing (ResMed's "Part I")
+    let text = [
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "PART I",
+        "Item 1. Business",
+        &"More. ".repeat(20),
+        "Item 7. MD&A",
+        &"We grew. ".repeat(20),
+    ]
+    .join("\n");
+    let found: Vec<(String, usize, usize)> = find_sections(&text, "10-K")
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.key, s.char_start, s.char_end))
+        .collect();
+    assert_eq!(
+        found,
+        [("1".to_string(), 0, 343), ("7".to_string(), 343, 536)]
+    );
+}
+
 #[test]
 fn a_10q_contents_before_any_part_heading_are_part_i() {
     let sections = contents("elan-10-Q", "10-Q");
@@ -504,6 +592,20 @@ fn an_item_after_a_part_headings_numeral_is_read() {
     assert!(statements.contains("Part I Item 1A and 1B\nMore revenue."));
 }
 
+/// Rule 21 then 23 (sections.py's test_rule_21s_items_are_read_by_rule_23): AVITA Medical's
+/// 10-K/A lists "Part II: Item 9.A – CONTROLS AND PROCEDURES".
+#[test]
+fn rule_21s_items_are_read_by_rule_23() {
+    let sections = contents("rcel-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("9A", 5421, 9776), ("15", 9784, 11203)]);
+    let start = "Item 9A. CONTROLS AND PROCEDURES\nEvaluation";
+    assert!(sections[0].text.starts_with(start));
+}
+
 /// Rule 20 (sections.py's test_a_part_line_that_reads_as_a_sentence_is_no_heading).
 #[test]
 fn a_part_line_that_reads_as_a_sentence_is_no_heading() {
@@ -574,6 +676,47 @@ fn a_10k_statements_headed_item_1_stay_in_item_8() {
     assert_eq!((statements.char_start, len), (34169, 26227));
     let dropped = "F-1\nPART\nI FINANCIAL INFORMATION\nItem\n1. Financial Statements\nBlue";
     assert!(statements.text.contains(dropped));
+}
+
+#[test]
+fn a_10k_statements_after_part_iv_lose_their_part_i_heading_too() {
+    let sections = contents("adtx-10-K", "10-K");
+    assert_eq!(keys(&sections)[..2], ["1", "1A"]);
+    let start = "Item 1. Business.\nOverview and Mission";
+    assert!(sections[0].text.starts_with(start));
+    let last = sections.last().unwrap();
+    let found = (last.key.as_str(), last.char_start, last.char_end);
+    assert_eq!(found, ("15", 303873, 585408));
+    let part_i = "F-1\nPART I - FINANCIAL INFORMATION\nREPORT OF";
+    assert!(last.text.contains(part_i));
+    let item_1 = "F-2\nItem 1. Financial Statements\nADITXT, INC.";
+    assert!(last.text.contains(item_1));
+    for (part, end) in [("PART IV", 1338), ("PART III", 673)] {
+        // only after Part IV
+        let business = "We sell. ".repeat(40);
+        let exhibits = "3.1 Charter. ".repeat(20);
+        let report = "Report of Independent Registered Public Accounting Firm. ".repeat(5);
+        let statements = "Balance sheets. ".repeat(20);
+        let text = [
+            "PART I",
+            "Item 1. Business",
+            &business,
+            part,
+            "Item 15. Exhibits",
+            &exhibits,
+            "PART I - FINANCIAL INFORMATION",
+            &report,
+            "Item 1. Financial Statements",
+            &statements,
+        ]
+        .join("\n");
+        let sections = find_sections(&text, "10-K").unwrap();
+        let found: Vec<(&str, usize)> = sections
+            .iter()
+            .map(|s| (s.key.as_str(), s.char_end))
+            .collect();
+        assert_eq!(found, [("1", 385), ("15", end)]);
+    }
 }
 
 #[test]
@@ -2287,4 +2430,129 @@ fn contents_items_on_jpmorgans_10q() {
             .starts_with("Consolidated statements of income (unaudited)")
     );
     assert!(statements.text.contains("Total net revenue"));
+}
+
+/// Rule 15 (sections.py's test_contents_place_items_by_the_part_i_heading_and_their_titles):
+/// Arrow Financial's 10-Q heads its statements "PART I - Financial Information" and its MD&A with
+/// its title only.
+#[test]
+fn contents_place_items_by_the_part_i_heading_and_their_titles() {
+    let sections = contents("arow-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let found = (statements.char_start, mdna.char_start, mdna.char_end);
+    assert_eq!(found, (2800, 73319, 171133));
+    let start = "PART I - Financial Information\nARROW FINANCIAL";
+    assert!(statements.text.starts_with(start));
+    let start = "MANAGEMENT'S DISCUSSION AND ANALYSIS OF\nFINANCIAL CONDITION";
+    assert!(mdna.text.starts_with(start));
+    assert_eq!(statements.title, "Financial Statements");
+    assert!(mdna.title.starts_with("Management's Discussio"));
+    let body = body();
+    let mut lines: Vec<&str> = CONTENTS_SHORT.to_vec();
+    lines.extend([
+        "PART I - FINANCIAL INFORMATION",
+        "Balance sheets",
+        &body,
+        "Management's Discussion and Analysis",
+        &body,
+    ]);
+    lines.extend(items_3_4(&body));
+    let text = lines.join("\n");
+    let placed = first_two(&text);
+    let expected = [
+        ("I-1".to_string(), at(&text, "PART I - FIN")),
+        (
+            "I-2".to_string(),
+            at(&text, "Management's Discussion and Analysis\nWords"),
+        ),
+    ];
+    assert_eq!(placed, expected);
+}
+
+const CONTENTS_SHORT: [&str; 13] = [
+    "PART I",
+    "Item 1. Financial Statements",
+    "3",
+    "Item 2. Management's Discussion and Analysis",
+    "20",
+    "Item 3. Market Risk",
+    "30",
+    "Item 4. Controls",
+    "30",
+    "PART II",
+    "Item 6. Exhibits",
+    "46",
+    "Table of Contents",
+];
+
+fn items_3_4(body: &str) -> [&str; 4] {
+    ["ITEM 3. MARKET RISK", body, "ITEM 4. CONTROLS", body]
+}
+
+fn page_header(body: &str) -> [&str; 4] {
+    [
+        "Part I, Item 2. Management's Discussion and Analysis",
+        body,
+        "ITEM 2. MANAGEMENT'S DISCUSSION AND ANALYSIS",
+        body,
+    ]
+}
+
+/// The character offset where `needle` first starts in `text`.
+fn at(text: &str, needle: &str) -> usize {
+    text[..text.find(needle).unwrap()].chars().count()
+}
+
+/// The first two sections' keys and starts.
+fn first_two(text: &str) -> Vec<(String, usize)> {
+    find_sections(text, "10-Q")
+        .unwrap()
+        .into_iter()
+        .take(2)
+        .map(|s| (s.key, s.char_start))
+        .collect()
+}
+
+/// Rule 15 (sections.py's test_contents_gap_starts_after_the_last_item_heading): RTB Digital's
+/// 10-Q, its statements unheaded after "Item 6. Exhibits", MD&A's page headed "Part I, Item 2.".
+#[test]
+fn contents_gap_starts_after_the_last_item_heading() {
+    let body = body();
+    let mut lines: Vec<&str> = vec![
+        "PART I",
+        "Item 1.",
+        "Financial",
+        "Statements",
+        "Condensed",
+        "Consolidated Balance Sheets",
+        "3",
+    ];
+    lines.extend(&CONTENTS_SHORT[3..]);
+    lines.extend(["CONDENSED", "CONSOLIDATED BALANCE SHEETS", &body]);
+    lines.extend(page_header(&body));
+    lines.extend(items_3_4(&body));
+    let text = lines.join("\n");
+    let expected = [
+        ("I-1".to_string(), at(&text, "CONDENSED\n")),
+        ("I-2".to_string(), at(&text, "ITEM 2.")),
+    ];
+    assert_eq!(first_two(&text), expected);
+    // item 1 without entries: its title, never a cross-reference's Part heading
+    let mut lines: Vec<&str> = CONTENTS_SHORT.to_vec();
+    lines.extend(["Company Inc.", "FINANCIAL STATEMENTS", &body]);
+    lines.extend(page_header(&body));
+    lines.extend(items_3_4(&body));
+    let text = lines.join("\n");
+    let expected = [
+        ("I-1".to_string(), at(&text, "FINANCIAL STATEMENTS")),
+        ("I-2".to_string(), at(&text, "ITEM 2.")),
+    ];
+    assert_eq!(first_two(&text), expected);
+    let text = text.replace("FINANCIAL STATEMENTS", "Balance sheets");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    assert_eq!(keys(&sections), ["I-2", "I-3", "I-4"]);
 }

@@ -40,7 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
-| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); an 8-K item number inside a 10-K, 10-Q or 20-F ("Item 5.02." in ICE's Item 9B) is no heading (rule 22); "ITEM 1 (A).", "Item 1(a) \| Risk Factors" and "Item 1.A." are the lettered item (rule 23); an item's running page header ("ITEM 7 \| Executive Summary", "Item 7. MD&A - Critical Accounting Estimates", "(Continued)") is no new heading of it (rule 4); "Items 1. and 2." read (rule 18b); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1, nor a Part I heading over them after Part IV (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); an 8-K item number inside a 10-K, 10-Q or 20-F ("Item 5.02." in ICE's Item 9B) is no heading (rule 22); "ITEM 1 (A).", "Item 1(a) \| Risk Factors" and "Item 1.A." are the lettered item (rule 23); an item's running page header ("ITEM 7 \| Executive Summary", "Item 7. MD&A - Critical Accounting Estimates", "(Continued)") is no new heading of it (rule 4); "Items 1. and 2." read (rule 18b); a 10-K item's own next heading after another Part's heading is a repeat, and the body starts at the first item's own next heading when its key repeats later (rule 3); rule 21's items read by rule 23 ("Part II: Item 9.A"); a 10-Q's items 1 and 2 placed by the body's Part I heading or their titles (rule 15); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
 
 ## Run
 
@@ -129,8 +129,8 @@ are unchanged.
 
 Re-parse (migration 185, scoped as 166 was): below 10 only the 8-Ks with a `no_sections` finding
 and the 10-Qs with a Part I section after a Part II section (1,136 documents on hermes), and the
-documents the later rules change: about 29,200 in all, 9.7 hours. The parser kind ships
-paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
+documents the later rules change: 33,833 in all (recounted 2026-12-04), 11.3 hours. The parser
+kind ships paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
 
 ## Contents, a 10-K's statements, unread Item headings (`python-10` / `rust-10`)
 
@@ -148,7 +148,8 @@ Found by the final survey (2026-12-03), both changing what a filing's sections h
 - Rule 17. Zircon and Blue Line head the statements inside Item 8 "PART I / Item 1. Financial
   Statements", as a 10-Q would; rule 5 kept that heading, the longest, as Item 1, and the Business
   text was in no section (356 10-Ks). A 10-K's Item 1 heading titled as the financial statements,
-  and a Part I heading at most 50 characters before it, are dropped before rule 3.
+  and a Part I heading right before it, at most 50 characters before it or after a Part IV
+  heading, are dropped before rule 3.
 
 - Rule 18. California Resources sets "ITEM 8" and "FINANCIAL STATEMENTS" in adjacent spans, read
   "ITEM 8FINANCIAL STATEMENTS": rule 2's `\b` after the number fails, so its 10-Ks (since 2024)
@@ -246,18 +247,51 @@ Found by the final survey (2026-12-03), both changing what a filing's sections h
   10-Qs, none of 400 8-Ks, 1 of 150 more random 10-Ks, 1 of 150 10-Qs and 1 of 210 20-Fs change,
   each gaining or moving an item to its own heading or dropping an "<n>.<nn>" or contents line's
   section (Arrow's 10-Q's I-6 "Exhibits" contents line ran 168,370 characters over statements and
-  MD&A its body heads with no Item: in no section again, as in version 9); with a missing core
+  MD&A its body heads with no Item: rule 15 places them since, next); with a missing core
   item 61 of 331 10-Ks (2025-26) and 10 of 651 10-Qs (2026); 20 of 80 sampled from 185's scope
   (o). Left: ICE's FY2015 7A starts at a cross-reference line (rule 5's longest span), "ITEM 9.A.
   INTERNAL CONTROL..." is not titled as 9A, and "ITEM 16.10-K SUMMARY" (read as 16.10) now joins
   15. 185's scope: 33,833 documents.
+- Version 10's regressions (a sweep, 2026-12-04: 3,300 random stored 10-Ks, 10-Qs and 20-Fs, 300 a
+  year 2016-2026, version 9 against version 10; 5 flagged: 3 version 10 wrong, 1 both wrong, 1
+  version 10 right). Rule 3's exemption: Lifetime Brands' 10-K/A heads "Item 15.", a page's "Item
+  15", its statements, then their schedule "Item 15(a)", and Caesars' "Item 9A on Form 10-K that was
+  previously omitted", "Item 9A.", "ITEM 15." and a closing list: with the first item's own next
+  heading no repeat the later one ended the contents, and Item 8's 99,892 characters (Caesars' 9A,
+  9,784) were in no section. When the first two Item headings share a key that repeats after another
+  key's, the body now starts at the second. Cyanotech's 10-K/A lists "Item 8." and "PART IV 15."
+  over its body's "Item 8.": a Part heading between an item's two headings, not a cross-reference,
+  naming another Part than the item's number does makes the second a repeat (Item 8 was its
+  54-character contents line). Rule 21 read AVITA Medical's "Part II: Item 9.A – CONTROLS AND
+  PROCEDURES" as Item 9, so 15 repeated first and its 9A was in no section: rule 23 reads rule 21's
+  items too. The four split as version 9 did, outside 185's scope (as stored). Rule 15: Arrow
+  Financial's 10-Q lists items 1 and 2 with page numbers only, heads its statements "PART I -
+  Financial Information" (which rule 3 counts among the contents) and its MD&A with its title alone;
+  RTB Digital's contents end "Item 6. Exhibits" over unheaded statements and a "Part I, Item 2."
+  page header (version 9 filed them as I-6). The gap now starts after the contents' last Item
+  heading, a missing item 1 starts at the first Part I heading in it that is not a cross-reference,
+  and an item without entries matches its title: Arrow's statements and MD&A (168,333 characters)
+  and RTB's statements (93,105) are placed. On the sample 21 change (the 3 10-K/As, 18 10-Qs gaining
+  I-1 or I-2) and a re-run flags only the better one (a 10-K whose version 9 "Item 16" was a
+  contents line over its forward-looking statements); on 8,059 recorded 10-Ks, 10-Qs and 20-Fs (most
+  in 185's scope) 104 change: the 4 10-K/As, 100 10-Qs gaining I-1 (88) or I-2 (13), none losing a
+  section, all in the scope (96 in (c)), so no clause. A second sample (3,232 more, 2026-12-04)
+  flagged 2: a 10-K/A whose version 9 "Item 16" was a contents line over its explanatory note
+  (version 10 right), and Aditxt's 10-K for 2024, which heads its statements after Item 15 "PART I -
+  FINANCIAL INFORMATION", the auditor's report, then "Item 1. Financial Statements" (both wrong:
+  version 9 kept them as Item 1 and had no Business; rule 17 dropped the Item heading and the Part
+  heading ended Item 15, the statements' 235,959 characters in no section). Rule 17 drops a Part I
+  heading right before such an Item 1 after a Part IV heading too: of 3,365 recorded 10-Ks and 185's
+  367 in (d) only Aditxt's two change (both in (d)), and a re-run of the second sample flags only
+  the version 10 right one. Fixtures `contents/lcut-10-KA.htm.gz`, `czr-10-KA`, `cyan-10-KA`,
+  `rcel-10-KA`, `arow-10-Q` and `adtx-10-K` (Aditxt, 0001213900-25-026256).
 
 Against the parser hermes runs: on 210 random stored documents 4 change, all fixed; on 100 sampled
 from the scope's 10-Ks and 10-Qs with a `missing_core_item` finding 15; on 14 10-Ks with a
-statements-titled Item 1, all 14 gain their Business section and 13 keep the statements in a
-section (one opens them with a Part I heading and no item, and leaves them out); on 210 stored
-20-Fs (80 random) 106 change (74 titles only, 30 gain their 3.D, 2 move it to the real heading),
-all inside the scope. Fixtures: `fixtures/contents/`.
+statements-titled Item 1, all 14 gain their Business section and 13 keep the statements in a section
+(one opens them with a Part I heading and no item and leaves them out; Aditxt's, after Item 15, are
+kept since: below); on 210 stored 20-Fs (80 random) 106 change (74 titles only, 30 gain their 3.D, 2
+move it to the real heading), all inside the scope. Fixtures: `fixtures/contents/`.
 
 ## A 10-Q's Part I items placed by its contents (rule 15, `python-9` / `rust-9`)
 
@@ -270,7 +304,10 @@ body has no I-1 (or I-2) and its contents list the item, the first line between 
 body that is one of the item's entries (by rule 9's core and fold; or, with two words or more, the
 start of one) starts it. 7 of 174 sampled documents gain I-1 (and JPM's I-2); the other 167 parse
 byte for byte as before. Fixture: `jpm-10-Q.htm.gz` (whole pages of the stored 10-Q, its header's
-dimensioned contexts dropped).
+dimensioned contexts dropped). Version 10 starts the gap after the contents' last Item heading (a
+Part heading after it is the body's), places a missing item 1 at the first Part I heading there
+that is not a cross-reference, and matches an item with no entries by its title (Arrow Financial's
+10-Q, above).
 
 ## Tables in the text
 
@@ -477,10 +514,11 @@ with a Part I section after a Part II one, a 10-K or 10-Q with a `missing_core_i
 3 and 18), a 10-K whose section 1 is titled as the statements, a 20-F whose 3.D heading or titles
 span lines (rules 12b, 10d), or an 8-K with a section titled as a cross-reference or without a
 section for an item EDGAR lists (rules 19 and 3), text left between sections (rules 4 and 20), or
-sections under 20,000 characters with most printed facts in none (rule 21); about 29,200
-documents, 9.7 hours (2026-12-03). A document no version gave
-sections now counts as parsed by the version before the current one, so an unscoped version
-re-queues it.
+sections under 20,000 characters with most printed facts in none (rule 21), with a section keyed
+an 8-K item number or titled with a letter mark, 181 listed with a lettered item line (rules 22 and
+23), or a section headed by a running page header (rule 4); 33,833 documents, 11.3 hours
+(recounted 2026-12-04). A document no version gave sections now counts as parsed by the version
+before the current one, so an unscoped version re-queues it.
 
 From the next `section-index` run (hourly at :40) it re-queues 3,000 documents an hour, which
 `doc-crawler` publishes within about 30 minutes and `parser-backfill` parses: on 2026-11-16, 595,775

@@ -1801,9 +1801,10 @@ sections' text holds a lettered item line ("Item 1(a)", "ITEM 1.A") and that ver
 for the better, found by a text search of every stored 10-K and 10-Q (1,290 have such a line, 556
 outside the other clauses, 183 of those change; 3.7 minutes, too slow for every run). Two that
 change are left out: one whose Part II items, stored as I-1 to I-6, give way to exhibit numbers,
-and Lifetime Brands' 10-K/A 0001193125-16-721708, whose Item 8 (99,892 characters) rule 3 now
-leaves in no section. Today (a)-(k) hold 26,678 documents and (l)-(n) add 1,121 (the counts
-above overlap; 263M characters of sections, 3.1 GB of HTML): 27,799, 9.3 hours at 3,000 an hour.
+and Lifetime Brands' 10-K/A 0001193125-16-721708, whose Item 8 (99,892 characters) rule 3 left
+in no section (split as version 9 did since the regression sweep, below). Today (a)-(k) hold
+26,678 documents and (l)-(n) add 1,121 (the counts above overlap; 263M characters of sections,
+3.1 GB of HTML): 27,799, 9.3 hours at 3,000 an hour.
 Most of the 1,121 are rewritten (at most 0.6 GB, dead until autovacuum, and 0.014 GB of printed
 facts); (n)'s 181 and 27 of (m)'s 33 new ones gain 0.76M characters.
 
@@ -1819,6 +1820,21 @@ gained a document (16M, 0.04 GB) and 0.08 GB of printed facts rewritten. With (a
 rules' clauses hold all 181 recorded documents they change (the last, a 10-Q's "Item 1.A."
 inside II-1's text, by (n)). The whole selection takes 92-100 s, (a)-(k) 48.5 s, on every run
 while version 10 is current (documents outside the scope stay below it).
+
+The regression sweep (2026-12-04, 185's item 15): 3,300 random stored 10-Ks, 10-Qs and 20-Fs (300
+a year 2016-2026), version 9 against version 10, flagged 5 that lost an item or 20,000 covered
+characters: 3 version 10 wrong, 1 both wrong, 1 version 10 right. Rule 3's own-next-heading
+exemption had cut Caesars' 9A and Cyanotech's Item 8, as Lifetime Brands' Item 8 (10-K/As; it now
+ends at another Part's heading and restarts at the first item's own next heading when its key
+repeats later), rule 21 read AVITA Medical's "Item 9.A" as 9 (rule 23 reads it now), and rule 15
+now places Arrow Financial's and RTB Digital's statements (services/parser README). The 10-K/As
+split as version 9 did, outside the scope; on 8,059 recorded documents the 100 10-Qs that change
+all gain I-1 or I-2 inside the scope, so no clause. A second sample (3,232) flagged one version 10
+right and Aditxt's 10-K, both wrong (its statements, under a "PART I" heading after Item 15, were
+version 9's Item 1 and in no section in version 10): rule 17 now drops that Part I heading too,
+and of 3,365 recorded 10-Ks and (d)'s 367 only Aditxt's two change, both in (d). 33,833 documents
+recounted clause by clause, the same ids, 11.3 hours. About 800 of (c)'s 6,668 10-Qs gain about
+40M characters (0.09 GB) and rewrite 37M (0.08 GB, dead until autovacuum).
 
 ### 186_ingest_hours.sql
 

@@ -111,8 +111,28 @@
 --    200 random 10-Qs, none of 400 8-Ks, 1 of another 150 random 10-Ks and 1 of 150 10-Qs, 1 of
 --    210 20-Fs, 15 of 120 10-Qs with an invalid_key finding, 61 of those 331 10-Ks and 10 of the
 --    651 10-Qs; each change gains or moves an item to its own heading or drops an "<n>.<nn>" or
---    contents line's section (one, Arrow's 10-Q, then leaves 168,370 characters in no section, as
---    version 9 does: services/parser README).
+--    contents line's section (one, Arrow's 10-Q, then left 168,370 characters in no section, as
+--    version 9 does, until item 15).
+-- 15. Version 10's regressions (a sweep, 2026-12-04: 3,300 random stored 10-Ks, 10-Qs and 20-Fs,
+--    300 a year 2016-2026, version 9 against version 10; 5 flagged: 3 version 10 wrong, 1 both
+--    wrong, 1 version 10 right): rule 3's own-next-heading exemption ends at a Part heading, not a
+--    cross-reference, naming another Part than the item's number does (Cyanotech's 10-K/A "Item 8."
+--    / "PART IV 15." / "Item 8."), and when the first two Item headings share a key that repeats
+--    after another key's, the body starts at the second (Lifetime Brands' 10-K/A "Item 15." / "Item
+--    15" / Item 8 / "Item 15(a)": Item 8's 99,892 characters were in no section; Caesars' 9A); rule
+--    23 reads rule 21's items (AVITA Medical's "Part II: Item 9.A –", read as 9, left its 9A in no
+--    section); rule 15's gap starts after the contents' last Item heading, a missing item 1 starts
+--    at the first Part I heading there that is not a cross-reference, and an item without entries
+--    matches its title (Arrow Financial's 10-Q: statements and MD&A, 168,333 characters, in no
+--    section; RTB Digital's statements, 93,105). The four 10-K/As split as version 9 did (outside
+--    the scope: nothing to re-parse). On 8,059 recorded 10-Ks, 10-Qs and 20-Fs 104 change: those 4
+--    and 100 10-Qs gaining I-1 (88) or I-2 (13), none losing a section, every one inside the scope
+--    (96 in (c)): no clause. A second sample (3,232, 2026-12-04) flagged 2: one version 10 right,
+--    and Aditxt's 10-K (both wrong: its statements, after Item 15 under "PART I - FINANCIAL
+--    INFORMATION" and the auditor's report, were version 9's Item 1, and version 10 left their
+--    235,959 characters in no section): rule 17 drops a Part I heading right before a statements
+--    Item 1 after a Part IV heading too, so Item 15 holds them. Of 3,365 recorded 10-Ks and (d)'s
+--    367 only Aditxt's two change, both in (d).
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
@@ -152,8 +172,8 @@
 -- outside the other clauses, and 183 of those change, 166 by this survey's rules (mostly gaining
 -- their II-1A, 1B, 7A or 9A) and 17 by version 10's earlier rules. Two are left out:
 -- 0001144204-18-008682 (its Part II items, stored keyed I-1 to I-6, give way to exhibit numbers:
--- both wrong) and Lifetime Brands' 10-K/A 0001193125-16-721708 (rule 3 now ends its contents at
--- "Item 15(a)" and leaves Item 8's 99,892 characters in no section: version 9's split stands);
+-- both wrong) and Lifetime Brands' 10-K/A 0001193125-16-721708 (rule 3 ended its contents at
+-- "Item 15(a)", Item 8's 99,892 characters in no section; since item 15 split as version 9 did);
 -- (o), rule 4: a 10-K's or 10-Q's section whose first line is an Item heading then "|" or "/", or
 -- a title then " - " (any dash) and more, "(cont" or a page number (6,932: 1,885 10-Ks, 5,047
 -- 10-Qs; 19 GB; 30.9 s; 20 of 80 sampled from it change, all to the item's own heading). With
@@ -161,7 +181,8 @@
 -- 1.A. Risk Factors" inside II-1's text, by (n)). (l)-(n) add 1,121 documents to the 26,678
 -- (a)-(k) hold (their counts above overlap) and (o) 6,034 more: 33,833 documents, 11.3 hours at
 -- the catch-up's 3,000 an hour; the whole selection 92-100 s (two runs, 2026-12-03), (a)-(k) 48.5
--- s (every run: documents outside the scope stay below 10).
+-- s (every run: documents outside the scope stay below 10). Recounted after item 15, clause by
+-- clause (2026-12-04): 33,833, the same ids.
 -- Storage, against the parser hermes runs: 15% of (c) change (9 of 40 10-Ks, +30,000 characters a
 -- scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d) (+40,000): about 140M characters
 -- of new section text, at hermes' 2.2 bytes a character of sections, search passages and tables
@@ -181,6 +202,9 @@
 -- GB of HTML): on the 80 sampled from it the 20 that change hold 30% of the characters (4.5M of
 -- 15.3M), so about 360M characters' rows rewritten (0.8 GB, dead until autovacuum), and gain
 -- 2,700 characters a document (about 16M, 0.04 GB), with 0.08 GB of printed facts rewritten.
+-- Item 15 changes 10-13% of (c)'s 6,668 10-Qs more (96 of 914 recorded, 17 of 132 random), about
+-- 800, 91 of 96 unchanged before it: about 40M characters gained (57,000 a document, 0.09 GB) and
+-- 37M rewritten (0.08 GB, dead until autovacuum); (d)'s two Aditxt 10-Ks about 0.4M characters.
 -- An 8-K that still yields none is `failed` in ops.catchup_status (requested over a day ago, still
 -- behind), not `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd

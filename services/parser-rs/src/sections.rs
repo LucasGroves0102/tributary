@@ -16,15 +16,17 @@ pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item numbers outside 8-Ks
 // running page headers of an item skipped (rule 4), "Items 1. and 2." read (rule 18b), 8-K item
 // headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
 // cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
-// line reading as a sentence dropped (rule 20), no repeat for an item's own next heading, a
-// 10-Q's Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements
-// headed "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and
-// 2") read (rule 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts
-// beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its
-// contents (rule 15); 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F
-// whole documents (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item
-// 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3:
-// MD&A by reference, exhibits, SGML envelope
+// line reading as a sentence dropped (rule 20), no repeat for an item's own next heading in its
+// Part (the body starts there when the first item's repeats later), a 10-Q's Part-less contents
+// items as Part I and no 8-K contents (rule 3), a 10-K's statements headed "Item 1" dropped with
+// their Part I heading (rule 17), Item headings run into their title or combined ("Items 1 and 2")
+// read (rule 18), an Item after a Part heading's numeral read (rule 21, then rule 23), Part I items
+// 1 and 2 placed by the body's Part I heading or their titles too (rule 15); 9: printed facts
+// beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents
+// (rule 15); 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole
+// documents (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item
+// 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3: MD&A
+// by reference, exhibits, SGML envelope
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Section {
@@ -171,7 +173,10 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
     }
     if (form.starts_with("10-K") || form.starts_with("10-Q")) && contents_end(&headings, form) == 0
     {
-        let items = part_line_items(text, &headings); // rule 21
+        let mut items = part_line_items(text, &headings); // rule 21
+        for h in &mut items {
+            lettered(text, h, form); // rule 23 too
+        }
         if !items.is_empty() {
             headings.extend(items);
             headings.sort_by_key(|h| h.start);
@@ -243,14 +248,11 @@ fn contents_items(text: &str, contents: &[Heading], mut body: Vec<Heading>) -> V
         }
         parts.push(part);
     }
-    let Some(last) = contents.last() else {
+    // a Part heading after the contents' last Item heading is the body's
+    let Some(last) = contents.iter().rposition(|h| h.item.is_some()) else {
         return body;
     };
-    let gap = if last.item.is_some() {
-        last.title_end
-    } else {
-        line_end(text, last.start)
-    };
+    let gap = contents[last].title_end;
     let stop = body[0].start;
     if gap >= stop {
         return body;
@@ -268,7 +270,25 @@ fn contents_items(text: &str, contents: &[Heading], mut body: Vec<Heading>) -> V
         let next = contents.get(i + 1).map_or(gap, |h| h.start);
         let entries = entries(text, toc.title_end, next);
         let taken: Vec<usize> = added.iter().map(|h| h.start).collect();
-        if let Some(at) = entry_line(text, gap, stop, &entries, &taken) {
+        let mut at = entry_line(text, gap, stop, &entries, &taken);
+        if at.is_none() && n == "1" {
+            // the body's Part I heading over its statements (Arrow's)
+            at = contents[last + 1..]
+                .iter()
+                .find(|h| h.item.is_none() && h.part.as_deref() == Some("I") && !h.xref)
+                .map(|h| h.start);
+        }
+        if at.is_none() && entries.is_empty() {
+            // its title as its entry (Arrow's MD&A)
+            let title: String = title_core(&toc.title).chars().map(fold_title).collect();
+            let titles: Vec<String> = if title.is_empty() {
+                Vec::new()
+            } else {
+                vec![title]
+            };
+            at = entry_line(text, gap, stop, &titles, &taken);
+        }
+        if let Some(at) = at {
             let mut h = toc.clone();
             h.start = at;
             h.cstart = char_len(&text[..at]);
@@ -441,17 +461,21 @@ fn statements_title(title: &str) -> bool {
 }
 
 /// Rule 17: rule 2's headings without a 10-K's Item 1 titled as the financial statements, or a
-/// Part I heading at most 50 characters before one.
+/// Part I heading right before one, at most 50 characters before it or after a Part IV heading.
 fn without_statements_item_1(headings: Vec<Heading>) -> Vec<Heading> {
     let mut dropped = vec![false; headings.len()];
+    let mut part_iv = false;
     for (i, h) in headings.iter().enumerate() {
+        if h.item.is_none() && h.part.as_deref() == Some("IV") && !h.xref {
+            part_iv = true;
+        }
         if h.item.as_deref() == Some("1") && statements_title(&h.title) {
             dropped[i] = true;
             if i > 0 {
                 let before = &headings[i - 1];
                 if before.item.is_none()
                     && before.part.as_deref() == Some("I")
-                    && h.cstart - before.cstart <= 50
+                    && (h.cstart - before.cstart <= 50 || part_iv)
                 {
                     dropped[i - 1] = true;
                 }
@@ -1409,10 +1433,20 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
     let mut seen = std::collections::HashSet::new();
     let mut part: Option<String> = None;
     let mut last: Option<String> = None; // a 10-K's previous Item heading's key: no repeat
+    // a Part heading of another Part than the last Item heading's since it
+    let mut crossed = false;
+    // the first two Item headings' index and key, when they share it (a 10-K's)
+    let mut first: Option<(usize, String)> = None;
     let mut start = 0;
     for i in 0..headings.len() {
         let h = &headings[i];
         let Some(item) = &h.item else {
+            if let Some(last) = &last
+                && !h.xref
+                && h.part != part_of_10k_item(form, last)
+            {
+                crossed = true;
+            }
             part = h.part.clone();
             continue;
         };
@@ -1424,15 +1458,26 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
         // a 10-Q's items before any Part heading are Part I, as in rule 4
         let in_part = h.title_part.or(part.as_deref()).or(ten_q.then_some("I"));
         let key = key(form, in_part, item);
-        if seen.contains(&key) && !(ten_k && last.as_ref() == Some(&key)) {
-            start = i;
-            if i > 0 && headings[i - 1].item.is_none() && h.cstart - headings[i - 1].cstart <= 50 {
-                start = i - 1;
+        if seen.contains(&key) && ten_k && last.as_ref() == Some(&key) && !crossed {
+            if seen.len() == 1 && first.is_none() {
+                first = Some((i, key.clone()));
+            }
+        } else if seen.contains(&key) {
+            start = match &first {
+                Some((at, k)) if *k == key => *at,
+                _ => i,
+            };
+            if start > 0
+                && headings[start - 1].item.is_none()
+                && headings[start].cstart - headings[start - 1].cstart <= 50
+            {
+                start -= 1;
             }
             break;
         }
         seen.insert(key.clone());
         last = Some(key);
+        crossed = false;
     }
     start
 }

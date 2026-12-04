@@ -227,6 +227,54 @@ def test_an_item_repeated_after_another_still_ends_the_contents():
     assert [s.key for s in find_sections(text, "10-K")] == ["1", "1A", "7"]
 
 
+def test_the_first_items_own_next_heading_starts_the_body_when_its_key_repeats_later():
+    """Lifetime Brands' 10-K/A (0001193125-16-721708) heads "Item 15.", a page's "Item 15", its
+    statements (after a line "Item 8 – Financial Statements and Supplementary Data."), then their
+    schedule "Item 15(a)": with an item's own next heading no repeat, "Item 15(a)" was the first
+    and Item 8's 99,892 characters were in no section. When the first two Item headings share
+    their key and it repeats after another key's, the body starts at the second of the two, as in
+    version 9; so for Caesars' 10-K/A (0001047469-16-016439: "Item 9A on Form 10-K that was
+    previously omitted", "Item 9A.", "ITEM 15.", then a closing list "Item 9A." "ITEM 15.")."""
+    sections = contents_fixture("lcut-10-KA", "10-K/A")
+    assert [(s.key, s.char_start, s.char_end) for s in sections] == [
+        ("8", 23259, 123151), ("15", 123151, 124646)]
+    assert sections[0].text.startswith("Item 8 – Financial Statements and Supplementary Data.")
+    sections = contents_fixture("czr-10-KA", "10-K/A")
+    assert [(s.key, s.char_start, s.char_end) for s in sections] == [
+        ("9A", 4516, 14300), ("15", 14300, 16209)]
+    assert sections[0].text.startswith("Item 9A. Controls and Procedures.\nEvaluation")
+    # an own next heading whose key doesn't repeat later is still no repeat: no contents
+    text = "\n".join([
+        "Item 9A. Controls and Procedures", "Effective. " * 20,
+        "Item 9A. Controls and Procedures (continued)", "Still effective. " * 20,
+        "Item 15. Exhibits", "Exhibit list. " * 20])
+    assert [(s.key, s.char_start) for s in find_sections(text, "10-K/A")] == [("9A", 0),
+                                                                             ("15", 640)]
+
+
+def test_an_items_own_next_heading_after_another_parts_heading_is_a_repeat():
+    """Cyanotech's 10-K/A (0001437749-18-012219) lists "Item 8." and "PART IV 15." over its
+    body's "Item 8.": with no Item heading between them the body's was no repeat, the whole
+    document was the body and Item 8 was its contents line (54 characters; 70,892 in version
+    9). A Part heading between the two, not a cross-reference, naming another Part than the
+    item's number does (8: Part II) makes the second a repeat."""
+    sections = contents_fixture("cyan-10-KA", "10-K/A")
+    assert [(s.key, s.char_start, s.char_end) for s in sections] == [
+        ("8", 5467, 76359), ("15", 76367, 80367)]
+    text = "\n".join([
+        "Item 8. Financial Statements", "PART IV", "Item 15. Exhibits",  # contents
+        "Item 8. Financial Statements", "Revenue. " * 20, "PART IV", "Item 15. Exhibits",
+        "Exhibit list. " * 20])
+    assert [(s.key, s.char_start) for s in find_sections(text, "10-K/A")] == [("8", 55),
+                                                                             ("15", 273)]
+    # a page header naming the item's own Part changes nothing (ResMed's "Part I")
+    text = "\n".join([
+        "Item 1. Business", "We sell. " * 20, "PART I", "Item 1. Business", "More. " * 20,
+        "Item 7. MD&A", "We grew. " * 20])
+    assert [(s.key, s.char_start, s.char_end) for s in find_sections(text, "10-K")] == [
+        ("1", 0, 343), ("7", 343, 536)]
+
+
 def test_a_10q_contents_before_any_part_heading_are_part_i():
     """Elanco's Q3 2026 10-Q (0001739104-26-000043): its contents list Part I's items before any
     Part heading. Rule 3 keyed them "?-1".."?-4" and the body's "I-1".."I-4", so the first repeat
@@ -308,6 +356,17 @@ def test_an_item_after_a_part_headings_numeral_is_read():
     assert "Part I Item 1A and 1B\nMore revenue." in sections[0].text
 
 
+def test_rule_21s_items_are_read_by_rule_23():
+    """AVITA Medical's 10-K/A (0001193125-21-076691) lists "Part II: Item 9.A – CONTROLS AND
+    PROCEDURES" and "Part IV: Item 15 - EXHIBITS ...": rule 21 read the first as Item 9, so 15 was
+    the first key to repeat and the body's Item 9A, 4,355 characters, was in no section. Rule 23
+    reads rule 21's items too."""
+    sections = contents_fixture("rcel-10-KA", "10-K/A")
+    assert [(s.key, s.char_start, s.char_end) for s in sections] == [
+        ("9A", 5421, 9776), ("15", 9784, 11203)]
+    assert sections[0].text.startswith("Item 9A. CONTROLS AND PROCEDURES\nEvaluation")
+
+
 def test_a_later_part_heading_still_ends_the_items_before_any_part():
     text = "\n".join([
         "Item 1. Business", "Item 7. MD&A",  # contents
@@ -353,6 +412,30 @@ def test_a_10k_statements_headed_item_1_stay_in_item_8():
     assert (statements.char_start, len(statements.text)) == (34169, 26227)
     dropped = "F-1\nPART\nI FINANCIAL INFORMATION\nItem\n1. Financial Statements\nBlue"
     assert dropped in statements.text
+
+
+def test_a_10k_statements_after_part_iv_lose_their_part_i_heading_too():
+    """Aditxt's 10-K for 2024 (0001213900-25-026256) heads its statements after Item 15 "PART I -
+    FINANCIAL INFORMATION", the auditor's report, then "Item 1. Financial Statements": rule 17
+    dropped the Item heading, the Part heading 3,288 characters before it ended Item 15, and the
+    statements (235,959 characters) were in no section. After a Part IV heading rule 17 drops it
+    too (version 9 kept the statements as Item 1, Business)."""
+    sections = contents_fixture("adtx-10-K", "10-K")
+    assert [s.key for s in sections][:2] == ["1", "1A"]
+    assert sections[0].text.startswith("Item 1. Business.\nOverview and Mission")
+    last = sections[-1]
+    assert (last.key, last.char_start, last.char_end) == ("15", 303873, 585408)
+    assert "F-1\nPART I - FINANCIAL INFORMATION\nREPORT OF" in last.text
+    assert "F-2\nItem 1. Financial Statements\nADITXT, INC." in last.text
+    for part, end in (("PART IV", 1338), ("PART III", 673)):  # only after Part IV
+        text = "\n".join([
+            "PART I", "Item 1. Business", "We sell. " * 40, part, "Item 15. Exhibits",
+            "3.1 Charter. " * 20, "PART I - FINANCIAL INFORMATION",
+            "Report of Independent Registered Public Accounting Firm. " * 5,
+            "Item 1. Financial Statements", "Balance sheets. " * 20,
+        ])
+        found = [(s.key, s.char_end) for s in find_sections(text, "10-K")]
+        assert found == [("1", 385), ("15", end)]
 
 
 def test_item_headings_run_into_their_titles_are_read():
@@ -1419,3 +1502,57 @@ def test_contents_items_on_jpmorgans_10q():
     assert sections["I-2"].text.startswith("Consolidated financial highlights (unaudited)")
     assert sections["I-1"].text.startswith("Consolidated statements of income (unaudited)")
     assert "Total net revenue" in sections["I-1"].text
+
+
+def test_contents_place_items_by_the_part_i_heading_and_their_titles():
+    """Arrow Financial's 10-Q (0000717538-16-000252) lists "Item 1. Financial Statements" and
+    "Item 2. Management's Discussion and Analysis ..." with page numbers only, heads its statements
+    "PART I - Financial Information" (rule 3 counts it among the contents) and its MD&A with that
+    title: nothing matched and its statements and MD&A, 168,333 characters, were in no section.
+    Item 1 starts at the body's Part I heading and an item without entries matches its title."""
+    sections = contents_fixture("arow-10-Q", "10-Q")
+    assert [s.key for s in sections] == ["I-1", "I-2", "I-3", "I-4", "II-1", "II-1A", "II-2",
+                                         "II-3", "II-4", "II-5", "II-6"]
+    statements, mdna = sections[0], sections[1]
+    assert (statements.char_start, mdna.char_start, mdna.char_end) == (2800, 73319, 171133)
+    assert statements.text.startswith("PART I - Financial Information\nARROW FINANCIAL")
+    assert mdna.text.startswith("MANAGEMENT'S DISCUSSION AND ANALYSIS OF\nFINANCIAL CONDITION")
+    assert (statements.title, mdna.title[:22]) == ("Financial Statements",
+                                                   "Management's Discussio")
+    text = "\n".join(CONTENTS_SHORT + [
+        "PART I - FINANCIAL INFORMATION", "Balance sheets", BODY,
+        "Management's Discussion and Analysis", BODY] + BODY_ITEMS_3_4)
+    assert [(s.key, s.char_start) for s in find_sections(text, "10-Q")][:2] == [
+        ("I-1", text.index("PART I - FIN")), ("I-2", text.index("Management's Discussion and An"
+                                                                  "alysis\nWords"))]
+
+
+CONTENTS_SHORT = [
+    "PART I", "Item 1. Financial Statements", "3", "Item 2. Management's Discussion and Analysis",
+    "20", "Item 3. Market Risk", "30", "Item 4. Controls", "30", "PART II", "Item 6. Exhibits",
+    "46", "Table of Contents"]
+BODY_ITEMS_3_4 = ["ITEM 3. MARKET RISK", BODY, "ITEM 4. CONTROLS", BODY]
+PAGE_HEADER = ["Part I, Item 2. Management's Discussion and Analysis", BODY,
+               "ITEM 2. MANAGEMENT'S DISCUSSION AND ANALYSIS", BODY]
+
+
+def test_contents_gap_starts_after_the_last_item_heading():
+    """RTB Digital's 10-Q (0001185185-26-003545): its contents end "Item 6. Exhibits", then its
+    statements with no heading, then a page header "Part I, Item 2. Management's ..." over MD&A
+    (rule 3 counts that among the contents). The gap began after the header, so item 1's entry
+    "Condensed" matched nothing and the statements, 93,105 characters to MD&A's heading, were in no
+    section (version 9 filed 83,523 of them as I-6). The gap starts after the contents' last Item
+    heading."""
+    contents = ["PART I", "Item 1.", "Financial", "Statements", "Condensed",
+                "Consolidated Balance Sheets", "3"] + CONTENTS_SHORT[3:]
+    text = "\n".join(contents + ["CONDENSED", "CONSOLIDATED BALANCE SHEETS", BODY] + PAGE_HEADER
+                     + BODY_ITEMS_3_4)
+    assert [(s.key, s.char_start) for s in find_sections(text, "10-Q")][:2] == [
+        ("I-1", text.index("CONDENSED\n")), ("I-2", text.index("ITEM 2."))]
+    # item 1 without entries: its title, never a cross-reference's Part heading
+    text = "\n".join(CONTENTS_SHORT + ["Company Inc.", "FINANCIAL STATEMENTS", BODY]
+                     + PAGE_HEADER + BODY_ITEMS_3_4)
+    assert [(s.key, s.char_start) for s in find_sections(text, "10-Q")][:2] == [
+        ("I-1", text.index("FINANCIAL STATEMENTS")), ("I-2", text.index("ITEM 2."))]
+    text = text.replace("FINANCIAL STATEMENTS", "Balance sheets")
+    assert [s.key for s in find_sections(text, "10-Q")] == ["I-2", "I-3", "I-4"]

@@ -175,7 +175,20 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "\nITEM 7. MD&A (Continued)\n", "\nItem 7. MD&A \u2013 x\n", "\nItem 7. md&a 34\n",
         "\nItem 7. MD&A 3\u0664\n", "\nItem 7. MD&A -\n", "\nItem 7. MD&A \u2014 \n",
         "\nItem 1. Business\nItem 1 | Business\n", "\nItem 7. \u212aey (x\n", "\nItem 7. Key\n",
-        "\nITEM 15 | Exhibits,\nPart IV\nITEM 15 | Exhibits, Financial\n"]
+        "\nITEM 15 | Exhibits,\nPart IV\nITEM 15 | Exhibits, Financial\n",
+        # rule 3: the first item's own next heading when its key repeats later, a Part heading of
+        # another Part between an item's two headings; rule 21's items read by rule 23; rule 15:
+        # the gap after the contents' last Item heading, the body's Part I heading, an item's title
+        "\nItem 15.\nItem 15\nItem 8 \u2013 x\nItem 15(a)\n", "\nItem 9A on Form\nItem 9A.\n",
+        "\nItem 8.\nPART IV\n15.\nItem 8.\n", "\nPart II, Item 8\nItem 8.\n",
+        "\nPart II: Item 9.A \u2013 CONTROLS AND PROCEDURES\n", "\nPart IV: Item 15 - EXHIBITS\n",
+        "\nItem 1. Financial Statements\n3\nItem 2. Management's Discussion\n31\n"
+        "Item 6. Exhibits\n",
+        "\nPART I - Financial Information\n", "\nMANAGEMENT'S DISCUSSION\n",
+        "\nPart I, Item 2. Management's\n", "\nFINANCIAL STATEMENTS\n",
+        # rule 17: a Part I heading over the statements after Part IV
+        "\nPART IV\nItem 15.\nPART I - FINANCIAL INFORMATION\nREPORT\n"
+        "Item 1. Financial Statements\n"]
 BYTES = [b"\xff", b"\x80", b"\xe2\x80", b"\xc3\xa9"]
 RARE = [b"\x0c", b"\x01", b"&#12;", b"&#xFFFE;", b"\xef\xbf\xbe"]  # lxml rejects them in tails
 PREFIXES = [b"", b"<?xml version='1.0' encoding='ASCII'?>", b"<html>", b"<!DOCTYPE html>",

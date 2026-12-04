@@ -184,6 +184,17 @@ Rule 4's running page headers (the same survey): `body_from` skips an item's run
 current heading: `part_since`). Tests on AIG's (10-Q and 10-K/A), Halliburton's and Delta's
 recorded filings; `fuzz.py` has their tokens.
 
+Version 10's regressions (2026-12-04, version 10 still): `contents_end` (rule 3) ends a 10-K item's
+own-next-heading exemption at a Part heading of another Part than the item's number (`crossed`,
+`part_of_10k_item`; cross-references aside), and when the first two Item headings share a key that
+repeats after another key's, the body starts at the second (`first`); `find_sections` runs
+`lettered` (rule 23) over rule 21's items too; `without_statements_item_1` (rule 17) drops the Part
+I heading right before a statements Item 1 after a Part IV heading (`part_iv`) as within 50
+characters; `contents_items` (rule 15) starts the gap after the contents' last Item heading, places
+a missing item 1 at the first Part I heading after it that is not a cross-reference, and matches an
+item without entries by its title. Tests on Lifetime Brands', Caesars', Cyanotech's and AVITA
+Medical's 10-K/As, Arrow Financial's 10-Q and Aditxt's 10-K; `fuzz.py` has their tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.
