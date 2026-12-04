@@ -11,7 +11,7 @@ import type { Load } from "./useLoad";
 import { TableScroll } from "../components/TableScroll";
 import { FormMark } from "../components/FormMark";
 import type { InsiderFiling, InsiderFilings } from "../types";
-import { ownersFiled, ownersText, priceText, sharesText, signedShares, transactions, valueText } from "./insiders";
+import { lineValueText, ownersFiled, ownersText, priceText, sharesText, signedShares, transactions } from "./insiders";
 
 /** Older pages, asked with the API's `next_cursor` (the last filing's date and accession, so a day split
  * across two pages is never cut). An API older than the cursor gives none: no button, as before. */
@@ -93,7 +93,10 @@ export function InsiderTable({ load, token, companyId }: { load: Load<InsiderFil
                   </td>
                   <td className={`n ${l.acquired_disposed === "D" ? "neg" : l.acquired_disposed === "A" ? "pos" : ""}`}>{signedShares(l)}</td>
                   <td className="n">{priceText(l.price)}</td>
-                  <td className="n">{valueText(l.value)}</td>
+                  <td className={`n${l.value_note ? " muted" : ""}`}
+                    title={l.value_note ? "The price as filed is the trade's total, so shares × price is not its value" : undefined}>
+                    {lineValueText(l)}
+                  </td>
                   <td className="n muted">{sharesText(l.shares_after)}</td>
                   <td>
                     {/* the form as a form mark, not a number glued to the date (Riley, test 10, finding 83: "4 Nov 6, 2026") */}

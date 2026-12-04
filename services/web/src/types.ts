@@ -936,8 +936,12 @@ export interface InsiderLine {
   equity_swap: boolean | null;
   shares: string | null;
   price: string | null;
-  /** shares x price, from the API; null for a holding or an unpriced line */
+  /** shares x price, from the API; null for a holding, an unpriced line, or a price that is the
+   * trade's total (`value_note`) */
   value: string | null;
+  /** 227: "price_looks_like_total" where the price as filed is the trade's total (absent from an
+   * older API) */
+  value_note?: "price_looks_like_total" | null;
   acquired_disposed: "A" | "D" | null;
   shares_after: string | null;
   direct_indirect: string | null;

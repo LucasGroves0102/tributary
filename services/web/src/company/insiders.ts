@@ -39,6 +39,12 @@ export function valueText(s: string | null): string {
   return n === null ? "—" : money(n, "USD");
 }
 
+/** A line's value: shares × price, or why there is none where the price as filed is the trade's
+ * total (227: SL Science's 4,545,306 shares "at" 2,272,653). */
+export function lineValueText(l: InsiderLine): string {
+  return l.value_note === "price_looks_like_total" ? "price looks like the total" : valueText(l.value);
+}
+
 /** A fund, trust or company filing as an insider: cased as a company's name is. */
 const ENTITY = /\b(INC|CORP|CORPORATION|CO|COMPANY|LLC|L\.?L\.?C|LP|L\.?P|LTD|LIMITED|PLC|TRUST|FUND|PARTNERS|HOLDINGS?|CAPITAL|GROUP|FOUNDATION|MANAGEMENT|ADVISORS|ASSOCIATES|BANK|N\.?A)\b\.?/;
 /** Generational suffixes and initials keep their capitals; Jr and Sr read as words. */

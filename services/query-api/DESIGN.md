@@ -2019,7 +2019,11 @@ units are no shares, so derivative trades are `summary.derivative`, a count and 
 one `other` total added acquired and disposed shares alike, Microsoft's 29,724 awarded and 18,081
 withheld reading 47,805, so it now holds only a line without a direction, none on hermes), `lines`
 in document order (`kind` transaction or holding, `derivative`, `code` and `code_label` from the
-SEC's Form 4 codes, `shares`, `price`, `value` = shares x price for a priced transaction, `acquired_disposed`, `shares_after`, `direct_indirect`, `nature`, a derivative's exercise
+SEC's Form 4 codes, `shares`, `price`, `value` = shares x price for a priced transaction (null
+with `value_note` "price_looks_like_total" where `gold.insider_total_as_price`, migration 227,
+names the price the trade's total: shares x price above $50M and twice the company's latest total
+assets; SL Science's 4,545,306 shares "at" 2,272,653 read $10.3 trillion; 16 lines in 15 filings
+at 7 companies on hermes, 2026-12-04), `acquired_disposed`, `shares_after`, `direct_indirect`, `nature`, a derivative's exercise
 price and underlying), and a `citation` to the filing on EDGAR. Numbers are exact decimal strings.
 Amendments are listed as filed, never netted. Not an agent tool: the recorded suites are
 unchanged. Pages: newest first by (filed, accession_no); with `has_more`, `next_cursor` is the page's

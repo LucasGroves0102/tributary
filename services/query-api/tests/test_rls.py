@@ -897,6 +897,45 @@ def test_insider_filings_respect_rls(client, token):
     assert visible(conn, "t-reader", "SELECT company_id FROM silver.insider_filings") == [(B,)]
 
 
+def test_an_insider_price_that_is_the_total_gives_no_value(client, token):
+    """227: SL Science's Form 4 (0001104659-26-112844) buys 4,545,306 shares "at" 2,272,653, its
+    aggregate price: served as $10.3 trillion. gold.insider_total_as_price names a line above
+    $50M and twice the company's latest total assets, through the Store under RLS; the sale of
+    250.0 keeps its value."""
+    conn = client.app_conn
+    xml = (INSIDER_XML.format(cik=A).replace("<transactionCode>S", "<transactionCode>P")
+           .replace("<value>100</value>", "<value>4545306</value>")
+           .replace("<value>2.5</value>", "<value>2272653</value>")
+           .replace("<value>D</value></transactionAcquired",
+                    "<value>A</value></transactionAcquired"))
+    conn.execute("INSERT INTO bronze.ownership_documents (accession_no, cik, form, filed, url,"
+                 " xml, content_sha256) VALUES (%s, %s, '4', '2026-10-01', 'u', %s, 'x')",
+                 (f"{A}-26-000031", A, xml))
+    add_insider_filings(conn)
+    conn.execute("SELECT silver.refresh_insider_filings(%s)", ([f"{A}-26-000031"],))
+    conn.execute(
+        "INSERT INTO gold.quarterly_financials (company_id, metric, period_end, value, unit,"
+        " value_source, source_tag, accession_no, filed, source_accessions, ingested_at)"
+        " VALUES (%s, 'total_assets', '2026-06-30', 21000000, 'USD', 'reported',"
+        " 'us-gaap:Assets', %s, '2026-08-01', ARRAY[%s], now())",
+        (A, f"{A}-26-000001", f"{A}-26-000001"))
+    body = client.get(f"/v1/companies/{A}/insiders", headers=token("t-pro")).json()
+    by_acc = {f["accession_no"]: f for f in body["filings"]}
+    bought = by_acc[f"{A}-26-000031"]
+    line = bought["lines"][0]
+    assert (line["price"], line["value"], line["value_note"]) == (
+        "2272653", None, "price_looks_like_total")
+    assert bought["summary"] == {"bought": {"shares": "4545306", "value": None}}
+    sold = by_acc[f"{A}-26-000009"]["lines"][0]
+    assert (sold["value"], sold["value_note"]) == ("250.0", None)
+    # without total assets gold holds, nothing is named: the value stays as filed
+    conn.execute("DELETE FROM gold.quarterly_financials WHERE company_id = %s"
+                 " AND metric = 'total_assets'", (A,))
+    body = client.get(f"/v1/companies/{A}/insiders", headers=token("t-pro")).json()
+    assert {f["accession_no"]: f for f in body["filings"]}[f"{A}-26-000031"]["lines"][0][
+        "value"] == "10329903316818"
+
+
 def test_insider_pages_never_skip_the_rest_of_a_day(client, token):
     """Pre-ship review: paging with before=<last day> lost the day's other filings. Five filings,
     three on one day, two a page: the cursor walks all five once, newest first, under RLS."""

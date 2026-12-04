@@ -1066,7 +1066,9 @@ class Store:
         document order. `before`: filed before that day. `after`: the page after that (filed,
         accession_no), a stable cursor (a day can hold more filings than a page). Under RLS
         (granted_filings): one session, two index-backed reads; never more than `limit`
-        accessions in the second."""
+        accessions in the second. Each line's `total_as_price`: its price is the trade's total
+        (gold.insider_total_as_price, migration 227: under RLS, so False where the caller can't
+        read the company's financials)."""
         after_filed, after_accession = after if after else (None, None)
         with self._session(user_id) as cur:
             cur.execute(
@@ -1098,7 +1100,18 @@ class Store:
                 """, {"accessions": [f["accession_no"] for f in filings], "company": company_id})
             lines: dict[str, list[dict]] = {}
             for r in cur.fetchall():
-                lines.setdefault(r["accession_no"], []).append(r)
+                lines.setdefault(r["accession_no"], []).append({**r, "total_as_price": False})
+            # 227: lines whose price is the trade's total (an older database: none)
+            cur.execute("SELECT to_regprocedure('gold.insider_total_as_price(text, text[])')"
+                        " IS NOT NULL AS ok")
+            row = cur.fetchone()
+            if row and row["ok"]:
+                cur.execute("SELECT accession_no, line FROM gold.insider_total_as_price(%s, %s)",
+                            (company_id, [f["accession_no"] for f in filings]))
+                doubtful = {(r["accession_no"], r["line"]) for r in cur.fetchall()}
+                for acc_lines in lines.values():
+                    for r in acc_lines:
+                        r["total_as_price"] = (r["accession_no"], r["line"]) in doubtful
             return [{**f, "lines": lines.get(f["accession_no"], [])} for f in filings]
 
     def filings(self, user_id: str, company_id: str, limit: int,

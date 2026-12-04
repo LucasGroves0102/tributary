@@ -3064,3 +3064,29 @@ Investors', Rave Restaurant Group's, IES Holdings' FY2013, Neonode's and Big Dig
 the owner's one rebuild for 172 to 224. Backout: `db/backout/wrong_scale_224.sql` (222's body).
 Test: `tests/golden/test_wrong_scale.py` (stored companyfacts of Dyadic, Great Southern and New
 Concept Energy).
+
+### 227_insider_prices.sql
+
+An insider line whose price is the trade's total, found on hermes on 2026-12-04 (the sixth
+re-survey). Some filers type the aggregate amount into a Form 4's price: SL Science's Form 4
+0001104659-26-112844 buys 4,545,306 shares "at" 2,272,653 (its footnote: "aggregate purchase price
+of US$2,272,653"); InnSuites' eight Forms 4 of 2026 sell at 17,372 to 52,317 a share for a trust
+with 13.7M of assets; LeonaBio's 3,149,470 shares at 3,149.47. The Query API multiplied as filed
+and served a $10.3 trillion purchase in the filing index, the API and the MCP tool; nothing
+checked insider prices.
+
+`gold.insider_total_as_price(company, accessions)`, read time under the caller's RLS: the lines of
+these filings that are non-derivative transactions whose shares x price is above $50M and more than
+twice the company's latest total assets in dollars that gold holds. The Query API serves such a
+line's value as null with `value_note` "price_looks_like_total" and its kind's summary value as
+null; the price stays as filed, and the web words it "price looks like the total". A company whose
+financials the caller can't read, or with no total assets in dollars (a foreign filer's), has no
+lines named: values as filed.
+
+Measured on hermes (2026-12-04, read-only, over the 54,138 priced non-derivative transactions):
+16 lines in 15 filings at 7 companies (SL Science, Loop, LeonaBio, InnSuites, DeFi Capital Markets,
+Advanced Biomed, Securetech), each wrong in its filing. A price against the company's other prices
+(over 20 times their median within a year) named 49 lines, most of them right (First Citizens'
+class A at 2,168, prices after a reverse split, option prices) and missed InnSuites, whose prices
+are all wrong. One page of 100 filings reads in 3 ms. Function only (catalog). Test:
+`services/query-api/tests/test_rls.py` (the Store and route under RLS) and `test_insiders.py`.

@@ -63,6 +63,7 @@ def test_insiders_are_checked_first_and_shaped(token):
     assert f["lines"][2]["value"] is None  # a holding has no value
     assert f["summary"] == {"other_disposed": {"shares": "40747", "value": "8645290.99"},
                             "sold": {"shares": "4681", "value": "1020525.4064"}}
+    assert sale["value_note"] is None
     assert f["citation"]["filing_url"] == (
         "https://www.sec.gov/Archives/edgar/data/1045810/000158867026000014/")
     assert c.store.calls[-1] == ("bob", NVDA, 3, None)  # type: ignore[attr-defined]
@@ -148,3 +149,18 @@ def test_other_lines_are_split_by_direction():
     assert summary([line(1, code="J", acquired_disposed=None)]) == {
         "other": {"shares": "100", "value": "20000"}}
 
+
+def test_a_price_that_is_the_trades_total_gives_no_value():
+    """SL Science's Form 4 0001104659-26-112844 (as stored on hermes): 4,545,306 shares bought
+    "at" 2,272,653, the aggregate price (its footnote F2). Served as a $10.3 trillion purchase;
+    gold.insider_total_as_price (227) names the line, the price stays as filed."""
+    from query_api.insiders import line_shape
+
+    bought = line(1, code="P", shares="4545306", price="2272653", acquired_disposed="A",
+                  total_as_price=True)
+    shaped = line_shape(bought)
+    assert (shaped["price"], shaped["value"], shaped["value_note"]) == (
+        "2272653", None, "price_looks_like_total")
+    assert summary([bought]) == {"bought": {"shares": "4545306", "value": None}}
+    # a line the rule doesn't name keeps its value
+    assert line_shape(line(1, code="P", total_as_price=False))["value"] == "20000"

@@ -744,7 +744,8 @@ answer is exactly the stored one. Details and measurements:
 `silver.insider_filings` / `insider_transactions` (migration 054) under RLS after
 `require(filings)`. Per filing: owners and roles, a summary (bought, sold, and other shares
 acquired and disposed of apart), each line with its Form 4 code in words, and a citation; numbers
-as exact decimal strings. Pages by `cursor`. Not an
+as exact decimal strings. A line whose price is the trade's total (`gold.insider_total_as_price`,
+migration 227) has no value and `value_note` "price_looks_like_total". Pages by `cursor`. Not an
 agent tool. Details: [DESIGN.md](DESIGN.md#insider-filings).
 
 ## Backlog and orders from the text

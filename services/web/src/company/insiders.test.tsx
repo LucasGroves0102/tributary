@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import type { InsiderFiling, InsiderFilings } from "../types";
 import NVDA from "./fixtures/nvda-insiders.json";
 import { InsiderTable } from "./Insiders";
-import { filingLine, nameCase, personName, signedShares, transactions } from "./insiders";
+import { filingLine, lineValueText, nameCase, personName, signedShares, transactions } from "./insiders";
 
 // the branch's /v1/companies/{NVIDIA}/insiders over five real NVIDIA filings (F7b scratchpad
 // make_insider_fixture.py): regenerate, don't hand-edit
@@ -59,6 +59,13 @@ it("other trades are worded acquired and disposed of apart, never one total (Mic
   const old: InsiderFiling = { ...msft, summary: { other: { shares: "47804.548", value: "9284903.81444" } } };
   expect(filingLine(old)).toBe("Kress Colette, EVP & Chief Financial Officer"
     + " · grant or award, shares withheld for tax or exercise price: 47,805 shares");
+});
+
+it("227: a price that is the trade's total shows why there is no value", () => {
+  // SL Science's 4,545,306 shares "at" 2,272,653 (0001104659-26-112844): $10.3 trillion before
+  const line = byAcc("0001588670-26-000014").lines[1]!;
+  expect(lineValueText({ ...line, value: null, value_note: "price_looks_like_total" })).toBe("price looks like the total");
+  expect(lineValueText({ ...line, value: "250.0", value_note: null })).toBe("$250");
 });
 
 it("#117: every trade, newest first, signed by direction; holdings stay in the filing", () => {
