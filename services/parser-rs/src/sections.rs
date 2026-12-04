@@ -11,18 +11,19 @@ use crate::pystr::{
     CharIndex, char_len, fold_letter, is_decimal, is_space, is_word, py_strip, upper,
 };
 
-pub const PARSER_VERSION: &str = "rust-10"; // 10: "Items 1. and 2." read (rule 18b), 8-K item
-// headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
-// cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
-// line reading as a sentence dropped (rule 20), no repeat for an item's own next heading, a 10-Q's
-// Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements headed "Item
-// 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2") read (rule
-// 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts beside the text
-// (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8:
-// 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule
-// 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule
-// 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3: MD&A by reference, exhibits, SGML
-// envelope
+pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item numbers outside 8-Ks dropped (rule 22;
+// they still end an untitled heading's span, rule 5), lettered items "Item 1(a)" read (rule 23),
+// "Items 1. and 2." read (rule 18b), 8-K item headings without "Item " (rule 16), 8-K
+// cross-references read as none (rule 19), a backward cross-reference Part heading skipped and a
+// page header naming the items' Part (rule 4), a Part line reading as a sentence dropped (rule 20),
+// no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and no 8-K
+// contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings run into
+// their title or combined ("Items 1 and 2") read (rule 18), an Item after a Part heading's numeral
+// read (rule 21); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I
+// items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings
+// dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
+// text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
+// headings (rule 9); 3: MD&A by reference, exhibits, SGML envelope
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Section {
@@ -135,7 +136,23 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         return whole(text, form); // rule 13
     }
     let mut headings = headings(text);
+    let decimal = |h: &Heading| h.item.as_ref().is_some_and(|i| i.contains('.'));
+    // rule 22's headings' character starts: they still end rule 5's spans
+    let mut dropped: Vec<usize> = Vec::new();
+    if (form.starts_with("10-K") || form.starts_with("10-Q") || form.starts_with("20-F"))
+        && headings.iter().any(|h| h.item.is_some() && !decimal(h))
+    {
+        dropped = headings
+            .iter()
+            .filter(|&h| decimal(h))
+            .map(|h| h.cstart)
+            .collect();
+        headings.retain(|h| !decimal(h)); // rule 22
+    }
     if form.starts_with("10-K") || form.starts_with("10-Q") {
+        for h in &mut headings {
+            lettered(text, h, form); // rule 23
+        }
         headings.retain(|h| !h.sentence); // rule 20
     }
     if form.starts_with("8-K") {
@@ -184,7 +201,7 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
             merged.sort_by_key(|h| h.start);
             let body = body(merged, form);
             if body.iter().any(|h| h.item.is_some()) {
-                return Ok(sections(text, body, form));
+                return Ok(sections(text, body, form, &dropped));
             }
         }
     }
@@ -197,7 +214,7 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
     if form.starts_with("10-Q") {
         body = contents_items(text, &contents, body); // rule 15
     }
-    Ok(sections(text, body, form))
+    Ok(sections(text, body, form, &dropped))
 }
 
 /// Rule 15: Part I items 1 and 2 the body has no heading for, placed by their entries in the
@@ -325,12 +342,29 @@ fn entry_line(
     None
 }
 
-/// Rules 5-7 on the body's headings.
-fn sections(text: &str, mut body: Vec<Heading>, form: &str) -> Vec<Section> {
+/// Rules 5-7 on the body's headings (`dropped`: the character starts of the headings rule 22
+/// dropped).
+fn sections(text: &str, mut body: Vec<Heading>, form: &str, dropped: &[usize]) -> Vec<Section> {
     let total = char_len(text);
+    let titles = if form.starts_with("10-Q") {
+        Some(TITLES_10Q)
+    } else if form.starts_with("10-K") {
+        Some(TITLES_10K)
+    } else {
+        None
+    };
     for i in 0..body.len() {
         let next = body.get(i + 1).map_or(total, |h| h.cstart);
-        body[i].span = next - body[i].cstart;
+        let h = &mut body[i];
+        h.span = next - h.cstart;
+        // rule 5: the first heading rule 22 dropped after h
+        let first = dropped.get(dropped.partition_point(|&d| d <= h.cstart));
+        if let (Some(t), Some(item), Some(&d)) = (titles, h.item.as_deref(), first)
+            && d < h.cstart + h.span
+            && !titled(h.title.trim_start_matches(['|', '/', ' ']), item, t)
+        {
+            h.span = d - h.cstart; // it ends the span of a heading not titled as its item
+        }
     }
 
     let mut best: HashMap<&str, usize> = HashMap::new();
@@ -731,6 +765,80 @@ fn item_heading(
         title_end,
         sub,
     }
+}
+
+/// Rule 23: the lettered items of a 10-K and of a 10-Q (`_LETTERED_ITEMS`).
+const LETTERED_10K: [&str; 8] = ["1A", "1B", "1C", "4A", "7A", "9A", "9B", "9C"];
+const LETTERED_10Q: [&str; 1] = ["1A"];
+
+/// Rule 23: "Item 1(a).", "ITEM 1 (B).", "Item 1.A." as the form's lettered item, when titled as
+/// it (`_lettered` in sections.py).
+fn lettered(text: &str, h: &mut Heading, form: &str) {
+    if let Some(read) = lettered_item(text, h, form) {
+        *h = read;
+    }
+}
+
+/// Rule 23: the lettered item's heading `h` is, if any.
+fn lettered_item(text: &str, h: &Heading, form: &str) -> Option<Heading> {
+    let item = h.item.as_deref()?;
+    if item.is_empty() || !item.chars().all(is_decimal) {
+        return None;
+    }
+    let (letter, rest, end) = match_lettered(&text[h.start..])?;
+    let item = format!("{item}{}", letter.to_ascii_uppercase());
+    let (items, titles) = if form.starts_with("10-Q") {
+        (LETTERED_10Q.as_slice(), TITLES_10Q)
+    } else {
+        (LETTERED_10K.as_slice(), TITLES_10K)
+    };
+    if !items.contains(&item.as_str()) {
+        return None;
+    }
+    let read = item_heading(text, (h.start, h.cstart, h.start + end), &item, rest, h.sub);
+    let title = read.title.trim_start_matches('|'); // "Item 1(a) | Risk Factors"
+    let first = title_words(py_strip(title)).into_iter().next();
+    let executive = matches!(first.as_deref(), Some("executive" | "information"));
+    // "Item 1(b) Financial Information About Operating Segments" stays item 1
+    let keep = titled(title, &item, titles) || (item == "4A" && executive);
+    keep.then_some(read)
+}
+
+/// Rule 23: `item\s+\d{1,2}(?: ?\((?-i:[A-Za-z])\)|\.(?-i:[A-Za-z]))(?=[.:|\s]|\Z)[ .:\-–—]*
+/// (?P<rest>.*)$`, IGNORECASE, at the start of `s`: the letter, the rest of the line and the
+/// match's end.
+fn match_lettered(s: &str) -> Option<(char, &str, usize)> {
+    let n = word_then_spaces(s, "item")?;
+    let a = Ahead::new(&s[n..]);
+    let digits = (0..2).take_while(|&k| a.is(k, is_decimal)).count();
+    if digits == 0 {
+        return None;
+    }
+    let at = n + a.offset(digits);
+    let ascii_letter = |t: &str| t.chars().next().filter(char::is_ascii_alphabetic);
+    let (letter, end) = if let Some(r) = s[at..].strip_prefix('.') {
+        (ascii_letter(r)?, at + 2) // ".A"
+    } else {
+        let space = usize::from(s[at..].starts_with(' '));
+        let r = s[at + space..].strip_prefix('(')?;
+        let letter = ascii_letter(r)?;
+        if !r[1..].starts_with(')') {
+            return None;
+        }
+        (letter, at + space + 3) // " (a)", "(a)"
+    };
+    let next = s[end..].chars().next();
+    if next.is_some_and(|c| !matches!(c, '.' | ':' | '|') && !is_space(c)) {
+        return None;
+    }
+    let tail = &s[end..];
+    let punct = tail
+        .char_indices()
+        .find(|&(_, c)| !matches!(c, ' ' | '.' | ':' | '-' | '\u{2013}' | '\u{2014}'))
+        .map_or(tail.len(), |(i, _)| i);
+    let rest = &tail[punct..];
+    let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+    Some((letter, rest, end + punct + rest.len()))
 }
 
 /// Rule 18: Item headings rule 2 doesn't read ("ITEM 8FINANCIAL STATEMENTS", "Items 1 and 2.
@@ -1800,5 +1908,20 @@ mod tests {
         assert_eq!(c("Items 1. and 2. Business"), Some(("1", "Business", 24)));
         assert_eq!(c("Items 7A: & 8"), Some(("7A", "", 13)));
         assert_eq!(c("Items 7.01 and 9.01"), None);
+    }
+
+    #[test]
+    fn lettered_pattern() {
+        // rule 23: the letter, the rest of the line and the match's end
+        fn l(s: &str) -> Option<(char, &str, usize)> {
+            match_lettered(s)
+        }
+        assert_eq!(l("ITEM 1 (A). RISK\nx"), Some(('A', "RISK", 16)));
+        assert_eq!(l("Item 1(a) | Risk"), Some(('a', "| Risk", 16)));
+        assert_eq!(l("Item 1.A"), Some(('A', "", 8)));
+        assert_eq!(l("Item 1.Business"), None);
+        assert_eq!(l("Item 1(a)(1)"), None);
+        assert_eq!(l("Item 1  (a)"), None);
+        assert_eq!(l("Item 1(\u{130})"), None);
     }
 }

@@ -82,6 +82,22 @@
 --    no Business and no MD&A (28 of the 331 10-Ks filed 2025-26 with a missing_core_item finding,
 --    at 14 companies; 9 of 651 such 10-Qs of 2026). It needs no clause of its own: what it
 --    changes misses a core item, (c).
+-- 12. Rule 22 (the same survey): in a 10-K, 10-Q or 20-F with another Item heading, an 8-K item
+--    number ("Item 5.02." inside ICE's Item 9B) is no heading: it stays in the item before. It
+--    split ICE's "ITEM 9 (B)." and "ITEM 9 (C)." (both read 9), so item 3's exemption no longer
+--    held, 9 was the first key to repeat and version 10 left items 1-9B in no section (540,293 of
+--    the 596,436 characters it now keeps). A document whose Item headings are all "<n>.<nn>" (a
+--    10-K/A that is an 8-K's report) keeps them. A heading it drops still ends the span of one not
+--    titled as its item (rule 5): Iron Mountain's exhibit index ("Item" over "2.1", read as Item 2
+--    titled "1") and Next Group's "ITEM 2. BUSINESS DESCRIPTION" (then "Item 2.01.") otherwise
+--    outspanned "Item 2. Properties." (7 of 4,426 sampled documents).
+-- 13. Rule 23 (the same survey): "ITEM 1 (A).", "Item 1(a) | Risk Factors", "Item 1.A." are the
+--    form's lettered item (10-K 1A-1C, 4A, 7A, 9A-9C; 10-Q 1A) when titled as it (rule 18's test;
+--    4A "Executive ..." or "Information ..."): read as their number, each was a new heading of the
+--    item before, rule 5 kept one span and the risk factors went into another item (ICE's,
+--    Halliburton's); with item 3's exemption ICE's FY2015 10-K kept 285,214 characters in
+--    sections, 597,327 now. "Item 1(b) Financial Information About Operating Segments" (Ecolab's
+--    Regulation S-K 101(b)) stays Item 1. 87 of 107 recorded 10-Ks with such headings change.
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
@@ -109,7 +125,23 @@
 -- GB of HTML), their selection 14 s, with every changed document of the samples; (k), rule 21: a
 -- 10-K or 10-Q whose sections hold under 20,000 characters while more than half its printed facts
 -- (at least 50, dei aside) lie in none (2,219: 69 10-Ks; 4.6 GB of HTML; selection 20 s), with
--- Expedia's 30 stored reports. About 29,200 documents: 9.7 hours at the catch-up's 3,000 an hour.
+-- Expedia's 30 stored reports. The fourth re-survey's: (l), rule 22: a 10-K, 10-Q or 20-F with a
+-- section keyed an 8-K item number (753: 302 10-Ks, 418 10-Qs, 33 20-Fs; 1.9 GB of HTML;
+-- selection 2.4 s); (m), rule 23: a 10-K's section 1, 4, 7 or 9 or a 10-Q's II-1 titled with a
+-- letter mark, "(a). Risk Factors", or a letter and a space, "A Risk Factors" (459: 177 10-Ks,
+-- 282 10-Qs; 1.2 GB; 2.4 s; of the 81 the letter and space add, 33 outside the other clauses, 27
+-- change); (n), rule 23 again: the 10-Ks and 10-Qs outside the other clauses with a lettered item
+-- line ("Item 1(a)", "ITEM 1.A") in their sections' text that version 10 changes for the better,
+-- listed (181: 33 10-Ks, 12 10-K/As, 133 10-Qs, 3 10-Q/As; 0.6 GB of HTML): 1,290 stored 10-Ks
+-- and 10-Qs have such a line (a 3.7-minute text search, too slow for every run), 556 of them
+-- outside the other clauses, and 183 of those change, 166 by this survey's rules (mostly gaining
+-- their II-1A, 1B, 7A or 9A) and 17 by version 10's earlier rules. Two are left out:
+-- 0001144204-18-008682 (its Part II items, stored keyed I-1 to I-6, give way to exhibit numbers:
+-- both wrong) and Lifetime Brands' 10-K/A 0001193125-16-721708 (rule 3 now ends its contents at
+-- "Item 15(a)" and leaves Item 8's 99,892 characters in no section: version 9's split stands).
+-- (l)-(n) add 1,121 documents to the 26,678 (a)-(k) hold (their counts above overlap): 27,799
+-- documents, 9.3 hours at the catch-up's 3,000 an hour; (a)-(k)'s selection 48.5 s (every run:
+-- documents outside the scope stay below 10).
 -- Storage, against the parser hermes runs: 15% of (c) change (9 of 40 10-Ks, +30,000 characters a
 -- scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d) (+40,000): about 140M characters
 -- of new section text, at hermes' 2.2 bytes a character of sections, search passages and tables
@@ -122,7 +154,10 @@
 -- rule 3 left out: about 31M characters, 0.07 GB); (h)-(j) add at most the 114M characters their
 -- documents leave between sections (0.25 GB) and rewrite those documents' section rows (755M
 -- characters, about 1.7 GB, dead until autovacuum); (k) adds Expedia's text (7 10-Ks and 23
--- 10-Qs: about 6.9M characters, 0.015 GB) and rewrites its documents' printed facts (0.03 GB).
+-- 10-Qs: about 6.9M characters, 0.015 GB) and rewrites its documents' printed facts (0.03 GB);
+-- (l)-(n)'s 1,121 more hold 263M characters of sections (3.1 GB of HTML read), most of them
+-- rewritten (at most 0.6 GB, dead until autovacuum; (n)'s 181 and 27 of (m)'s 33 new ones gain
+-- 0.76M characters), with 0.014 GB of printed facts.
 -- An 8-K that still yields none is `failed` in ops.catchup_status (requested over a day ago, still
 -- behind), not `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd
@@ -165,7 +200,7 @@ LANGUAGE sql AS $$
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
         WHERE f.check_name = 'missing_core_item' AND d.form LIKE '10-Q%'
     ), scope_10 AS MATERIALIZED (  -- what 10 changes (185): rules 16, 4, 3, 17, 18, 12, 10d, 19,
-                                   -- 4 again, 20
+                                   -- 4 again, 20, 21, 22, 23
         SELECT f.accession_no
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
@@ -304,6 +339,88 @@ LANGUAGE sql AS $$
           AND coalesce((SELECT sum(s.char_end - s.char_start) FROM silver.filing_sections s
                         WHERE s.accession_no = p.accession_no AND s.parser = p.parser
                           AND s.section_key NOT LIKE 'EX-%'), 0) < 20000
+        UNION
+        SELECT s.accession_no  -- rule 22: an 8-K item number keyed in a 10-K, 10-Q or 20-F
+        FROM silver.filing_sections s
+        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+        WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%' OR d.form LIKE '20-F%')
+          AND s.item ~ '^[0-9]{1,2}\.[0-9]{2}$'
+        UNION
+        SELECT s.accession_no  -- rule 23: a lettered item kept as its number, "(a). Risk Factors",
+                               -- "A Risk Factors"
+        FROM silver.filing_sections s
+        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+        WHERE ((d.form LIKE '10-K%' AND s.section_key IN ('1', '4', '7', '9'))
+               OR (d.form LIKE '10-Q%' AND s.section_key = 'II-1'))
+          AND s.title ~ '^(\( ?[A-Ca-c]\)|[A-Ca-c][.\s])'
+        UNION
+        -- (n), rule 23 outside the other clauses: the stored 10-Ks and 10-Qs with a lettered item
+        -- line ("Item 1(a)", "ITEM 1.A") in their sections' text that version 10 changes for the
+        -- better (165 by this survey's rules, 16 by version 10's earlier ones), listed: the text
+        -- search takes 3.7 minutes, and new filings are parsed at 10 as they arrive
+        SELECT v.accession_no FROM (VALUES
+            ('0000063754-16-000071'), ('0000063754-16-000089'), ('0000063754-16-000095'),
+            ('0000063754-17-000020'), ('0000063754-17-000042'), ('0000063754-17-000057'),
+            ('0000063754-18-000014'), ('0000063754-18-000044'), ('0000063754-18-000087'),
+            ('0000063754-19-000066'), ('0000063754-19-000127'), ('0000063754-19-000170'),
+            ('0000109380-21-000236'), ('0000776867-20-000011'), ('0000776867-21-000006'),
+            ('0000950170-22-002524'), ('0000950170-22-008947'), ('0000950170-22-016034'),
+            ('0000950170-23-005522'), ('0000950170-24-023841'), ('0000950170-25-035151'),
+            ('0001047469-15-009397'), ('0001079973-23-000671'), ('0001079973-24-000220'),
+            ('0001079973-26-000196'), ('0001104659-25-104003'), ('0001104659-26-019178'),
+            ('0001104659-26-052124'), ('0001171843-15-006374'), ('0001171843-26-001908'),
+            ('0001185185-25-001886'), ('0001185185-26-000047'), ('0001185185-26-001198'),
+            ('0001185185-26-005398'), ('0001193125-16-473754'), ('0001193125-16-585806'),
+            ('0001193125-16-619107'), ('0001193125-23-060052'), ('0001193125-23-105143'),
+            ('0001193125-26-258284'), ('0001213900-19-014875'), ('0001213900-19-022270'),
+            ('0001213900-22-011347'), ('0001213900-25-022387'), ('0001213900-26-034000'),
+            ('0001213900-26-035526'), ('0001228454-16-000018'), ('0001228454-16-000020'),
+            ('0001228454-16-000022'), ('0001228454-17-000005'), ('0001228454-17-000007'),
+            ('0001228454-17-000009'), ('0001228454-18-000006'), ('0001228454-18-000012'),
+            ('0001228454-19-000002'), ('0001228454-19-000010'), ('0001228454-19-000013'),
+            ('0001228454-20-000010'), ('0001228454-21-000028'), ('0001228454-21-000036'),
+            ('0001228454-21-000053'), ('0001228454-22-000024'), ('0001228454-22-000029'),
+            ('0001228454-22-000034'), ('0001228454-24-000006'), ('0001228454-24-000009'),
+            ('0001228454-24-000012'), ('0001228454-25-000007'), ('0001228454-25-000011'),
+            ('0001228454-25-000015'), ('0001228454-26-000006'), ('0001387131-16-004992'),
+            ('0001387131-17-002072'), ('0001387131-18-001267'), ('0001387131-19-002804'),
+            ('0001437749-16-031113'), ('0001437749-16-041398'), ('0001437749-17-008438'),
+            ('0001437749-17-014109'), ('0001437749-17-018695'), ('0001437749-18-009033'),
+            ('0001437749-18-019676'), ('0001437749-19-008995'), ('0001437749-19-015814'),
+            ('0001437749-19-021747'), ('0001477932-26-006614'), ('0001493152-21-032028'),
+            ('0001493152-24-042532'), ('0001493152-26-004338'), ('0001516912-18-000021'),
+            ('0001516912-18-000026'), ('0001553350-21-000524'), ('0001553350-21-001030'),
+            ('0001553350-22-000161'), ('0001553350-22-000444'), ('0001553350-22-000900'),
+            ('0001553350-23-000125'), ('0001553350-23-000419'), ('0001553350-24-000019'),
+            ('0001558370-18-004577'), ('0001558370-18-006833'), ('0001558370-18-008897'),
+            ('0001558370-19-004561'), ('0001558370-19-007581'), ('0001558370-19-010275'),
+            ('0001558370-21-002771'), ('0001558370-21-006066'), ('0001558370-21-009716'),
+            ('0001558370-21-014431'), ('0001558370-22-001362'), ('0001558370-22-002452'),
+            ('0001558370-22-007218'), ('0001558370-22-012043'), ('0001558370-22-016134'),
+            ('0001558370-22-016916'), ('0001558370-23-000986'), ('0001558370-23-001423'),
+            ('0001558370-23-003241'), ('0001558370-23-007974'), ('0001558370-23-013059'),
+            ('0001558370-23-017315'), ('0001558370-24-001256'), ('0001558370-24-006454'),
+            ('0001558370-24-010523'), ('0001558370-25-001395'), ('0001558370-25-006048'),
+            ('0001558370-25-009841'), ('0001562762-18-000327'), ('0001562762-24-000069'),
+            ('0001562762-25-000054'), ('0001571949-16-000029'), ('0001571949-17-000006'),
+            ('0001571949-17-000009'), ('0001571949-17-000011'), ('0001571949-18-000007'),
+            ('0001571949-18-000011'), ('0001571949-18-000014'), ('0001571949-19-000006'),
+            ('0001571949-19-000008'), ('0001571949-19-000012'), ('0001571949-19-000015'),
+            ('0001609253-16-000213'), ('0001609253-16-000305'), ('0001609253-16-000354'),
+            ('0001609253-17-000065'), ('0001609253-17-000128'), ('0001609253-18-000058'),
+            ('0001609253-18-000111'), ('0001609253-18-000162'), ('0001609253-19-000066'),
+            ('0001609253-19-000122'), ('0001609253-19-000154'), ('0001615774-16-008159'),
+            ('0001615774-17-004181'), ('0001615774-17-006346'), ('0001615774-18-007796'),
+            ('0001615774-18-012306'), ('0001615774-19-007328'), ('0001628280-19-013190'),
+            ('0001628280-24-012902'), ('0001628280-25-014738'), ('0001628280-26-017346'),
+            ('0001641172-25-011165'), ('0001641172-25-024669'), ('0001654954-25-004836'),
+            ('0001701756-25-000103'), ('0001701756-25-000158'), ('0001787306-22-000014'),
+            ('0001789940-21-000007'), ('0001829126-21-007909'), ('0001829126-21-014180'),
+            ('0001834376-23-000008'), ('0001834376-24-000086'), ('0001834376-25-000003'),
+            ('0001834376-25-000010'), ('0001834376-25-000074'), ('0001834376-26-000013'),
+            ('0001834376-26-000022'), ('0001834376-26-000054'), ('0001903596-26-000024'),
+            ('0001903596-26-000081')
+        ) v (accession_no)
     ), due AS MATERIALIZED (
         SELECT o.accession_no FROM old o
         WHERE o.version < 8 OR p_version > 10

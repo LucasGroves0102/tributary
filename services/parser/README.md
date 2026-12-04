@@ -40,7 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
-| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); "Items 1. and 2." read (rule 18b); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); an 8-K item number inside a 10-K, 10-Q or 20-F ("Item 5.02." in ICE's Item 9B) is no heading (rule 22); "ITEM 1 (A).", "Item 1(a) \| Risk Factors" and "Item 1.A." are the lettered item (rule 23); "Items 1. and 2." read (rule 18b); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
 
 ## Run
 
@@ -212,6 +212,23 @@ Found by the final survey (2026-12-03), both changing what a filing's sections h
   once): no Business, and MD&A inside Item 6's "Reserved.". A "." or ":" may now follow the first
   number; with a missing core item 28 of 331 10-Ks (2025-26) and 9 of 651 10-Qs (2026) change.
   Fixture `contents/fcx-10-K.htm.gz`.
+- Rules 22 and 23 (the same survey). ICE's FY2025 10-K reports "Item 5.02." between "ITEM 9 (B)."
+  and "ITEM 9 (C).": rule 2 read both as 9, the 5.02 between them broke rule 3's own-next-heading
+  exemption, and version 10 left items 1-9B (540,293 characters) in no section. In a 10-K, 10-Q or
+  20-F with another Item heading an "<n>.<nn>" one is none (rule 22), though it still ends the
+  span of a heading not titled as its item (rule 5): Iron Mountain's exhibit index "Exhibit" /
+  "Item" / "2.1" (Item 2, titled "1") and Next Group's "ITEM 2. BUSINESS DESCRIPTION" (its "Item
+  2.01." dropped) would otherwise outspan "Item 2. Properties." and put Properties into 1B (7 of
+  4,426 sampled documents); a titled one, RBI's "Item 9B. Other Information" before "Item 5.02.",
+  keeps its span. ICE's "ITEM 1 (A). RISK FACTORS", Halliburton's "Item 1(a) | Risk Factors" and
+  "Item 1.A." were new headings of Item 1 and rule 5 kept one span: they are the form's lettered
+  item (10-K 1A-1C, 4A, 7A, 9A-9C; 10-Q 1A) when titled as it (rule 23; Ecolab's "Item 1(b)
+  Financial Information About Operating Segments" stays 1); 87 of 107 10-Ks with a lettered
+  heading change. Fixtures `contents/ice-10-K.htm.gz` and `contents/nxgh-10-K.htm.gz` (Next
+  Group, 0001469709-16-000697). 185's scope (l), (m) (titles with a letter mark, or a letter and
+  a space, "A Risk Factors") and (n), the 181 stored 10-Ks and 10-Qs outside the other clauses
+  with an "Item 1(a)" or "ITEM 1.A" line in their text that version 10 changes for the better (of
+  1,290 with such a line).
 
 Against the parser hermes runs: on 210 random stored documents 4 change, all fixed; on 100 sampled
 from the scope's 10-Ks and 10-Qs with a `missing_core_item` finding 15; on 14 10-Ks with a

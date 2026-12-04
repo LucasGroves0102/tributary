@@ -1788,6 +1788,25 @@ The fourth re-survey (2026-12-03) found heading shapes that cut core items (serv
 README). "Items 1. and 2. Business and Properties" (rule 18b, Freeport's) changes only documents
 missing a core item, (c): it needs no clause.
 
+Rules 22 and 23 (the same survey): an 8-K item number in a 10-K ("Item 5.02." between ICE's "ITEM
+9 (B)." and "ITEM 9 (C).", which broke rule 3's own-next-heading exemption: version 10 left ICE's
+items 1-9B in no section) is none in a 10-K, 10-Q or 20-F with another Item heading, and still
+ends the span of a heading not titled as its item (rule 5); lettered items "ITEM 1 (A).", "Item
+1(a) | Risk Factors", "Item 1.A." were read as their number (rule 23: the form's lettered item
+when titled as it). The scope adds (l) a 10-K, 10-Q or 20-F with a section keyed an 8-K item
+number (753 documents, selection 2.4 s), (m) a 10-K's section 1, 4, 7 or 9 or a 10-Q's II-1
+titled with a letter mark, "(a). Risk Factors", or a letter and a space, "A Risk Factors" (459,
+2.4 s), and (n) a list of 181 accessions: the 10-Ks and 10-Qs outside the other clauses whose
+sections' text holds a lettered item line ("Item 1(a)", "ITEM 1.A") and that version 10 changes
+for the better, found by a text search of every stored 10-K and 10-Q (1,290 have such a line, 556
+outside the other clauses, 183 of those change; 3.7 minutes, too slow for every run). Two that
+change are left out: one whose Part II items, stored as I-1 to I-6, give way to exhibit numbers,
+and Lifetime Brands' 10-K/A 0001193125-16-721708, whose Item 8 (99,892 characters) rule 3 now
+leaves in no section. Today (a)-(k) hold 26,678 documents and (l)-(n) add 1,121 (the counts
+above overlap; 263M characters of sections, 3.1 GB of HTML): 27,799, 9.3 hours at 3,000 an hour.
+Most of the 1,121 are rewritten (at most 0.6 GB, dead until autovacuum, and 0.014 GB of printed
+facts); (n)'s 181 and 27 of (m)'s 33 new ones gain 0.76M characters.
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of

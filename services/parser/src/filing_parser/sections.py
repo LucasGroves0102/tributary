@@ -35,7 +35,17 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    running page header, skipped, and becomes the current Part (ServiceNow's body starts at "Item
    1. Business" and each page repeats "Part I"; kept, the first ended Item 1).
 5. For each section key keep the occurrence with the longest span (distance to the next
-   kept heading of any kind), which skips line-leading cross-references like "Item 7 of".
+   kept heading of any kind), which skips line-leading cross-references like "Item 7 of". In
+   forms starting "10-K" or "10-Q", when an Item heading's title (the rest of its line after rule
+   2's match, stripped, else the next line), without leading "|", "/" and spaces, is not titled
+   for its item (rule 18's test, the form's table), its span ends instead at the first heading
+   rule 22 dropped that starts after the heading and before that next kept heading. Iron Mountain's
+   exhibit index heads its columns "Exhibit" / "Item" over "2.1" (read as Item 2, titled "1")
+   and again over "4.10" on the next page; Next Group's "ITEM 2. BUSINESS DESCRIPTION" is
+   followed by "Item 2.01. Business Description" inside its Item 1. Ended at those, they lose to
+   the item's own heading ("Item 2. Properties."); ended at the next kept heading, as with rule
+   22 alone, they won and Properties went into Item 1B (6 10-Ks and a 10-Q of 4,426 sampled).
+   A titled heading's span is not cut: RBI's "Item 9B. Other Information" before "Item 5.02.".
 6. A section runs from its heading to the next kept section or the next kept Part heading.
 7. 10-K MD&A incorporated by reference: when Item 7 is under 2,000 characters and mentions
    "discussion and analysis", MD&A lines are lines of at most 120 characters starting with
@@ -271,6 +281,31 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    the real one), nor without a capital: a cross-reference index's entry ("Part II Item 5" then
    the next entry's "EXHIBITS", Edison International's; "Part II. Item 7. 1", a page number,
    Entergy's) or a running page header ("Part I Item 1A and 1B", Entergy's).
+22. 8-K item numbers outside 8-Ks (forms starting "10-K", "10-Q" or "20-F"): when rule 2's
+   headings hold an Item heading whose item is not "<n>.<nn>", its "<n>.<nn>" Item headings are
+   dropped before any other rule reads them, rule 5 aside (they still end the span of a heading
+   not titled for its item); their lines stay in the text of the item before them. ICE's FY2025
+   10-K reports "Item 5.02." between "ITEM 9 (B)." and "ITEM 9 (C).", both read 9 by rule 2
+   alone: in a 10-K an Item heading whose key is the previous one's is no repeat (rule 3), but
+   "5.02" (a new key) between them made the second 9 one, and Items 1-9B were in no section. A
+   document whose Item headings are all "<n>.<nn>" (a 10-K/A that is an 8-K's report, "Item
+   9.01") keeps them.
+23. Lettered items written with a mark (forms starting "10-K" or "10-Q"), right after rule 22: an
+   Item heading of rule 2 whose item is digits only and whose line, from its start, is "item",
+   whitespace, those digits, then either at most one space, "(", one ASCII letter and ")", or
+   "." and one ASCII letter, then the line's end, whitespace or one of ".:|" (not taken), then
+   any of " .:-–—" and the rest of the line, is read as that lettered item (the digits and the
+   letter upper-cased), its rest and title rule 2's from there, when (1) the lettered item is
+   the form's (10-K: 1A, 1B, 1C, 4A, 7A, 9A, 9B, 9C; 10-Q: 1A) and (2) its title, without
+   leading "|", is titled (rule 18's test) for it or, for 4A, its first word (the same reading)
+   is "executive" or "information". Otherwise it stays as it was. "ITEM 1 (A). RISK FACTORS"
+   (ICE), "Item 1(a) | Risk Factors" (Halliburton), "Item 1.A. Risk Factors", "Item 4.A.
+   Executive Officers of the Registrant" are lettered; "Item 1(b) Financial Information About
+   Operating Segments" (Ecolab's Regulation S-K 101(b)), "Item 1.Business", "ITEM 15(A)(1)" and
+   "Item 12(a)" are not. Read as their number, such headings were each a new heading of the
+   item before (rule 4 skips only an empty or identical title): rule 5 kept one span of them, and
+   the rest, the risk factors among them, went into another item (87 of 107 recorded 10-Ks with
+   such headings, until 2026-12-03).
 """
 
 import re
@@ -279,17 +314,18 @@ from dataclasses import dataclass, field, replace
 
 from lxml import html
 
-# 10: "Items 1. and 2." read (rule 18b), 8-K item headings without "Item " (rule 16), 8-K
-# cross-references read as none (rule 19), a backward cross-reference Part heading skipped and a
-# page header naming the items' Part (rule 4), a Part line reading as a sentence dropped (rule 20),
-# no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and no 8-K
-# contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings run into
-# their title or combined ("Items 1 and 2") read (rule 18), an Item after a Part heading's numeral
-# read (rule 21); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items
-# 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings dropped
-# (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the text is
-# 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings
-# (rule 9); 3: MD&A by reference, exhibits, SGML
+# 10: 8-K item numbers outside 8-Ks dropped (rule 22; they still end an untitled heading's span,
+# rule 5), lettered items "Item 1(a)" read (rule 23), "Items 1. and 2." read (rule 18b), 8-K item
+# headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
+# cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
+# line reading as a sentence dropped (rule 20), no repeat for an item's own next heading, a 10-Q's
+# Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements headed "Item
+# 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2") read (rule
+# 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts beside the text (rule
+# 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8: 20-F
+# items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7:
+# tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5:
+# clean titles (rule 10); 4: title headings (rule 9); 3: MD&A by reference, exhibits, SGML
 PARSER_VERSION = "python-10"
 
 _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section"}
@@ -799,7 +835,13 @@ def find_sections(text: str, form: str) -> list[Section]:
     if form.startswith(("6-K", "40-F")):
         return [_whole(text, form)]  # rule 13
     headings = list(_headings(text))
+    dropped: list[int] = []  # rule 22's headings' starts: they still end rule 5's spans
+    if form.startswith(("10-K", "10-Q", "20-F")) and any(
+            h.item is not None and "." not in h.item for h in headings):
+        dropped = [h.start for h in headings if h.item is not None and "." in h.item]
+        headings = [h for h in headings if h.item is None or "." not in h.item]  # rule 22
     if form.startswith(("10-K", "10-Q")):
+        headings = [_lettered(text, h, form) for h in headings]  # rule 23
         headings = [h for h in headings if not h.sentence]  # rule 20
     if form.startswith("8-K"):
         headings = [h for h in headings if not _xref_8k(h)]  # rule 19
@@ -827,12 +869,12 @@ def find_sections(text: str, form: str) -> list[Section]:
             merged = sorted([h for h in headings if not h.xref] + titles, key=lambda h: h.start)
             body = _body(merged, form)
             if any(h.item is not None for h in body):
-                return _sections(text, body, form)
+                return _sections(text, body, form, dropped)
     start = _contents_end(headings, form)
     body = _body(headings, form, start)
     if form.startswith("10-Q"):
         body = _contents_items(text, headings, start, body)  # rule 15
-    return _sections(text, body, form)
+    return _sections(text, body, form, dropped)
 
 
 def _contents_items(text: str, headings: list[_Heading], start: int,
@@ -910,12 +952,20 @@ def _entry_line(text: str, gap: int, stop: int, entries: list[str],
     return None
 
 
-def _sections(text: str, body: list[_Heading], form: str) -> list[Section]:
-    """Rules 5-7 on the body's headings."""
+def _sections(text: str, body: list[_Heading], form: str,
+              dropped: list[int]) -> list[Section]:
+    """Rules 5-7 on the body's headings (dropped: the starts of the headings rule 22 dropped)."""
     if not body:
         raise ValueError("no Part or Item headings")
+    titles = (TITLES_10Q if form.startswith("10-Q") else TITLES_10K
+              if form.startswith("10-K") else None)
     for h, nxt in zip(body, body[1:] + [None], strict=True):
         h.span = (nxt.start if nxt else len(text)) - h.start
+        i = bisect_right(dropped, h.start)  # rule 5: the first heading rule 22 dropped after h
+        if (titles is not None and h.item is not None and i < len(dropped)
+                and dropped[i] < h.start + h.span
+                and not _titled(h.title.lstrip("|/ "), h.item, titles)):
+            h.span = dropped[i] - h.start
 
     best: dict[str, _Heading] = {}
     for h in body:
@@ -1093,6 +1143,38 @@ def _sentence(rest: str) -> bool:
     """Rule 20: a Part line's text after its numeral reads as a sentence."""
     return (_OF.match(rest) is not None or any(q in rest for q in '“”"')
             or _SENTENCE_WORD.search(rest) is not None)
+
+
+# rule 23: an item number followed by a letter mark, "(a)", " (B)" or ".A", then the text's end,
+# whitespace or one of ".:|"
+_LETTERED_HEADING = re.compile(
+    r"item\s+(?P<item>\d{1,2})(?: ?\((?P<a>(?-i:[A-Za-z]))\)|\.(?P<b>(?-i:[A-Za-z])))"
+    r"(?=[.:|\s]|\Z)[ .:\-–—]*(?P<rest>.*)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# rule 23: the lettered items of a 10-K and a 10-Q
+_LETTERED_ITEMS = {"10-K": frozenset({"1A", "1B", "1C", "4A", "7A", "9A", "9B", "9C"}),
+                   "10-Q": frozenset({"1A"})}
+
+
+def _lettered(text: str, h: _Heading, form: str) -> _Heading:
+    """Rule 23: "Item 1(a).", "ITEM 1 (B).", "Item 1.A." as the form's lettered item."""
+    if h.item is None or not h.item.isdecimal():
+        return h
+    m = _LETTERED_HEADING.match(text, h.start)
+    if m is None:
+        return h
+    item = h.item + (m.group("a") or m.group("b")).upper()
+    if item not in _LETTERED_ITEMS[form[:4]]:
+        return h
+    lettered = replace(_item_heading(text, m, h.sub), item=item)
+    titles = TITLES_10Q if form.startswith("10-Q") else TITLES_10K
+    title = lettered.title.lstrip("|")  # "Item 1(a) | Risk Factors"
+    words = _title_words(title.strip())
+    if not (_titled(title, item, titles)  # "Item 1(b) Financial Information..." stays 1
+            or item == "4A" and words[:1] in (["executive"], ["information"])):
+        return h
+    return lettered
 
 
 # rule 18a: "item", whitespace, one or two digits, an ASCII letter: rule 2's \b fails there

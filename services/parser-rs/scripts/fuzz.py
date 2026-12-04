@@ -155,7 +155,19 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "\nPart II. Item 1.01 Entry\n", "\nPart I—Item 2: Management\n", "\nPart I Item 3É\n",
         "\nPart I. Item\n4. Controls\n", "\nPart III, Item 10. Directors\n",
         # rule 18b: "." or ":" after the first combined number
-        "\nItems 1. and 2. Business\n", "\nItems 7: & 7A Management\n", "\nItems 1.and 2\n"]
+        "\nItems 1. and 2. Business\n", "\nItems 7: & 7A Management\n", "\nItems 1.and 2\n",
+        # rule 22: 8-K item numbers in a 10-K's item; rule 23: lettered items written with a mark
+        # (titled, untitled, run on, two spaces, outside ASCII, outside the form's letters)
+        "\nItem 9B. Other\nItem 5.02. Departure\n", "\nItem 9.01 Exhibits\n", "\nItem 16.10-K\n",
+        "\nITEM 1 (A). RISK FACTORS\n", "\nItem 1(a) | Risk Factors\n", "\nItem 1.A. Risk\n",
+        "\nItem 1(b) Financial\n", "\nItem 1(a)Risk\n", "\nItem 1  (a) Risk\n",
+        "\nItem 1(\u0130) Risk\n", "\nItem 4.A. Executive\n", "\nItem 4(a) Information\n",
+        "\nItem 12(a). Security\n", "\nItem 7 (A)\nQuantitative\n", "\nItem 9.a:\n",
+        "\nItem 1\u0661(a) Risk Factors\n", "\nItem 1(a) |Risk\n", "\nİtem 9(c) Disclosure\n",
+        # rule 5: rule 22's headings end an untitled heading's span
+        "\nExhibit\nItem\n2.1\nDeed\nExhibit\nItem\n4.10\n", "\nItem 2 |  Properties\n",
+        "\nITEM 2. BUSINESS DESCRIPTION\nItem 2.01. Business\n", "\nItem 9B. Other\n",
+        "\nItem 2 / x\n"]
 BYTES = [b"\xff", b"\x80", b"\xe2\x80", b"\xc3\xa9"]
 RARE = [b"\x0c", b"\x01", b"&#12;", b"&#xFFFE;", b"\xef\xbf\xbe"]  # lxml rejects them in tails
 PREFIXES = [b"", b"<?xml version='1.0' encoding='ASCII'?>", b"<html>", b"<!DOCTYPE html>",

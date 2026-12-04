@@ -257,6 +257,46 @@ def test_version_10_requeues_documents_a_part_line_item_left_in_no_section(conn)
     assert set(targets(conn)) == {"expe-q"}
 
 
+def sectioned(conn, rows) -> None:
+    """One stored rust-9 section each: (accession, form, section key, title, text)."""
+    for acc, form, key, title, text in rows:
+        conn.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
+            " '2026-02-01', 'd.htm', %s, '\\x00', 'x', 1, '2026-01-01')",
+            (acc, CO, form, f"https://e/{acc}"))
+        conn.execute(
+            "INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
+            " parser_version, part, item, title, text, char_start, char_end) VALUES (%s, %s,"
+            " 'rust', 'rust-9', NULL, %s, %s, %s, 0, %s)",
+            (acc, key, key.split("-")[-1], title, text, len(text)))
+
+
+def test_version_10_requeues_8k_numbers_and_lettered_items(conn):
+    """Migration 185 (l), rule 22: a 10-K, 10-Q or 20-F with a section keyed an 8-K item number
+    (ICE's "5.02" inside 9B); (m), rule 23: a 10-K's section 1, 4, 7 or 9 or a 10-Q's II-1 titled
+    with a letter mark (Halliburton's "(a) | Risk Factors") or a letter and a space ("A Risk
+    Factors"); (n), the listed accessions (McCormick's 10-Q, its "ITEM 1.A" in II-1's text). An
+    8-K's 5.02, a lettered Item 12, a title starting "An" and plain headings are not due."""
+    sectioned(conn, (
+        ("ice-k", "10-K", "5.02", "Departure of Directors", TEXT),
+        ("fpi-f", "20-F", "1.01", "Entry into an Agreement", TEXT),
+        ("hal-k", "10-K", "1", "(a) | Risk Factors", TEXT),
+        ("lettered-k", "10-K", "7", "A. Quantitative and Qualitative", TEXT),
+        ("lettered-q", "10-Q", "II-1", "(a). Risk Factors", TEXT),
+        ("space-k", "10-K", "1", "A Risk Factors", TEXT),
+        ("0000063754-16-000071", "10-Q", "II-1", "A", TEXT),
+        ("annual-k", "10-K", "1", "Annual Report", TEXT),
+        ("eight-k", "8-K", "5.02", "Departure of Directors", TEXT),
+        ("twelve-k", "10-K", "12", "(a). Security Ownership", TEXT),
+        ("plain-q", "10-Q", "I-2", "MD&A", TEXT)))
+    r = catchup.parser(conn, per_run=20, version=10)
+    due = {"ice-k", "fpi-f", "hal-k", "lettered-k", "lettered-q", "space-k",
+           "0000063754-16-000071"}
+    assert (r.done, r.behind) == (len(due), 0)
+    assert set(targets(conn)) == due
+
+
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):
     doc(conn, "a", "2020-05-01")
     doc(conn, "b", "2021-05-01")

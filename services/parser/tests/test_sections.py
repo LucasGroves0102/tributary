@@ -426,6 +426,120 @@ def test_combined_items_with_a_period_after_the_first_number():
     assert len(sections[7].text) == 38  # Item 6, "Reserved."
 
 
+def test_lettered_items_and_8k_numbers_on_ices_10k():
+    """ICE's 10-K for 2025 (0001571949-26-000004) heads "ITEM 1(A). RISK FACTORS", "ITEM 1 (B).",
+    "ITEM 7 (A).", "ITEM 9 (B)." and reports "Item 5.02." inside Item 9B. Read as items 1, 7 and
+    9, the lettered headings were each a new heading of the item before, and "5.02" ended the
+    9B-9B pair rule 3 lets pass in a 10-K: 9B was the first key to repeat, and items 1-9B were in
+    no section (8 sections, 56,143 of 596,436 characters). Rule 22 drops 8-K item numbers outside
+    8-Ks; rule 23 reads the lettered items (version 10)."""
+    sections = contents_fixture("ice-10-K", "10-K")
+    assert [s.key for s in sections] == [
+        "1", "1A", "1B", "1C", "2", "3", "4", "5", "6", "7", "7A", "8", "9", "9A", "9B", "9C",
+        "10", "11", "12", "13", "14", "15", "16"]
+    business, risks = sections[0], sections[1]
+    assert (business.char_start, len(business.text)) == (14532, 67135)
+    assert risks.text.startswith("ITEM 1(A). RISK FACTORS\n") and risks.title == "RISK FACTORS"
+    assert (risks.char_start, len(risks.text)) == (81668, 122439)
+    other = next(s for s in sections if s.key == "9B")
+    assert other.text.startswith("ITEM 9 (B). OTHER INFORMATION") and "Item 5.02" in other.text
+
+
+@pytest.mark.parametrize("line, key", [
+    ("ITEM 1 (A). RISK FACTORS", "1A"), ("Item 1(a) | Risk Factors", "1A"),
+    ("Item 1.A. Risk Factors", "1A"), ("Item 1.a Risk Factors", "1A"),
+    ("Item 7(a). Quantitative and Qualitative Disclosures About Market Risk", "7A"),
+    ("Item 9 (B). OTHER INFORMATION", "9B"), ("Item 9(c): Disclosure Regarding Foreign", "9C"),
+    ("Item 4.A. Executive Officers of the Registrant", "4A"),
+    ("Item 4(a) Information about our Executive Officers", "4A"),
+    # not lettered: another title (Regulation S-K 101(b), a BDC's 1(c)), no mark, a mark run into
+    # its title, two spaces, a letter outside ASCII, an item without letters
+    ("Item 1(b) Financial Information About Operating Segments", "1"),
+    ("Item 1(c). Description of Business", "1"), ("Item 4(a) Submission of Matters", "4"),
+    ("Item 1.Business", "1"), ("Item 1(a)Risk Factors", "1"), ("Item 1  (a) Risk Factors", "1"),
+    ("Item 7(\u0130) Market Risk", "7"), ("Item 12(a). Security Ownership", "12"),
+    ("Item 2(a). Properties", "2"),
+])
+def test_rule_23_lines(line, key):
+    text = "\n".join(["Item 3. Legal Proceedings", "None. " * 20, line, "Text. " * 20,
+                     "Item 15. Exhibits", "Exhibit list. " * 20])
+    assert [s.key for s in find_sections(text, "10-K")] == ["3", key, "15"]
+
+
+def test_rule_23_in_a_10q_and_rule_22():
+    text = "\n".join(["PART II", "Item 1. Legal Proceedings", "None. " * 20,
+                     "Item 1(a). Risk Factors", "Risks. " * 20, "Item 2(a). Unregistered Sales",
+                     "Sales. " * 20, "Item 6. Exhibits", "Exhibit list. " * 20])
+    assert [s.key for s in find_sections(text, "10-Q")] == ["II-1", "II-1A", "II-2", "II-6"]
+    # rule 22: an 8-K's item number inside a 10-K's item stays in its text
+    text = "\n".join(["Item 9A. Controls and Procedures", "Controls. " * 20,
+                     "Item 9B. Other Information", "Other. " * 10,
+                     "Item 5.02. Departure of Directors", "Our CFO resigned. " * 10,
+                     "Item 10. Directors", "Board. " * 20])
+    sections = find_sections(text, "10-K")
+    assert [s.key for s in sections] == ["9A", "9B", "10"]
+    assert "Item 5.02. Departure" in sections[1].text
+    # a 10-K/A that is an 8-K's report keeps its numbers
+    amendment = "\n".join(["Item 9.01 Financial Statements and Exhibits", "Exhibits. " * 20])
+    assert [s.key for s in find_sections(amendment, "10-K/A")] == ["9.01"]
+    assert [s.key for s in find_sections(text, "8-K")] == ["9A", "9B", "5.02", "10"]
+
+
+def test_rule_22_headings_still_end_an_untitled_headings_span_on_next_groups_10k():
+    """Next Group Holdings' (then Pleasant Kids') 10-K for fiscal 2015 (0001469709-16-000697)
+    heads "ITEM 2. BUSINESS DESCRIPTION" then "Item 2.01. Business Description" inside Item 1.
+    With rule 22 alone the 2.01 line ended nothing, so that misnumbered Item 2 ran to Item 1A
+    (2,251 characters), beat "ITEM 2. PROPERTIES." (232) in rule 5, and Properties went into
+    Item 1B. A heading rule 22 drops still ends the span of one not titled as its item (rule 5,
+    version 10)."""
+    sections = contents_fixture("nxgh-10-K", "10-K")
+    assert [s.key for s in sections] == [
+        "1", "1A", "1B", "2", "3", "4", "5", "6", "7", "7A", "8", "9", "9A", "9B", "10", "11",
+        "12", "13", "14", "15"]
+    business, unresolved, properties = sections[0], sections[2], sections[3]
+    assert (business.char_start, business.char_end) == (6050, 21011)
+    assert "\nITEM 2. BUSINESS DESCRIPTION\nItem 2.01. Business Description\n" in business.text
+    assert (unresolved.char_end, len(unresolved.text)) == (59752, 41)
+    assert (properties.char_start, properties.char_end) == (59752, 59985)
+    assert properties.text.startswith("ITEM 2. PROPERTIES.\n") and properties.title == "PROPERTIES."
+
+
+def test_rule_22_headings_end_an_exhibit_index_headings_span():
+    """Iron Mountain's 10-Ks (0001020569-16-000013, -17-000010, -19-000018) head their exhibit
+    index's columns "Exhibit" / "Item" over "2.1" (rule 2: Item 2, titled "1") and again over
+    "4.10" a page on: ended there, that heading loses rule 5 to "Item 2. Properties."; run on to
+    the text's end it won. Rule 5 cuts only in 10-Ks and 10-Qs."""
+    text = "\n".join([
+        "Item 1B. Unresolved Staff Comments", "Item 2. Properties", "Item 3. Legal Proceedings",
+        "Item 15. Exhibits", "Item 1B. Unresolved Staff Comments.", "None.",
+        "Item 2. Properties.", "We lease offices. " * 20, "Item 3. Legal Proceedings.",
+        "None. " * 10, "Item 15. Exhibits and Financial Statements.", "Statements. " * 10,
+        "INDEX TO EXHIBITS", "Exhibit", "Item", "2.1", "Scheme Implementation Deed. " * 5,
+        "Exhibit", "Item", "4.10", "Senior Indenture. " * 40])
+    sections = find_sections(text, "10-K")
+    assert [(s.key, s.char_start) for s in sections] == [
+        ("1B", text.index("Item 1B. Unresolved Staff Comments.")),
+        ("2", text.index("Item 2. Properties.")), ("3", text.index("Item 3. Legal Proceedings.")),
+        ("15", text.index("Item 15. Exhibits and"))]
+    assert sections[3].char_end == len(text) and "\nItem\n4.10\n" in sections[3].text
+    twenty_f = next(s for s in find_sections(text, "20-F") if s.key == "2")
+    assert twenty_f.char_start == text.index("Item\n2.1")
+
+
+def test_rule_22_headings_leave_a_titled_headings_span_alone():
+    """RBI's "Item 9B. Other Information" reports "Item 5.02." at once: titled as 9B, its span
+    still runs to Item 10 and beats the cross-reference's ("Item 9B of this report")."""
+    text = "\n".join([
+        "Item 9A. Controls and Procedures", "Controls. " * 20,
+        "Item 9B of this report describes our director's departure.", "Controls. " * 30,
+        "Item 9B. Other Information", "Item 5.02. Departure of Directors",
+        "Our director resigned. " * 30, "Item 10. Directors", "Board. " * 20])
+    sections = find_sections(text, "10-K")
+    assert [(s.key, s.char_start) for s in sections] == [
+        ("9A", 0), ("9B", text.index("Item 9B. Other")), ("10", text.index("Item 10."))]
+    assert "Item 5.02. Departure" in sections[1].text and "Item 9B of" in sections[0].text
+
+
 @pytest.mark.parametrize("title, statements", [
     ("Financial Statements.", True), ("FINANCIAL STATEMENTS (CONT\u2019D)", True),
     ("Consolidated Financial Statements", True), ("- condensed consolidated financial statements",

@@ -799,6 +799,200 @@ fn combined_items_with_a_period_after_the_first_number() {
     assert_eq!(char_len(&sections[7]), 38); // Item 6, "Reserved."
 }
 
+/// Rules 22 and 23 on ICE's 10-K for 2025 (0001571949-26-000004): "ITEM 1(A).", "Item 5.02."
+/// inside Item 9B.
+#[test]
+fn lettered_items_and_8k_numbers_on_ices_10k() {
+    let sections = contents("ice-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, risks) = (&sections[0], &sections[1]);
+    assert_eq!((business.char_start, char_len(business)), (14532, 67135));
+    assert!(risks.text.starts_with("ITEM 1(A). RISK FACTORS\n"));
+    assert_eq!(risks.title, "RISK FACTORS");
+    assert_eq!((risks.char_start, char_len(risks)), (81668, 122439));
+    let other = section(&sections, "9B");
+    assert!(other.text.starts_with("ITEM 9 (B). OTHER INFORMATION"));
+    assert!(other.text.contains("Item 5.02"));
+}
+
+#[test]
+fn rule_23_lines() {
+    for (line, key) in [
+        ("ITEM 1 (A). RISK FACTORS", "1A"),
+        ("Item 1(a) | Risk Factors", "1A"),
+        ("Item 1.A. Risk Factors", "1A"),
+        ("Item 1.a Risk Factors", "1A"),
+        ("Item 7(a). Quantitative and Qualitative", "7A"),
+        ("Item 9 (B). OTHER INFORMATION", "9B"),
+        ("Item 9(c): Disclosure Regarding Foreign", "9C"),
+        ("Item 4.A. Executive Officers", "4A"),
+        ("Item 4(a) Information about our Executive", "4A"),
+        // not lettered: another title (Regulation S-K 101(b), a BDC's 1(c)), no mark, a mark
+        // run into its title, two spaces, a letter outside ASCII, an item without letters
+        ("Item 1(b) Financial Information About Segments", "1"),
+        ("Item 1(c). Description of Business", "1"),
+        ("Item 4(a) Submission of Matters", "4"),
+        ("Item 1.Business", "1"),
+        ("Item 1(a)Risk Factors", "1"),
+        ("Item 1  (a) Risk Factors", "1"),
+        ("Item 7(\u{130}) Market Risk", "7"),
+        ("Item 12(a). Security Ownership", "12"),
+        ("Item 2(a). Properties", "2"),
+    ] {
+        let text = [
+            "Item 3. Legal Proceedings",
+            &"None. ".repeat(20),
+            line,
+            &"Text. ".repeat(20),
+            "Item 15. Exhibits",
+            &"Exhibit list. ".repeat(20),
+        ]
+        .join("\n");
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(keys(&sections), ["3", key, "15"], "{line}");
+    }
+}
+
+#[test]
+fn rule_23_in_a_10q_and_rule_22() {
+    let text = [
+        "PART II",
+        "Item 1. Legal Proceedings",
+        &"None. ".repeat(20),
+        "Item 1(a). Risk Factors",
+        &"Risks. ".repeat(20),
+        "Item 2(a). Unregistered Sales",
+        &"Sales. ".repeat(20),
+        "Item 6. Exhibits",
+        &"Exhibit list. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    assert_eq!(keys(&sections), ["II-1", "II-1A", "II-2", "II-6"]);
+    // rule 22: an 8-K's item number inside a 10-K's item stays in its text
+    let text = [
+        "Item 9A. Controls and Procedures",
+        &"Controls. ".repeat(20),
+        "Item 9B. Other Information",
+        &"Other. ".repeat(10),
+        "Item 5.02. Departure of Directors",
+        &"Our CFO resigned. ".repeat(10),
+        "Item 10. Directors",
+        &"Board. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    assert_eq!(keys(&sections), ["9A", "9B", "10"]);
+    assert!(sections[1].text.contains("Item 5.02. Departure"));
+    let sections = find_sections(&text, "8-K").unwrap();
+    assert_eq!(keys(&sections), ["9A", "9B", "5.02", "10"]);
+    // a 10-K/A that is an 8-K's report keeps its numbers
+    let amendment = ["Item 9.01 Exhibits", &"Exhibits. ".repeat(20)].join("\n");
+    let sections = find_sections(&amendment, "10-K/A").unwrap();
+    assert_eq!(keys(&sections), ["9.01"]);
+}
+
+fn starts(sections: &[Section]) -> Vec<(&str, usize)> {
+    sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start))
+        .collect()
+}
+
+/// Rule 5 on Next Group Holdings' (then Pleasant Kids') 10-K for fiscal 2015
+/// (0001469709-16-000697): "ITEM 2. BUSINESS DESCRIPTION" then "Item 2.01." inside Item 1.
+#[test]
+fn rule_22_headings_still_end_an_untitled_headings_span_on_next_groups_10k() {
+    let sections = contents("nxgh-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 2 3 4 5 6 7 7A 8 9 9A 9B 10 11 12 13 14 15"
+    );
+    let (business, unresolved, properties) = (&sections[0], &sections[2], &sections[3]);
+    assert_eq!((business.char_start, business.char_end), (6050, 21011));
+    let misnumbered = "\nITEM 2. BUSINESS DESCRIPTION\nItem 2.01. Business Description\n";
+    assert!(business.text.contains(misnumbered));
+    assert_eq!((unresolved.char_end, char_len(unresolved)), (59752, 41));
+    assert_eq!((properties.char_start, properties.char_end), (59752, 59985));
+    assert!(properties.text.starts_with("ITEM 2. PROPERTIES.\n"));
+    assert_eq!(properties.title, "PROPERTIES.");
+}
+
+/// Iron Mountain's exhibit index ("Exhibit" / "Item" over "2.1", read as Item 2 titled "1",
+/// and over "4.10" a page on): rule 5 cuts the heading's span at the dropped 4.10, in 10-Ks and
+/// 10-Qs only.
+#[test]
+fn rule_22_headings_end_an_exhibit_index_headings_span() {
+    let text = [
+        "Item 1B. Unresolved Staff Comments",
+        "Item 2. Properties",
+        "Item 3. Legal Proceedings",
+        "Item 15. Exhibits",
+        "Item 1B. Unresolved Staff Comments.",
+        "None.",
+        "Item 2. Properties.",
+        &"We lease offices. ".repeat(20),
+        "Item 3. Legal Proceedings.",
+        &"None. ".repeat(10),
+        "Item 15. Exhibits and Financial Statements.",
+        &"Statements. ".repeat(10),
+        "INDEX TO EXHIBITS",
+        "Exhibit",
+        "Item",
+        "2.1",
+        &"Scheme Implementation Deed. ".repeat(5),
+        "Exhibit",
+        "Item",
+        "4.10",
+        &"Senior Indenture. ".repeat(40),
+    ]
+    .join("\n");
+    let at = |s: &str| text.find(s).unwrap(); // ASCII: bytes are characters
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("1B", at("Item 1B. Unresolved Staff Comments.")),
+        ("2", at("Item 2. Properties.")),
+        ("3", at("Item 3. Legal Proceedings.")),
+        ("15", at("Item 15. Exhibits and")),
+    ];
+    assert_eq!(starts(&sections), want);
+    assert_eq!(sections[3].char_end, text.len());
+    assert!(sections[3].text.contains("\nItem\n4.10\n"));
+    let sections = find_sections(&text, "20-F").unwrap();
+    assert_eq!(section(&sections, "2").char_start, at("Item\n2.1"));
+}
+
+/// RBI's "Item 9B. Other Information" reports "Item 5.02." at once: titled as 9B, its span still
+/// runs to Item 10 and beats the cross-reference's ("Item 9B of this report").
+#[test]
+fn rule_22_headings_leave_a_titled_headings_span_alone() {
+    let text = [
+        "Item 9A. Controls and Procedures",
+        &"Controls. ".repeat(20),
+        "Item 9B of this report describes our director's departure.",
+        &"Controls. ".repeat(30),
+        "Item 9B. Other Information",
+        "Item 5.02. Departure of Directors",
+        &"Our director resigned. ".repeat(30),
+        "Item 10. Directors",
+        &"Board. ".repeat(20),
+    ]
+    .join("\n");
+    let at = |s: &str| text.find(s).unwrap(); // ASCII: bytes are characters
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("9A", 0),
+        ("9B", at("Item 9B. Other")),
+        ("10", at("Item 10.")),
+    ];
+    assert_eq!(starts(&sections), want);
+    assert!(sections[1].text.contains("Item 5.02. Departure"));
+    assert!(sections[0].text.contains("Item 9B of"));
+}
+
 #[test]
 fn rule_17_drops_a_part_i_heading_only_within_50_characters() {
     let near: &[&str] = &["PART I", "Item 1 Financial Statements"];

@@ -170,6 +170,14 @@ ImmunoEngineering's recorded filings (`fixtures/contents/`); `fuzz.py` has their
 Rule 18b (2026-12-03, version 10 still): `match_combined` takes one "." or ":" after the first
 number. Tests on Freeport-McMoRan's recorded 10-K (`fixtures/contents/`); `fuzz.py` has its tokens.
 
+Rules 22 and 23 (the same survey): `find_sections` drops a 10-K's, 10-Q's or 20-F's "<n>.<nn>"
+Item headings when another Item heading is left (rule 22), then reads lettered items with
+`lettered` / `lettered_item` (`match_lettered`: "(a)", " (B)", ".A" after the digits;
+`LETTERED_10K` / `LETTERED_10Q`; kept when `titled`, or 4A "executive"/"information") before
+rule 20's drop. `sections` takes the character starts of the headings rule 22 dropped: the first
+one inside an Item heading's span ends it when its title, without leading "|", "/" and spaces, is
+not `titled` (rule 5). Tests on ICE's and Next Group's recorded 10-Ks; `fuzz.py` has their tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.
