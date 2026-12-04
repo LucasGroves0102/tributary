@@ -347,7 +347,8 @@ header). A rule change bumps `READER`: the catch-up re-reads every filing.
 For each 6-K it indexes, section-index reads the results release's own tables with
 `filing_parser/releases.py` (its docstring is the spec; `READER`): revenue, net income (the
 owners' share first), operating income and total assets of the release's own period ("3Q26",
-"Three months ended September 30, 2026", a 6-K dated by its filing reads the quarter it reports),
+"Three months ended September 30, 2026", a 6-K dated by its filing reads the quarter it reports;
+one whose period of report is after its filing date is read as of its filing, migration 216),
 times the scale the table names, in the currency it names, one figure per metric and period or none
 (`silver.release_figures` with the section, table, row and column; one `silver.release_reads` row per
 6-K with what was left out and why). Gold reads them after every XBRL tag, only where no XBRL figure
@@ -356,7 +357,8 @@ facts-fetcher catch-up rebuilds it within the hour. A re-read with the same figu
 re-parse makes nothing due). Measured against the XBRL ~470 companies' 6-Ks carry: 99.3% of the
 figures gold would read equal the filing's own facts (migration 165's header). A rule change bumps
 `READER`: the catch-up kind `releases` re-reads every stored 6-K (and each company's history replays
-from its first release).
+from its first release), unless its migration relabels the reads the change can't touch (216:
+releases-2 re-reads only the 164 6-Ks dated after their filing).
 
 ### Search without page furniture (migration 068)
 

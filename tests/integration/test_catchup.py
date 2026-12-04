@@ -63,9 +63,9 @@ def test_versions_live_with_their_rules():
         # 9's re-parse waits for the owner's OK of its budget, 185 version 10's); 172, 176, 177,
         # 179, 184, 193, 194 and 198 pause gold and known, 178, 181, 191-196 and 203
         # check_financials (every company's rebuild, history replay and re-check wait for the
-        # same OK); every other kind running
+        # same OK); 216 releases (164 6-Ks re-read); every other kind running
         assert c.execute("SELECT kind FROM ops.catchup WHERE paused ORDER BY 1").fetchall() == [
-            ("check_financials",), ("gold",), ("known",), ("parser",)]
+            ("check_financials",), ("gold",), ("known",), ("parser",), ("releases",)]
         assert c.execute("SELECT ops.parser_version_number('rust-7'),"
                          " ops.parser_version_number('python-12'),"
                          " ops.parser_version_number('odd')").fetchone() == (7, 12, 0)

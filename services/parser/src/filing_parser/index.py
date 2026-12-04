@@ -267,12 +267,12 @@ def read_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
 
 def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
     """Read and store these filings' release figures (the 6-Ks among them; a 6-K without a period
-    of report reads from its filing date, rule 3): every 6-K a silver.release_reads row, figures or
-    none, with what was left out and why. The company's gold is then due (ops.company_backlog). A
-    6-K this READER read to the same figures before (a re-parse that changed no table) keeps its
-    rows and read_at: nothing becomes due, no history replays."""
+    of report, or with one after its filing date, reads from its filing date, rule 3): every 6-K a
+    silver.release_reads row, figures or none, with what was left out and why. The company's gold
+    is then due (ops.company_backlog). A 6-K this READER read to the same figures before (a re-parse
+    that changed no table) keeps its rows and read_at: nothing becomes due, no history replays."""
     docs = conn.execute(
-        "SELECT d.accession_no, d.cik, d.form, coalesce(d.period_of_report, d.filed), d.filed,"
+        "SELECT d.accession_no, d.cik, d.form, d.period_of_report, d.filed,"
         " (SELECT c.fiscal_year_end FROM silver.company_ciks k"
         "  JOIN silver.companies c ON c.company_id = k.company_id WHERE k.cik = d.cik LIMIT 1)"
         " FROM bronze.filing_documents d"
@@ -290,8 +290,9 @@ def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
             " WHERE accession_no = ANY(%s)", (ids,)):
         stored[row[0]][1].add(tuple(row))
     total = 0
-    for acc, cik, form, period, filed, fiscal_year_end in docs:
-        r = releases.read(tables.get(acc, []), period, releases.fye_month(fiscal_year_end))
+    for acc, cik, form, report, filed, fiscal_year_end in docs:
+        r = releases.read(tables.get(acc, []), releases.reading_day(report, filed),
+                          releases.fye_month(fiscal_year_end))
         rows = [(acc, f.metric, releases.period_start(f.period_end, f.months), f.period_end,
                  f.months, f.value, f.currency, f.scale, f.scale_named, f.label, f.section_key,
                  f.table_no, f.row_no, f.col_no, f.titled, f.attributable) for f in r.figures]

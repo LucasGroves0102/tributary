@@ -2587,3 +2587,30 @@ Apple, NVIDIA, JPMorgan, Microsoft and Southwest Gas the output equals 214's; Ba
 lines. Rules version 215, in the one rebuild the owner starts for 172 to 215. Backout:
 `db/backout/shells_215.sql`. Test: `tests/golden/test_shells.py` (stored companyfacts of HMH,
 Calumet and its partnership, Opendoor, Golden Sun, LabCorp, Titan, GE, FVCBankcorp and Bravo).
+
+### 216_release_dates.sql
+
+The release reader (releases.py rule 3, migration 165) reads a 6-K as of its period of report, the
+index page's "Period of Report". 164 stored 6-Ks at 35 filers give one after their filing date, 1
+to 3,628 days later (Santander Brasil's of 2018-07-25 says 2028-06-30), and 107 were read as of a
+day that hadn't come. Most then read nothing; BrasilAgro's labelled a quarter that hadn't ended: its
+release of 2020-05-07 reports "3Q20" of a June year (Jan-Mar 2020, its balance sheet's column says
+03/31/2020), read as calendar Jul-Sep 2020 (revenue 119.9M BRL, net income 24.6M). 11 figures of
+4 releases, gold's quarters to 2018-12-31 and 2020-09-30 among them, which 215 (4) keeps out of
+gold meanwhile (a figure for a period ending after its filing).
+
+A release can't report a period that hasn't ended, so a period of report after the filing date
+reads as the filing date (`releases.reading_day`), and rule 3's 135-day look-back finds the quarter
+the tables state. Re-read locally from the 164's stored tables, exported from hermes: 152 read as
+before, 12 change. BrasilAgro's 4 move to their own quarters and gain their balance sheets; 8 that
+read nothing gain 20 figures: Azul's and Telefonica Brasil's Q4 2017, Cresud's and IRSA's 2015
+balance sheets (both jump in October 2015, when they began to consolidate IDBD), BrasilAgro's
+2017-12-31, and two misreads gold's checks keep out: Pampa's note on foreign-currency assets
+("Total 12.30.2021", one day from the 20-F's year end, where gold reads no release) and Santander
+Brasil's derivatives total (no scale named, far from its 20-F's size).
+
+The reader is `releases-2`. Every other `releases-1` read is relabelled: both readers read the same
+tables to the same figures when the period of report is no later than the filing date, so the
+catch-up kind `releases` re-reads only the 164 (about 2 minutes; all 16,191 took about 3 hours on
+2026-11-26). It ships paused for the owner. Tests: `services/parser/tests/test_releases.py` and
+`test_releases_db.py` (BrasilAgro's release as stored, `fixtures/releases`).

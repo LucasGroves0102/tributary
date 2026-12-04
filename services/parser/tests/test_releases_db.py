@@ -23,6 +23,9 @@ pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
 CO = "0001046179"
 ACC = "0001046179-26-000726"
 FIXTURE = Path(__file__).parent / "fixtures" / "releases" / "tsmc-3q26-release.json.gz"
+BRASILAGRO = "0001499849"
+BRASILAGRO_ACC = "0001292814-20-001730"
+BRASILAGRO_FIXTURE = FIXTURE.parent / "brasilagro-3q20-dated-later.json.gz"
 
 
 @pytest.fixture
@@ -38,15 +41,15 @@ def conn():
         yield c
 
 
-def stored(conn, acc: str = ACC) -> None:
+def stored(conn, acc: str = ACC, fixture: Path = FIXTURE, cik: str = CO) -> None:
     """The 6-K and its sections and tables as parser-rs stores them: each section's text holds the
     text before each table, the table at that offset."""
-    fx = json.loads(gzip.decompress(FIXTURE.read_bytes()))
+    fx = json.loads(gzip.decompress(fixture.read_bytes()))
     conn.execute(
         "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, period_of_report,"
         " document_name, url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES"
         " (%s, %s, '6-K', %s, %s, 'd.htm', %s, '\\x00', 'x', 1, '2026-10-15')",
-        (acc, CO, fx["filed"], fx["period"], f"https://e/{acc}"))
+        (acc, cik, fx["filed"], fx["period"], f"https://e/{acc}"))
     sections: dict[str, list] = {}
     for t in fx["tables"]:
         sections.setdefault(t["section_key"], []).append(t)
@@ -122,3 +125,25 @@ def test_a_10q_is_not_a_release(conn):
     conn.execute("UPDATE bronze.filing_documents SET form = '10-Q'")
     assert index.write_releases(conn, [ACC]) == 0
     assert conn.execute("SELECT count(*) FROM silver.release_reads").fetchone()[0] == 0
+
+
+def test_a_release_dated_after_its_filing_is_read_as_of_its_filing(conn):
+    """BrasilAgro's 3Q20 release (fixtures/releases), filed 2020-05-07 with a period of report of
+    2020-09-30 in bronze, as on hermes. Read as of that day its figures were stored as Jul-Sep
+    2020's; read as of its filing they are Jan-Mar 2020's, its fiscal Q3 2020 (a June year)."""
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik, fiscal_year_end)"
+                 " VALUES (%s, 'BrasilAgro', %s, '0630')", (BRASILAGRO, BRASILAGRO))
+    conn.execute("INSERT INTO silver.company_ciks VALUES (%s, %s)", (BRASILAGRO, BRASILAGRO))
+    stored(conn, BRASILAGRO_ACC, BRASILAGRO_FIXTURE, BRASILAGRO)
+    assert index.write_releases(conn, [BRASILAGRO_ACC]) == 4
+    assert conn.execute("SELECT period, filed, reader FROM silver.release_reads"
+                        " WHERE accession_no = %s", (BRASILAGRO_ACC,)).fetchone() == (
+        date(2020, 3, 31), date(2020, 5, 7), releases.READER)
+    assert {r for r in conn.execute(
+        "SELECT metric, period_start, period_end, value FROM silver.release_figures"
+        " WHERE accession_no = %s", (BRASILAGRO_ACC,))} == {
+        ("net_income", date(2020, 1, 1), date(2020, 3, 31), Decimal("24625000")),
+        ("net_income", date(2019, 7, 1), date(2020, 3, 31), Decimal("85603000")),
+        ("revenue", date(2020, 1, 1), date(2020, 3, 31), Decimal("119898000")),
+        ("total_assets", None, date(2020, 3, 31), Decimal("1933623000")),
+    }
