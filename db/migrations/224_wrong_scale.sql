@@ -10,18 +10,23 @@
 --    millions. Gold served them: 222 reads one figure in two scales inside one filing, and 064
 --    revenue's; a report whose figures all slipped has no second tag, only other reports.
 --    ops.check_financials named the quarters, mostly as `restatement` at info (a change of x999
---    reads as one), a few as outlier or statement_mismatch warnings. Of the 42 companies gold
---    covers among the 93 CIKs with a candidate report, 11 change: 137 quarterly figures take
---    another report's value, 139 become gaps (84 of them balance-sheet figures), 15 appear (a
---    fiscal Q4 or a comparative quarter the slipped report hid); 8 annual figures change and 34
---    become gaps. At 60 other companies, nothing. Every report left out is off by the factor (BK
---    Technologies' 10-Q for Q2 2011: total assets of 33,018 between 34,792,000 and 33,193,000).
---    Reports that slipped alike in a row vouch for each other and stay (Transcontinental Realty's
---    2013 10-K and Q1 2014 10-Q).
+--    reads as one), a few as outlier or statement_mismatch warnings. 126 companies have a
+--    candidate report (three or more money figures 1,000 or 1,000,000 times what two other
+--    reports give: every report the rule can touch); 31 reports at 19 of them are left out, and
+--    gold serves 17 differently: 341 quarterly figures take another report's value, 288 become
+--    gaps (155 of them balance-sheet figures), 28 appear (a fiscal Q4 or a comparative quarter
+--    the slipped report hid); 60 annual figures change and 47 become gaps. Every report left out
+--    is off by the factor (BK Technologies' 10-Q for Q2 2011: total assets of 33,018 between
+--    34,792,000 and 33,193,000; Southern Missouri Bancorp's 10-Q for March 2019: 2,176,447 for a
+--    $2.2B bank). In a run of reports that slipped alike, each whose figures contradict the
+--    company's other reports more often than they agree with them is left out (Transcontinental
+--    Realty's 10-Ks for 2012 and 2013 and three of its 10-Qs, all in thousands); one whose figures
+--    agree with the run as often as they contradict the rest stays (Transcontinental's 10-Q for Q1
+--    2013, Big Digital Energy's reports of 2013-2016): the check names those quarters.
 -- 2. gold.best_facts (222's body, the edits marked 224): none of a report's money figures is read
 --    where the report is in the wrong scale: at least three of its money figures are 1,000 or
 --    1,000,000 times (within 0.5%) what two or more of the company's other reports (10-K, 10-Q,
---    20-F, 40-F) give the tag, unit and period, ten times as many as agree or go the other way; its
+--    20-F, 40-F) give the tag, unit and period, more than agree or go the other way; its
 --    own basic EPS times its weighted share count (else its count on the period's last day) says
 --    the same of its net income for a period (a thousandth or a millionth where its figures are the
 --    larger); and for no period does that EPS times that count, or a count on a day the company's
@@ -484,7 +489,7 @@ LANGUAGE sql STABLE AS $$
     ),
     -- 224: the company's own reports (10-K, 10-Q, 20-F, 40-F) at least three of whose money
     -- figures are 1,000 or 1,000,000 times what two or more of its other reports give the tag, unit
-    -- and period, ten times as many as agree or go the other way (up: the report's are the larger)
+    -- and period, more than agree or go the other way (up: the report's are the larger)
     scale_reports AS MATERIALIZED (
         SELECT r.company_id, r.accession_no,
                count(*) FILTER (WHERE r.reports_below > 0) >= 3 AS up
@@ -494,11 +499,11 @@ LANGUAGE sql STABLE AS $$
         HAVING (count(*) FILTER (WHERE r.reports_below > 0) >= 3
                 AND max(r.reports_below) >= 2
                 AND count(*) FILTER (WHERE r.reports_below > 0)
-                    >= 10 * count(*) FILTER (WHERE r.report_agrees OR r.reports_above > 0))
+                    > count(*) FILTER (WHERE r.report_agrees OR r.reports_above > 0))
             OR (count(*) FILTER (WHERE r.reports_above > 0) >= 3
                 AND max(r.reports_above) >= 2
                 AND count(*) FILTER (WHERE r.reports_above > 0)
-                    >= 10 * count(*) FILTER (WHERE r.report_agrees OR r.reports_below > 0))
+                    > count(*) FILTER (WHERE r.report_agrees OR r.reports_below > 0))
     ),
     -- 224: the share counts on a day the own reports of such a company give (a balance sheet
     -- prints its count of shares in units more often than its weighted averages, which sit under

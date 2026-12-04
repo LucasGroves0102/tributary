@@ -3033,7 +3033,7 @@ scale. Two kinds of evidence, both required:
 
 1. Other reports: at least three of its money figures are 1,000 or 1,000,000 times (within 0.5%)
    what two or more of the company's other own reports (10-K, 10-Q, 20-F, 40-F) give the tag,
-   unit and period, ten times as many as agree or go the other way.
+   unit and period, more than agree or go the other way.
 2. Its own per-share figures: its basic EPS times its weighted share count (else its count on
    the period's last day) over its net income is a thousandth or a millionth where its figures
    are the larger (1,000 or 1,000,000 times where they are the smaller) for a period, and for no
@@ -3050,16 +3050,22 @@ make the slipped 10-Q's net income of 13,454. The decision runs per report in it
 candidates). Its EPS and share counts stay; the period's figures come from the company's other
 reports where they give it (a later 10-Q's comparative quarter), else gold has none for it.
 
-Measured on hermes (2026-12-04, read-only, the body inline beside 222's): of the 42 companies gold
-covers among the 93 CIKs with a candidate report, gold serves 11 differently: 137 quarterly figures
-take another report's value, 139 become gaps (84 balance-sheet), 15 appear (a fiscal Q4 or a
-comparative quarter the slipped report hid), 8 annual figures change and 34 become gaps; at 60 other
-companies, nothing. Every report left out is visibly off by the factor (BK Technologies' 10-Q for Q2
-2011: total assets of 33,018 between 34,792,000 and 33,193,000; PMGC's 10-Q for Q3 2023: its 2022
-year end 1,892,183,000 for its 10-K's 1,892,183). Reports that slipped alike in a row vouch for each
-other and stay (Transcontinental Realty's 2013 10-K and Q1 2014 10-Q, both in thousands: its
-2014-03-31 total assets 900,404 as today); so do Southern Missouri Bancorp's, American Realty
-Investors', Rave Restaurant Group's, IES Holdings' FY2013, Neonode's and Big Digital Energy's.
+Measured on hermes (2026-12-04, read-only, the body inline beside 222's). A first pass over silver
+found every report with three or more money figures 1,000 or 1,000,000 times what two other reports
+give (the reports the rule can touch at all): 427 reports at 126 companies. The rule leaves out 31
+reports at 19 of them, and gold serves 17 differently: 341 quarterly figures take another report's
+value, 288 become gaps (155 balance-sheet), 28 appear (a fiscal Q4 or a comparative quarter the
+slipped report hid), 60 annual figures change and 47 become gaps. Every report left out is visibly
+off by the factor (BK Technologies' 10-Q for Q2 2011: total assets of 33,018 between 34,792,000 and
+33,193,000; PMGC's 10-Q for Q3 2023: its 2022 year end 1,892,183,000 for its 10-K's 1,892,183;
+Southern Missouri Bancorp's 10-Q for March 2019: 2,176,447 for a $2.2B bank). The first version
+required ten times as many contradicting figures as agreeing ones; reports that slipped alike in a
+row then vouched for each other and stayed (Transcontinental Realty's, Southern Missouri's,
+American Realty Investors', Income Opportunity Realty's, Rave Restaurant Group's, IES Holdings',
+Neonode's, Soluna's: 20 reports at 8 companies), so the rule counts more contradicting than
+agreeing. A report whose figures agree with its run as often as they contradict the rest still
+stays (Transcontinental's 10-Q for Q1 2013, Big Digital Energy's reports of 2013-2016): the check
+names those quarters.
 `quarterly_rows` over 8 large companies took 7.1 s against 222's 6.2-6.7 s. Rules version 224, in
 the owner's one rebuild for 172 to 224. Backout: `db/backout/wrong_scale_224.sql` (222's body).
 Test: `tests/golden/test_wrong_scale.py` (stored companyfacts of Dyadic, Great Southern and New

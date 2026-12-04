@@ -4,7 +4,7 @@ gold with their real SICs and year ends, once for the module.
 
 A report in the wrong scale (every money figure a thousand times too large or too small) isn't
 read: at least three of its money figures are 1,000 or 1,000,000 times what two or more of the
-company's other reports give the tag, unit and period, ten times as many as agree; its own EPS
+company's other reports give the tag, unit and period, more than agree; its own EPS
 times its share count says the same of its net income; and no count on a day the company's
 reports give within 200 days makes its net income.
 
