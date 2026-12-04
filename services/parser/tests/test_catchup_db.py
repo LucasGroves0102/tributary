@@ -297,6 +297,24 @@ def test_version_10_requeues_8k_numbers_and_lettered_items(conn):
     assert set(targets(conn)) == due
 
 
+def test_version_10_requeues_running_page_headers(conn):
+    """Migration 185 (o), rule 4: a 10-K's or 10-Q's section whose first line is a running page
+    header (AIG's "ITEM 1 | Notes to ...", Delta's "Item 7. MD&A - Critical Accounting
+    Estimates", "(Contd.)", a page number). A title after a dash separator and plain headings are
+    not due."""
+    sectioned(conn, (
+        ("aig-q", "10-Q", "I-1", "Notes", "ITEM 1 | Notes to Condensed Consolidated\nx"),
+        ("dal-k", "10-K", "7", "MD&A", "Item 7. MD&A - Critical Accounting Estimates\nx"),
+        ("cont-q", "10-Q", "I-2", "MD&A", "ITEM 2. MANAGEMENT\u2019S DISCUSSION (Contd.)\nx"),
+        ("page-k", "10-K", "1A", "Risk Factors", "Item 1A. Risk Factors 12\nx"),
+        ("dash-k", "10-K", "7", "MD&A", "ITEM 7 - MANAGEMENT\u2019S DISCUSSION\nx"),
+        ("plain-q", "10-Q", "I-2", "MD&A", TEXT)))
+    r = catchup.parser(conn, per_run=20, version=10)
+    due = {"aig-q", "dal-k", "cont-q", "page-k"}
+    assert (r.done, r.behind) == (len(due), 0)
+    assert set(targets(conn)) == due
+
+
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):
     doc(conn, "a", "2020-05-01")
     doc(conn, "b", "2021-05-01")

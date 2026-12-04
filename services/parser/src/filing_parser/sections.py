@@ -28,7 +28,29 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    any of " .:-–—" starts with ",") naming an earlier Part than the current one, when one is
    set (Parts run I, II, III, IV: "Part I, Item 1A of our Annual Report" inside Part II); so is
    an Item heading equal to the current section key whose same-line title is empty or identical
-   to the current heading's.
+   to the current heading's. In forms starting "10-K" or "10-Q" so is a running page header of
+   the current item, unless a Part heading has been kept since the current heading: an Item
+   heading equal to the current section key when (same-line titles are rule 2's rest, stripped;
+   a heading's title is rule 2's, the rest stripped else the next line; "titled" is rule 18's
+   first-word test of a title for its item, the form's table):
+   a. the current heading's same-line title starts with "|" or "/" and the heading's title is not
+      titled ("ITEM 7 | Executive Summary" under "ITEM 7 | Management's Discussion and Analysis
+      ..."; "Item 7. Management's Discussion and Analysis" after it is kept);
+   b. otherwise, its same-line title starts with "|" or "/" and the current heading's title is
+      titled (Halliburton's "Item 1 | Business" pages under "Item 1. Business.");
+   c. otherwise, its same-line title, folded (rule 9), starts with the folded same-line title, not
+      empty, of an Item heading kept since the last kept Item heading with another key (the
+      current heading or an earlier one with its key), followed either by " (", " - ", " – " or
+      " — " and at least one more character, or by one space and only ASCII digits to the end
+      ("Item 7. MD&A - Critical Accounting Estimates" under "Item 7. MD&A", "ITEM 7. ... RESULTS
+      OF OPERATIONS (Continued)", "ITEM 2. PROPERTIES – continued").
+   Kept, such a header started a span that rule 5 could keep: AIG's, Corebridge's and Delta's
+   10-Ks and AIG's and Jackson's 10-Qs stored MD&A (and AIG's statements) from a page deep inside
+   it, the pages before in the item before (Accenture's, Halliburton's Business), until 2026-12-03.
+   After a kept Part heading the item's own heading may follow its page's header: AIG's "ITEM
+   15 | Exhibits," / "Financial Statement Schedules | AIG", "Part IV", "ITEM 15 | Exhibits,
+   Financial" (a title starting with "|" is not titled: under test a the heading was skipped,
+   Item 15 was the page header alone and its text in no section; rule 5 now picks).
    10-Q items seen before any Part heading in the body belong to Part I. Until the body's first
    kept Part heading, the last Item heading implies a Part (a 10-Q's: Part I; a 10-K's: the Part
    of its number, items 1-4 I, 5-9 II, 10-14 III, 15-16 IV): a Part heading equal to it is a
@@ -315,17 +337,18 @@ from dataclasses import dataclass, field, replace
 from lxml import html
 
 # 10: 8-K item numbers outside 8-Ks dropped (rule 22; they still end an untitled heading's span,
-# rule 5), lettered items "Item 1(a)" read (rule 23), "Items 1. and 2." read (rule 18b), 8-K item
-# headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
-# cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
-# line reading as a sentence dropped (rule 20), no repeat for an item's own next heading, a 10-Q's
-# Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements headed "Item
-# 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2") read (rule
-# 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts beside the text (rule
-# 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8: 20-F
-# items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7:
-# tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5:
-# clean titles (rule 10); 4: title headings (rule 9); 3: MD&A by reference, exhibits, SGML
+# rule 5), lettered items "Item 1(a)" read (rule 23), running page headers of an item skipped
+# (rule 4), "Items 1. and 2." read (rule 18b), 8-K item headings without "Item " (rule 16), 8-K
+# cross-references read as none (rule 19), a backward cross-reference Part heading skipped and a
+# page header naming the items' Part (rule 4), a Part line reading as a sentence dropped (rule
+# 20), no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and
+# no 8-K contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings
+# run into their title or combined ("Items 1 and 2") read (rule 18), an Item after a Part
+# heading's numeral read (rule 21); 9: printed facts beside the text (rule 14; the text is 8's),
+# a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and
+# sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the
+# text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles
+# (rule 10); 4: title headings (rule 9); 3: MD&A by reference, exhibits, SGML
 PARSER_VERSION = "python-10"
 
 _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section"}
@@ -1398,6 +1421,10 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
         start = _contents_end(headings, form)
     body: list[_Heading] = []
     part, current, implied = None, None, None
+    titles = (TITLES_10Q if form.startswith("10-Q") else TITLES_10K
+              if form.startswith("10-K") else None)  # rule 4's running headers: these forms only
+    kept: list[str] = []  # the folded same-line titles of the Item headings kept with current's key
+    part_since = False  # a Part heading kept since the current heading: no running header tests
     for h in headings[start:]:
         if h.item is None:
             if part is None and h.part == implied:  # a page header naming the items' Part
@@ -1408,6 +1435,7 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
                 continue
             part = h.part
             body.append(h)
+            part_since = True
             continue
         if h.title_part:
             if part and part != h.title_part:
@@ -1416,13 +1444,42 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
         else:
             h.part = part or ("I" if form.startswith("10-Q") else None)
         h.key = _key(form, h.part, h.item)
-        if current and h.key == current.key and h.inline_title in ("", current.inline_title):
+        if current and h.key == current.key and (
+                h.inline_title in ("", current.inline_title)
+                or titles is not None and not part_since
+                and _running_header(h, current, kept, titles)):
             continue
+        if not current or h.key != current.key:
+            kept = []
+        kept.append(h.inline_title.translate(_FOLD))
         current = h
+        part_since = False
         if part is None:
             implied = h.part or _part_of_10k_item(form, h.item)
         body.append(h)
     return body
+
+
+_PAGE_NUMBER = re.compile(r" [0-9]+")
+_CONTINUED = (" (", " - ", " \u2013 ", " \u2014 ")
+
+
+def _running_header(h: _Heading, current: _Heading, kept: list[str],
+                    titles: dict[str, tuple[str, str]]) -> bool:
+    """Rule 4: an Item heading with the current key that is a running page header of the item
+    ("ITEM 7 | Executive Summary", "Item 7. MD&A - Results of Operations", "Risk Factors 12")."""
+    if current.inline_title[:1] in ("|", "/"):
+        return not _titled(h.title, h.item or "", titles)  # an Item heading's: never None
+    if h.inline_title[:1] in ("|", "/"):
+        return _titled(current.title, current.item or "", titles)
+    folded = h.inline_title.translate(_FOLD)
+    for base in kept:
+        rest = folded[len(base):]
+        if base and folded.startswith(base) and (
+                any(rest.startswith(c) and len(rest) > len(c) for c in _CONTINUED)
+                or _PAGE_NUMBER.fullmatch(rest)):
+            return True
+    return False
 
 
 def _part_of_10k_item(form: str, item: str) -> str | None:

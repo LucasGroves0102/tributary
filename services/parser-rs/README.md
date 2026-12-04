@@ -178,6 +178,12 @@ rule 20's drop. `sections` takes the character starts of the headings rule 22 dr
 one inside an Item heading's span ends it when its title, without leading "|", "/" and spaces, is
 not `titled` (rule 5). Tests on ICE's and Next Group's recorded 10-Ks; `fuzz.py` has their tokens.
 
+Rule 4's running page headers (the same survey): `body_from` skips an item's running page header
+(`running_header`: a "|" or "/" title against the current heading's, or a kept title then
+`CONTINUED` or a page number; 10-K and 10-Q only, and none after a Part heading kept since the
+current heading: `part_since`). Tests on AIG's (10-Q and 10-K/A), Halliburton's and Delta's
+recorded filings; `fuzz.py` has their tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.

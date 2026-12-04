@@ -40,7 +40,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-7` / `rust-7` | tables recorded beside the text (rule 11, migration 067); text, keys, titles and offsets unchanged |
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
-| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); an 8-K item number inside a 10-K, 10-Q or 20-F ("Item 5.02." in ICE's Item 9B) is no heading (rule 22); "ITEM 1 (A).", "Item 1(a) \| Risk Factors" and "Item 1.A." are the lettered item (rule 23); "Items 1. and 2." read (rule 18b); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
+| `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1 (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); an 8-K item number inside a 10-K, 10-Q or 20-F ("Item 5.02." in ICE's Item 9B) is no heading (rule 22); "ITEM 1 (A).", "Item 1(a) \| Risk Factors" and "Item 1.A." are the lettered item (rule 23); an item's running page header ("ITEM 7 \| Executive Summary", "Item 7. MD&A - Critical Accounting Estimates", "(Continued)") is no new heading of it (rule 4); "Items 1. and 2." read (rule 18b); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
 
 ## Run
 
@@ -229,6 +229,28 @@ Found by the final survey (2026-12-03), both changing what a filing's sections h
   a space, "A Risk Factors") and (n), the 181 stored 10-Ks and 10-Qs outside the other clauses
   with an "Item 1(a)" or "ITEM 1.A" line in their text that version 10 changes for the better (of
   1,290 with such a line).
+- Rule 4's running page headers (the same survey). AIG heads each page "ITEM 7 | Executive
+  Summary", Delta "Item 7. MD&A - Critical Accounting Estimates", others "(Continued)": rule 5
+  kept a page deep in the item as its heading, and the item before ("[Reserved]" Item 6) held the
+  rest (AIG's 135,135 characters of MD&A, Corebridge's 97,836, Delta's 34,870; AIG's and
+  Jackson's 10-Q statements started 37,000 and 110,000 characters late, Accenture's Business
+  19,000). In a 10-K or 10-Q rule 4 now skips a same-key heading under a "|" or "/" heading when
+  it is not titled as the item, one starting "|" or "/" under a titled heading, and one whose
+  title is a kept one's then " (", " - ", " – ", " — " and more, or a page number; not after a
+  Part heading kept since the current heading (AIG's 10-K/A heads "ITEM 15 | Exhibits," then
+  "Part IV" then "ITEM 15 | Exhibits, Financial": without that stop the real heading was skipped,
+  2 of 4,426). Fixtures `contents/hal-10-K.htm.gz`, `contents/aig-10-Q.htm.gz`,
+  `contents/dal-10-K.htm.gz` and `contents/aig-10-KA.htm.gz` (AIG, 0001193125-17-143255). 185's
+  scope (o).
+  Rules 22, 23, 4 and 18b against version 10 before them: 5 of 100 random 10-Ks, 3 of 200 random
+  10-Qs, none of 400 8-Ks, 1 of 150 more random 10-Ks, 1 of 150 10-Qs and 1 of 210 20-Fs change,
+  each gaining or moving an item to its own heading or dropping an "<n>.<nn>" or contents line's
+  section (Arrow's 10-Q's I-6 "Exhibits" contents line ran 168,370 characters over statements and
+  MD&A its body heads with no Item: in no section again, as in version 9); with a missing core
+  item 61 of 331 10-Ks (2025-26) and 10 of 651 10-Qs (2026); 20 of 80 sampled from 185's scope
+  (o). Left: ICE's FY2015 7A starts at a cross-reference line (rule 5's longest span), "ITEM 9.A.
+  INTERNAL CONTROL..." is not titled as 9A, and "ITEM 16.10-K SUMMARY" (read as 16.10) now joins
+  15. 185's scope: 33,833 documents.
 
 Against the parser hermes runs: on 210 random stored documents 4 change, all fixed; on 100 sampled
 from the scope's 10-Ks and 10-Qs with a `missing_core_item` finding 15; on 14 10-Ks with a

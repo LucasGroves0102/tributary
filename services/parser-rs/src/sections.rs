@@ -13,17 +13,18 @@ use crate::pystr::{
 
 pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item numbers outside 8-Ks dropped (rule 22;
 // they still end an untitled heading's span, rule 5), lettered items "Item 1(a)" read (rule 23),
-// "Items 1. and 2." read (rule 18b), 8-K item headings without "Item " (rule 16), 8-K
-// cross-references read as none (rule 19), a backward cross-reference Part heading skipped and a
-// page header naming the items' Part (rule 4), a Part line reading as a sentence dropped (rule 20),
-// no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and no 8-K
-// contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings run into
-// their title or combined ("Items 1 and 2") read (rule 18), an Item after a Part heading's numeral
-// read (rule 21); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I
-// items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings
-// dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
-// text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
-// headings (rule 9); 3: MD&A by reference, exhibits, SGML envelope
+// running page headers of an item skipped (rule 4), "Items 1. and 2." read (rule 18b), 8-K item
+// headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
+// cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
+// line reading as a sentence dropped (rule 20), no repeat for an item's own next heading, a
+// 10-Q's Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements
+// headed "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and
+// 2") read (rule 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts
+// beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its
+// contents (rule 15); 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F
+// whole documents (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item
+// 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3:
+// MD&A by reference, exhibits, SGML envelope
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Section {
@@ -1441,8 +1442,18 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
     let ten_q = form.starts_with("10-Q");
     let mut body: Vec<Heading> = Vec::new();
     let mut part: Option<String> = None;
-    let mut current: Option<(String, String)> = None; // key and inline title
+    // key, inline title and whether its title is titled (rule 18's test) for its item
+    let mut current: Option<(String, String, bool)> = None;
     let mut implied: Option<String> = None; // the Part the items before any Part heading imply
+    let titles = if ten_q {
+        Some(TITLES_10Q)
+    } else if form.starts_with("10-K") {
+        Some(TITLES_10K)
+    } else {
+        None // rule 4's running page headers: 10-Ks and 10-Qs only
+    };
+    let mut kept: Vec<String> = Vec::new(); // the folded same-line titles kept with current's key
+    let mut part_since = false; // a Part heading kept since the current heading: no header tests
     for mut h in headings.drain(start..) {
         let Some(item) = h.item.clone() else {
             if part.is_none() && h.part.is_some() && h.part == implied {
@@ -1454,6 +1465,7 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
             }
             part = h.part.clone();
             body.push(h);
+            part_since = true;
             continue;
         };
         if let Some(tp) = h.title_part {
@@ -1465,19 +1477,65 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
             h.part = part.clone().or_else(|| ten_q.then(|| "I".to_string()));
         }
         h.key = key(form, h.part.as_deref(), &item);
-        if let Some((key, inline)) = &current
-            && h.key == *key
-            && (h.inline_title.is_empty() || h.inline_title == *inline)
-        {
-            continue;
+        let same = current.as_ref().filter(|(key, _, _)| h.key == *key);
+        if let Some((_, inline, is_titled)) = same {
+            let header = |t| running_header(&h, &item, (inline.as_str(), *is_titled), &kept, t);
+            let repeat = h.inline_title.is_empty() || h.inline_title == *inline;
+            if repeat || (!part_since && titles.is_some_and(header)) {
+                continue;
+            }
+        } else {
+            kept.clear();
         }
-        current = Some((h.key.clone(), h.inline_title.clone()));
+        kept.push(h.inline_title.chars().map(fold_title).collect());
+        let is_titled = titles.is_some_and(|t| titled(&h.title, &item, t));
+        current = Some((h.key.clone(), h.inline_title.clone(), is_titled));
+        part_since = false;
         if part.is_none() {
             implied = h.part.clone().or_else(|| part_of_10k_item(form, &item));
         }
         body.push(h);
     }
     body
+}
+
+/// Rule 4: what follows a kept heading's folded same-line title in a running page header's
+/// ("... (Continued)", "MD&A - Results of Operations").
+const CONTINUED: [&str; 4] = [" (", " - ", " \u{2013} ", " \u{2014} "];
+
+/// Rule 4: an Item heading `h` (item `item`) with the current key is a running page header of
+/// the current item (`current`: its same-line title and whether its title is titled; `kept`: the
+/// folded same-line titles kept with the key): `_running_header` in sections.py.
+fn running_header(
+    h: &Heading,
+    item: &str,
+    (inline, current_titled): (&str, bool),
+    kept: &[String],
+    titles: &[(&str, &str, &str)],
+) -> bool {
+    let bar = |s: &str| s.starts_with(['|', '/']);
+    if bar(inline) {
+        return !titled(&h.title, item, titles); // "ITEM 7 | Executive Summary"
+    }
+    if bar(&h.inline_title) {
+        return current_titled; // "Item 1 | Business" under "Item 1. Business."
+    }
+    let folded: String = h.inline_title.chars().map(fold_title).collect();
+    for base in kept.iter().filter(|b| !b.is_empty()) {
+        let Some(rest) = folded.strip_prefix(base.as_str()) else {
+            continue;
+        };
+        let continued = CONTINUED
+            .iter()
+            .any(|c| rest.strip_prefix(*c).is_some_and(|r| !r.is_empty()));
+        let page = rest
+            .strip_prefix(' ')
+            .is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()));
+        if continued || page {
+            return true; // "... (Continued)", "Risk Factors 12"
+        }
+    }
+    false
 }
 
 /// Rule 4: the Part a 10-K's item number belongs to (1-4 I, 5-9 II, 10-14 III, 15-16 IV).

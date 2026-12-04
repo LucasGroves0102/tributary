@@ -98,6 +98,21 @@
 --    Halliburton's); with item 3's exemption ICE's FY2015 10-K kept 285,214 characters in
 --    sections, 597,327 now. "Item 1(b) Financial Information About Operating Segments" (Ecolab's
 --    Regulation S-K 101(b)) stays Item 1. 87 of 107 recorded 10-Ks with such headings change.
+-- 14. Rule 4 (the same survey): a running page header of the current item is skipped in a 10-K or
+--    10-Q: under a heading whose title starts "|" or "/", any not titled as the item ("ITEM 7 |
+--    Executive Summary"); one starting "|" or "/" under a titled heading (Halliburton's "Item 1 |
+--    Business"); and one whose title is a kept one's followed by " (", " - ", " – ", " — " and
+--    more, or a page number ("Item 7. MD&A - Critical Accounting Estimates", "(Continued)"). Each
+--    was a new heading of the item and rule 5 kept a page deep inside it: AIG's, Corebridge's and
+--    Delta's MD&A, AIG's and Jackson's 10-Q statements, Accenture's and Halliburton's Business.
+--    Not after a Part heading kept since the current heading: AIG's 10-K/A heads "ITEM 15 |
+--    Exhibits," atop a page, then "Part IV" and Item 15's own heading (2 of 4,426).
+--    Items 11-14 on recorded documents (2,514 in 18 samples) change 5 of 100 random 10-Ks, 3 of
+--    200 random 10-Qs, none of 400 8-Ks, 1 of another 150 random 10-Ks and 1 of 150 10-Qs, 1 of
+--    210 20-Fs, 15 of 120 10-Qs with an invalid_key finding, 61 of those 331 10-Ks and 10 of the
+--    651 10-Qs; each change gains or moves an item to its own heading or drops an "<n>.<nn>" or
+--    contents line's section (one, Arrow's 10-Q, then leaves 168,370 characters in no section, as
+--    version 9 does: services/parser README).
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never
@@ -138,10 +153,15 @@
 -- their II-1A, 1B, 7A or 9A) and 17 by version 10's earlier rules. Two are left out:
 -- 0001144204-18-008682 (its Part II items, stored keyed I-1 to I-6, give way to exhibit numbers:
 -- both wrong) and Lifetime Brands' 10-K/A 0001193125-16-721708 (rule 3 now ends its contents at
--- "Item 15(a)" and leaves Item 8's 99,892 characters in no section: version 9's split stands).
--- (l)-(n) add 1,121 documents to the 26,678 (a)-(k) hold (their counts above overlap): 27,799
--- documents, 9.3 hours at the catch-up's 3,000 an hour; (a)-(k)'s selection 48.5 s (every run:
--- documents outside the scope stay below 10).
+-- "Item 15(a)" and leaves Item 8's 99,892 characters in no section: version 9's split stands);
+-- (o), rule 4: a 10-K's or 10-Q's section whose first line is an Item heading then "|" or "/", or
+-- a title then " - " (any dash) and more, "(cont" or a page number (6,932: 1,885 10-Ks, 5,047
+-- 10-Qs; 19 GB; 30.9 s; 20 of 80 sampled from it change, all to the item's own heading). With
+-- (a)-(k) they hold all 181 recorded documents items 11-14 change (0001558370-22-007218, "Item
+-- 1.A. Risk Factors" inside II-1's text, by (n)). (l)-(n) add 1,121 documents to the 26,678
+-- (a)-(k) hold (their counts above overlap) and (o) 6,034 more: 33,833 documents, 11.3 hours at
+-- the catch-up's 3,000 an hour; the whole selection 92-100 s (two runs, 2026-12-03), (a)-(k) 48.5
+-- s (every run: documents outside the scope stay below 10).
 -- Storage, against the parser hermes runs: 15% of (c) change (9 of 40 10-Ks, +30,000 characters a
 -- scoped 10-K; 6 of 60 10-Qs, +9,400 a scoped 10-Q) and all of (d) (+40,000): about 140M characters
 -- of new section text, at hermes' 2.2 bytes a character of sections, search passages and tables
@@ -157,7 +177,10 @@
 -- 10-Qs: about 6.9M characters, 0.015 GB) and rewrites its documents' printed facts (0.03 GB);
 -- (l)-(n)'s 1,121 more hold 263M characters of sections (3.1 GB of HTML read), most of them
 -- rewritten (at most 0.6 GB, dead until autovacuum; (n)'s 181 and 27 of (m)'s 33 new ones gain
--- 0.76M characters), with 0.014 GB of printed facts.
+-- 0.76M characters), with 0.014 GB of printed facts; (o)'s 6,034 more hold 1.21G characters (17
+-- GB of HTML): on the 80 sampled from it the 20 that change hold 30% of the characters (4.5M of
+-- 15.3M), so about 360M characters' rows rewritten (0.8 GB, dead until autovacuum), and gain
+-- 2,700 characters a document (about 16M, 0.04 GB), with 0.08 GB of printed facts rewritten.
 -- An 8-K that still yields none is `failed` in ops.catchup_status (requested over a day ago, still
 -- behind), not `behind`: no alert.
 -- The parser kind is PAUSED here: the owner unpauses it once the budget is OK'd
@@ -200,7 +223,7 @@ LANGUAGE sql AS $$
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
         WHERE f.check_name = 'missing_core_item' AND d.form LIKE '10-Q%'
     ), scope_10 AS MATERIALIZED (  -- what 10 changes (185): rules 16, 4, 3, 17, 18, 12, 10d, 19,
-                                   -- 4 again, 20, 21, 22, 23
+                                   -- 4 again, 20, 21, 22, 23, 4's running page headers
         SELECT f.accession_no
         FROM ops.section_findings f
         JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
@@ -421,6 +444,15 @@ LANGUAGE sql AS $$
             ('0001834376-26-000022'), ('0001834376-26-000054'), ('0001903596-26-000024'),
             ('0001903596-26-000081')
         ) v (accession_no)
+        UNION
+        -- (o), rule 4: a section headed by a running page header, its first line an Item heading
+        -- and "|" or "/", or a title then " - ", " – ", " — " and more, "(cont" or a page number
+        SELECT s.accession_no
+        FROM silver.filing_sections s
+        JOIN bronze.filing_documents d ON d.accession_no = s.accession_no
+        WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%') AND s.section_key NOT LIKE 'EX-%'
+          AND substring(left(s.text, 300) FROM '^[^\n]*') ~* ('^items?\s*[0-9]{1,2}[a-z]?[ .:–—-]*'
+                  '([|/]|[^ .:–—|/-].*(\s[–—-]\s\S|\(cont|\s[0-9]+$))')
     ), due AS MATERIALIZED (
         SELECT o.accession_no FROM old o
         WHERE o.version < 8 OR p_version > 10

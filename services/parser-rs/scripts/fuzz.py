@@ -167,7 +167,15 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         # rule 5: rule 22's headings end an untitled heading's span
         "\nExhibit\nItem\n2.1\nDeed\nExhibit\nItem\n4.10\n", "\nItem 2 |  Properties\n",
         "\nITEM 2. BUSINESS DESCRIPTION\nItem 2.01. Business\n", "\nItem 9B. Other\n",
-        "\nItem 2 / x\n"]
+        "\nItem 2 / x\n",
+        # rule 4: running page headers ("|", "/", continued titles, page numbers), none after a kept
+        # Part heading
+        "\nItem 7 | Management\u2019s Discussion\n", "\nITEM 7 | Executive Summary\n",
+        "\nItem 7 / Results\n", "\nItem 7. MD&A\n", "\nItem 7. MD&A - Results\n",
+        "\nITEM 7. MD&A (Continued)\n", "\nItem 7. MD&A \u2013 x\n", "\nItem 7. md&a 34\n",
+        "\nItem 7. MD&A 3\u0664\n", "\nItem 7. MD&A -\n", "\nItem 7. MD&A \u2014 \n",
+        "\nItem 1. Business\nItem 1 | Business\n", "\nItem 7. \u212aey (x\n", "\nItem 7. Key\n",
+        "\nITEM 15 | Exhibits,\nPart IV\nITEM 15 | Exhibits, Financial\n"]
 BYTES = [b"\xff", b"\x80", b"\xe2\x80", b"\xc3\xa9"]
 RARE = [b"\x0c", b"\x01", b"&#12;", b"&#xFFFE;", b"\xef\xbf\xbe"]  # lxml rejects them in tails
 PREFIXES = [b"", b"<?xml version='1.0' encoding='ASCII'?>", b"<html>", b"<!DOCTYPE html>",

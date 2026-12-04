@@ -818,6 +818,186 @@ fn lettered_items_and_8k_numbers_on_ices_10k() {
     assert!(other.text.contains("Item 5.02"));
 }
 
+/// Rules 23 and 4 on Halliburton's 10-K for 2025 (0000045012-26-000015): "Item 1(a). Risk
+/// Factors." and "Item 1 | Business" atop its pages.
+#[test]
+fn lettered_items_and_running_headers_on_halliburtons_10k() {
+    let sections = contents("hal-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, risks) = (&sections[0], &sections[1]);
+    assert_eq!((business.char_start, char_len(business)), (5920, 28565));
+    assert!(business.text.starts_with("Item 1. Business.\n"));
+    assert!(business.text.contains("Item 1 | Business"));
+    assert!(risks.text.starts_with("Item 1(a). Risk Factors."));
+    assert_eq!(risks.title, "Risk Factors.");
+    let ownership = &section(&sections, "12").title;
+    assert!(ownership.starts_with("(a). Security Ownership"));
+}
+
+/// Rule 4 on AIG's Q3 2025 10-Q (0000005272-25-000160), "ITEM 1 | Notes to ..." atop its pages,
+/// and Delta's 10-K for 2025 (0000027904-26-000013), "Item 7. MD&A - Results of Operations".
+#[test]
+fn running_page_headers_on_aigs_10q_and_deltas_10k() {
+    let sections = contents("aig-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let got = (statements.char_start, char_len(statements));
+    assert_eq!(got, (4375, 182388));
+    assert_eq!((mdna.char_start, char_len(mdna)), (186764, 150829));
+    let start = "Item 1. | Financial Statements\n";
+    assert!(statements.text.starts_with(start));
+    let start = "ITEM 2 | Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let sections = contents("dal-10-K", "10-K");
+    assert_eq!(sections.len(), 23);
+    let (reserved, mdna) = (&sections[8], &sections[9]);
+    assert_eq!((reserved.key.as_str(), char_len(reserved)), ("6", 73));
+    let got = (mdna.key.as_str(), mdna.char_start, char_len(mdna));
+    assert_eq!(got, ("7", 135796, 61695));
+    let start = "ITEM 7. MANAGEMENT'S DISCUSSION AND ANALYSIS";
+    assert!(mdna.text.starts_with(start));
+    let header = "\nItem 7. MD&A - Critical Accounting Estimates\n";
+    assert!(mdna.text.contains(header));
+}
+
+#[test]
+fn rule_4_running_page_headers() {
+    let bar = "Item 7 | Management's Discussion and Analysis";
+    let slash = "ITEM 7 / MANAGEMENT'S DISCUSSION";
+    let plain = "Item 7. Management's Discussion and Analysis";
+    let mgmt = "Item 7. Management's Discussion";
+    let mdna = "Item 7. MD&A";
+    let summary = "Item 7 | Executive Summary";
+    for (first, header, skipped) in [
+        // a: under a same-line title starting "|" or "/", any not titled as the item
+        (bar, summary, true),
+        (slash, "Item 7 / Results", true),
+        (bar, mgmt, false),
+        // b: "|" or "/" first under a heading titled as the item
+        (plain, summary, true),
+        ("Item 7. Overview", summary, false),
+        // c: a kept same-line title, then " (", " - ", " – ", " — " and more, or a page number
+        (mdna, "Item 7. MD&A - Results of Operations", true),
+        (mdna, "ITEM 7. MD&A (Continued)", true),
+        (mdna, "Item 7. MD&A \u{2013} Liquidity", true),
+        (mdna, "Item 7. MD&A \u{2014} Liquidity", true),
+        (mdna, "Item 7. MD&A 34", true),
+        (mdna, "Item 7. MD&A -", false),
+        (mdna, "Item 7. MD&A 34a", false),
+        (mdna, "Item 7. MD&A-Results", false),
+        (mdna, "Item 7. MD&Accounting", false),
+        (mdna, "Item 7. MD&A \u{ff13}\u{ff14}", false), // page numbers are ASCII digits
+        (mgmt, "Item 7. MD&A - Results", false),
+    ] {
+        let text = [
+            "Item 1. Business",
+            &"We sell. ".repeat(20),
+            first,
+            &"Sales grew. ".repeat(20),
+            header,
+            &"Costs fell. ".repeat(40),
+            "Item 8. Financial Statements",
+            &"Numbers. ".repeat(20),
+        ]
+        .join("\n");
+        let at = |s: &str| text[..text.find(s).unwrap()].chars().count();
+        let want = if skipped { at(first) } else { at(header) };
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(section(&sections, "7").char_start, want, "{header}");
+        // 10-Ks and 10-Qs only: rule 5 still picks the longer span elsewhere
+        let twenty_f = text.replace("Item 8.", "Item 18.");
+        let sections = find_sections(&twenty_f, "20-F").unwrap();
+        assert_eq!(section(&sections, "7").char_start, at(header), "{header}");
+    }
+}
+
+/// The first same-key heading a cross-reference: the item's own heading still wins rule 5, and
+/// the headers under it are skipped.
+#[test]
+fn rule_4_running_headers_keep_a_line_leading_cross_reference_apart() {
+    let text = [
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "Item 7 of this report discusses our results.",
+        &"More business. ".repeat(30),
+        "Item 7. MD&A",
+        &"Sales grew. ".repeat(20),
+        "Item 7. MD&A - Results",
+        &"Costs fell. ".repeat(40),
+        "Item 8. Financial Statements",
+        &"Numbers. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let starts: Vec<(&str, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start))
+        .collect();
+    let mdna = text.find("Item 7. MD&A").unwrap(); // ASCII: bytes are characters
+    let statements = text.find("Item 8.").unwrap();
+    assert_eq!(starts, [("1", 0), ("7", mdna), ("8", statements)]);
+    assert!(sections[1].text.contains("Item 7. MD&A - Results"));
+}
+
+/// AIG's page header of Item 15, "Part IV", then Item 15's own heading: after a kept Part heading
+/// rule 4's running header tests don't apply, and rule 5 picks.
+#[test]
+fn rule_4_running_header_tests_stop_at_a_kept_part_heading() {
+    let text = [
+        "PART III",
+        "Item 14. Principal Accountant Fees and Services",
+        &"Fees. ".repeat(20),
+        "ITEM 15 | Exhibits,",
+        "Financial Statement Schedules | AIG",
+        "Part IV",
+        "ITEM 15 | Exhibits, Financial Statement Schedules",
+        &"Exhibits. ".repeat(40),
+    ]
+    .join("\n");
+    let at = |s: &str| text.find(s).unwrap(); // ASCII: bytes are characters
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("14", at("Item 14.")),
+        ("15", at("ITEM 15 | Exhibits, Financial")),
+    ];
+    assert_eq!(starts(&sections), want);
+    assert_eq!(sections[0].char_end, at("Part IV"));
+    let no_part = text.replace("Part IV\n", ""); // test a skips the second heading
+    let sections = find_sections(&no_part, "10-K").unwrap();
+    let start = no_part.find("ITEM 15 | Exhibits,").unwrap();
+    let got = (sections[1].char_start, sections[1].char_end);
+    assert_eq!(got, (start, no_part.len()));
+}
+
+/// Rule 4 on AIG's 2016 10-K/A (0001193125-17-143255): "ITEM 15 | Exhibits," atop the page, then
+/// "Part IV" and Item 15's own "ITEM 15 | Exhibits, Financial".
+#[test]
+fn rule_4_after_a_part_heading_on_aigs_10ka() {
+    let sections = contents("aig-10-KA", "10-K/A");
+    let want = [
+        ("10", 5781),
+        ("11", 40888),
+        ("12", 197577),
+        ("13", 207060),
+        ("14", 214071),
+        ("15", 217784),
+    ];
+    assert_eq!(starts(&sections), want);
+    let (fees, exhibits) = (&sections[4], &sections[5]);
+    assert_eq!(fees.char_end, 217776);
+    assert!(fees.text.ends_with("Financial Statement Schedules | AIG"));
+    assert_eq!((exhibits.char_end, char_len(exhibits)), (237783, 19999));
+    let start = "ITEM 15 | Exhibits, Financial\nStatement Schedules\n";
+    assert!(exhibits.text.starts_with(start));
+    assert_eq!(exhibits.title, "Exhibits, Financial Statement Schedules");
+}
+
 #[test]
 fn rule_23_lines() {
     for (line, key) in [

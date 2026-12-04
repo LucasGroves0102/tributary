@@ -1807,6 +1807,19 @@ above overlap; 263M characters of sections, 3.1 GB of HTML): 27,799, 9.3 hours a
 Most of the 1,121 are rewritten (at most 0.6 GB, dead until autovacuum, and 0.014 GB of printed
 facts); (n)'s 181 and 27 of (m)'s 33 new ones gain 0.76M characters.
 
+Rule 4's running page headers (the same survey): "ITEM 7 | Executive Summary", "Item 7. MD&A -
+Critical Accounting Estimates", "(Continued)" were each kept by rule 5 as the item's heading, a
+page deep in it (AIG's, Corebridge's and Delta's MD&A, mostly in "[Reserved]" Item 6); rule 4
+skips them, though not after a Part heading kept since the current heading. The scope adds (o) a
+10-K's or 10-Q's section whose first line is such a header (6,932, 30.9 s; 20 of 80 sampled from
+it change): 6,034 documents more (1.21G characters of sections, 17 GB of HTML), 33,833, 11.3
+hours at 3,000 an hour. On the 80 sampled the 20 that change hold 30% of the characters, so
+about 360M characters' rows rewritten (0.8 GB, dead until autovacuum), about 2,700 characters
+gained a document (16M, 0.04 GB) and 0.08 GB of printed facts rewritten. With (a)-(k) the four
+rules' clauses hold all 181 recorded documents they change (the last, a 10-Q's "Item 1.A."
+inside II-1's text, by (n)). The whole selection takes 92-100 s, (a)-(k) 48.5 s, on every run
+while version 10 is current (documents outside the scope stay below it).
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of
