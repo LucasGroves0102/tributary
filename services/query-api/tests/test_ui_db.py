@@ -863,6 +863,23 @@ def test_a_filing_index_row_is_the_company_the_filing_is_about(conn):
         "9100000001-26-000103": C, "9100000001-26-000104": C}
 
 
+def test_a_combined_reports_company_is_the_one_asked_about(conn):
+    """Southern Co's 10-Q is filed under Georgia Power (a lower CIK) too: the recap's company is
+    the one named, else the one whose CIK starts the accession number (the parent files its own),
+    else the lowest CIK; a company the filing isn't under finds nothing."""
+    for accession in (f"{W}-26-000201", "0001193125-26-000202"):  # W's own; a filing agent's
+        for cik in (C, W):
+            conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
+                         " filing_date, report_date) VALUES (%s, %s, '10-Q', '2026-11-04',"
+                         " '2026-09-30')", (accession, cik))
+    store = Store(OneConnection(conn))
+    assert store.filing("t-nobody", f"{W}-26-000201")["company_id"] == W
+    assert store.filing("t-nobody", f"{W}-26-000201", C)["company_id"] == C
+    assert store.filing("t-nobody", "0001193125-26-000202")["company_id"] == C
+    assert store.filing("t-nobody", "0001193125-26-000202", W)["company_id"] == W
+    assert store.filing("t-nobody", f"{W}-26-000201", S) is None
+
+
 def test_edgar_listing_hours(conn):
     """186: weekdays 06:00 to before 17:30 New York time, when EDGAR lists a filing as it accepts
     it, in winter (EST) and summer (EDT)."""

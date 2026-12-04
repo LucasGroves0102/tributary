@@ -250,7 +250,7 @@ function Figures({ token, companyId, name, q, canReadFinancials }: {
 }) {
   const foreign = foreignForm(q.report?.form) || (!q.report && foreignForm(q.release?.form));
   const acc = q.report && canReadFinancials && !foreign ? q.report.accession_no : null;
-  const load = useLoad(acc, () => recap(token, acc!));
+  const load = useLoad(acc, () => recap(token, acc!, companyId));  // a combined report: this company's figures
   const data = load?.state === "ok" ? load.data : null;
   const empty = data ? recapRows(data, RELEASE_FIGURES).rows.every((r) => r.current === NO_DATA) : false;
   const sixK = !q.report && q.release?.form === "6-K" && canReadFinancials ? q.release : null;

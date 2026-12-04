@@ -246,8 +246,13 @@ class Store:
                         (company_ids,))
             return {r.pop("company_id"): r for r in cur.fetchall()}
 
-    def filing(self, user_id: str, accession_no: str) -> dict | None:
-        """A filing's company, form, dates and period from the public filing index."""
+    def filing(self, user_id: str, accession_no: str,
+               company_id: str | None = None) -> dict | None:
+        """A filing's company, form, dates and period from the public filing index. A combined
+        report is filed under each co-registrant (Southern Co's 10-Q under Georgia Power too):
+        `company_id` names the one asked about (None when the filing isn't under it); without
+        it, the company whose CIK starts the accession number (the parent files its own), then
+        the lowest CIK."""
         with self._session(user_id) as cur:
             cur.execute(
                 """
@@ -255,10 +260,11 @@ class Store:
                        coalesce(f.report_date, d.period_of_report) AS period_end
                 FROM silver.filings f
                 LEFT JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
-                WHERE f.accession_no = %s AND f.company_id IS NOT NULL
-                ORDER BY f.report_date IS NULL, f.cik
+                WHERE f.accession_no = %(a)s AND f.company_id IS NOT NULL
+                  AND (%(c)s::text IS NULL OR f.company_id = %(c)s)
+                ORDER BY left(f.accession_no, 10) = f.cik DESC, f.report_date IS NULL, f.cik
                 LIMIT 1
-                """, (accession_no,))
+                """, {"a": accession_no, "c": company_id})
             return cur.fetchone()
 
     def filings_meta(self, user_id: str, accession_nos: list[str]) -> dict[str, dict]:

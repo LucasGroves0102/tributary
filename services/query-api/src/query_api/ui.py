@@ -454,6 +454,11 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
             description="a 6-K's quarter end (its results release's period); default: the "
                         "latest quarter the figures cite the 6-K for. A 10-Q or 10-K recaps its "
                         "own period")] = None,
+        company_id: Annotated[str | None, Query(
+            pattern=r"^\d{10}$",
+            description="the company asked about, for a combined report each co-registrant "
+                        "files (Southern Co's 10-Q under Georgia Power too); default: the one "
+                        "whose CIK starts the accession number")] = None,
     ) -> dict:
         """A 10-Q/10-K's metrics vs the prior quarter and the year-ago quarter, each value cited;
         plus one-time-item flags from its MD&A when the caller can read filings. A foreign
@@ -462,8 +467,9 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
         unknown = set(metrics or []) - set(m for m, _, _ in COLUMNS.values())
         if unknown:
             raise HTTPException(422, f"unknown metrics: {sorted(unknown)}")
-        filing = store.filing(user_id, accession_no)
-        # an unknown accession gets the same answer as a company the caller can't read
+        filing = store.filing(user_id, accession_no, company_id)
+        # an unknown accession (or one not under `company_id`) gets the same answer as a company
+        # the caller can't read
         if filing is None:
             raise HTTPException(403, "not permitted to read financials for this company")
         company_id = filing["company_id"]

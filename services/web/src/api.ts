@@ -667,9 +667,10 @@ export const insiderFilings = (token: string, companyId: string, limit = 100, cu
 export const components = (token: string, companyId: string, metric: string, periodEnd: string, view: "quarter" | "ttm") =>
   orNullOn404(get<Components>(token, `/v1/companies/${companyId}/components`, { metric, period_end: periodEnd, view }));
 
-/** A 10-Q/10-K's metrics vs the prior quarter and the year-ago quarter. */
-export const recap = (token: string, accessionNo: string) =>
-  get<Recap>(token, `/v1/filings/${accessionNo}/recap`);
+/** A 10-Q/10-K's metrics vs the prior quarter and the year-ago quarter. `companyId`: the company asked
+ * about, for a combined report each co-registrant files (Southern Co's 10-Q is Georgia Power's too). */
+export const recap = (token: string, accessionNo: string, companyId?: string) =>
+  get<Recap>(token, `/v1/filings/${accessionNo}/recap`, companyId ? { company_id: companyId } : {});
 
 /** A foreign filer's 6-K recapped (165): the quarter its results release reports (`periodEnd`, the
  * earnings answer's; default the latest the figures cite it for). null from a Query API one release
