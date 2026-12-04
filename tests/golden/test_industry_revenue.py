@@ -4,7 +4,8 @@
 
 Each tags its whole revenue only under an industry tag gold maps for no other company: ONE Gas
 RegulatedOperatingRevenue (and RegulatedOperatingRevenueGas, the gas line, about 99% of it since
-2018), Moelis InvestmentBankingRevenue. Before 217 neither had revenue in gold for any period.
+2018), Moelis InvestmentBankingRevenue. Before 217 gold had none of ONE Gas's quarters (only its
+10-Ks' years to 2022) and no revenue of Moelis'.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 

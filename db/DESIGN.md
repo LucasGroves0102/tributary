@@ -2624,9 +2624,10 @@ statement reader takes some of their gains on investments sold for a sales line;
 it with gold). Two have revenue gold never read, because each tags it only under an industry tag:
 
 - ONE Gas prints "Total revenues" (Q3 2026: 391,313 thousand) and tags them
-  RegulatedOperatingRevenue since 2018, equal to its 10-Ks' Revenues (which it gives for years
-  only), and RegulatedOperatingRevenueGas for 2012-2017, when gas sales were the whole (equal to
-  Revenues for 2016 and 2017; since 2018 the gas line, about 99% of the total).
+  RegulatedOperatingRevenue since 2018, equal to its 10-Ks' Revenues (which it gave for the years
+  2016-2022 only: gold has those seven years and no quarter), and RegulatedOperatingRevenueGas for
+  2012-2017, when gas sales were the whole (equal to Revenues for 2016 and 2017; since 2018 the gas
+  line, about 99% of the total).
 - Moelis prints "Revenues" (Q3 2026: 425,577 thousand) and tags them only InvestmentBankingRevenue,
   2012 to 2026.
 

@@ -2,9 +2,10 @@
 -- gold doesn't map (the fourth re-survey, 2026-12-03; db/DESIGN.md "217"). Measured on hermes
 -- 2026-12-03, read-only.
 --
--- 1. ONE Gas (0001587732) has no revenue in gold for any period, though every 10-Q prints "Total
---    revenues" (Q3 2026: 391,313 thousand): it tags them RegulatedOperatingRevenue since 2018
---    (equal to its 10-Ks' Revenues, which it gives for years only), and
+-- 1. ONE Gas (0001587732) has no quarter of revenue in gold and no year after 2022, though every
+--    10-Q prints "Total revenues" (Q3 2026: 391,313 thousand): it tags them
+--    RegulatedOperatingRevenue since 2018 (equal to its 10-Ks' Revenues, which it gave for the
+--    years 2016-2022 only: gold's seven years), and
 --    RegulatedOperatingRevenueGas for 2012-2017, when gas sales were the whole (equal to Revenues
 --    for 2016 and 2017; since 2018 the gas line, about 99% of the total). Moelis (0001596967)
 --    prints "Revenues" (Q3 2026: 425,577 thousand) and tags them only InvestmentBankingRevenue,
