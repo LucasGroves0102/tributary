@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 
 import { failureReason, searchCompanies } from "../api";
-import { href, type CompanyTab } from "../route";
+import { href, sameTicker, type CompanyTab } from "../route";
 
 /** "#/company/NVDA": the company whose current ticker it is, its own address put in place of this one (so
  * Back doesn't come here again), or a page that says no company has it (Marek 16: the ticker address
- * silently showed Home). The search is the palette's (tickers first); only an exact ticker counts. */
+ * silently showed Home). The search is the palette's (tickers first); only an exact ticker counts (a share
+ * class's BRK.B is BRK-B). */
 export function TickerPage({ token, ticker, tab, replace = (to) => window.location.replace(to) }: {
   token: string;
   ticker: string;
@@ -20,7 +21,7 @@ export function TickerPage({ token, ticker, tab, replace = (to) => window.locati
     searchCompanies(token, ticker, false, 10)
       .then((results) => {
         if (!live) return;
-        const hit = results.find((r) => (r.tickers ?? []).some((t) => t.toUpperCase() === ticker));
+        const hit = results.find((r) => (r.tickers ?? []).some((t) => sameTicker(t, ticker)));
         if (hit) replace(href({ view: "company", companyId: hit.company_id, ...(tab ? { tab } : {}) }));
         else setState("none");
       })

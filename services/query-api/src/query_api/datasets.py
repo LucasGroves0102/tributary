@@ -231,7 +231,8 @@ class AppUserData:
 
     def resolve(self, user_id: str, cells: list[str]) -> dict[str, str]:
         """cell → company_id for the cells that are exactly a CIK or a ticker
-        (silver.resolve_company: public identity): the one company it is now, else the one
+        (silver.resolve_company: public identity; a share class's BRK.B or BRK/B is the SEC's BRK-B,
+        233): the one company it is now, else the one
         company it was; a ticker two companies hold is no match, and a name never is."""
         if not cells:
             return {}

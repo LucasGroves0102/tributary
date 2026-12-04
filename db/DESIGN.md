@@ -3314,3 +3314,24 @@ of checks (41 s for all). The backlog reads in 76 ms. Stamps carry their transac
 gold build that started before a check and committed after the check read gold waits for the
 company's next build. Test: `services/facts-fetcher/tests/test_catchup_db.py`. No backout file (no
 gold); the backouts' guards expect this body, and `release_figures_165.sql` puts back 086's.
+
+### 233_class_tickers.sql
+
+Finding 146 (the final re-survey, 2026-12-04). The SEC's ticker file writes a share class with a
+dash (BRK-B, BF-B, HEI-A) and `silver.company_aliases` keeps that form; people and market tools
+write BRK.B or BRK/B. `silver.resolve_company` compared for equality only, so every exact lookup
+missed the dotted form: `=TRIBUTARY("BRK.B","revenue")` answered `not_permitted` (sheets.py words a
+name that matches nothing like a company the caller can't read, on purpose), an uploaded dataset's
+"BF.B" rows were left out, and formulas, the portfolio and the sandbox's tickers went the same way.
+Only `silver.search_companies` (034) and the Fidelity importer read BRK.B as BRK-B, and the web's
+ticker address and palette then compared the search's tickers exactly (both now compare with
+`sameTicker`, route.ts).
+
+`resolve_company` also matches a ticker with its dots and slashes read as dashes, ranked after the
+exact ticker and before a name: an equality on the alias index (`= ANY` of the two forms, 0.02 ms
+on hermes). On hermes, 27 class tickers at 22 companies with gold financials resolved only in the
+dashed form, five of them companies with no plain ticker (Berkshire, Brown-Forman, Moog, Crawford,
+Embotelladora Andina). The SEC's own dotted tickers (4, all retired: ALDF.U, NONE., SHO.PRI,
+ARES.PRB) still resolve as themselves first, and no dashed ticker has a dotted twin, so no name
+reaches a second company. Test: `services/query-api/tests/test_sheets_db.py`. No backout file
+(nothing stored).

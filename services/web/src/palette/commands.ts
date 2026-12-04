@@ -3,6 +3,7 @@
  * API's company search (public identity); the pages then read data as the user, as always. */
 
 import { searchCompanies } from "../api";
+import { sameTicker } from "../route";
 
 export type Command =
   | { kind: "compare"; tickers: string[] }
@@ -37,6 +38,6 @@ export async function resolveTicker(
   readableOnly = false,
 ): Promise<{ companyId: string; name: string } | null> {
   const results = await searchCompanies(token, ticker, readableOnly);
-  const hit = results.find((r) => r.matched_on === "ticker" && r.matched_alias.toUpperCase() === ticker.toUpperCase());
+  const hit = results.find((r) => r.matched_on === "ticker" && sameTicker(r.matched_alias, ticker));
   return hit ? { companyId: hit.company_id, name: hit.name } : null;
 }
