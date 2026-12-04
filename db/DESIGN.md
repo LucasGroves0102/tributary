@@ -1784,6 +1784,10 @@ Expedia's text gained (about 6.9M characters, 0.015 GB) and the scope's printed 
 (0.03 GB). Documents without inline XBRL (before 2019) have no printed facts: a later unscoped
 version re-parses them.
 
+The fourth re-survey (2026-12-03) found heading shapes that cut core items (services/parser
+README). "Items 1. and 2. Business and Properties" (rule 18b, Freeport's) changes only documents
+missing a core item, (c): it needs no clause.
+
 ### 186_ingest_hours.sql
 
 EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of

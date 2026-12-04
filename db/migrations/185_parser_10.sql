@@ -77,6 +77,11 @@
 --    of a 10-K's 388,093) and the rest was in no section, with no finding. On 500 random 10-Ks and
 --    10-Qs since 2024 and 120 with most printed facts in no section none changes; on 150 of (k)
 --    below 3 change, all Expedia's.
+-- 11. Rule 18b (the fourth re-survey, 2026-12-03): "Items 1. and 2. Business and Properties",
+--    "Items 7. and 7A." (a "." or ":" after the first number) read: Freeport-McMoRan's 10-Ks had
+--    no Business and no MD&A (28 of the 331 10-Ks filed 2025-26 with a missing_core_item finding,
+--    at 14 companies; 9 of 651 such 10-Qs of 2026). It needs no clause of its own: what it
+--    changes misses a core item, (c).
 --
 -- The re-parse: ops.parser_catchup (166's body, the edits marked 185) re-queues below version 10
 -- only what 10 changes: (a) an 8-K with a no_sections finding and no sections (the catch-up never

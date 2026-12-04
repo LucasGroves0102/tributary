@@ -11,12 +11,13 @@ use crate::pystr::{
     CharIndex, char_len, fold_letter, is_decimal, is_space, is_word, py_strip, upper,
 };
 
-pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item headings without "Item " (rule 16), 8-K
-// cross-references read as none (rule 19), a backward cross-reference Part heading skipped (rule
-// 4), no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and no
-// 8-K contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings run
-// into their title or combined ("Items 1 and 2") read (rule 18), an Item after a Part heading's
-// numeral read (rule 21); 9: printed facts beside the text
+pub const PARSER_VERSION: &str = "rust-10"; // 10: "Items 1. and 2." read (rule 18b), 8-K item
+// headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
+// cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
+// line reading as a sentence dropped (rule 20), no repeat for an item's own next heading, a 10-Q's
+// Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements headed "Item
+// 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and 2") read (rule
+// 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts beside the text
 // (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents (rule 15); 8:
 // 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole documents (rule
 // 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule
@@ -862,9 +863,10 @@ fn match_run_on(s: &str) -> Option<(&str, &str, usize)> {
     Some((&s[n..at], rest, at + rest.len()))
 }
 
-/// Rule 18b: `^items\s+(?P<item>\d{1,2}[a-z]?)\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b[ .:\-–—]*
+/// Rule 18b: `^items\s+(?P<item>\d{1,2}[a-z]?)[.:]?\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b[ .:\-–—]*
 /// (?P<rest>.*)$`, IGNORECASE, at the start of `s`: the first item, the rest of the line and the
-/// match's end.
+/// match's end. Without its "." or ":" the joined number never follows, so skipping it is all
+/// the backtracking there is.
 fn match_combined(s: &str) -> Option<(&str, &str, usize)> {
     let n = word_then_spaces(s, "items")?;
     let a = Ahead::new(&s[n..]);
@@ -875,17 +877,18 @@ fn match_combined(s: &str) -> Option<(&str, &str, usize)> {
                 continue;
             }
             let at = n + a.offset(len);
-            let Some(joined) = joined_number(&s[at..]) else {
+            let mark = at + usize::from(s[at..].starts_with(['.', ':'])); // "Items 1. and 2."
+            let Some(joined) = joined_number(&s[mark..]) else {
                 continue;
             };
-            let tail = &s[at + joined..];
+            let tail = &s[mark + joined..];
             let punct = tail
                 .char_indices()
                 .find(|&(_, c)| !matches!(c, ' ' | '.' | ':' | '-' | '\u{2013}' | '\u{2014}'))
                 .map_or(tail.len(), |(i, _)| i);
             let rest = &tail[punct..];
             let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
-            return Some((&s[n..at], rest, at + joined + punct + rest.len()));
+            return Some((&s[n..at], rest, mark + joined + punct + rest.len()));
         }
     }
     None
@@ -1785,5 +1788,17 @@ mod tests {
         assert!(is_3d_heading("3.D. RISK FACTORS") && is_3d_heading("Risk Factors"));
         assert!(is_3d_heading("(D) RISK FACTORS") && !is_3d_heading("(E) Risk Factors"));
         assert!(!is_3d_heading("Summary of risk factors") && !is_3d_heading("dRisk Factors"));
+    }
+
+    #[test]
+    fn combined_pattern() {
+        // rule 18b: the first item, the rest of the line and the match's end; "." or ":" after
+        // the first number
+        fn c(s: &str) -> Option<(&str, &str, usize)> {
+            match_combined(s)
+        }
+        assert_eq!(c("Items 1. and 2. Business"), Some(("1", "Business", 24)));
+        assert_eq!(c("Items 7A: & 8"), Some(("7A", "", 13)));
+        assert_eq!(c("Items 7.01 and 9.01"), None);
     }
 }

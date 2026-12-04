@@ -167,6 +167,9 @@ and case, as sections.py's `_sentence`) marks a Part line that reads as a senten
 10-K's or 10-Q's `headings` before rule 3. Tests on ServiceNow's, Donegal's and Mosaic
 ImmunoEngineering's recorded filings (`fixtures/contents/`); `fuzz.py` has their tokens.
 
+Rule 18b (2026-12-03, version 10 still): `match_combined` takes one "." or ":" after the first
+number. Tests on Freeport-McMoRan's recorded 10-K (`fixtures/contents/`); `fuzz.py` has its tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.

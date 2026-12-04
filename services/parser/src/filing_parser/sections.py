@@ -221,10 +221,14 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
       9ACONTROLS AND PROCEDURES" is 9A, "ITEM 1BUSINESS" is 1 ("usiness" starts no title of 1B),
       "ITEM 6RESERVED" is 6. Its title is that title stripped; its line's end, the title's end.
    b. Combined items: a line starting "items", whitespace, an item number (one or two digits and
-      an optional letter), optional whitespace, ",", "and" or "&", optional whitespace, a second
-      item number followed by a word boundary, any of " .:-–—" and the rest of the line ("Items 1
-      and 2. Business and Properties", "ITEMS 1 & 2 BUSINESS AND PROPERTIES"): a heading of the
-      first item, its title rule 2's. "Items 10, 11, 12, 13 and 14 of Part III" is none.
+      an optional letter), an optional "." or ":", optional whitespace, ",", "and" or "&", optional
+      whitespace, a second item number followed by a word boundary, any of " .:-–—" and the rest
+      of the line ("Items 1 and 2. Business and Properties", "ITEMS 1 & 2 BUSINESS AND
+      PROPERTIES", "Items 1. and 2. Business and Properties", "Items 7. and 7A."): a heading of
+      the first item, its title rule 2's. "Items 10, 11, 12, 13 and 14 of Part III" is none.
+      Freeport-McMoRan's 10-Ks stored no Business and no MD&A until 2026-12-03 ("." after the
+      first number: 28 of the 331 10-Ks filed 2025-26 with a missing core item, 9 of 651 such
+      10-Qs of 2026).
    These headings join rule 2's in text order before rule 17. California Resources' 10-Ks and
    10-Qs (since 2024) stored their contents' items only, and Norfolk Southern's 10-Ks no Business.
 19. 8-K item cross-references (forms starting "8-K"): an Item heading (rule 2's or rule 16's) is
@@ -275,17 +279,17 @@ from dataclasses import dataclass, field, replace
 
 from lxml import html
 
-# 10: 8-K item headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a
-# backward cross-reference Part heading skipped and a page header naming the items' Part (rule 4),
-# a Part line reading as a sentence dropped (rule 20), no repeat for an item's own next heading,
-# a 10-Q's Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements
-# headed "Item 1" dropped (rule 17), Item headings run into their title or combined ("Items 1 and
-# 2") read (rule 18), an Item after a Part heading's numeral read (rule 21); 9: printed facts
-# beside the text (rule 14; the text is 8's), a 10-Q's Part I
-# items 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings
-# dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
-# text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
-# headings (rule 9); 3: MD&A by reference, exhibits, SGML
+# 10: "Items 1. and 2." read (rule 18b), 8-K item headings without "Item " (rule 16), 8-K
+# cross-references read as none (rule 19), a backward cross-reference Part heading skipped and a
+# page header naming the items' Part (rule 4), a Part line reading as a sentence dropped (rule 20),
+# no repeat for an item's own next heading, a 10-Q's Part-less contents items as Part I and no 8-K
+# contents (rule 3), a 10-K's statements headed "Item 1" dropped (rule 17), Item headings run into
+# their title or combined ("Items 1 and 2") read (rule 18), an Item after a Part heading's numeral
+# read (rule 21); 9: printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items
+# 1 and 2 placed by its contents (rule 15); 8: 20-F items with 3.D and sub-item headings dropped
+# (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the text is
+# 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings
+# (rule 9); 3: MD&A by reference, exhibits, SGML
 PARSER_VERSION = "python-10"
 
 _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section"}
@@ -1094,9 +1098,10 @@ def _sentence(rest: str) -> bool:
 # rule 18a: "item", whitespace, one or two digits, an ASCII letter: rule 2's \b fails there
 _RUN_ON = re.compile(r"^item\s+(?P<num>\d{1,2})(?P<rest>(?-i:[A-Za-z]).*)$",
                      re.IGNORECASE | re.MULTILINE)
-# rule 18b: combined items, "Items 1 and 2. Business and Properties"
+# rule 18b: combined items, "Items 1 and 2. Business and Properties", "Items 1. and 2. Business"
 _COMBINED = re.compile(
-    r"^items\s+(?P<item>\d{1,2}[a-z]?)\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b[ .:\-–—]*(?P<rest>.*)$",
+    r"^items\s+(?P<item>\d{1,2}[a-z]?)[.:]?\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b[ .:\-–—]*"
+    r"(?P<rest>.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
 

@@ -33,6 +33,10 @@ fn chars(text: &str, start: usize, end: usize) -> String {
     text.chars().skip(start).take(end - start).collect()
 }
 
+fn char_len(s: &Section) -> usize {
+    s.text.chars().count()
+}
+
 #[test]
 fn ten_k() {
     let raw = fixture("10-K");
@@ -728,6 +732,10 @@ fn rule_18_lines() {
         ("Item 1Ax", None),
         ("ITEM 4\u{212a}MINE", None),
         ("ITEM 123BUSINESS", None),
+        ("Items 1. and 2. Business and Properties", Some("1")),
+        ("Items 1:& 2 Business", Some("1")),
+        ("Items 1.and 2 Business", Some("1")),
+        ("Items 7.01 and 9.01 Business", None),
     ] {
         let title = if line == "ITEMS 1 & 2" {
             "BUSINESS AND PROPERTIES"
@@ -770,6 +778,25 @@ fn rule_18_leaves_rule_2s_lines_and_other_forms_alone() {
     .join("\n");
     let sections = find_sections(&eight_k, "8-K").unwrap();
     assert_eq!(keys(&sections), ["2.02"]);
+}
+
+/// Rule 18b on Freeport-McMoRan's 10-K for 2025 (0000831259-26-000012): "Items 1. and 2.".
+#[test]
+fn combined_items_with_a_period_after_the_first_number() {
+    let sections = contents("fcx-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 3 4 5 6 7 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, mdna) = (&sections[0], &sections[8]);
+    let start = "Items 1. and 2. Business and Properties.\n";
+    assert!(business.text.starts_with(start));
+    let start = "Items 7. and 7A. Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let got = (business.char_start, char_len(business));
+    assert_eq!(got, (5477, 165116));
+    assert_eq!((mdna.char_start, char_len(mdna)), (332215, 149513));
+    assert_eq!(char_len(&sections[7]), 38); // Item 6, "Reserved."
 }
 
 #[test]

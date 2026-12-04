@@ -389,6 +389,8 @@ def test_combined_items_are_read_as_the_first():
     ("ITEMS 1 & 2", "1"), ("Items 1, 2 Business", "1"), ("ITEM 7QUARTERLY RESULTS", None),
     ("ITEM 7XRISK", None), ("Items 10, 11, 12, 13 and 14 of Part III", None),
     ("Item 1Ax", None), ("ITEM 4\u212aMINE", None), ("ITEM 123BUSINESS", None),
+    ("Items 1. and 2. Business and Properties", "1"), ("Items 1:& 2 Business", "1"),
+    ("Items 1.and 2 Business", "1"), ("Items 7.01 and 9.01 Business", None),
 ])
 def test_rule_18_lines(line, key):
     title = "BUSINESS AND PROPERTIES" if line == "ITEMS 1 & 2" else ""
@@ -404,6 +406,24 @@ def test_rule_18_leaves_rule_2s_lines_and_other_forms_alone():
     eight_k = "\n".join(["Item 2.02 Results", "Results. " * 20, "Item 9Financial Statements",
                          "Exhibits. " * 20])
     assert [s.key for s in find_sections(eight_k, "8-K")] == ["2.02"]
+
+
+def test_combined_items_with_a_period_after_the_first_number():
+    """Freeport-McMoRan's 10-K for 2025 (0000831259-26-000012) heads "Items 1. and 2. Business and
+    Properties" and "Items 7. and 7A. Management's Discussion ...": rule 18b wanted the second
+    number right after the first, so Business was in no section and MD&A ran on inside Item 6's
+    "Reserved." (28 of 331 recorded 10-Ks of such filers). Rule 18b allows "." or ":" after the
+    first number (version 10)."""
+    sections = contents_fixture("fcx-10-K", "10-K")
+    assert [s.key for s in sections] == [
+        "1", "1A", "1B", "1C", "3", "4", "5", "6", "7", "8", "9", "9A", "9B", "9C", "10", "11",
+        "12", "13", "14", "15", "16"]
+    business, mdna = sections[0], sections[8]
+    assert business.text.startswith("Items 1. and 2. Business and Properties.\n")
+    assert mdna.text.startswith("Items 7. and 7A. Management\u2019s Discussion and Analysis")
+    assert (business.char_start, len(business.text), mdna.char_start, len(mdna.text)) == (
+        5477, 165116, 332215, 149513)
+    assert len(sections[7].text) == 38  # Item 6, "Reserved."
 
 
 @pytest.mark.parametrize("title, statements", [
