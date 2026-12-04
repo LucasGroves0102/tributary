@@ -169,7 +169,14 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    [`test_acquired_statements.py`](test_acquired_statements.py) for 214 (`fixtures/acquired/`:
    Kraft Heinz's 8-K of Kraft Foods Group's statements and Six Flags' of Former Six Flags' give
    gold nothing, Energy Vault's de-SPAC 8-K, which agrees with its own 10-K on a day, still gives
-   its 2019 balance). Until 2026-12-03 `trim_facts.py` skipped every metric with a
+   its 2019 balance);
+   [`test_shells.py`](test_shells.py) for 215 (`fixtures/shells/`: HMH's and Calumet's shell
+   10-Qs give gold nothing, Opendoor's SPAC's 2019 year-end column gives way to Opendoor's own,
+   Golden Sun's 6-K beside its 20-F's 1,000 times as much stays, LabCorp's 10-K quarters that
+   are 2014's year rank after its 10-Qs' while Titan's restated Q2 2018 EPS a 10-Q agrees with
+   stays, GE Capital's revenues rank after GE's sales, FVCBankcorp's fee income isn't its
+   revenue, Bravo Multinational's balance sheet dated after its filing isn't read). Until
+   2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
 ## Reference set

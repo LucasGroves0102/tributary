@@ -15,13 +15,13 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: acquired_statements_214.sql,
--- coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql,
--- coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql,
--- coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql,
--- release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql,
--- screener_figures_078.sql, net_income_077.sql) and this one hasn't, and unless the login owns the
--- functions (the migrate login; header).
+-- nothing, unless every newer backout has run (newest first: shells_215.sql,
+-- acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql,
+-- reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql,
+-- cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql,
+-- year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql,
+-- revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql) and this one hasn't, and
+-- unless the login owns the functions (the migrate login; header).
 DO $guard$
 DECLARE
     w record;
@@ -96,7 +96,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql');
+                'changed.', w.fn, 'shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql');
         END IF;
     END LOOP;
 END

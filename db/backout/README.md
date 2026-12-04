@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`shells_215.sql`](shells_215.sql) | 215: `gold.best_facts` back to 214's body (a shell's balance sheet read as the business's: HMH's $10, Calumet's $100; a year under a quarter's dates; a part of revenue tagged as the whole; a figure for a period ending after its filing). The rules version stays 215: list the companies built at 215 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 215 then this, the function equal to 214's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`acquired_statements_214.sql`](acquired_statements_214.sql) | 214: `gold.best_facts` back to 209's body (an 8-K with an acquired company's statements read on days the company's own reports don't give: Kraft Foods' quarters as Kraft Heinz's history, Former Six Flags' beside Cedar Fair's). The rules version stays 214: list the companies built at 214 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 214 then this, the function equal to 209's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`coverage_213.sql`](coverage_213.sql) | 213: `ops.coverage_found` back to 212's body (a re_registration gap read from any 8-K12 whose company's first quarter is no earlier than 400 days before it: HCA's, Seagate's and SPACs' own earlier reports read as unlinked, Bunge's and Restaurant Brands' predecessors missed). Same signature: no other image needed. Tested: 213 then this, the function equal to 212's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
 | [`coverage_212.sql`](coverage_212.sql) | 212: `ops.coverage_found` back to 201's body (a company that changed its reporting currency has no `history_short` row: its periods before the change left out of gold with no reason given). Same signature: no other image needed. Tested: 212 then this, the function equal to 201's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
@@ -54,41 +55,42 @@ in the order they run ([Order](#order)), the two independent groups last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `acquired_statements_214.sql`
-2. `coverage_213.sql`
-3. `coverage_212.sql`
-4. `share_classes_209.sql`
-5. `reading_207.sql`
-6. `roe_202.sql`
-7. `coverage_201.sql`
-8. `balance_sheet_198.sql`
-9. `cash_194.sql`
-10. `cet1_193.sql`
-11. `share_counts_184.sql`
-12. `coverage_180.sql`
-13. `picks_177.sql`
-14. `share_scales_176.sql`
-15. `year_basis_172.sql`
-16. `release_figures_165.sql`
-17. `analyst_fixes_155.sql`
-18. `point_in_time_085.sql`
-19. `revenue_fallbacks_080.sql`
-20. `screener_figures_078.sql`
-21. `net_income_077.sql`
-22. `readings_069.sql`
-23. `revenue_part_064.sql`
-24. `rebuild_speed_063.sql`
-25. `currency_speed_061.sql`
-26. `annual_currency_060.sql`
-27. `banks_058.sql`
-28. `currency_readings_057.sql`
-29. `ifrs_currencies_056.sql`
-30. `filing_xbrl_facts_055.sql`
-31. `filers_debt_050.sql`
-32. `kpis_049.sql`
-33. `bank_metrics_048.sql`
-34. `interest_expense_043.sql`
-35. `gold_rules_038_041.sql`
+1. `shells_215.sql`
+2. `acquired_statements_214.sql`
+3. `coverage_213.sql`
+4. `coverage_212.sql`
+5. `share_classes_209.sql`
+6. `reading_207.sql`
+7. `roe_202.sql`
+8. `coverage_201.sql`
+9. `balance_sheet_198.sql`
+10. `cash_194.sql`
+11. `cet1_193.sql`
+12. `share_counts_184.sql`
+13. `coverage_180.sql`
+14. `picks_177.sql`
+15. `share_scales_176.sql`
+16. `year_basis_172.sql`
+17. `release_figures_165.sql`
+18. `analyst_fixes_155.sql`
+19. `point_in_time_085.sql`
+20. `revenue_fallbacks_080.sql`
+21. `screener_figures_078.sql`
+22. `net_income_077.sql`
+23. `readings_069.sql`
+24. `revenue_part_064.sql`
+25. `rebuild_speed_063.sql`
+26. `currency_speed_061.sql`
+27. `annual_currency_060.sql`
+28. `banks_058.sql`
+29. `currency_readings_057.sql`
+30. `ifrs_currencies_056.sql`
+31. `filing_xbrl_facts_055.sql`
+32. `filers_debt_050.sql`
+33. `kpis_049.sql`
+34. `bank_metrics_048.sql`
+35. `interest_expense_043.sql`
+36. `gold_rules_038_041.sql`
 
 The checks since 072 (`ops.check_financials`, last 203's; `ops.check_segments`, last 200's) and 073's
 `silver.refresh_filing_facts` have no file: the guards expect their newest bodies,

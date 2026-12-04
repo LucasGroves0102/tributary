@@ -2518,3 +2518,72 @@ owner's call).
 Rules version 214, in the one rebuild the owner starts for 172 to 214. Backout:
 `db/backout/acquired_statements_214.sql`. Test: `tests/golden/test_acquired_statements.py` (Kraft
 Heinz's, Six Flags' and Energy Vault's stored companyfacts).
+
+### 215_shells.sql
+
+Four ways gold read a figure the company's own reports contradict, found on hermes on 2026-12-03
+(the fourth re-survey) and measured against that day's gold:
+
+- **A shell's balance sheet.** A newly formed registrant files its own balance sheet before the
+  business is combined into it: an IPO's holding company (Jersey Mike's Subs Inc.'s $1, HMH's $10),
+  a conversion's new corporation (Calumet, Inc.'s $100 at 2024-06-30 beside the partnership's
+  2,731.6M), a SPAC before its IPO, a reverse merger's shell. Gold read it as the business's, and
+  198 (1) made it worse: it ranks equity from a filing without a balance sheet that day after a
+  balance sheet's, and the shell's is one, so 214 served HMH's equity at 2026-03-31 as 10 (709.9M
+  today), Calumet's at 2024-06-30 as 100 (-566.4M) and Opendoor's at 2019-12-31 as its SPAC's
+  -21,631 (-733M). A filing's total assets for a day under a thousandth of the company's own
+  reports' (10-K, 10-Q, 20-F, 40-F) within 7 days of the day, or of theirs both within 200 days
+  before and within 200 days after, now mark the day a shell's, and none of the filing's figures for
+  it is read; when the day is the filing's own latest balance sheet, none of its figures is. Two
+  figures 900-1,100 or 900,000-1,100,000 times apart are one in two scales, and a filing with any
+  day's total assets a thousandth or a millionth of another filing's (within 0.5%) is a scale
+  question, never a shell: Golden Sun's 2025 6-K (12,349,215 at 2024-03-31, the right scale) sits
+  beside its own earlier 6-K and 20-F at 1,000 times. Without that exemption the slips of Soluna
+  (2014) and Vivani (2015) filings, wholly in thousands, read as shells too. Across silver: 460
+  filings at 201 companies, 251 of them a shell's own report; 4,712 rows of gold at 190 companies
+  (1,641 at listed companies, 362 for days since 2025). A day no other filing gives is a gap
+  (Calumet's 2024-06-30 total assets). Cipher's first balance sheet ($173,087 beside its SPAC's
+  trust of 171.6M, 991 times) stays: the band reads it as one figure in two scales, and it is the
+  business's own.
+
+  Not caught: a SPAC's balance sheets after its IPO hold its trust (Opendoor's 415M at 2020-06-30),
+  and no size tells them from the business's. The registrant's 8-K with item 5.06 ("change in shell
+  company status") dates the combination, but leaving out every report filed before it is a
+  product decision, not a rule: 658 companies filed one, 478 have gold rows from earlier reports
+  (84,513 rows from 4,923 reports, 644 of them with revenue, often an old operating history the
+  registrant keeps as its own). The owner's call (finding 109).
+- **A year under a quarter's dates.** An annual report's quarterly data tagged with the wrong
+  context: LabCorp's 10-K of 2016 gives 2014's revenue (6,011.6M) as Q1 2014's (its 10-Q:
+  1,430.7M), its 10-K of 2017 2014's net income (511.2M) as Q1's (113.1M); Henry Schein's Q3 2019
+  revenue 9,985.8M (2,508.8M), AMD's Q1 2017 net income -33M (-73M). A 10-K's, 20-F's or 40-F's
+  figure of a flow or EPS for a quarter inside a year that some report gives the tag, unit and value,
+  not ending on the year's last day, ranks after the tag's other filings (172 (2)'s flag) unless a
+  10-Q gives the quarter the same value: EPS rounded to the cent often equals the year's (Titan's
+  restated Q2 2018 EPS of 0.06, its year's too). 50 rows of gold, 38 of which another filing gives
+  another value; 227 that equal a year and a 10-Q stay.
+- **A part of revenue tagged as the whole.** GE's 10-K of 2017 gives GE Capital's revenues under
+  Revenues for each quarter of 2015 (2,585M for Q4) beside sales of goods and services under
+  SalesRevenueNet (30,614M); AAR's Q3 FY2020 9.8M. A whole revenue tag's figure (Revenues,
+  SalesRevenueNet, the contract tags, Revenue, RevenueFromContractsWithCustomers,
+  RegulatedAndUnregulatedOperatingRevenue) under a fifth of another's for the period in the same
+  filing ranks after the tag's other filings and, where none gives the period, after the period's
+  other tags (064's group): 107 rows at 20 companies. At a financial company (SIC 60-67) one under a
+  fifth of the filing's net interest income for the period is fee income and isn't read:
+  FVCBankcorp's 458K beside 17,404K (15 rows), Banner's (1). FVCB tags no noninterest income after
+  2022, so its revenue is then a gap, not its fees. A quarter's own small revenue has no larger
+  whole beside it and stays: Accel's Q2 2020 379K (its gaming halls closed), Clean Energy's Q2 2021
+  480K (after an 83M warrant charge), Northern Oil and Gas's Q1 2026 5.0M (derivative losses).
+  Regulated and investment-banking revenue tags stay unmapped: 080's bar measured on hermes (Moelis'
+  InvestmentBankingRevenue is a part in 1,055 of 1,057 periods; RegulatedOperatingRevenue equal in
+  197, a part in 318, above in 32).
+- **A figure dated after its filing.** A filer's typo (Bravo Multinational's 10-Q filed 2023-07-28
+  dates its balance sheet 2023-07-30) or the release reader's (BrasilAgro's release of 2020-05-07
+  read as Jul-Sep 2020; 216 corrects the reader): 11 rows at 3 companies. No figure for a period
+  ending after its filing's day is read.
+
+Inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp, Kraft Heinz, Six
+Flags): 4.6-4.7 s, 214's body 3.6 s, about 17 minutes more over the rebuild's 8,136 companies. For
+Apple, NVIDIA, JPMorgan, Microsoft and Southwest Gas the output equals 214's; Banner loses its fee
+lines. Rules version 215, in the one rebuild the owner starts for 172 to 215. Backout:
+`db/backout/shells_215.sql`. Test: `tests/golden/test_shells.py` (stored companyfacts of HMH,
+Calumet and its partnership, Opendoor, Golden Sun, LabCorp, Titan, GE, FVCBankcorp and Bravo).
