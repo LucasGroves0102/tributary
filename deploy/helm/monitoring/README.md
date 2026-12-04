@@ -19,28 +19,49 @@ rules are off.
 
 ## Tributary additions
 
-- `templates/rules.yaml`: `KafkaConsumerLagGrowing`, `FilingsNotArriving` (no new
-  `filings.raw` message in 2 hours, weekdays 14:00-21:00 UTC), the freshness alerts
-  (`FeedCatchRateLow`, `FeedLatencyHigh`, `FilingRecheckFindingMany`, `FilingRecheckNotSucceeding`:
-  [below](#freshness)), `CompanyFactsBehindEdgar` (needs `opsDatabase.enabled`), `PostgresDown`,
+- `templates/rules.yaml`: `KafkaConsumerLagGrowing`, `KafkaDeliveryFailing` (a produced message
+  Kafka never took, any service), `FilingsNotArriving` (EDGAR's feed
+  listed a filing accepted in the last 90 minutes, the poller's `tributary_poller_feed_newest_seconds`,
+  and no `filings.raw` message came in 2 hours: quiet on EDGAR holidays, which the old weekday
+  14:00-21:00 UTC rule fired on), the freshness alerts
+  (`FeedCatchRateLow`, `FeedLatencyHigh`, `PollerNotSucceeding`, `FilingRecheckFindingMany`,
+  `FilingRecheckNotSucceeding`: [below](#freshness)), `CompanyFactsBehindEdgar` (doc-crawler reports its series hourly, migration 188),
+  `InsiderFilingsOverdue` (Forms 3/4/5 of the last 90 days a daily insiders-catchup run should
+  have stored, still missing 26 hours on: doc-crawler hourly, migration 192),
+  `AuthzCatalogNotLoaded` (authz-sync accepted no catalog read in 30 minutes: a company that got
+  its first data stays unreadable; services/authz-sync README), `PostgresDown`,
   `ReplicationSlotRetainingWal` (a slot holding over 10 GB of WAL), `PostgresConnectionsHigh`,
   `DiskUsageHigh`, `DiskSpaceUnder100GB` (a warning: runbook below), `DiskSpaceLow` (under 50
-  GB free), and for the document crawl
-  `DocCrawlPausedForDisk` and `DocCrawlStalled` (its `tributary_doc_crawl_*` metrics), and
+  GB free), `LiveDocumentFetchesFailing` (doc-fetcher's live fetch failed for 10 or more filings
+  in an hour, over a quarter of the hour's; each is retried and its error is in
+  `ops.live_fetch_failures`, migration 187: `SELECT attempt, reason, left(error, 80), count(*) FROM
+  ops.live_fetch_failures WHERE failed_at > now() - interval '1 day' GROUP BY 1, 2, 3`), and for the
+  document crawl `DocCrawlPausedForDisk` and `DocCrawlStalled` (its `tributary_doc_crawl_*` metrics), and
   `CatchupStalled` (a kind of stored data an older rule built hasn't moved in a day, a paused kind
   never; migration 071;
-  `tributary_catchup_*{kind}`, which doc-crawler reports from `ops.catchup_status`). Alertmanager
+  `tributary_catchup_*{kind}`, which doc-crawler reports from `ops.catchup_status`),
+  `PipelineOutputStale` (a scheduled job's own record of its last run is older than its schedule
+  allows: failed, suspended, or succeeding while writing nothing; `ops.pipeline_outputs`, migration
+  171, which doc-crawler reports), `PipelineOutputsUnread` (nothing has read that view in an
+  hour) and `CronJobNotSucceeding` (the jobs that view can't judge by output: alerts and
+  demo-cleanup write to the app database, financials, filing-facts and insiders-catchup nothing on
+  a quiet day; kube-state-metrics' last success against the schedule). Alertmanager
   sends every alert to Discord except `info` severity, `Watchdog` and `InfoInhibitor`.
 - `dashboards/*.json`: loaded by the Grafana sidecar (`tributary-freshness.json`, FR11).
+- `tests/`: `promtool test rules` on the rendered rules (CI: `extract_rules.py` takes the
+  `tributary` PrometheusRule from `helm template`), replays of real failures: the 2026-12-02
+  trust count and filings recheck through `PipelineOutputStale` and `FilingRecheckNotSucceeding`.
+  A new or changed alert gets a case there.
 - `templates/ops-database.yaml`: with `opsDatabase.enabled`, a Grafana Postgres datasource
   (uid `tributary`) on the `ops` views, used by the freshness dashboard, and the ops-exporter
   queries (`files/ops-exporter-queries.yaml`): `tributary_companyfacts_*{company}` from
   `ops.companyfacts_lag`, `tributary_financials_quality_*{check_name,severity}` from
-  `ops.quality_summary` (one series per check and severity since 072), `tributary_doc_crawl_*{form}` from `ops.doc_crawl_progress`, and
-  `tributary_catchup_*{kind}` from `ops.catchup_status`.
-  `opsDatabase.enabled` is off in the chart and in hermes' release (it needs the `grafana_reader`
-  login and the `grafana-postgres` secret, below), so on hermes those panels are empty and
-  `CompanyFactsBehindEdgar` has no data. The public Data status page (Query API
+  `ops.quality_summary` (one series per check and severity since 072), `tributary_doc_crawl_*{form}` from `ops.doc_crawl_progress`,
+  `tributary_catchup_*{kind}` from `ops.catchup_status`, and `tributary_pipeline_output_*` from
+  `ops.pipeline_outputs` (`tributary_companyfacts_*` and the last two also from doc-crawler, the
+  companyfacts lag hourly since 188: the rules take `max by`). `opsDatabase.enabled` is off in the
+  chart and in hermes' release (it needs the `grafana_reader` login and the `grafana-postgres`
+  secret, below), so on hermes those panels are empty; the alerts read doc-crawler's series. The public Data status page (Query API
   `GET /v1/status/data`) reports freshness, coverage and data quality from the `ops` schema
   instead.
 
@@ -48,9 +69,11 @@ rules are off.
 
 How fast and how completely new filings arrive. Inputs: bronze-loader's
 `tributary_bronze_filings_total{result, source}` and `tributary_bronze_filing_latency_seconds{source}`
-(its PodMonitor), and kube-state-metrics' `kube_cronjob_*` for the `filings-recheck` CronJob.
-All four are weekday-only, at hours when EDGAR lists filings as it accepts them (it lists nothing
-10 pm-6 am ET and, at 6 am, the evening's late filings, hours old by design). Each rule's comment
+(its PodMonitor), the poller's `tributary_poller_last_success_timestamp_seconds`, and
+kube-state-metrics' `kube_cronjob_*` for the `filings-recheck` CronJob. All five are weekday-only;
+`PollerNotSucceeding` at any hour (the poller polls every 30 s, overnight too), the other four at
+hours when EDGAR lists filings as it accepts them (it lists nothing 10 pm-6 am ET and, at 6 am,
+the evening's late filings, hours old by design). Each rule's comment
 has the history its threshold came from (hermes, 2026-10-20 to 2026-11-27: under it only on the
 13F/10-Q deadline of 2026-11-16 and the stall of 2026-11-19).
 
@@ -58,6 +81,7 @@ has the history its threshold came from (hermes, 2026-10-20 to 2026-11-27: under
 |---|---|---|
 | `FeedCatchRateLow` | under 90% of 3 hours' filer rows came from the live poller (the hourly recheck found the rest), 300+ rows | poller logs (`stopped after N feed pages`: raise `POLL_MAX_PAGES`; HTTP errors), `tributary_poller_unsettled_polls_total`, `tributary_sec_requests_total{status}` (429/403: throttled) |
 | `FeedLatencyHigh` | the live filings' 95th percentile from EDGAR to Postgres over 10 minutes in an hour | `KafkaConsumerLagGrowing` (bronze-loader behind), poller `tributary_poller_last_success_timestamp_seconds`, the SEC limiter's waits (`tributary_sec_limiter_wait_seconds_total{caller_class="live"}`) |
+| `PollerNotSucceeding` | no poll fetched the feed in 10 minutes (20 polls), or no poller reports at all; weekdays (UTC), at any hour | poller logs (`EDGAR returned 403/429`, `poll failed`), `tributary_poller_polls_total{result}`, the pod (`kubectl -n tributary get pods`) |
 | `FilingRecheckFindingMany` | the recheck republished 150+ rows in an hour | as `FeedCatchRateLow`; `SELECT * FROM ops.filing_recheck_status ORDER BY checked_at DESC LIMIT 5` |
 | `FilingRecheckNotSucceeding` | no finished `filings-recheck` run in 3 hours (not while suspended) | `kubectl -n tributary get jobs` and the last job's logs; a run that can't reach the feed's window start says `INCOMPLETE` (still a success) |
 
@@ -68,7 +92,7 @@ has the history its threshold came from (hermes, 2026-10-20 to 2026-11-27: under
 pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class ORDER BY
 pg_total_relation_size(oid) DESC LIMIT 10`: `gold.section_search` leads, then
 `bronze.filing_documents`); `ops.doc_crawl_status` (`projected_stored_bytes`, what is still to
-come); backups in `deploy/host/pg-backup.sh`'s directory (14 days kept). To stop growth while you
+come). There are no backups on hermes to clear (since 2026-11-24). To stop growth while you
 decide: `UPDATE ops.doc_crawl_control SET paused = true` (the crawl only; the live doc-fetcher
 keeps storing new filings).
 

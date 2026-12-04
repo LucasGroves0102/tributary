@@ -22,10 +22,12 @@ re-reads every stored 6-K):
    numbers as periods (read in order).
 3. Current. The release's period is its period of report, unless no table of figures states a
    period ending within 7 days of it (a 6-K dated by its filing): then the latest such period
-   ending on or before it, within 135 days. Only periods ending within 7 days of the release's
-   period are read: comparatives are other releases' figures. A label ends at its fiscal quarter's
-   end (the company's fiscal year end month; "Q3 FY26" of a March year is December 2025) or at its
-   calendar quarter's (a March year's "Q3 2025" as September 2025), whichever is the release's.
+   ending on or before it, within 135 days. A 6-K with no period of report, or one after its
+   filing date (BrasilAgro's release of 2020-05-07 says 2020-09-30), is dated by its filing. Only
+   periods ending within 7 days of the release's period are read: comparatives are other releases'
+   figures. A label ends at its fiscal quarter's end (the company's fiscal year end month; "Q3
+   FY26" of a March year is December 2025) or at its calendar quarter's (a March year's "Q3 2025"
+   as September 2025), whichever is the release's.
 4. Scale, from the table's head, the 8 short lines before it, a heading or units row inside it
    ("Financial position (billions of Canadian dollars)", "Balance sheet | £bn | £bn" scale the rows
    below) or the row's own label ("Revenue ($ millions)", "Revenue – R million"): statements.py
@@ -97,7 +99,7 @@ from filing_parser.statements import (
     number,
 )
 
-READER = "releases-1"
+READER = "releases-2"  # 216: a period of report after the filing date
 
 METRICS = ("revenue", "net_income", "operating_income", "total_assets")
 INSTANT = frozenset({"total_assets"})
@@ -670,6 +672,12 @@ def _continues(rows: Sequence[dict], before: str) -> bool:
     lines = [x for x in before.split("\n") if x.strip()][-TITLE_LINES:]
     return bool(_CONTINUED.search(last.strip())) or any(_CONTINUED.search(x.strip())
                                                          for x in lines)
+
+
+def reading_day(period_of_report: date | None, filed: date) -> date:
+    """Rule 3: the day a release is read as of: its period of report, or its filing date when it
+    has none or gives a later one (a release can't report a period that hasn't ended)."""
+    return filed if period_of_report is None or period_of_report > filed else period_of_report
 
 
 def own_period(tables: Sequence[tuple[str, int, Sequence[dict], str]], period: date,

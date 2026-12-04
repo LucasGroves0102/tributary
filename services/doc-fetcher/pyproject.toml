@@ -17,6 +17,7 @@ dependencies = [
 doc-fetcher = "doc_fetcher.main:main"
 doc-fetcher-seed = "doc_fetcher.seed:main"
 doc-fetcher-exhibits = "doc_fetcher.exhibits:main"
+doc-fetcher-covers = "doc_fetcher.covers:main"
 doc-crawler = "doc_fetcher.crawl:main"
 doc-fetcher-insiders = "doc_fetcher.ownership:main"
 

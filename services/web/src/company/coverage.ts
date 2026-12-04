@@ -66,6 +66,8 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
           return { title: "Figures on their way", text: `${name} filed its first reports recently; their figures usually reach Tributary within days.` };
         case "bank_regulator":
           return { title: "Reports to its bank regulator", text: `${name} files its annual and quarterly reports with its banking regulator, not the SEC, so the SEC has no figures for it.` };
+        case "successor": // migration 201: a successor issuer with no report of its own yet
+          return { title: "Reports under its earlier registration", text: `${name} took over another registrant's SEC registration on ${on(d.moved_on)} and hasn't filed a report of its own yet; the business's reports so far are under the registration it succeeded, which isn't linked here yet.` };
         case "no_reports_yet":
           return { title: "No reports yet", text: `${name} hasn't filed a 10-K, 10-Q, 20-F or 40-F with the SEC yet; figures appear after its first one.` };
         case "no_sec_reports":
@@ -74,6 +76,13 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
           return { title: "No figures yet", text: `${name} files reports with structured data, but none of its figures have reached Tributary yet.` };
       }
     case "re_registration":
+      if (g.cause === "predecessor") {
+        // migration 213: a predecessor that moved without an 8-K12, found by its figures
+        return {
+          title: `Earlier reports under another registration`,
+          text: `${name}'s figures start in ${year(d.figures_from)}. The business reported earlier under another SEC registration${d.cik ? ` (CIK ${d.cik})` : ""}, from ${year(d.predecessor_from)} until ${on(d.predecessor_to)}, whose figures for the same periods match these; it isn't linked here yet.`,
+        };
+      }
       return {
         title: `Figures start at its ${year(d.moved_on)} re-registration`,
         text: `${name} re-registered with the SEC on ${on(d.moved_on)}${d.form ? ` (${d.form})` : ""}. Its earlier reports are under its previous registration, which isn't linked here yet, so figures start in ${year(d.figures_from)}.`,
@@ -103,6 +112,14 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
           text: `${name} is a commodity trust: it states its net assets and the gains on what it holds, not the operating statements Tributary reads, so its figures start in ${year(d.figures_from)}.`,
         };
       }
+      if (g.cause === "currency_change") {
+        // migration 212: earlier reports in another currency, left out by gold's one currency
+        const earlier = d.earlier_currency ?? "another currency";
+        return {
+          title: `Figures start in ${year(d.currency_from)}, after a change of currency`,
+          text: `${name} reported in ${earlier} before it changed to ${d.currency ?? "its present currency"}. Tributary shows a company's figures in one currency, its latest reports', and never converts, so they start in ${year(d.currency_from)}; its ${earlier} figures from ${year(d.earlier_from)} are in its earlier filings on EDGAR.`,
+        };
+      }
       if (g.cause === "revenue_tag") {
         return {
           title: `Revenue starts in ${year(d.revenue_from)}`,
@@ -114,11 +131,33 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
         text: `${name} has filed reports with structured data since ${year(d.first_xbrl_report)}, but its figures before ${year(d.figures_from)} haven't reached Tributary yet; the filings are on EDGAR.`,
       };
     case "metric_missing": {
-      const ms = (d.metrics ?? []).map((m) => `${metricLabel(m.metric).toLowerCase()} after ${on(m.last)}`);
+      // migration 218: revenue gold never read has no last day
+      const ms = (d.metrics ?? []).map((m) => `${metricLabel(m.metric).toLowerCase()}${m.last ? ` after ${on(m.last)}` : ""}`);
       if (g.cause === "trust") {
         return {
           title: "A trust's statements",
           text: `${name} is a commodity trust: it states its net assets, not the balance-sheet totals and cash flows Tributary reads, so there is no ${list(ms)}.`,
+        };
+      }
+      if (g.cause === "none_reported") {
+        // migration 180: the latest 10-K or 10-Q's income statement has no revenue line
+        return {
+          title: "No revenue reported lately",
+          text: `${name}'s latest report gives no revenue: its income statement has no revenue line, so there is no ${list(ms)}.`,
+        };
+      }
+      if (g.cause === "revenue_tag") {
+        // migration 218: the latest report prints revenue under a line Tributary reads at no company
+        return {
+          title: "Revenue under a line Tributary doesn't read yet",
+          text: `${name}'s latest report prints its revenue under an industry or IFRS line that is only part of revenue at most companies, so Tributary doesn't read it as the total yet, and there is no ${list(ms)}.`,
+        };
+      }
+      if (g.cause === "own_tag") {
+        // migration 218: the latest report prints revenue only under the company's own tag
+        return {
+          title: "Revenue under the company's own tag",
+          text: `${name}'s latest report tags its revenue only under a name of its own, which Tributary doesn't read yet, so there is no ${list(ms)}.`,
         };
       }
       if (g.cause === "partners_capital") {
@@ -143,8 +182,15 @@ export function coverageWords(g: CoverageGap, name: string, nameOf: (id: string)
         : { title: "Statements outside Item 8", text: `${name}'s latest 10-K keeps its financial statements outside Item 8, where Tributary looks for them; the figures come from the filing's structured data.` };
     case "documents_missing":
       return {
-        title: g.cause === "none" ? "Documents not stored yet" : "Some documents not stored yet",
-        text: `${d.stored ?? 0} of ${name}'s ${d.expected ?? "recent"} 10-K and 10-Q documents since 2016 are stored for reading and search; the figures don't depend on them.`,
+        title: g.cause === "none" ? "Documents not stored yet"
+          : g.cause === "latest_annual" ? "Latest annual report not stored yet" : "Some documents not stored yet",
+        text: (g.cause === "latest_annual" // migration 201: the latest 10-K (or 10-KT) has no document
+          ? `${name}'s latest annual report${d.latest_annual ? ` (${d.latest_annual})` : ""} isn't stored for reading and search yet, so its sections, search and What changed run on the report before it. `
+          : "") + `${d.stored ?? 0} of ${name}'s ${d.expected ?? "recent"} 10-K and 10-Q documents since 2016 are stored for reading and search; the figures don't depend on them.` +
+          // migration 201: a combined filing stored under the other company that filed it
+          ((d.elsewhere ?? 0) > 0
+            ? ` ${d.elsewhere === 1 ? "One more is" : `${d.elsewhere} more are`} combined with another company's filing and stored under that company, so ${name}'s pages don't show ${d.elsewhere === 1 ? "it" : "them"} yet.`
+            : ""),
       };
     default:
       return { title: "A gap in the data", text: `Something is missing from ${name}'s data here.` };

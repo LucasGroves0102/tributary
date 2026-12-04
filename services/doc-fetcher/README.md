@@ -2,10 +2,15 @@
 
 FR2b, week 1. Consumes `filings.raw`; for 10-K, 10-Q and 8-K filings, and foreign filers' 20-F,
 40-F and results-release 6-Ks (migration 095, [below](#foreign-filers)), fetches the filing index
-page, then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
+page (where EDGAR's lists no documents, its `-index-headers.html`, which does: Walmart's Q3 FY2027
+earnings 8-K, `index.fetch_index`), then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
 publishes `documents.fetched` for the [parser](../parser). For 8-Ks and 6-Ks it also stores the
-EX-99.x exhibits (press releases), for 40-Fs the EX-99.x (annual information form, MD&A,
-statements), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
+EX-99 and EX-99.x exhibits (press releases; Target, Pfizer and Eaton type theirs plain `EX-99`, which
+was not stored until 2026-12-03), for 40-Fs the annual information form, MD&A and statements
+however numbered (`index.FORTY_F`: every exhibit typed like a section key, EX-1, EX-1.1, EX-13.1 or
+EX-99.1, but consents, certifications and clawback policies; until 2026-12-03 only EX-99.x, so 121
+stored 40-Fs of 22 filers, Royal Bank of Canada's and TransCanada's among them, held only their
+cover: `cover_only`, migration 211), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
 others print their statements, Item 8 only pointing to it; 076), in `bronze.filing_exhibits`
 (`index.EXHIBITS`). Each accession is fetched once. Forms 3, 4
 and 5 in the same feed are queued and stored as [insider filings](#insider-filings-forms-3-4-5).
@@ -16,15 +21,32 @@ transaction. The outbox row is deleted when Kafka confirms `documents.fetched`; 
 event (Kafka down, a crash in between) is sent again at start and every minute
 (`tributary_documents_republished_total`). The oldest owed rows are taken among those whose
 document is still there, and a row whose document was deleted is cleared, so no number of those
-can hold the others back. A fetch error stores nothing, so the
-[document crawl](#document-crawl) plans the filing like any other. (Before, an 8-K whose exhibit
+can hold the others back. A fetch error stores nothing; the filing is retried (below). (Before, an 8-K whose exhibit
 fetch failed was committed without exhibits or an event, and the crawl then counted it as
 published: it was never parsed.) A database error about one event's data skips that event
 (`SKIPPED{reason="db"}`) instead of crash-looping the consumer; a lost connection still restarts it.
 
+**Failed fetches are retried and recorded** (migration 187, `retry.py`). A filing in scope whose
+fetch fails (an SEC error, a page it can't read, a database error on its data) is retried by the
+consumer itself after 2 minutes, 10, 30 and 60 (between messages, through the same path and the
+`live` class), and every failed attempt is a row in `ops.live_fetch_failures` with the error;
+`retrying = false` on the last, which the crawl's next plan takes. The queue is in memory: a restart
+leaves its filings to the crawl. Before, a failure was a log line and the filing waited for the
+crawl's plan, every 6 hours: over the 14 weekdays from 2026-11-10 to 2026-12-01, of 4,359 10-Ks,
+10-Qs and material 8-Ks accepted in EDGAR's listing hours, 201 were stored by the crawl instead, a
+median 2.6 hours after acceptance, 1-3.4% on a normal day and 81 of 265 on 2026-11-23 (42 of 190
+the next day), and no error was kept to say why. Alert `LiveDocumentFetchesFailing`: 10 or more
+first attempts failing in an hour and over a quarter of the hour's filings in scope (measured:
+never on a normal day, both incident days).
+
+    SELECT attempt, reason, left(error, 80), count(*) FROM ops.live_fetch_failures
+    WHERE failed_at > now() - interval '7 days' GROUP BY 1, 2, 3 ORDER BY 4 DESC;
+
 Which filings (`main.py` `Coverage`):
 
-- **tracked companies**: every 10-K, 10-Q and 8-K event, from any source (feed, daily index, seed);
+- **tracked companies**: every 10-K, 10-Q and 8-K event (and 20-F, 40-F, results 6-K, and since
+  204 the 10-KT and 10-QT transition reports a fiscal-year change brings), from any source (feed,
+  daily index, seed);
 - **every other operating company** (gold financials, the document crawl's ~6,000): new filings
   from the live feed (`source: feed`, or `recheck`: one the poller missed, found by the hourly
   recheck within the hour), so their documents and sections arrive within minutes. 8-Ks
@@ -34,7 +56,7 @@ Which filings (`main.py` `Coverage`):
   items is fetched. `FETCH_OPERATING=false` goes back to tracked companies only.
 
 The [document crawl](#document-crawl) still takes everything else (amendments, daily-index
-filings, the 8-Ks left out here, anything a fetch error dropped) at its next plan, and skips what
+filings, the 8-Ks left out here, a filing whose retries all failed) at its next plan, and skips what
 this stored first. Before 2026-11-09 untracked companies waited for that plan: over the week to
 2026-11-09 (feed 10-K/10-Q/8-K of operating companies), the median document arrived 138 minutes after
 acceptance for 10-Qs (90th percentile 323) and 140 for 8-Ks (322), against 1-2 minutes for tracked
@@ -42,7 +64,10 @@ companies; sections followed within a minute either way. After the change went l
 from 3 pm ET to the day's last filing at 5:19 pm), 413 of the feed's 428 10-K/10-Q/8-Ks were
 stored and parsed, the median 53 s after acceptance and the 95th percentile 77 s (at most 139 s),
 including the 4 pm hour's 363 filings; the other 15 were 8-Ks with none of the items or filings of
-companies without financials. This costs 2-3 SEC requests per filing
+companies without financials. Over the 14 days to 2026-12-03, of the 1,446 10-Ks, 10-Qs and
+material 8-Ks accepted weekdays 6 am-5:30 pm ET, sections followed a median 58 s after acceptance,
+1,194 within 2 minutes, and the 95th percentile was 2.1 hours: the failed fetches above, 146 over an
+hour (127 on 2026-11-23 and -24); without those two days, 991 filings, 56 s and 15.6 minutes. This costs 2-3 SEC requests per filing
 (index, document, exhibits) at the `live` class of the shared limit: ~3,800 filings a week. The
 busiest 10 minutes of that fortnight (2026-11-05, 16:00 ET) brought 244 filings, ~1.2 requests/s;
 one consumer takes 1-2 s a filing, so the end of such a burst waits 5-15 minutes, a quiet hour's
@@ -52,8 +77,8 @@ filing a minute or two.
 |---|---|
 | Input | `filings.raw` (consumer group `doc-fetcher`); tracked CIKs (`silver.companies.tracked`) and operating CIKs (companies with `gold.quarterly_financials`) via `silver.company_ciks`, re-read every 5 minutes |
 | Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.fetched`; insider filings: `bronze.ownership_documents` → `silver.insider_filings`, `silver.insider_transactions` (below) |
-| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_insider_filings_fetched_total{form}`, shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
-| Ops tables | `ops.document_outbox` (events owed), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
+| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_documents_live_failed_total{form,reason}` (first attempts that failed), `tributary_documents_live_retried_total{outcome}` (done, failed, gave_up), `tributary_documents_live_retry_queued`, `tributary_insider_filings_fetched_total{form}`, shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
+| Ops tables | `ops.document_outbox` (events owed), `ops.live_fetch_failures` (every failed live attempt and its error, 187), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
 
 Documents are referenced, not embedded, in `documents.fetched`: a 10-K is ~2 MB of HTML,
 over Kafka's default 1 MB message limit. Event shapes are in
@@ -64,10 +89,58 @@ over Kafka's default 1 MB message limit. Event shapes are in
 | Command | Make target | Does |
 |---|---|---|
 | `doc-fetcher` | `make up-all` | the consumer above |
-| `doc-fetcher-seed` | `make seed-documents` | publishes each tracked company's last 2 10-Ks and last 4 10-Qs (within 2 years) and last 180 days of 8-Ks to `filings.raw` with `source: seed` and the acceptance time corrected to UTC (`tributary_sec.acceptance_time`), so history flows through the same path as live filings without counting as live in the freshness views |
-| `doc-fetcher-exhibits` | `make exhibits` | fetches EX-99.x exhibits for stored 8-Ks that have none, then `make exhibits` re-parses |
+| `doc-fetcher-seed` | `make seed-documents` | publishes each tracked company's last 2 10-Ks and last 4 10-Qs (within 2 years) and last 180 days of 8-Ks to `filings.raw` with `source: seed` and the SEC's acceptance time (UTC, `tributary_sec.acceptance_time`), so history flows through the same path as live filings without counting as live in the freshness views |
+| `doc-fetcher-exhibits` | `make exhibits` | the [exhibits back-fill](#exhibits-back-fill): a stored filing's exhibits where it has none, then queues it for re-parsing |
+| `doc-fetcher-covers` | `make covers` | [results 6-Ks by their covers](#results-6-ks-by-their-covers): 6-Ks the results rule missed, stored when the cover names results, queued for parsing |
 | `doc-crawler` | `make crawl` | the document crawl below: every operating company's filings, not just tracked ones |
-| `doc-fetcher-insiders` | (Helm `insiders-backfill`, `insiders-catchup`) | the bounded insider backfill below, and its daily 7-day catch-up |
+| `doc-fetcher-insiders` | (Helm `insiders-backfill`, `insiders-catchup`) | the bounded insider backfill below, and its daily 90-day catch-up |
+
+### Exhibits back-fill
+
+`doc-fetcher-exhibits` (`exhibits.py`) reads the index of each stored filing of a form (`--form`:
+8-K by default, 10-K, 6-K, 40-F) with no exhibit stored, oldest first, optionally only 8-Ks the
+submissions data lists with one of `--items` (`2.02`), filed `--since` a day, or 10-Ks an
+`ops.coverage` `statements_exhibit` gap names (`--coverage`), or (`--cover-only`) the 40-Fs an
+`ops.section_findings` `cover_only` finding names, exhibit or not, and stores the exhibits the form keeps
+(`index.EXHIBITS`) with a parse request in one transaction: a done crawl target with no
+`published_at` (`db.queue_parse`), so the crawl sends `documents.backfill` and parser-backfill
+re-parses it with its exhibits, behind no live filing. One index request a filing plus one per
+exhibit, through the shared SEC limit.
+
+On 2026-12-03, 8,590 stored earnings 8-Ks (item 2.02) had no exhibit, about 700 a year since 2016:
+all six indexes read (Target, Pfizer, Eaton, Best Buy, Synaptics, Hawaiian Electric) type the release
+plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filling them is about
+17,000-20,000 SEC requests and, at 14.5 KB a release stored and 10.7 KB a parsed section, about
+0.2 GB; 14 10-Ks whose Item 8 points to an EX-13 (IBM, Wells Fargo) are 14 index requests more:
+
+    doc-fetcher-exhibits --items 2.02 --since 2016-01-01
+    doc-fetcher-exhibits --form 10-K --coverage
+    doc-fetcher-exhibits --form 40-F --cover-only   # 211: 121 40-Fs, about 700 requests, 0.2 GB
+
+### Results 6-Ks by their covers
+
+`ops.results_release` (rules A-C, 095) reads a 6-K's name, description and period of report. Many
+foreign filers name every 6-K alike and date it the filing day (Alibaba's results 6-K is
+`tm2630263d1_6k.htm`, "FORM 6-K", its release "EXHIBIT 99.1"): 379 operating foreign filers had
+none of their 29,543 6-Ks since 2015-11-17 taken (2026-12-03). Only the cover says what a 6-K
+carries, so rule D (migration 183, `ops.results_cover`) reads the cover's list of material
+(`index.cover_material`: the lines after "Exhibit index", "Exhibits", "Exhibit No." or "Material
+contained in this report", one item a line, from a cover of at most 8,000 characters) and takes a
+line with results words and none of its own exclusions (notices of a date or meeting, "to report",
+grants, buy-backs, disclosure returns). The live path asks it of every 6-K rules A-C reject (one
+more request, the document: about 70 a day); the recorded covers of Alibaba, NetEase, PDD,
+Trip.com, Baidu, Toyota and MUFG are its tests.
+
+`doc-fetcher-covers` (`covers.py`) applies it to history: 6-Ks of operating companies filed
+`--since` a day, not stored, not taken by rules A-C, newest first (`--silent`: only filers none of
+whose 6-Ks rules A-C take; `--limit`). Two requests a 6-K (index, cover); a results one's exhibits
+are stored with it in one transaction and queued for parser-backfill (`db.queue_parse`). Each cover
+read is recorded in `ops.cover_checks`, so a run resumes where the last stopped. For the 29,543:
+~59,000 requests for indexes and covers plus ~2,000-7,000 for exhibits (5-15% results, 1.5 exhibits
+each) at the bulk class; 81 KB stored and 128 KB of section text a stored 6-K (2025-2026's), about
+0.5-1.3 GB:
+
+    doc-fetcher-covers --silent --since 2015-11-17
 
 On k3s, `seed-documents` is a suspended CronJob for filling a new database
 (`kubectl -n tributary create job --from=cronjob/seed-documents seed-1`).
@@ -101,15 +174,21 @@ skipped. No new Kafka client or topic: the live doc-fetcher already reads `filin
   2026-03-03 used to go through the same sequential consumer first).
 - **Backfill** (`doc-fetcher-insiders`, Helm `insiders-backfill`, suspended; run once): the
   operating companies' Forms 3/4/5 in `bronze.submission_filings` over the last `INSIDERS_DAYS`
-  (90) days that bronze doesn't have, newest first, at most `INSIDERS_LIMIT` (60,000), at the
+  (90, `HISTORY_DAYS`) days that bronze doesn't have (`ops.insider_missing`, migration 192), newest first, at most `INSIDERS_LIMIT` (60,000), at the
   bulk class. Running it again resumes (it only takes what's missing); a longer window is
   `INSIDERS_DAYS=365`. Deadline 17 h.
 - **Daily catch-up** (Helm `insiders-catchup`, 08:45 after the nightly submissions load): the same
-  job over 7 days, for what the live path missed (an outage, a feed gap).
+  job over the same 90 days, for what the live path missed (an outage, a feed gap) and for the
+  history of a company that became operating since (it gained gold financials; up to 33 a day).
+  At 7 days, 1,150 filings at 177 companies that became operating after the backfill were never
+  stored (2026-12-03). What a run leaves is `ops.insider_gaps` (192): `overdue` (never tried, filed
+  and the company operating two days or more), `failed`, `missing`; doc-crawler reports it hourly
+  as `tributary_insider_filings_missing{state}` (alert `InsiderFilingsOverdue`, 26 hours).
 
-One filing never stops the others: a date that doesn't exist (`2026-02-30`) is read as NULL and a
-repeated element as its first value, each with a row in `ops.insider_findings` (`bad_date`,
-`several_values`; also `not_well_formed`, and `parse_failed` when Postgres refused the parse: the
+One filing never stops the others: a date that doesn't exist (`2026-02-30`) is read as NULL, a
+repeated element as its first value and a number that isn't one as NULL, each with a row in
+`ops.insider_findings` (`bad_date`, `several_values`, `bad_number` (208: a number written `.0959`
+or `0.` is read); also `not_well_formed`, and `parse_failed` when Postgres refused the parse: the
 filing is then kept in bronze alone).
 
 An outage never loses one. A transient error (no connection, a timeout, a 5xx, a 429 or the SEC's
@@ -119,7 +198,7 @@ again next run). A 404 within 24 hours of the feed is EDGAR lagging the feed and
 same way; after that it counts as gone. A filing that can't be stored (gone, no ownershipDocument,
 a value Postgres refuses), or that hit any other error 5 times, is kept in `ops.insider_queue` as
 `failed` with its error: the live queue leaves it, and the daily catch-up retakes it once a run
-while it is inside its 7 days, after the filings it never tried.
+while it is inside its 90 days, after the filings it never tried.
 
 Volume and cost, measured 2026-11-09 on hermes' submissions index: operating issuers had 178,877
 insider filings in the last 365 days (160,099 Form 4, 14,933 Form 3, 2,438 4/A, 927 Form 5, the
@@ -146,16 +225,20 @@ notice says (date, notice, voting, AGM, meeting, dividend, conference call, tria
 (2026-11-17, read-only): of 211,135 6-Ks filed since November 2015 by 1,326 operating companies it
 takes 16,712 (about 958 companies). A random 100: 71 results releases, interim reports or
 statements by name, description or XBRL, 23 opaque names filed when interim results are, 6 not (4
-of them now excluded). A release dated its filing day under a generic name is missed (that
-quarter's interim statements are usually taken). The plan adds 9,568 annual reports (20-F 7,296 at
+of them now excluded). A release dated its filing day under a generic name was missed: 379 filers
+had none taken (Alibaba 0 of 126 6-Ks since 2025, Toyota 0 of 59; 2026-12-03). Since migration 183
+the live path asks rule D of such a 6-K's cover ([below](#results-6-ks-by-their-covers)), and
+`doc-fetcher-covers` back-fills them. The plan adds 9,568 annual reports (20-F 7,296 at
 1,171 companies, 20-F/A 956, 40-F 1,184 at 187, 40-F/A 132): with the 6-Ks about 64,000 SEC
 requests, about 4 GB stored and about 18 GB with sections and search passages (db/DESIGN.md "095").
 
 ## Document crawl
 
 `doc-crawler` (`crawl.py`, `crawl_fetch.py`, `crawl_db.py`; migration `020_doc_crawl.sql`, plan
-replaced in 095) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 20-F/A, 40-F, 40-F/A and
-results-release 6-K primary documents, 8-K, 6-K and 40-F EX-99.x and 10-K EX-13 exhibits (a 10-K,
+replaced in 095 and 204) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 20-F/A, 40-F, 40-F/A and
+results-release 6-K primary documents (and the 10-KT, 10-KT/A, 10-QT and 10-QT/A transition reports
+once the owner sets `ops.doc_crawl_control.transition_reports`: 167 on hermes, about 37 MB; until
+then none was ever stored), 8-K and 6-K EX-99.x, 40-F `index.FORTY_F` and 10-K EX-13 exhibits (a 10-K,
 6-K or 40-F reads its index first: one more request) of
 every company with gold financials (the operating companies, ~6,000) for the last `CRAWL_YEARS`
 years (or since `CRAWL_SINCE`, a date, when that is earlier: a backfill's fixed start), into the same
@@ -176,8 +259,8 @@ parser v7's tables landing in the same weeks.
 | Input | `ops.doc_crawl_plan` over `silver.filings` (+ 8-K items from `bronze.submission_filings`), `gold.quarterly_financials` |
 | Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.backfill` (parsed by `parser-backfill`), `ops.doc_crawl_targets` |
 | Ops | `ops.doc_crawl_status` (one row: state, totals, rate, ETA, projected size), `ops.doc_crawl_progress` (per form and year), both readable by `ops_reader` |
-| Metrics | `tributary_doc_crawl_filings_total{form,outcome}`, `_files_total`, `_bytes_total{kind=raw\|stored}`, `_events_published_total`, `_remaining_filings`, `_disk_free_bytes`, `_min_free_bytes`, `_state{state}`, `_last_progress_timestamp_seconds` |
-| Alerts | `DocCrawlStalled`, `DocCrawlPausedForDisk`, `DiskSpaceUnder100GB`, `DiskSpaceLow` (monitoring chart) |
+| Metrics | `tributary_doc_crawl_filings_total{form,outcome}`, `_files_total`, `_bytes_total{kind=raw\|stored}`, `_events_published_total`, `_remaining_filings`, `_disk_free_bytes`, `_min_free_bytes`, `_state{state}`, `_last_progress_timestamp_seconds`; and for other jobs (CronJobs aren't scraped), read every round, paused or not: `tributary_catchup_*{kind}` from `ops.catchup_status` and `tributary_pipeline_output_age_seconds` / `_stale{output,cronjob}` from `ops.pipeline_outputs` (migration 171), with `tributary_pipeline_outputs_read_timestamp_seconds`; hourly, `tributary_companyfacts_behind_seconds` / `_missing_filings{company_id,company}` from `ops.companyfacts_lag` (188, alert `CompanyFactsBehindEdgar`) and `tributary_insider_filings_missing{state=overdue\|failed\|all}` from `ops.insider_gaps` (192, alert `InsiderFilingsOverdue`) |
+| Alerts | `DocCrawlStalled`, `DocCrawlPausedForDisk`, `DiskSpaceUnder100GB`, `DiskSpaceLow`, and for the metrics it reports for other jobs `CatchupStalled`, `PipelineOutputStale`, `PipelineOutputsUnread` (monitoring chart) |
 
 How it runs:
 
@@ -186,7 +269,7 @@ How it runs:
   takes days, Kubernetes restarts it after a crash or node reboot, Prometheus scrapes it the whole
   time (CronJobs here aren't scraped), and `Recreate` keeps it to one pod. When the queue is
   empty it idles and re-plans every `CRAWL_PLAN_HOURS` (6), so it keeps catching what the live
-  doc-fetcher leaves (amendments, daily-index filings, other 8-Ks, fetch errors) after the nightly
+  doc-fetcher leaves (amendments, daily-index filings, other 8-Ks, fetches whose retries failed) after the nightly
   `submissions` load. Since 2026-11-09 the live doc-fetcher stores every operating company's new
   10-K, 10-Q and material 8-K from the feed; scaling the crawler to 0 would stop the rest.
 - **Queue and checkpoint** in `ops.doc_crawl_targets`, one row per filing. A round claims
@@ -201,7 +284,7 @@ How it runs:
   once.
 - **Requests**: 10-K/10-Q fetch the primary document named in the submissions history directly
   (one request); 8-Ks read the filing index for the primary document and exhibits, like
-  doc-fetcher. All through `sec_client` with `SEC_CALLER_CLASS=bulk`, so the crawl only gets
+  doc-fetcher (its headers page when the index lists no documents: one more request). All through `sec_client` with `SEC_CALLER_CLASS=bulk`, so the crawl only gets
   tokens the live and batch callers leave and the shared limit keeps the host under the SEC's
   10 req/s. Bodies are gzipped and hashed while they stream; files over
   `CRAWL_MAX_DOCUMENT_MB` (100) or empty are skipped. 404s fail at once; other errors retry

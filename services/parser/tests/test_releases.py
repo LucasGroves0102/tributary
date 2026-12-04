@@ -22,8 +22,8 @@ def load(name: str) -> dict:
 def read(name: str) -> tuple[releases.Read, dict]:
     fx = load(name)
     tables = [(t["section_key"], t["table_no"], t["rows"], t["before"]) for t in fx["tables"]]
-    return releases.read(tables, date.fromisoformat(fx["period"]),
-                         releases.fye_month(fx["fiscal_year_end"])), fx
+    day = releases.reading_day(date.fromisoformat(fx["period"]), date.fromisoformat(fx["filed"]))
+    return releases.read(tables, day, releases.fye_month(fx["fiscal_year_end"])), fx
 
 
 def figures(r: releases.Read) -> dict[tuple, Decimal]:
@@ -241,3 +241,26 @@ def test_one_figure_in_two_scales_reads_the_more_precise():
                 [["Revenue", "1,234,567"]])
     r = releases.read([("EX-99.1", 0, one, ""), ("EX-99.2", 0, two, "")], date(2026, 3, 31))
     assert [f.value for f in r.figures] == [Decimal("1234567000")]
+
+
+def test_a_release_dated_after_its_filing_reads_as_of_its_filing():
+    """BrasilAgro's 3Q20 release (0001292814-20-001730), filed 2020-05-07, gives 2020-09-30 as its
+    period of report. Read as of that day its "3Q20" and "9M20" columns were Jul-Sep 2020's, a
+    quarter that hadn't ended (silver on hermes, releases-1); as of its filing they are its fiscal
+    Q3 2020's (a June year), Jan-Mar 2020, the day its balance sheet's column says (03/31/2020)."""
+    fx = load("brasilagro-3q20-dated-later")
+    assert releases.reading_day(date(2020, 9, 30), date(2020, 5, 7)) == date(2020, 5, 7)
+    assert releases.reading_day(date(2020, 3, 31), date(2020, 5, 7)) == date(2020, 3, 31)
+    assert releases.reading_day(None, date(2020, 5, 7)) == date(2020, 5, 7)
+    r, _ = read("brasilagro-3q20-dated-later")
+    assert figures(r) == {
+        ("net_income", "2020-03-31", 3): Decimal("24625000"),
+        ("net_income", "2020-03-31", 9): Decimal("85603000"),
+        ("revenue", "2020-03-31", 3): Decimal("119898000"),
+        ("total_assets", "2020-03-31", None): Decimal("1933623000"),
+    }
+    assert {f.currency for f in r.figures} == {"BRL"}
+    tables = [(t["section_key"], t["table_no"], t["rows"], t["before"]) for t in fx["tables"]]
+    stored = releases.read(tables, date(2020, 9, 30), releases.fye_month(fx["fiscal_year_end"]))
+    assert {(f.metric, f.period_end.isoformat()) for f in stored.figures} == {
+        ("net_income", "2020-09-30"), ("revenue", "2020-09-30")}  # what silver holds today

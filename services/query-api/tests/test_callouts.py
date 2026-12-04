@@ -12,15 +12,19 @@ from query_api.app import create_app
 from query_api.notes import (
     NEIGHBOUR_SPREAD,
     OUTLIER_FACTOR,
+    SCALE_TOLERANCE,
     SIGN_METRICS,
+    UNIT_FACTORS,
     callouts,
     is_outlier,
+    is_scale_dip,
     is_sign_change,
 )
 
 from .conftest import SECRET
 
 MIGRATION_041 = Path(__file__).parents[3] / "db" / "migrations" / "041_quality_findings.sql"
+MIGRATION_191 = Path(__file__).parents[3] / "db" / "migrations" / "191_check_rules.sql"
 
 # NVIDIA's dividends paid: $243M a quarter, then $6,047M (FY2027 Q2, 6,290 - 243)
 NVDA_DIVIDENDS = [(date(2025, 4, 27), 244e6), (date(2025, 7, 27), 244e6),
@@ -43,6 +47,32 @@ def test_thresholds_are_041s():
     flip = sql[sql.index("'sign_flip', metric"):sql.index("'outlier', metric")]
     listed = set(re.findall(r"'([a-z_]+)'", flip[flip.index("metric IN"):flip.index("AND value")]))
     assert SIGN_METRICS == listed | {"operating_cash_flow"}
+
+
+def test_the_scale_dip_is_191s():
+    sql = MIGRATION_191.read_text()
+    dip = sql[sql.index("'rule', 'scale'"):]
+    for u in UNIT_FACTORS:
+        low, high = round(u * (1 - SCALE_TOLERANCE)), round(u * (1 + SCALE_TOLERANCE))
+        assert f"least(abs(prev_value), abs(next_value)) / abs(value) BETWEEN {low} AND {high}" \
+            in dip
+    assert f"<= {NEIGHBOUR_SPREAD} * least(abs(prev_value), abs(next_value))" in dip
+
+
+# Digital Realty's shares outstanding: its 10-K for 2025 tags 2024-12-31 as 336,637 (its own
+# table's thousands), between 331,347,000 and 336,743,000 (gold, hermes, 2026-12-03)
+DLR_SHARES = [(date(2024, 6, 30), 330_000_000.0), (date(2024, 9, 30), 331_347_000.0),
+              (date(2024, 12, 31), 336_637.0), (date(2025, 3, 31), 336_743_000.0),
+              (date(2025, 6, 30), 336_900_000.0)]
+
+
+def test_a_quarter_a_thousand_times_short_is_called_out_and_never_seasonal():
+    out = callouts("shares_outstanding", DLR_SHARES)
+    assert [(c["period_end"], c["kind"], c["factor"], c["seasonal"]) for c in out] == [
+        (date(2024, 12, 31), "outlier", 0.001, False)]
+    assert is_scale_dip(336_637, 331_347_000, 336_743_000)
+    assert not is_scale_dip(33_663_700, 331_347_000, 336_743_000)  # a tenth: a real move
+    assert not is_scale_dip(336_637, 331_347_000, -336_743_000)
 
 
 def test_nvidia_dividends_step_is_called_out_on_the_newest_quarter():

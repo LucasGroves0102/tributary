@@ -7,8 +7,11 @@ company-loader, facts-fetcher, doc-fetcher).
 declared User-Agent (`"<app> <contact email>"`; the SEC returns 403 without one) and waits on a
 rate limiter before every request, so callers can't forget either.
 
-`acceptance_time(s)` corrects submissions' `acceptanceDateTime` (data.sec.gov API and
-`submissions.zip`), which is labelled UTC but runs ahead of it by the US Eastern offset.
+`acceptance_time(s)` reads submissions' `acceptanceDateTime` (data.sec.gov API and
+`submissions.zip`) as the UTC time it is labelled. Until 2026-12-02 it shifted the value by the US
+Eastern offset, after saved responses of 2026-10 that read 4-5 hours ahead; the SEC's values were
+UTC in every production load, so stored history was 4-5 hours early (migration 170).
+`tests/test_times.py` checks it against a recorded response and the live feed's own times.
 
 ```python
 from tributary_sec import sec_client

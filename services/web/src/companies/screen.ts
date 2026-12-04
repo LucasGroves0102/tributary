@@ -26,21 +26,24 @@ export const EXCHANGES = ["NYSE", "Nasdaq", "CBOE", "OTC"] as const;
  * screener's "with a finding of this check" filter, and which status-page rows link to it (the page
  * words its rows itself, by check and severity). */
 export const CHECKS: Record<string, string> = {
-  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, or a part larger than its total",
+  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, a part larger than its total, or EPS of the wrong sign",
   overlapping_quarters: "A quarter starting before the previous one ended",
   calendar_collision: "Two quarters of a metric in one calendar quarter",
   annual_sum: "Four quarters differing from the reported year by more than 1%",
-  series_gap: "A quarter missing after four contiguous ones",
-  sign_flip: "An expense or outflow whose sign differs from both neighbouring quarters",
-  outlier: "A one-quarter spike of 10× or more: seasonal, a one-off, or a scale error in the filing",
+  series_gap: "A quarter missing after two or more contiguous ones",
+  sign_flip: "An expense or outflow below zero, or whose sign differs from both neighbouring quarters",
+  outlier: "A one-quarter spike of 10× or more, or a drop to a thousandth: seasonal, a one-off, or a scale error in the filing",
   tag_disagreement: "Two tags of one line in one filing that can't both be right: one figure in two scales, or a total under a fifth of its own part",
   statement_mismatch: "A filing's own statement table printing another revenue, net income or total assets than the figure shown",
   printed_mismatch: "A figure whose XBRL value differs from the number its filing prints at that line",
-  mistagged_fact: "A figure kept out of the data: a period ending after its filing, or debt above total liabilities",
+  mistagged_fact: "A figure kept out of the data: a period ending after its filing, debt above total liabilities, or a CET1 ratio at a regulatory minimum",
   net_debt_gap: "Debt and cash on file but no net debt: investments or debt can't be told apart from a gap",
   segment_sum_business_segment: "Business segments not adding up to the company total (±1%)",
   segment_sum_geography: "Geographic segments not adding up to the company total (±1%)",
   segment_sum_product_service: "Product and service lines not adding up to the company total (±1%)",
+  segment_negative_quarter: "A segment's derived quarter below zero: its year and nine months come from filings on different bases",
+  segment_over_revenue: "A segment's revenue above three times the company's for the quarter: another scale or basis",
+  segment_high_quarter: "A segment's derived quarter above five times its reported ones: its year and nine months come from filings on different bases",
   restatement: "A figure a later filing changed by more than 0.5%",
 };
 
@@ -92,6 +95,9 @@ export interface ScreenFilters {
   filer?: FilerCategory;
   /** a data check's name (CHECKS): companies with a finding of it, from the status page */
   issue?: string;
+  /** with issue: only findings of this severity (the status page counts each check's companies
+   * per severity: outlier warnings 2,703 companies, either severity 3,983 on 2026-12-03) */
+  severity?: Severity;
   /** only companies whose financials the user can read */
   mine?: boolean;
   sort?: string;
@@ -102,7 +108,11 @@ export interface ScreenFilters {
 }
 
 const KEYS = ["q", "industry", "sic", "sector", "sector_industry", "band", "growth", "margin", "fye",
-  "exchange", "filer", "issue", "mine", "sort", "page"] as const;
+  "exchange", "filer", "issue", "severity", "mine", "sort", "page"] as const;
+/** a finding's severity (ops.quality_findings), the status page's rows */
+export const SEVERITIES = ["error", "warning", "info"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+const SEVERITY_WORDS: Record<Severity, string> = { error: "errors", warning: "warnings", info: "info" };
 /** the screener's limits on the grouping's names (query-api ui.py, workspaces.ScreenState) */
 export const MAX_SECTORS = 12;
 export const MAX_INDUSTRIES = 20;
@@ -151,6 +161,9 @@ export function parseScreen(query: string): ScreenFilters {
       ? (p.get("filer") as FilerCategory)
       : undefined,
     issue: checkName(p.get("issue")) ? p.get("issue")! : undefined,
+    severity: checkName(p.get("issue")) && (SEVERITIES as readonly string[]).includes(p.get("severity") ?? "")
+      ? (p.get("severity") as Severity)
+      : undefined,
     mine: p.get("mine") === "1" ? true : undefined,
     sort: sortable((p.get("sort") ?? "").replace(/^-/, "")) ? p.get("sort")! : undefined,
     page: int(p.get("page"), 1, 10000),
@@ -239,6 +252,7 @@ export function screenParams(f: ScreenFilters, columns: string[] = SCREEN_COLUMN
   if (f.exchange) p.exchange = [f.exchange];
   if (f.filer) p.filer_category = [f.filer];
   if (f.issue) p.issue = f.issue;
+  if (f.issue && f.severity) p.issue_severity = f.severity;
   if (f.mine) p.access = "financials";
   // own metrics: the API adds their columns (m_<id>) after these
   if (f.metric?.length) p.metric = f.metric;
@@ -263,7 +277,7 @@ export function describe(f: ScreenFilters): string {
     f.fye && `fiscal year ends in ${MONTHS[f.fye - 1]}`,
     f.exchange && `on ${f.exchange}`,
     f.filer && FILER_LABELS[f.filer].toLowerCase() + " filers",
-    f.issue && `data check: ${checkName(f.issue) ?? f.issue}`,
+    f.issue && `data check: ${issueWords(f)}`,
     f.mine && "only companies you can read",
   ].filter(Boolean);
   return parts.length ? parts.join(", ") : "no filters";
@@ -283,9 +297,15 @@ export function nameClauses(f: ScreenFilters): string[] {
     f.fye && `FY ends ${MONTHS[f.fye - 1]}`,
     f.exchange,
     f.filer && FILER_LABELS[f.filer].toLowerCase() + " filers",
-    f.issue && `check: ${checkName(f.issue) ?? f.issue}`,
+    f.issue && `check: ${issueWords(f)}`,
     f.mine && "readable only",
   ].filter((x): x is string => typeof x === "string" && x !== "");
+}
+
+/** A data check in words, with its severity when the status page's link gave one. */
+export function issueWords(f: ScreenFilters): string {
+  const name = checkName(f.issue) ?? f.issue ?? "";
+  return f.severity ? `${name} (${SEVERITY_WORDS[f.severity]})` : name;
 }
 
 /** The grouping's filters in words: one industry in its sector as before ("Energy: Coal"), else

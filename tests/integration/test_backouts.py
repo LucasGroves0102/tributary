@@ -25,6 +25,55 @@ _spec.loader.exec_module(guards)
 # What each file must put back: the function's body as an older migration created it (None: the
 # function is gone). Independent of the guards, which are measured from the files themselves.
 RESTORES = {
+    "sign_twins_225.sql": {
+        "gold.best_facts(text[],date)": "224_wrong_scale.sql",
+        "gold.quarterly_rows(text[],date)": "221_q4_basis.sql",
+    },
+    "wrong_scale_224.sql": {"gold.best_facts(text[],date)": "222_scale_pairs.sql"},
+    "scale_pairs_222.sql": {"gold.best_facts(text[],date)": "221_q4_basis.sql"},
+    "q4_basis_221.sql": {
+        "gold.best_facts(text[],date)": "215_shells.sql",
+        "gold.quarterly_rows(text[],date)": "172_year_basis.sql",
+        "gold.derived_rows(text[],date,gold.quarter_row[])": "176_share_scales.sql",
+    },
+    "coverage_218.sql": {"ops.coverage_found()": "213_re_registrations.sql"},
+    "industry_revenue_217.sql": {
+        "silver.refresh_financial_facts(text[])": "063_rebuild_speed.sql",
+    },
+    "shells_215.sql": {"gold.best_facts(text[],date)": "214_acquired_statements.sql"},
+    "acquired_statements_214.sql": {"gold.best_facts(text[],date)": "209_share_classes.sql"},
+    "coverage_213.sql": {"ops.coverage_found()": "212_currency_change.sql"},
+    "coverage_212.sql": {"ops.coverage_found()": "201_coverage_own_documents.sql"},
+    "share_classes_209.sql": {"gold.best_facts(text[],date)": "198_foreign_figures.sql"},
+    "reading_207.sql": {
+        "gold.reading(text,text,text,date,date,numeric,jsonb,text,text,numeric,text,boolean)":
+            "155_analyst_fixes_1.sql",
+    },
+    "roe_202.sql": {
+        "gold.not_meaningful(text,numeric,jsonb,numeric,text)": "155_analyst_fixes_1.sql",
+    },
+    "coverage_201.sql": {"ops.coverage_found()": "180_revenue_none_reported.sql"},
+    "balance_sheet_198.sql": {"gold.best_facts(text[],date)": "184_share_counts.sql"},
+    "cash_194.sql": {"gold.usable_facts(text[],date)": "193_cet1_ratio.sql"},
+    "cet1_193.sql": {"gold.usable_facts(text[],date)": "176_share_scales.sql"},
+    "share_counts_184.sql": {"gold.best_facts(text[],date)": "177_gold_picks.sql"},
+    "coverage_180.sql": {"ops.coverage_found()": "165_release_figures.sql"},
+    "picks_177.sql": {
+        "gold.best_facts(text[],date)": "172_year_basis.sql",
+    },
+    "share_scales_176.sql": {
+        "gold.usable_facts(text[],date)": "172_year_basis.sql",
+        "gold.derived_rows(text[],date,gold.quarter_row[])": "172_year_basis.sql",
+        "gold.annual_per_share(text,integer,date)": "087_point_in_time_reads.sql",
+        "gold.per_share_originals(text,date)": "140_per_share_originals.sql",
+        "gold.share_scales(text[])": None,
+    },
+    "year_basis_172.sql": {
+        "gold.usable_facts(text[],date)": "165_release_figures.sql",
+        "gold.best_facts(text[],date)": "155_analyst_fixes_1.sql",
+        "gold.quarterly_rows(text[],date)": "155_analyst_fixes_1.sql",
+        "gold.derived_rows(text[],date,gold.quarter_row[])": "085_point_in_time_pipeline.sql",
+    },
     "release_figures_165.sql": {
         "gold.usable_facts(text[],date)": "155_analyst_fixes_1.sql",
         "gold.knowledge_facts(text)": "086_financials_known.sql",
@@ -146,10 +195,18 @@ RESTORES = {
         "gold.refresh_derived_financials(text[])": "014_gold_calendar.sql",
         "ops.check_financials(text[])": "023_data_notes.sql",
     },
+    "segments_entity_230.sql": {
+        "gold.refresh_segment_financials(text[])": "200_segment_year.sql"},
+    "segment_year_200.sql": {
+        "gold.refresh_segment_financials(text[])": "062_segment_refresh_speed.sql"},
     "segments_speed_062.sql": {
         "gold.refresh_segment_financials(text[])": "053_segment_same_basis.sql"},
     "segments_same_basis_053.sql": {
         "gold.refresh_segment_financials(text[])": "018_segments.sql"},
+    "insider_numbers_208.sql": {
+        "silver.xml_number(text)": "054_insider_transactions.sql",
+        "silver.refresh_insider_filings(text[])": "059_fetch_outbox_insider_queue.sql",
+    },
     "insider_queue_059.sql": {
         "silver.xml_date(text)": "054_insider_transactions.sql",
         "silver.refresh_insider_filings(text[])": "054_insider_transactions.sql",

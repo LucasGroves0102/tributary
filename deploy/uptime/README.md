@@ -16,7 +16,10 @@ minutes, but GitHub runs it far less often (see Limits). It checks:
 
 A failing request is retried once, 30 s later, before it counts. `/v1/status` returns only two
 timestamps, when the newest filing was accepted by EDGAR and when it was ingested
-(`ops.feed_status()`, migration 026), so the freshness check works without a login.
+(`ops.feed_status()`, migration 026), so the freshness check works without a login. Since
+migration 189 both count only the live paths (the feed and the hourly recheck): the nightly
+republish from EDGAR's daily index, mostly filings released long after filing, made the newest
+ingest read 2 am every night whatever the poller did.
 
 When something fails, the workflow opens one issue labelled `outage` that @-mentions the repo
 owner (GitHub emails them). While it stays down nothing more is posted. The first passing run

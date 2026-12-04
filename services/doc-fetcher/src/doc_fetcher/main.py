@@ -1,4 +1,5 @@
-"""Consume filings.raw → fetch 10-K/10-Q/8-K/20-F/40-F/6-K documents → bronze → documents.fetched.
+"""Consume filings.raw → fetch 10-K/10-Q/8-K/20-F/40-F/6-K documents (and 10-KT/10-QT transition
+reports) → bronze → documents.fetched.
 
 Which filings (`Coverage.scope`):
 - tracked companies: every FORMS event, whatever its source (feed, daily index, seed);
@@ -8,16 +9,23 @@ Which filings (`Coverage.scope`):
   the first request anyway) is in `FETCH_8K_ITEMS`; an index that lists no items is fetched.
 - 6-Ks (foreign filers' current reports) only when they are a results release, by the crawl
   plan's rule (migration 095, ops.results_release) on the index page's period of report and the
-  primary document's name and description; a 6-K's and a 40-F's EX-99.x exhibits are stored.
+  primary document's name and description, or else by what its cover says it carries (183,
+  ops.results_cover on index.cover_material: one more request, the document); a 6-K's and a
+  40-F's exhibits are stored (a 6-K's EX-99.x; a 40-F's numbered ones but consents,
+  certifications and clawback policies: index.FORTY_F).
 
-Everything else (amendments, the daily index's late filings, the 8-Ks left out here, anything a
-fetch error dropped) is the document crawl's, which skips whatever this stored first.
+Everything else (amendments, the daily index's late filings, the 8-Ks left out here) is the
+document crawl's, which skips whatever this stored first.
+
+A filing in scope whose fetch fails is recorded (ops.live_fetch_failures, migration 187) and
+retried here after 2 min, 10 min, 30 min and an hour (`retry.Retries`); after that, or if the
+consumer restarts, the crawl's next plan takes it.
 
 A filing is stored whole or not at all (review B2): the index, the document and an 8-K's exhibits
 are fetched first; then the document, the exhibits and an ops.document_outbox row commit in one
 transaction; the outbox row goes only when Kafka confirms documents.fetched. An unconfirmed event
 is republished (`sweep`, at start and every OUTBOX_SWEEP_SECONDS), so a stored document is never
-left unannounced; a fetch error stores nothing, and the crawl plans the filing like any other.
+left unannounced; a fetch error stores nothing, and the filing is retried.
 
 Insider filings (Forms 3/4/5, #117; `ownership.py`, FETCH_INSIDERS): each one in the live feed
 under an operating or tracked company's CIK as issuer is queued (ops.insider_queue) and fetched
@@ -39,7 +47,7 @@ from dataclasses import dataclass
 import httpx
 import psycopg
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
-from prometheus_client import Counter
+from prometheus_client import Counter, Gauge
 
 from doc_fetcher import ownership
 from doc_fetcher.db import (
@@ -51,18 +59,37 @@ from doc_fetcher.db import (
     owe_event,
     owed_events,
     paid_events,
+    record_live_failure,
+    results_cover,
     results_release,
     tracked_ciks,
 )
-from doc_fetcher.index import Exhibit, parse_exhibits, parse_index, parse_items
+from doc_fetcher.index import (
+    Exhibit,
+    cover_material,
+    fetch_index,
+    parse_exhibits,
+    parse_index,
+    parse_items,
+)
+from doc_fetcher.retry import Retries
 from tributary_kafka import client_config
 from tributary_sec import sec_client
-from tributary_telemetry import CONSUMED, SKIPPED, configure_logging, count_delivery, serve_metrics
+from tributary_telemetry import (
+    CONSUMED,
+    SKIPPED,
+    configure_logging,
+    count_delivery,
+    serve_metrics,
+    watch_topic,
+)
 
 IN_TOPIC = "filings.raw"
 OUT_TOPIC = "documents.fetched"
 GROUP_ID = "doc-fetcher"
-FORMS = {"10-K", "10-Q", "8-K", "20-F", "40-F", "6-K"}
+# 204: transition reports (the annual or quarterly report for the period between two fiscal
+# years) too; the parser reads them as 10-Ks and 10-Qs
+FORMS = {"10-K", "10-Q", "8-K", "20-F", "40-F", "6-K", "10-KT", "10-QT"}
 TRACKED_REFRESH_SECONDS = 300
 OUTBOX_SWEEP_SECONDS = 60      # republish documents.fetched events Kafka didn't confirm
 INSIDER_IDLE_BUDGET = 10.0     # seconds of queued insider filings per idle poll
@@ -87,6 +114,27 @@ INSIDERS = Counter("tributary_insider_filings_fetched_total",
                    "Insider filings (Forms 3/4/5) fetched from the live feed and stored", ["form"])
 REPUBLISHED = Counter("tributary_documents_republished_total",
                       "documents.fetched events sent again because Kafka hadn't confirmed them")
+LIVE_FAILED = Counter("tributary_documents_live_failed_total",
+                      "Filings in scope whose first live fetch failed (then retried), by form and"
+                      " reason: sec (HTTP), invalid (a page or event it can't read), db",
+                      ["form", "reason"])
+RETRIED = Counter("tributary_documents_live_retried_total",
+                  "Retries of failed live fetches, by outcome: done (stored, passed or stored"
+                  " already), failed (retried again) or gave_up (left to the crawl's plan)",
+                  ["outcome"])
+RETRY_QUEUED = Gauge("tributary_documents_live_retry_queued",
+                     "Failed live fetches waiting for their next attempt")
+# At 0 from the start: a series that first appears at 1 shows no increase() in Prometheus, so
+# LiveDocumentFetchesFailing would miss the first failure of each form and reason (up to 18).
+for _form in FORMS:
+    DOCUMENTS.labels(_form)
+    for _reason in ("sec", "invalid", "db"):
+        LIVE_FAILED.labels(_form, _reason)
+for _outcome in ("done", "failed", "gave_up"):
+    RETRIED.labels(_outcome)
+# What a fetch can raise about one filing; anything else (a lost database connection, Kafka)
+# crashes the consumer, which restarts and reads the message again.
+FETCH_ERRORS = (ValueError, KeyError, httpx.HTTPError, psycopg.DataError, psycopg.IntegrityError)
 
 
 def _on(env: Mapping[str, str], name: str) -> bool:
@@ -156,6 +204,7 @@ def main() -> None:
     }))
     consumer.subscribe([IN_TOPIC])
     producer = Producer(client_config({"enable.idempotence": True}))
+    watch_topic(OUT_TOPIC)
     serve_metrics()
 
     with psycopg.connect(dsn, autocommit=True) as conn, \
@@ -166,8 +215,13 @@ def main() -> None:
                  len(coverage.tracked), len(coverage.operating))
         sweep(conn, producer)
         swept = drained = time.monotonic()
+        retries = Retries()
         try:
             while not stop.is_set():
+                for failed in retries.due():  # failed live fetches whose next attempt is due
+                    fetch_live(conn, client, producer, failed.event, failed.eight_k_items,
+                               retries, attempt=failed.attempts + 1)
+                RETRY_QUEUED.set(len(retries))
                 now = time.monotonic()
                 if now - refreshed > TRACKED_REFRESH_SECONDS:
                     coverage, refreshed = Coverage.load(conn, config), now
@@ -189,28 +243,63 @@ def main() -> None:
                         continue  # topic not created yet: nothing has been produced to it
                     raise KafkaException(msg.error())
                 CONSUMED.labels(IN_TOPIC).inc()
+                scope = None
                 try:
                     event = json.loads(msg.value())
                     if ownership.wanted(event, issuers):
                         ownership.enqueue(conn, event)  # fetched when idle: 10-K/Q/8-K first
                     scope = coverage.scope(event)
-                    if scope is not None:
-                        handle(conn, client, producer, event,
-                               eight_k_items=config.eight_k_items if scope == "live" else None)
-                except (ValueError, KeyError, httpx.HTTPError, psycopg.DataError,
-                        psycopg.IntegrityError) as e:
-                    # TODO: route to a dead-letter topic instead of dropping. A database error
-                    # here is about this event's data (a lost connection still crashes and
-                    # restarts): nothing was stored, so the crawl plans the filing later.
-                    reason = ("sec" if isinstance(e, httpx.HTTPError)
-                              else "db" if isinstance(e, psycopg.Error) else "invalid")
-                    SKIPPED.labels(IN_TOPIC, reason).inc()
+                    if scope is not None and not isinstance(event.get("accession_no"), str):
+                        raise ValueError("an event without an accession number")
+                except FETCH_ERRORS as e:
+                    # an event it can't read, or a database error on its data (a lost
+                    # connection still crashes and restarts)
+                    SKIPPED.labels(IN_TOPIC, reason_of(e)).inc()
                     log.error("skipping %d:%d: %s", msg.partition(), msg.offset(), e)
+                if scope is not None:
+                    fetch_live(conn, client, producer, event,
+                               config.eight_k_items if scope == "live" else None, retries)
                 consumer.commit(msg, asynchronous=False)
         finally:
             producer.flush(10)
             consumer.close()
     log.info("stopped")
+
+
+def reason_of(error: Exception) -> str:
+    return ("sec" if isinstance(error, httpx.HTTPError)
+            else "db" if isinstance(error, psycopg.Error) else "invalid")
+
+
+def fetch_live(conn: psycopg.Connection, client: httpx.Client, producer: Producer, event: dict,
+               eight_k_items: frozenset[str] | None, retries: Retries, attempt: int = 1) -> None:
+    """`handle` one filing in scope. A failure stores nothing; it is recorded (one row per
+    attempt in ops.live_fetch_failures) and queued in `retries` for its next attempt, until
+    retries are used up and the crawl's next plan takes it."""
+    accession, cik, form = event["accession_no"], event["cik"], event["form_type"]
+    try:
+        handle(conn, client, producer, event, eight_k_items=eight_k_items)
+    except FETCH_ERRORS as e:
+        reason = reason_of(e)
+        if attempt == 1:
+            LIVE_FAILED.labels(form, reason).inc()
+            SKIPPED.labels(IN_TOPIC, reason).inc()
+        retrying = retries.failed(event, eight_k_items, attempt)
+        if attempt > 1:
+            RETRIED.labels("failed" if retrying else "gave_up").inc()
+        try:
+            record_live_failure(conn, accession, attempt, cik, form, reason,
+                                f"{type(e).__name__}: {e}", retrying)
+        except (psycopg.DataError, psycopg.IntegrityError) as recording:
+            log.error("%s: failure not recorded: %s", accession, recording)
+        log.error("%s %s %s: attempt %d failed (%s): %s; %s", cik, form, accession, attempt,
+                  reason, e, "retrying" if retrying else "left to the crawl's plan",
+                  extra={"cik": cik, "form": form, "accession_no": accession})
+        return
+    if attempt > 1:
+        RETRIED.labels("done").inc()
+        log.info("%s %s %s: attempt %d succeeded", cik, form, accession, attempt,
+                 extra={"cik": cik, "form": form, "accession_no": accession})
 
 
 def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, event: dict,
@@ -223,25 +312,29 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
     accession, cik, form = event["accession_no"], event["cik"], event["form_type"]
     if already_fetched(conn, accession):
         return False
-    index_resp = client.get(event["url"])
-    index_resp.raise_for_status()
+    page, page_url, _ = fetch_index(client, event["url"])
     if form == "8-K" and eight_k_items is not None:
-        items = parse_items(index_resp.content)
+        items = parse_items(page)
         if items and not items & eight_k_items:
             PASSED.labels(form).inc()
             log.info("%s %s %s: items %s not fetched", cik, form, accession,
                      ",".join(sorted(items)), extra={"cik": cik, "form": form,
                                                      "accession_no": accession})
             return False
-    index = parse_index(index_resp.content, form)
+    index = parse_index(page, form, page_url)
+    doc_resp = None
     if form == "6-K" and not results_release(conn, cik, index):
-        PASSED.labels(form).inc()
-        log.info("%s %s %s: not a results release", cik, form, accession,
-                 extra={"cik": cik, "form": form, "accession_no": accession})
-        return False
-    doc_resp = client.get(index.url)
-    doc_resp.raise_for_status()
-    exhibits = exhibit_bodies(client, index_resp.content, form)  # index.EXHIBITS
+        doc_resp = client.get(index.url)  # rule D reads the cover: the document is the cover
+        doc_resp.raise_for_status()
+        if not results_cover(conn, cover_material(doc_resp.content)):
+            PASSED.labels(form).inc()
+            log.info("%s %s %s: not a results release", cik, form, accession,
+                     extra={"cik": cik, "form": form, "accession_no": accession})
+            return False
+    if doc_resp is None:
+        doc_resp = client.get(index.url)
+        doc_resp.raise_for_status()
+    exhibits = exhibit_bodies(client, page, form, page_url)  # index.EXHIBITS
     blob = Blob.of(doc_resp.content)
     with conn.transaction():
         insert_document(conn, accession, cik, form, index, blob)
@@ -298,26 +391,17 @@ def drain_insiders(conn: psycopg.Connection, client: httpx.Client, budget: float
                            on_stored=lambda form: INSIDERS.labels(form).inc())
 
 
-def exhibit_bodies(client: httpx.Client, index_html: bytes,
-                   form: str = "8-K") -> list[tuple[Exhibit, bytes]]:
-    """Every exhibit of an index the form stores (index.EXHIBITS: an 8-K's, 6-K's or 40-F's
-    EX-99.x, a 10-K's EX-13), fetched; an HTTP error raises (nothing is stored)."""
+def exhibit_bodies(client: httpx.Client, index_html: bytes, form: str = "8-K",
+                   page_url: str | None = None) -> list[tuple[Exhibit, bytes]]:
+    """Every exhibit of an index the form stores (index.EXHIBITS: an 8-K's or 6-K's EX-99.x, a
+    40-F's numbered ones, a 10-K's EX-13), fetched; an HTTP error raises (nothing is stored).
+    `page_url`: index.fetch_index's, for a headers page's relative links."""
     bodies = []
-    for exhibit in parse_exhibits(index_html, form):
+    for exhibit in parse_exhibits(index_html, form, page_url):
         resp = client.get(exhibit.url)
         resp.raise_for_status()
         bodies.append((exhibit, resp.content))
     return bodies
-
-
-def fetch_exhibits(conn: psycopg.Connection, client: httpx.Client, accession: str,
-                   index_html: bytes) -> int:
-    """A stored 8-K's exhibits (`doc-fetcher-exhibits`): all fetched, then stored together."""
-    bodies = exhibit_bodies(client, index_html)
-    with conn.transaction():
-        for exhibit, content in bodies:
-            insert_exhibit(conn, accession, exhibit, content)
-    return len(bodies)
 
 
 if __name__ == "__main__":

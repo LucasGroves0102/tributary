@@ -186,10 +186,17 @@ def refresh_silver(conn: psycopg.Connection, accessions: Sequence[str]) -> int:
                         (list(accessions),)).fetchone()[0]  # type: ignore[index]
 
 
-def company_ids(conn: psycopg.Connection, ciks: Iterable[str]) -> list[str]:
+def company_ids(conn: psycopg.Connection, ciks: Iterable[str | None]) -> list[str]:
     return [r[0] for r in conn.execute(
         "SELECT DISTINCT company_id FROM silver.company_ciks WHERE cik = ANY(%s) ORDER BY 1",
-        (sorted(set(ciks)),))]
+        (sorted({c for c in ciks if c}),))]
+
+
+def filing_ciks(rows: Iterable[tuple[str, str | None]]) -> list[str | None]:
+    """The CIKs whose companies a batch of (cik, entity_cik) extracts changes: the filer's, and the
+    one the XBRL names (230: gold reads a filing as that company, so Entergy Corp's 10-Q stored
+    under Entergy Arkansas refreshes both)."""
+    return [c for pair in rows for c in pair]
 
 
 def refresh_gold(conn: psycopg.Connection, companies: Sequence[str]) -> int:
@@ -201,15 +208,21 @@ def refresh_gold(conn: psycopg.Connection, companies: Sequence[str]) -> int:
 
 
 def pending_companies(conn: psycopg.Connection) -> list[str]:
-    """Companies with silver segment facts but no gold segment rows."""
+    """Companies with silver segment facts but no gold segment rows, and none built since their
+    latest fact: a company whose segment facts make no gold rows (annual figures only: 76 on hermes,
+    2026-12-03) was rebuilt on every run. gold.refresh_segments stamps `check_segments`."""
     return [r[0] for r in conn.execute(
         """
-        SELECT DISTINCT k.company_id
+        SELECT k.company_id
         FROM silver.segment_facts f
         JOIN silver.company_ciks k ON k.cik = f.cik
         WHERE f.axis <> 'total'
           AND NOT EXISTS (SELECT 1 FROM gold.segment_financials g
                           WHERE g.company_id = k.company_id)
+        GROUP BY k.company_id
+        HAVING max(f.ingested_at) > coalesce(
+            (SELECT b.built_at FROM ops.company_builds b
+             WHERE b.kind = 'check_segments' AND b.company_id = k.company_id), '-infinity')
         ORDER BY 1
         """)]
 
@@ -220,7 +233,8 @@ def _flush(conn: psycopg.Connection, rows: list[Row], stats: RunStats) -> None:
     with conn.transaction():
         store_rows(conn, rows)
         stats.silver_rows += refresh_silver(conn, [r.accession_no for r in rows])
-        stats.gold_rows += refresh_gold(conn, company_ids(conn, [r.cik for r in rows]))
+        stats.gold_rows += refresh_gold(
+            conn, company_ids(conn, filing_ciks((r.cik, r.entity_cik) for r in rows)))  # 230
     stats.documents += len(rows)
     stats.ok += sum(r.status == "ok" for r in rows)
     stats.batches.append(len(rows))
@@ -286,16 +300,17 @@ def rebuild(conn: psycopg.Connection, batch_size: int = 200) -> RunStats:
     for i in range(0, len(accessions), batch_size):
         chunk = accessions[i:i + batch_size]
         with conn.transaction():
-            rows = conn.execute("SELECT accession_no, cik, raw_gzip FROM bronze.filing_xbrl"
-                                " WHERE accession_no = ANY(%s)", (chunk,)).fetchall()
+            rows = conn.execute("SELECT accession_no, cik, entity_cik, raw_gzip"
+                                " FROM bronze.filing_xbrl WHERE accession_no = ANY(%s)",
+                                (chunk,)).fetchall()
             ciks = []
-            for accession_no, cik, raw in rows:
+            for accession_no, cik, entity_cik, raw in rows:
                 p = project(decompress(bytes(raw)), axes)
                 conn.execute("UPDATE bronze.filing_xbrl SET facts = %s::jsonb,"
                              " labels = %s::jsonb WHERE accession_no = %s",
                              (json.dumps(p.facts, separators=(",", ":")),
                               json.dumps(p.labels, separators=(",", ":")), accession_no))
-                ciks.append(cik)
+                ciks += filing_ciks([(cik, entity_cik)])  # 230
             stats.silver_rows += refresh_silver(conn, chunk)
             stats.gold_rows += refresh_gold(conn, company_ids(conn, ciks))
         stats.documents += len(chunk)

@@ -936,8 +936,12 @@ export interface InsiderLine {
   equity_swap: boolean | null;
   shares: string | null;
   price: string | null;
-  /** shares x price, from the API; null for a holding or an unpriced line */
+  /** shares x price, from the API; null for a holding, an unpriced line, or a price that is the
+   * trade's total (`value_note`) */
   value: string | null;
+  /** 227: "price_looks_like_total" where the price as filed is the trade's total (absent from an
+   * older API) */
+  value_note?: "price_looks_like_total" | null;
   acquired_disposed: "A" | "D" | null;
   shares_after: string | null;
   direct_indirect: string | null;
@@ -954,8 +958,14 @@ export interface InsiderFiling {
   period_of_report: string | null;
   aff10b5_one: boolean | null;
   owners: { cik: string | null; name: string | null; roles: string[] }[];
-  /** per kind of trade: open-market purchases, sales, everything else (awards, withholding, gifts) */
-  summary: Partial<Record<"bought" | "sold" | "other", { shares: string; value: string | null }>>;
+  /** per kind of trade, the non-derivative table's shares: open-market purchases, sales, and the
+   * shares acquired (awards, exercises) and disposed of (withholding, gifts) otherwise; `other`: a
+   * line without a direction, or every other line from an older API; `derivative`: Table II's
+   * transactions, never added to shares */
+  summary: Partial<Record<"bought" | "sold" | "other_acquired" | "other_disposed" | "other",
+    { shares: string; value: string | null }>> & {
+    derivative?: { transactions: number; securities: string[] };
+  };
   lines: InsiderLine[];
   citation: { accession_no: string; form: string; filed: string; filing_url: string };
 }
@@ -1230,6 +1240,8 @@ export interface Screener {
   rows: ScreenerRow[];
   /** the data check screened for, echoed (absent from an API older than the filter) */
   issue?: string;
+  /** its severity, echoed likewise */
+  issue_severity?: string;
 }
 
 /** Where a 10-K's Item 1 names a competitor: the sentence, to open in the reader. */
@@ -1447,8 +1459,15 @@ export interface SectionChanges {
       removed: number;
       rewritten: number;
       shown: number;
-      /** comparative: an older API leaves it out */
-      hidden: { resplit: number; calendar: number; figures_only: number; minor: number; comparative?: number };
+      /** comparative, verbatim: an older API leaves them out */
+      hidden: {
+        resplit: number;
+        calendar: number;
+        figures_only: number;
+        minor: number;
+        comparative?: number;
+        verbatim?: number;
+      };
     };
     changes: {
       kind: "new" | "removed" | "rewritten";
@@ -1487,7 +1506,8 @@ export interface ExpectedFilings {
 
 /** A filing a data note names; role says how (restated, original, missing, source...). */
 export interface NoteFiling {
-  role: "source" | "annual" | "quarter" | "original" | "restated" | "missing" | "total";
+  /** old_end, new_end, transition: a fiscal year change's filings (223) */
+  role: "source" | "annual" | "quarter" | "original" | "restated" | "missing" | "total" | "old_end" | "new_end" | "transition";
   accession_no: string;
   form: string | null;
   filed: string | null;
@@ -1495,7 +1515,8 @@ export interface NoteFiling {
 }
 
 /** One data note (Query API query_api/notes.py): a quality finding from the ops checks, a
- * metric's derived quarters, or 10-K/10-Q filings the SEC's XBRL API doesn't carry yet.
+ * metric's derived quarters, 10-K/10-Q filings the SEC's XBRL API doesn't carry yet, or a change
+ * of fiscal year end the fiscal labels don't follow (223).
  * detail holds dates, filings and relative sizes, never values. */
 export interface DataNote {
   company_id: string;
@@ -1547,6 +1568,7 @@ export interface CoverageGap {
     /** revenue_yearly (081): the first year the 10-Ks give revenue for */
     revenue_years_from?: string;
     first_xbrl_report?: string;
+    /** re_registration, and no_figures' successor (201): the 8-K12B/8-K12G3's filing date */
     moved_on?: string;
     form?: string;
     accession_no?: string;
@@ -1556,10 +1578,31 @@ export interface CoverageGap {
     last_10x?: string;
     last_foreign?: string;
     parent?: string;
-    metrics?: { metric: string; last: string }[];
+    /** metric_missing: each metric and its last period in the figures (null: never read, 218) */
+    metrics?: { metric: string; last: string | null }[];
+    /** metric_missing causes revenue_tag and own_tag (218): the revenue names the report prints */
+    concepts?: string[];
     expected?: number;
     stored?: number;
+    /** documents_missing (201): filings combined with another company's, stored under its CIK */
+    elsewhere?: number;
     last_filed?: string;
+    /** documents_missing cause latest_annual (201): the latest 10-K or 10-KT, not stored */
+    latest_annual?: string;
+    /** history_short cause currency_change (212): the company's currency and its first period,
+     * the earlier reports' currency, their first period and how many they are */
+    currency?: string;
+    currency_from?: string;
+    earlier_currency?: string;
+    earlier_from?: string;
+    earlier_reports?: number;
+    /** re_registration cause predecessor (213): the predecessor's CIK (`cik`), its first period
+     * and last report, and of the periods both give how many agree */
+    cik?: string;
+    predecessor_from?: string;
+    predecessor_to?: string;
+    equal?: number;
+    shared?: number;
     [key: string]: unknown;
   };
 }
@@ -1586,6 +1629,12 @@ export interface DataStatus {
     /** EDGAR acceptance → Postgres (bronze), live-feed filings only */
     p50_seconds: number | null;
     p95_seconds: number | null;
+    /** 186: the live-feed filings accepted in EDGAR's listing hours (weekdays 6 am-5:30 pm New
+     * York time), when it lists a filing as it accepts it, and their latency; absent from an
+     * older API */
+    in_hours?: number | null;
+    in_hours_p50_seconds?: number | null;
+    in_hours_p95_seconds?: number | null;
     /** of the rest (migration 169): found by the hourly recheck, later the same hour or day, and
      * found only by the nightly daily-index check, the next day; null before 169, absent from an
      * older API */

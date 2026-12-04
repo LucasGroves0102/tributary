@@ -175,6 +175,7 @@ def test_calendar_of_readable_companies(client, token):
 
 
 ACC_NVDA, ACC_TSLA, ACC_8K = "0001045810-26-000075", "0001318605-26-000010", "0001045810-26-000080"
+ACC_KT = "0001045810-26-000090"  # a 10-KT: a transition period's report
 
 
 def recap_row(comparison, metric, value, period_end, unit="USD"):
@@ -188,15 +189,19 @@ def recap_row(comparison, metric, value, period_end, unit="USD"):
 
 
 class RecapStore(UIStore):
-    def filing(self, user_id, accession_no):
+    def filing(self, user_id, accession_no, company_id=None):
         self.calls.append(("filing", accession_no))
-        return {ACC_NVDA: {"company_id": NVDA, "cik": "0001045810", "form": "10-Q",
-                           "filing_date": date(2026, 8, 26), "period_end": date(2026, 7, 26)},
-                ACC_TSLA: {"company_id": TSLA, "cik": "0001318605", "form": "10-Q",
-                           "filing_date": date(2026, 7, 23), "period_end": date(2026, 6, 30)},
-                ACC_8K: {"company_id": NVDA, "cik": "0001045810", "form": "8-K",
-                         "filing_date": date(2026, 8, 26), "period_end": None},
-                }.get(accession_no)
+        found = {ACC_NVDA: {"company_id": NVDA, "cik": "0001045810", "form": "10-Q",
+                            "filing_date": date(2026, 8, 26), "period_end": date(2026, 7, 26)},
+                 ACC_TSLA: {"company_id": TSLA, "cik": "0001318605", "form": "10-Q",
+                            "filing_date": date(2026, 7, 23), "period_end": date(2026, 6, 30)},
+                 ACC_8K: {"company_id": NVDA, "cik": "0001045810", "form": "8-K",
+                          "filing_date": date(2026, 8, 26), "period_end": None},
+                 ACC_KT: {"company_id": NVDA, "cik": "0001045810", "form": "10-KT",
+                          "filing_date": date(2026, 8, 26), "period_end": date(2026, 7, 26)},
+                 }.get(accession_no)
+        # Store.filing: None when the filing isn't under the company asked about
+        return None if found and company_id not in (None, found["company_id"]) else found
 
     def recap(self, user_id, company_id, accession_no, period_end, metrics):
         self.calls.append(("recap", company_id, period_end, tuple(metrics)))
@@ -301,6 +306,26 @@ def test_recap_only_for_periodic_reports(token):
     assert c.get(f"/v1/filings/{ACC_8K}/recap", headers=token("alice")).status_code == 422
 
 
+def test_a_transition_report_is_recapped(token):
+    """AnaptysBio's 10-KT is its quarter's report on the Earnings tab (events.py's PERIODIC)."""
+    c = recap_client({"alice": {NVDA: {"financials"}}})
+    r = c.get(f"/v1/filings/{ACC_KT}/recap", headers=token("alice"))
+    assert r.status_code == 200
+    assert ("recap", NVDA, date(2026, 7, 26), RECAP_METRICS) in c.store.calls
+
+
+def test_recap_of_the_company_asked_about(token):
+    """A combined report is filed under each co-registrant: the Earnings tab names its company.
+    A filing not under the company named answers as an unknown one."""
+    c = recap_client({"alice": {NVDA: {"financials"}, TSLA: {"financials"}}})
+    ok = c.get(f"/v1/filings/{ACC_NVDA}/recap?company_id={NVDA}", headers=token("alice"))
+    assert ok.status_code == 200
+    other = c.get(f"/v1/filings/{ACC_NVDA}/recap?company_id={TSLA}", headers=token("alice"))
+    unknown = c.get("/v1/filings/0000000000-26-000001/recap", headers=token("alice"))
+    assert other.status_code == unknown.status_code == 403
+    assert other.json() == unknown.json()
+
+
 TSMC, ACC_6K, ACC_20F = "0001046179", "0001046179-26-000726", "0001046179-26-000210"
 
 
@@ -314,7 +339,7 @@ def release_row(comparison, value, period_end, tag="release:EX-99.1/0/1/1", acc=
 
 
 class ReleaseRecapStore(RecapStore):
-    def filing(self, user_id, accession_no):
+    def filing(self, user_id, accession_no, company_id=None):
         self.calls.append(("filing", accession_no))
         # a 6-K's period of report is often its filing day, not the quarter it reports
         return {ACC_6K: {"company_id": TSMC, "cik": TSMC, "form": "6-K",

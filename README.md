@@ -19,9 +19,9 @@ Measured on production on 2026-11-28 unless the row or its report says otherwise
 | **0 of 59** | prompt attacks on the assistant leaked data (recorded 2026-10-18 with the catalog closed, replayed in CI; [adversarial suite](tests/adversarial/report.md)). Cross-user, deterministic, in CI: 2,487 checks that no other user, key, connected app, sandbox or MCP tool reaches a user's private data, with the catalog open and closed ([access suite](tests/access/README.md)) |
 | **128 of 128** | figures in the agent's answers traced to a filing or XBRL fact ([citation suite](tests/citations/report.md)) |
 | **< 0.2 s** | to revoke access after a grant changes, measured in CI to OpenFGA and the RLS tables (0.11–0.17 s, [report](tests/propagation/report.md)), not yet on production; CI fails above 3 s (BRD target: 30 s) |
-| **55 s / 1.98 min** | p50 / p95 from EDGAR acceptance to Postgres for the 96.2% of 16,476 filings (7 days, a quiet Thanksgiving week) the live feed caught; the rest came from EDGAR's daily index the next morning. Target 2 min at p95: met this week, missed the week before (4.2 min on 2026-11-24). From 2026-11-28 the poller pages through bursts and an hourly recheck takes what it misses; its first weekday is 2026-11-30 |
-| **53 s / 77 s** | p50 / p95 from EDGAR acceptance to a 10-K, 10-Q or 8-K's parsed sections in the reader (413 filings, measured 2026-11-09) |
-| **92 of 83,877** | filings in EDGAR's daily indexes over the last 30 days were missing when the nightly completeness check ran (all on one day), and it republished them |
+| **51 s / 78 s** | p50 / p95 from EDGAR acceptance to Postgres for the 12,189 filings accepted weekdays 6 am-5:30 pm ET, when EDGAR lists a filing as it accepts it; none over an hour (7 days to 2026-12-03). The live feed caught 99.3% of 13,904 filings; of those accepted later, EDGAR lists insiders' Forms 3, 4, 5 and 144 at once but most others only at 6 am the next business day, so over all hours the p95 is 5.8 h. Target 2 min at p95: met |
+| **58 s / 2.1 h** | p50 / p95 from EDGAR acceptance to a 10-K, 10-Q or material 8-K's parsed sections in the reader, for the 1,446 accepted weekdays 6 am-5:30 pm ET over 14 days to 2026-12-03; 1,194 within 2 minutes. The tail is live fetches that failed and waited for the 6-hourly crawl (146 over an hour, 127 of them on 2026-11-23 and -24); doc-fetcher now retries them within minutes and records why, not yet deployed ([doc-fetcher](services/doc-fetcher/README.md)) |
+| **5,769 of 82,204** | filings in EDGAR's daily indexes over the 30 days to 2026-12-01 were missing from the database when the nightly completeness check ran, on all 20 days it checked, and it republished them (2,812 on 2026-11-16, a burst). Since the hourly recheck began (2026-11-30): 132 of 7,159, nearly all SEC correspondence released under older dates |
 | **6,666** | companies with financials from XBRL, of 994,712 SEC filers indexed |
 | **957** | figures printed in 96 companies' 10-Ks, checked against the database on every push, each difference listed; 808 of them machine-read and kept only where the print equals the filing's XBRL, not yet hand-checked ([reference set](tests/golden/README.md#reference-set)) |
 | **6,071** | exchange-listed companies measured nightly for every kind of data gap, each one said on the company's page: fixable, not in the SEC's data, or out of scope ([db](db/DESIGN.md#076_coveragesql)) |
@@ -47,8 +47,8 @@ with its measurements.
   accepted after the market close (up to 17:30 New York) counts as known that day, and the company
   list and sectors are today's; both are on the list to fix before this backs a trading backtest.
   One company as of a day is exact for every company (replayed at read time where its history isn't
-  built); restatement marks and as-of screens read the stored history, built so far for 3,175
-  companies, the rest rebuilding in the background (2026-11-28).
+  built); restatement marks and as-of screens read the stored history, built for all 8,142
+  companies (2026-12-02); a change to gold's rules rebuilds it in the background.
 - **Bring your own data.** Upload a CSV of your own figures by company and date (checked before
   anything is stored, companies matched exactly by ticker or CIK, each row known from its
   publication date or the upload day); formulas, charts and the company page read it beside
@@ -98,8 +98,9 @@ with its measurements.
 - **Every figure to the line its filing prints.** The parser records where a 10-K's or 10-Q's
   inline-XBRL tags print each figure, and a gate checks each fact against its line (number, scale,
   sign): agrees, disagrees or not located, a disagreement listed as a finding. Figures and the
-  assistant's sources open the filing at that line. Live from 2026-11-28; stored filings are being
-  re-read (135,135 documents, about two days), and the status page counts how many figures agree.
+  assistant's sources open the filing at that line. Live from 2026-11-28; stored filings were
+  re-read by 2026-11-30 (135,137 documents in 45 hours), and the status page counts how many figures
+  agree.
   On a 173-filing sample before release, 91.8% of gated facts agreed and the 17 that didn't were
   reading errors, since fixed ([db](db/DESIGN.md#167_fact_gatesql),
   [parser](services/parser/README.md#printed-facts-rule-14-python-9--rust-9)).

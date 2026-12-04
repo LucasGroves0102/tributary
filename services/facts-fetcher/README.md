@@ -14,7 +14,10 @@ list and CIK mapping come from [company-loader](../company-loader); the
 transaction per company. Unchanged payloads (same SHA-256) only bump `last_checked_at`.
 
 **`facts-fetcher-bulk`**: every SEC filer, from the nightly `companyfacts.zip` (one request,
-streamed to `$BULK_DIR`; `If-Modified-Since` skips an unchanged file). Entries are read one at
+streamed to `$BULK_DIR`; `If-Modified-Since` skips an unchanged file, which the SEC serves on
+Sunday and Monday mornings: it rebuilds the zip on weeknights only). Every run records its check
+in `bronze.bulk_loads.checked_at`, an unchanged file included: the job's output in
+`ops.pipeline_outputs`. Entries are read one at
 a time; only those whose hash differs from the stored payload are parsed and written, in
 transactions of 50 (or fewer, once their compressed payloads reach 32 MB) that also advance the
 checkpoint in `bronze.bulk_loads`. A run stops after
@@ -27,7 +30,11 @@ no gold rows (a CIK mapped after its facts were loaded). `--zip PATH` loads a lo
 stopping once the file is fully loaded. Last (an unchanged zip too) it refreshes the
 [extremes report](#extremes-report), the [coverage report](#coverage-report) and the trust numbers
 (`trust.py`, migration 168: `ops.refresh_trust`, the status page's figures linked to their printed
-line and agreeing; `python -m facts_fetcher.trust` refreshes now).
+line and agreeing; `python -m facts_fetcher.trust` refreshes now). The count takes about a minute
+(62 s on hermes, 2026-12-02: 6.8 million gold rows against 12.8 million printed lines). Until
+2026-12-02 it never ran: the query called `ops.refresh_trust()` in a WHERE clause, where Postgres
+calls a volatile function once per row scanned, so on the empty `ops.trust_runs` never, and the
+status page's trust stayed null; `tests/test_trust_db.py` runs it as the nightly job does.
 
 Bronze keeps, per distinct payload, only the facts of tags in `silver.metric_tags`
 (`payload`, what SQL reads) plus the full payload gzip-compressed (`raw_gzip`) for the latest
@@ -49,15 +56,22 @@ it built in `ops.company_builds`, and the hourly `segments` job, once its own wo
 to `CATCHUP_SECONDS` (1,200; never past 50 minutes into the job) on `catchup.py`: first the
 screener's stored figures (078) for companies with none (all of them after that deploy, then new
 companies), 200 a transaction under their gold locks; then companies an older version built, those whose CIKs changed first (`ops.rebuild_soon`, 076: a re-registration linked), then oldest build first,
-the checks re-run 100 at a time (nothing re-derived; a check waits while the company's gold is due),
+the checks re-run 100 at a time (nothing re-derived; a check waits while the company's gold is due;
+since 232 a company's segment check is also due once its gold financials are built after it),
 then gold rebuilt 25 at a time by the `--rebuild` path (no SEC requests; `gold.companies_for_ciks`
 borrowers included), then gold's history (086, kind `known`) replayed 5 companies a transaction
 (`gold.rebuild_known`: one view per filing date; only companies whose gold is current). Each batch commits alone and takes the companies' gold locks, so a stopped run
 leaves whole companies and the nightly jobs wait for a batch rather than interleave with it. A batch
 that raises is retried a company at a time; one that still raises is recorded
 (`ops.company_builds.failed_version`, `error`) and left until the next version. Progress:
-`ops.catchup_status` (a new version's backlog is recorded when its first run starts). A full gold catch-up of hermes' ~8,100 companies is about 1-2 hours of
-rebuilding, so it is done within a few hours of the deploy; the checks within the first run. A
+`ops.catchup_status` (a new version's backlog is recorded when its first run starts). A full gold
+catch-up of hermes' ~8,100 companies took 3.6 s a company at 165's rules (8 hours) and about
+1.1-1.4x that at 172's; the checks are done within the first run. A kind with `paused` set in
+`ops.catchup` rebuilds nothing: 172 shipped `gold` and `known` paused, 176, 177, 179 and 184 pause
+them again, and 178 and 181 pause `check_financials` (one rebuild for the five gold rules, about 9-11
+hours and 4-5 days of history, and one re-check of every company, about 0.5 s each, wait for the
+owner:
+`UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known', 'check_financials');`). A
 company's gold is also due when parser-index reads one of its 6-K results releases after its last
 build (migration 165: gold reads the release's figures where no XBRL figure covers the period), and
 a rules bump may be scoped: 165 stamped every company its rules don't touch as built at 165.
@@ -120,7 +134,24 @@ and a reason: `fixable`, `not_in_sec_data` or `out_of_scope` (the kinds and caus
 header). `ops.refresh_coverage` rebuilds `ops.coverage` after the extremes report (36 s on hermes; a
 failure is logged, never the job's); a gap keeps its `first_seen` while it lasts. Readers: the company's
 data notes (`coverage`), the status page (counts per kind and reason), `ops.coverage_report` for
-ops_reader (names companies: never public).
+ops_reader (names companies: never public). Documents count as stored for a company only under one of
+its own CIKs (201): a combined filing stored under a co-registrant's (Corteva's 10-Ks under EIDP's)
+is a documents gap for the other, `elsewhere` in its detail. A listed company without figures that
+took over another's registration (8-K12B, 8-K12G3) in the last 18 months is a `successor` gap,
+fixable: its business's reports are under the registration it succeeded, unlinked. A 10-KT or
+10-QT counts as the report it stands for, and a company whose latest annual report (10-K or 10-KT)
+isn't stored under its own CIKs is a `latest_annual` documents gap (6 listed on hermes: five
+transition reports, Ferguson's and Starz's among them, and Consumers Energy's combined 10-K). A
+company that changed its reporting currency is a `history_short` gap, cause `currency_change`,
+fixable (212): gold reads one currency, the latest report's, so its earlier reports in another are
+left out (43 listed on hermes, 20-F filers included: EDAP TMS's euros from 2009, Diageo's pounds,
+Fresenius Medical Care's dollars from 2007). An unlinked re-registration (213) is an 8-K12B or
+8-K12G3 whose registration filed no 10-K, 10-Q, 20-F or 40-F before it, with the company's figures
+(quarter or TTM) starting between 1,100 days before it and 400 days after: its own first reports.
+A predecessor that moved without an 8-K12 is cause `predecessor`: a CIK that is no company here
+whose figures equal those of the company's own reports in its first three years and that stopped
+reporting as the company began (25 listed on hermes: Texas Pacific Land Trust, STERIS Ltd,
+Alkermes Inc., savings banks' second-step conversions).
 
 ```bash
 make coverage                      # counts per kind, cause and reason
@@ -193,6 +224,9 @@ facts. A run:
    JPMorgan's, Bank of America's and Wells Fargo's CET1 ratio, filed only per approach and entity;
    084: Costco's net sales, filed only by product), not read yet, or projected
    before the company's newest pick (`added_at`): a new pick reads the history on the next daily run.
+   A company's own row on a standard tag (217: ONE Gas's regulated revenue, Volaris' transport
+   services) is read from its companyfacts too (`silver.refresh_financial_facts`); the extras add
+   what companyfacts lacks (one fact once in silver).
 4. `--accessions A,B`: these filings whatever they are, fetching the instance when no document is
    stored (history before the document crawl: NVIDIA's FY2018 and FY2020 10-Ks).
 
@@ -285,8 +319,12 @@ How it runs (module docstrings hold the exact rules):
 - **Batches and checkpoint**: pending = documents with no extract for their current
   `content_sha256` and extractor version, in (CIK, accession) order. Batches of
   `SEGMENTS_BATCH` (25) commit the extracts with their silver rows, gold rows and quality
-  check; a run stops after `SEGMENTS_LIMIT` (2000) documents; `SEGMENTS_ROUNDS` /
-  `SEGMENTS_PAUSE_SECONDS` run several per process. One document is in memory at a time.
+  check (since 230 for the companies of the filer's CIK and of the CIK the XBRL names, which gold
+  reads the filing as); a run stops after `SEGMENTS_LIMIT` (2000) documents; `SEGMENTS_ROUNDS` /
+  `SEGMENTS_PAUSE_SECONDS` run several per process. One document is in memory at a time. A
+  completed run then builds the companies with segment facts but no gold rows, unless built
+  (`ops.company_builds` `check_segments`) since their latest fact: facts for years only make no
+  gold rows, and 76 such companies were rebuilt every run until 2026-12-03.
 - **Labels** (`labels.py`): curated `data/member_labels.csv` first (standard members,
   `aapl:WearablesHomeandAccessoriesMember`), then `country:`/`stpr:` codes, then the local name
   without `Member` and a trailing `Segment`, CamelCase split with acronyms kept
@@ -299,13 +337,28 @@ How it runs (module docstrings hold the exact rules):
   then the main pipeline's quarter rules (tag priority, latest filing, Q4 = FY - 9 months when
   80-120 days, so 16-week quarters fit; since 053 a year restated after it was first reported is
   paired with the nine months of its own reporting cycle, so a recast never makes one inflated
-  quarter: JPMorgan's FY2022 Q4 CIB), then TTM over four contiguous quarters. `gold.segments`
+  quarter: JPMorgan's FY2022 Q4 CIB; since 200 a 10-Q's figure dated as a whole year ranks after
+  an annual report's, as gold's does: Comfort Systems' Q1 2026 10-Q dates Q1 2025 as the year;
+  since 230 a filing is read as the company its XBRL names, as gold's are (Entergy Corp's 10-Qs
+  stored under Entergy Arkansas), an annual report's year under Q4's dates ranks after the derived
+  quarter (L3Harris' Communication Systems), and two QNames with one label are two members when
+  every filing giving both puts them more than half apart: CarMax's two "Other" lines),
+  then TTM over four contiguous quarters. `gold.segments`
   adds fiscal and calendar labels with 014's rules. Since 062 it works one company at a time, so a
   call's cost grows with its companies, not with the square of their facts (053's body took 83 s for
   25 companies and over 11 minutes for 50; 062 takes 5.8 s for 222).
 - **Quality** (`ops.check_segments`): the members of each axis vs `gold.quarterly_financials`
   for the same period end, within 1% (one overlapping subtotal allowed); warnings
-  `segment_sum_<axis>`.
+  `segment_sum_<axis>`. Since 200, `segment_negative_quarter` (warning): a derived quarter of
+  revenue, capex or depreciation below zero by more than a tenth of the member's largest reported
+  quarter, where its reported quarters (two at least) are all above zero; the detail names the
+  year's filing and the nine months' (the two are on different bases: a recast the other never
+  made, or a filer's mistagged row, Zoetis' Dogs and Cats). Since 231, `segment_over_revenue`
+  (warning): a member of revenue above three times the quarter's revenue, which the cover rule
+  passes when another set of members makes the total (Kopin's Medical); and
+  `segment_high_quarter` (warning): a derived quarter of revenue, capex or depreciation above five
+  times the member's largest quarter reported within 400 days (three at least, all above zero:
+  Tigo's EMEA in another scale).
 - `--rebuild` re-projects `raw_gzip` with the current axes and labels and re-derives silver
   and gold, without reading a document (after changing `segment_axes`, `segment_metric_tags`
   or label rules; label rule changes need it). The web app repairs labels stored before the
@@ -348,7 +401,8 @@ SEC requests share one rate limit with every other service (`libs/sec`): `SEC_CA
 full 10-K/10-Q (the parser's fixtures) and trimmed Apple, Coca-Cola and PepsiCo documents in
 `tests/fixtures/ixbrl/` (made with `tests/trim_ixbrl.py`, which streams a filing and keeps only
 the segment metric facts and their contexts); `test_segments_db.py` (loader, renames, Q4, TTM,
-quality check, rebuild) with `TEST_DATABASE_URL`. `test_gold_selection.py` holds one case per rule of
+quality check, rebuild; 200's rule and check on Comfort Systems' and Zoetis' extracts as stored on
+hermes, trimmed to revenue, in `tests/fixtures/segments/`) with `TEST_DATABASE_URL`. `test_gold_selection.py` holds one case per rule of
 migrations 038-043, 050 and 057's debt check, each shaped like the filing it came from (Flowserve's zero
 revenue, M&T's bank revenue, NVIDIA's securities and dividends, Ford's debt, Legacy Housing's 2033 date,
 DTE Energy's 10-Qs under DTE Electric, ...); `test_bank_metrics.py` a bank's own lines (048). Also the full bronze → silver → gold path against trimmed real

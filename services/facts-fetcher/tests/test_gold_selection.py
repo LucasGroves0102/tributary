@@ -39,6 +39,7 @@ METRICS = {
     "IncomeTaxExpenseBenefit": "income_tax",
     "NetCashProvidedByUsedInOperatingActivities": "operating_cash_flow",
     "PaymentsToAcquireProductiveAssets": "capex",
+    "DepreciationAmortizationAndAccretionNet": "depreciation_amortization",  # 225, 226
     "PaymentsOfDividends": "dividends_paid",
     "InterestExpense": "interest_expense",
     "InterestExpenseNonoperating": "interest_expense",
@@ -532,8 +533,16 @@ def test_many_periods_after_a_filing_are_one_finding(conn):
     assert gold(conn, "long_term_debt", "2027-12-31") is None
 
 
-def test_a_few_days_after_the_filing_is_tolerated(conn):
+def test_a_few_days_after_the_filing_is_kept_out_and_reported(conn):
+    """215: no period ends after its filing; 1-7 days were read (Bravo's 10-Q of 2023-07-28 dated
+    its balance sheet 2023-07-30, Lockheed's 10-Q of 2010-07-29 gave July's buybacks) and the
+    check named only over 7 days."""
     put(conn, [("Assets", None, END, 100, "q", "2026-09-25")])
+    assert gold(conn, "total_assets", END) is None
+    ((metric, end, detail),) = findings(conn, "mistagged_fact")
+    assert (metric, end, detail["rule"]) == ("total_assets", date(2026, 9, 30),
+                                             "period_after_filing")
+    put(conn, [("Assets", None, END, 100, "q", END)])  # filed the day its period ends: read
     assert gold(conn, "total_assets", END)[0] == 100
     assert findings(conn, "mistagged_fact") == []
 
@@ -1118,12 +1127,12 @@ def test_a_stated_year_smaller_than_its_own_quarters_is_a_part(conn):
     assert derived(conn, "revenue", "2025-12-31", "ttm") is None
 
 
-def test_quarters_win_over_the_stated_year(conn):
+def quarters_and_a_year(conn, quarters_filed: str) -> None:
     put(
         conn,
         [
             *[
-                ("PaymentsToAcquireProductiveAssets", s, e, 10, f"q{e}", "2026-11-02")
+                ("PaymentsToAcquireProductiveAssets", s, e, 10, f"q{e}", quarters_filed)
                 for s, e in [
                     ("2025-01-01", "2025-03-31"),
                     ("2025-04-01", "2025-06-30"),
@@ -1134,8 +1143,28 @@ def test_quarters_win_over_the_stated_year(conn):
             ("PaymentsToAcquireProductiveAssets", *FY, 45, "k", "2026-02-25", "10-K"),
         ],
     )
-    assert derived(conn, "capex", "2025-12-31", "ttm") == 40
-    assert len(findings(conn, "annual_sum")) == 1  # the disagreement is still a finding
+
+
+def test_quarters_filed_with_the_year_that_miss_it_give_way_to_it_too(conn):
+    """221: the TTM at a fiscal year end is the stated year wherever its quarters miss it by more
+    than 1%, whichever was filed later (CrowdStrike's FY2025 net income as its FY2026 10-K revised
+    it; before 221 only quarters filed after the year gave way). The miss is still a finding."""
+    quarters_and_a_year(conn, "2026-02-25")  # filed with the year
+    assert derived(conn, "capex", "2025-12-31", "ttm") == 45
+    assert len(findings(conn, "annual_sum")) == 1
+
+
+def test_quarters_filed_after_the_year_that_miss_it_give_way_to_it(conn):
+    """172: a TTM sum at a year end whose quarters, one filed after the year, are more than 1% off
+    the year the annual report states is the stated year (IFF's FY2025 revenue 10,890M, not two
+    quarters recast for a divestiture: 11,683M). 181: the quarters gold serves still miss the year,
+    and annual_sum says so (before 181 it compared the stated year with itself: no finding)."""
+    quarters_and_a_year(conn, "2026-11-02")
+    assert derived(conn, "capex", "2025-12-31", "ttm") == 45
+    [(metric, end, detail)] = findings(conn, "annual_sum")
+    # the four quarters gold serves (40) against the stated year (45)
+    assert (metric, str(end), detail["deviation"]) == ("capex", "2025-12-31", -0.1111)
+    assert len(detail["quarter_accessions"]) == 4
 
 
 def test_an_annual_share_count_isnt_a_ttm(conn):
@@ -1608,9 +1637,53 @@ def test_a_negative_stock_compensation_quarter_is_a_benefit_as_filed(conn):
     assert sign_flips(conn) == [(date(2026, 6, 30), "info", "benefit")]
 
 
-def test_a_benefit_another_filing_reports_positive_is_still_a_warning(conn):
+def test_a_benefit_another_filing_reports_positive_reads_positive(conn):
+    # 225: the quarter at the same magnitude positive in another filing: the negative one slipped
     put(conn, [*SBC, ("ShareBasedCompensation", *Q2, 866000, "q2-orig", "2026-07-30")])
-    assert sign_flips(conn) == [(date(2026, 6, 30), "warning", None)]
+    assert gold(conn, "stock_based_compensation", "2026-06-30") == (866000,
+                                                                     "ShareBasedCompensation")
+    assert sign_flips(conn) == []
+
+
+def test_a_filing_that_gave_a_cost_negative_beside_a_positive_twin_is_not_read_negative(conn):
+    # 225: a 10-K's quarterly data with the sign slipped (Carver Bancorp's fiscal 2012): its
+    # quarter the 10-Q gives positive, and its other quarters, are none of gold's
+    put(conn, [("PaymentsToAcquireProductiveAssets", *Q1, 100, "q1", "2026-05-01"),
+               ("PaymentsToAcquireProductiveAssets", *Q1, -100, "k", "2026-08-01", "10-K"),
+               ("PaymentsToAcquireProductiveAssets", *Q2, -90, "k", "2026-08-01", "10-K")])
+    assert gold(conn, "capex", "2026-03-31") == (100, "PaymentsToAcquireProductiveAssets")
+    assert gold(conn, "capex", "2026-06-30") is None
+
+
+def test_a_benefit_for_part_of_a_year_still_derives_its_quarter(conn):
+    # 225's opposite signs rule spares stock-based compensation (050): SUNation Energy's 2013
+    # six months -50,702 (forfeitures), nine months 7,763: its Q3 is 58,465
+    put(conn, [("ShareBasedCompensation", "2013-01-01", "2013-06-30", -50702, "q2", "2013-08-09"),
+               ("ShareBasedCompensation", "2013-01-01", "2013-09-30", 7763, "q3", "2013-11-12")])
+    assert gold(conn, "stock_based_compensation", "2013-09-30") == (58465,
+                                                                    "ShareBasedCompensation")
+
+
+def test_stock_compensation_from_a_filing_that_slipped_its_signs_is_not_read(conn):
+    # 225: Kartoon Studios' 10-Q for Q2 2026 gives its 2025 comparatives negative (its 2025
+    # 10-Qs give them positive) and 2026's quarter -193,000 after Q1's 191,000: the column
+    # slipped, so its other negative quarter is none of gold's either (a benefit a filing gives
+    # without such a slip stays: Aurinia's, above)
+    put(conn, [("ShareBasedCompensation", *Q1, 191000, "q1", "2026-05-01"),
+               ("ShareBasedCompensation", *Q1, -191000, "q2", "2026-08-01"),
+               ("ShareBasedCompensation", *Q2, -193000, "q2", "2026-08-01")])
+    assert gold(conn, "stock_based_compensation", "2026-03-31") == (191000,
+                                                                     "ShareBasedCompensation")
+    assert gold(conn, "stock_based_compensation", "2026-06-30") is None
+
+
+def test_d_and_a_net_of_accretion_keeps_its_sign(conn):
+    # 225: a bank's accretion can exceed its depreciation: below zero isn't a slip for that tag
+    put(conn, [("DepreciationAmortizationAndAccretionNet", *Q1, 100, "q1", "2026-05-01"),
+               ("DepreciationAmortizationAndAccretionNet", *Q1, -100, "k", "2026-08-01", "10-K"),
+               ("DepreciationAmortizationAndAccretionNet", *Q2, -90, "k", "2026-08-01", "10-K")])
+    assert gold(conn, "depreciation_amortization", "2026-06-30") == (
+        -90, "DepreciationAmortizationAndAccretionNet")
 
 
 def test_a_cost_that_flips_sign_is_still_a_warning(conn):
@@ -1618,6 +1691,27 @@ def test_a_cost_that_flips_sign_is_still_a_warning(conn):
                ("PaymentsToAcquireProductiveAssets", *Q2, -90, "q2", "2026-08-01"),
                ("PaymentsToAcquireProductiveAssets", *Q3, 110, "q3", "2026-11-02")])
     assert sign_flips(conn) == [(date(2026, 6, 30), "warning", None)]
+
+
+def test_every_negative_quarter_of_a_cost_is_a_warning(conn):
+    # 226: not only a quarter between two of the other sign (Southwest's 10-Qs of 2008-2010 give
+    # capex negative quarter after quarter: none was named)
+    put(conn, [("PaymentsToAcquireProductiveAssets", *Q1, -100, "q1", "2026-05-01"),
+               ("PaymentsToAcquireProductiveAssets", *Q2, -90, "q2", "2026-08-01"),
+               ("PaymentsToAcquireProductiveAssets", *Q3, -110, "q3", "2026-11-02")])
+    assert sorted(sign_flips(conn)) == [(date(2026, 3, 31), "warning", "negative"),
+                                        (date(2026, 6, 30), "warning", "negative"),
+                                        (date(2026, 9, 30), "warning", "negative")]
+
+
+def test_d_and_a_net_of_accretion_may_be_negative(conn):
+    # 226: a bank's accretion of discounts can exceed its depreciation
+    put(conn, [("DepreciationAmortizationAndAccretionNet", *Q1, -100, "q1", "2026-05-01"),
+               ("DepreciationAmortizationAndAccretionNet", *Q2, -90, "q2", "2026-08-01"),
+               ("DepreciationAmortizationAndAccretionNet", *Q3, -110, "q3", "2026-11-02")])
+    assert gold(conn, "depreciation_amortization", "2026-06-30") == (
+        -90, "DepreciationAmortizationAndAccretionNet")
+    assert sign_flips(conn) == []
 
 
 # --- 072: checks that say what they mean --------------------------------------------------------
@@ -1628,13 +1722,20 @@ def tags_disagree(conn):
             for m, e, d in findings(conn, "tag_disagreement")]
 
 
-def test_a_total_under_a_fifth_of_its_own_part_is_a_tag_disagreement(conn):
-    # Sempra's 10-Q for 2010: receivables $141M under the accounts receivable it files beside them
+def test_a_total_under_a_fifth_of_its_own_part_gives_way_to_the_part(conn):
+    # Sempra's 10-Q for 2010: receivables $141M under the accounts receivable it files beside them.
+    # 072 read the $141M and found a total_below_part tag disagreement; since 177 best_facts reads
+    # the part, so the check has nothing left to find in this filing.
     put(conn, [("ReceivablesNetCurrent", None, END, 141_000_000, "q", FILED),
                ("AccountsReceivableNetCurrent", None, END, 891_000_000, "q", FILED)])
-    assert gold(conn, "receivables", END) == (141_000_000, "ReceivablesNetCurrent")
-    assert tags_disagree(conn) == [("receivables", END, "total_below_part", "ReceivablesNetCurrent",
-                                    "AccountsReceivableNetCurrent", 6.319149)]
+    assert gold(conn, "receivables", END) == (891_000_000, "AccountsReceivableNetCurrent")
+    assert tags_disagree(conn) == []
+
+
+def test_a_same_line_disagreement_keeps_its_finding_without_figures(conn):
+    # two names of one line 5x apart, which 177 doesn't resolve: still a finding, never the figures
+    put(conn, [("EarningsPerShareBasic", *Q3, Decimal("0.83"), "q", FILED),
+               ("EarningsPerShareBasicAndDiluted", *Q3, Decimal("13.91"), "q", FILED)])
     ((_, _, detail),) = findings(conn, "tag_disagreement")
     assert detail["accession_no"] == "q" and "value" not in detail  # never the figures (014)
 

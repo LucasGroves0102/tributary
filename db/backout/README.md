@@ -4,10 +4,32 @@ SQL to undo a migration's effect by hand, for when a rebuild shows its figures a
 migration: `scripts/migrate.sh` doesn't read this folder and `db/Dockerfile` doesn't copy it, so it
 can't run by accident. Migrations stay applied; a file here restores the functions they replaced and
 removes the rows they added, and the rebuild job then rebuilds gold the old way. The table lists them
-in the order they run ([Order](#order)), the two independent ones last.
+in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`sign_twins_225.sql`](sign_twins_225.sql) | 225: `gold.best_facts` back to 224's body and `gold.quarterly_rows` to 221's (a line that can't be negative read negative where another filing gives the same figure positive: Carver Bancorp's fiscal 2012 noninterest expense -7,294,000 again; a fiscal Q4 from a year and nine months of opposite signs again). The rules version stays 225: list the companies built at 225 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 225 then this, the functions equal to 224's and 221's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`wrong_scale_224.sql`](wrong_scale_224.sql) | 224: `gold.best_facts` back to 222's body (a report whose money figures are all a thousand times too large or too small read again: Dyadic's total assets of 18,530,241,000 at 2022-03-31 again). The rules version stays 224: list the companies built at 224 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 224 then this, the function equal to 222's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`scale_pairs_222.sql`](scale_pairs_222.sql) | 222: `gold.best_facts` back to 221's body (of a figure a filing gives under two tags 1,000 or 1,000,000 times apart, whichever tag ranks first read again: First Northern Community Bancorp's Q4 2025 D&A 995.2M again, not 243,000). The rules version stays 222: list the companies built at 222 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 222 then this, the function equal to 221's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`q4_basis_221.sql`](q4_basis_221.sql) | 221: `gold.best_facts` back to 215's body, `gold.quarterly_rows` to 172's (a fiscal Q4 the latest year less the nine months whatever filed the year: Becton Dickinson's Q4 FY2024 revenue 2,079M again, not 5,437M; a quarter from a filing that isn't an annual report at 1,000 times its year read again: Spectral Capital's S-1) and `gold.derived_rows` to 176's (a TTM sum at a year end replaced by the stated year only where a quarter was filed after it). The rules version stays 221: list the companies built at 221 first (the file's header), run this, then rebuild them. Two columns fewer: DROP and CREATE, no image needed (no service reads them). Tested: 221 then this, the functions equal to 215's, 172's and 176's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`coverage_218.sql`](coverage_218.sql) | 218: `ops.coverage_found` back to 213's body (revenue printed under a name gold doesn't read gives no metric_missing gap where gold has under four quarters of it: the 39 rows 218 adds on hermes). Same signature: no other image needed. Tested: 218 then this, the function equal to 213's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
+| [`industry_revenue_217.sql`](industry_revenue_217.sql) | 217: `silver.refresh_financial_facts` back to 063's body (a tag mapped for one company read only from its stored filings' own XBRL, never its companyfacts), and the ten company-scoped revenue rows and their silver facts deleted (ONE Gas's, Moelis', Volaris' and six more companies' revenue as before 217). The rules version stays 217. Same signature: no other image needed. Tested: 217 then this, the function equal to 063's | `facts-fetcher --rebuild --ciks` for the nine companies (the file's header), then `gold.rebuild_known` of them |
+| [`shells_215.sql`](shells_215.sql) | 215: `gold.best_facts` back to 214's body (a shell's balance sheet read as the business's: HMH's $10, Calumet's $100; a year under a quarter's dates; a part of revenue tagged as the whole; a figure for a period ending after its filing). The rules version stays 215: list the companies built at 215 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 215 then this, the function equal to 214's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`acquired_statements_214.sql`](acquired_statements_214.sql) | 214: `gold.best_facts` back to 209's body (an 8-K with an acquired company's statements read on days the company's own reports don't give: Kraft Foods' quarters as Kraft Heinz's history, Former Six Flags' beside Cedar Fair's). The rules version stays 214: list the companies built at 214 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 214 then this, the function equal to 209's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`coverage_213.sql`](coverage_213.sql) | 213: `ops.coverage_found` back to 212's body (a re_registration gap read from any 8-K12 whose company's first quarter is no earlier than 400 days before it: HCA's, Seagate's and SPACs' own earlier reports read as unlinked, Bunge's and Restaurant Brands' predecessors missed). Same signature: no other image needed. Tested: 213 then this, the function equal to 212's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
+| [`coverage_212.sql`](coverage_212.sql) | 212: `ops.coverage_found` back to 201's body (a company that changed its reporting currency has no `history_short` row: its periods before the change left out of gold with no reason given). Same signature: no other image needed. Tested: 212 then this, the function equal to 201's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
+| [`share_classes_209.sql`](share_classes_209.sql) | 209: `gold.best_facts` back to 198's body (a share count of 0 read for a day a filing has shares weighted to: an empty class's count, Community West's "none issued" non-voting stock). The rules version stays 209: list the companies built at 209 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 209 then this, `best_facts` equal to 198's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`reading_207.sql`](reading_207.sql) | 207: `gold.reading` back to 155's body (an amount in another currency reads `other_currency` before its age again: an old or stale one shown, undated, as the company's figure). The screener's readings keep giving each figure's unit (additive). Same signature: no other image needed. Tested: 207 then this, the function equal to 155's | none (readings are computed when read) |
+| [`roe_202.sql`](roe_202.sql) | 202: `gold.not_meaningful` back to 155's body (a TTM return on equity whose year-ago equity was negative reads as a figure again). Same signature: no other image needed. Tested: 202 then this, the function equal to 155's | none (readings are computed when read) |
+| [`coverage_201.sql`](coverage_201.sql) | 201: `ops.coverage_found` back to 180's body (a 10-K or 10-Q stored under any CIK counts as stored for every filer of it: a co-registrant's gap unreported again). Same signature: no other image needed. Tested: 201 then this, the function equal to 180's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
+| [`balance_sheet_198.sql`](balance_sheet_198.sql) | 198: `gold.best_facts` back to 184's body (equity read from the latest filing to give the day, balance sheet or not; an 8-K with another company's total assets and a 10-Q's quarter under another date ranked like any filing). The rules version stays 198: list the companies built at 198 first (the file's header), run this, then rebuild them. Same signature: no other image needed. | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`cash_194.sql`](cash_194.sql) | 194: `gold.usable_facts` back to 193's body (a total of cash and restricted cash including disposal groups read first even below the same filing's plain total). Its check has no file (as 191's): 193's body and version undo it. The rules version stays 194: list the companies built at 194 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 194 then this, `usable_facts` equal to 193's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`cet1_193.sql`](cet1_193.sql) | 193: `gold.usable_facts` back to 176's body (every CET1 fact read as filed: a percent written as a number stays 100 times its fraction, a regulatory threshold tagged as the ratio is read). `gold.cet1_ratio` stays: 193's check (no file, as 191's) calls it. The rules version stays 193: list the companies built at 193 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 193 then this, `usable_facts` equal to 176's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`share_counts_184.sql`](share_counts_184.sql) | 184: `gold.best_facts` back to 177's body (a share count of 0 read like any figure where another filing gives the date a count). The rules version stays 184: list the companies built at 184 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 184 then this, `best_facts` equal to 177's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`coverage_180.sql`](coverage_180.sql) | 180: `ops.coverage_found` back to 165's body (a company whose latest report gives no revenue is a `not_read`, `fixable` gap again). Same signature: no other image needed. Tested: 180 then this, the function equal to 165's | none (the next nightly coverage sweep, or `SELECT ops.refresh_coverage()`) |
+| [`picks_177.sql`](picks_177.sql) | 177: `gold.best_facts` back to 172's body (a merger registration statement's figure ranked like any filing's; a sub-line tagged as the whole read where its own filing gives the part more than 5 times larger). The rules version stays 177: list the companies built at 177 first (the file's header), run this, then rebuild them. Same signature: no other image needed. Tested: 177 then this, `best_facts` equal to 172's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`share_scales_176.sql`](share_scales_176.sql) | 176: `gold.usable_facts` and `gold.derived_rows` back to 172's bodies (weighted share counts read as tagged, 1,000 or 1,000,000 times too small where a filing left out the scale; `eps_growth` from gold's two quarters, across a split too), `gold.annual_per_share` to 087's and `gold.per_share_originals` to 140's, `gold.share_scales` dropped. The rules version stays 176: list the companies built at 176 first (the file's header), run this, then rebuild them. Same signatures: no other image needed. Tested: 176 then this, every function equal to 172's, 087's and 140's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
+| [`year_basis_172.sql`](year_basis_172.sql) | 172: `gold.usable_facts` back to 165's body (commercial paper up to 10% above the current portion left out of debt due within a year again), `gold.best_facts` to 155's (no basis columns; a 10-Q's figure for a whole year and an annual report's quarter carrying the year's value read again), `gold.quarterly_rows` to 155's (fiscal Q4 the year less the latest nine months; none from three quarters), `gold.derived_rows` to 085's (a TTM sum of restated quarters over the stated year). The rules version stays 172: list the companies built at 172 first (the file's header), run this, then rebuild them. Same signatures for every caller: no other image needed. Tested: 172 then this, every function equal to 165's, 155's and 085's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`release_figures_165.sql`](release_figures_165.sql) | 165: `gold.usable_facts` back to 155's body (no figure read from a 6-K results release's tables), `gold.knowledge_facts` and `ops.company_backlog` to 086's, `ops.coverage_found` to 081's, `silver.release_reads`, `silver.release_figures`, `ops.release_backlog` and the `releases` catch-up kind dropped; 167's `gate` kind goes too (166-168 have no backout of their own: their tables and functions stay, unread, once the previous parser image runs). List the companies with release rows first (the file's header), deploy the previous parser image, run this, then rebuild those companies. Tested: 165 then this, every function equal to 155's and 086's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job) |
 | [`analyst_fixes_155.sql`](analyst_fixes_155.sql) | 155: `gold.usable_facts`, `best_facts` and `quarterly_rows` back to 085's bodies (debt due within a year the current portion alone; no long-term debt of zero where a filing tags none; an 8-K cited over a 10-K stating the same value; no gross profit on net sales), `gold.not_meaningful` to 083's, `gold.reading` to 078's, `gold.company_confidence` to 087's, `gold.not_meaningful_for` dropped, 155's tags and their silver facts removed. Deploy the previous query-api image first (it calls `gold.not_meaningful_for`). Tested: 155 then this, every function equal to the migration's before | `financials-rebuild` job |
 | [`point_in_time_085.sql`](point_in_time_085.sql) | 085-087, point in time, newest first: 087's reads (`gold.financials_at`, `company_financials_at`, `restatements` dropped; the readings' probes back to one signature each: `gold.latest_row`, `latest_equity` and `quarterly_recent` 078's, `amount_currency_of` 061's, `latest_period` 035's, `latest_reading` 083's; `gold.annual_per_share` 056's; `gold.company_confidence` 074's), 086's history (`gold.financials_known`, `gold.known_companies` and their functions dropped, the 'known' catch-up kind and its stamps removed; `gold.refresh_financials` back to 078's body, `ops.company_rule_version`, `ops.company_backlog` and `ops.rebuild_soon` to 071's, 074's and 076's), then 085's pipeline (`gold.usable_facts` and `gold.best_facts` with one argument, 056's and 080's; the writers 043's and 084's; `gold.quarterly_rows`, `gold.derived_rows` and their types dropped). Deploy the previous query-api image first (it calls the as-of forms). Gold's rows are the same either way. Tested: 087 then this, every function equal to the migration's before | none |
@@ -28,8 +50,11 @@ in the order they run ([Order](#order)), the two independent ones last.
 | [`bank_metrics_048.sql`](bank_metrics_048.sql) | 048: a bank's metrics, tags and rows removed, `gold.refresh_derived_financials` back to 040's body | `financials-rebuild` job |
 | [`interest_expense_043.sql`](interest_expense_043.sql) | 043 alone: interest expense read with the filing's sign again, a negative derived quarter kept (back to 039's two functions) | `financials-rebuild` job |
 | [`gold_rules_038_041.sql`](gold_rules_038_041.sql) | 038's tags and sums, 039's fact selection and computed gross profit, 040's net debt and annual TTM, 041's checks (back to 031, 014 and 023; with 043 applied, it undoes 043 too) | `financials-rebuild` job ([helm chart](../../deploy/helm/tributary/README.md)) |
+| [`segments_entity_230.sql`](segments_entity_230.sql) | 230: `gold.refresh_segment_financials` back to 200's body (a filing's segments on the company that stored it, an annual report's year under Q4's dates read as Q4, two QNames with one label merged). Before 200's, never after. Tested: 230 then this, the function equal to 200's | the 230 header's refresh of the 34 companies |
+| [`segment_year_200.sql`](segment_year_200.sql) | 200: `gold.refresh_segment_financials` back to 062's body (a 10-Q's figure dated as the year ranked by its filing day again); the segment check stays (undone by hand: the 200 header). Before 062's, never after. Tested: 200 then this, the function equal to 062's | the 200 header's refresh of the companies it reaches |
 | [`segments_speed_062.sql`](segments_speed_062.sql) | 062: `gold.refresh_segment_financials` back to 053's body (the same rows; refreshes quadratic in the companies of a call again). Before 053's, never after. Tested: 062 then this, the function equal to 053's | none |
 | [`segments_same_basis_053.sql`](segments_same_basis_053.sql) | 053: `gold.refresh_segment_financials` back to 018's body (derived quarters from the latest filings again). After 062's; independent of the chain. Tested on JPM, NVDA, DECK and VRT: gold equal to 018's row for row | the segments refresh (db/README "053") |
+| [`insider_numbers_208.sql`](insider_numbers_208.sql) | 208: `silver.xml_number` back to 054's body (an insider filing's number written without a leading zero, '.0959', is NULL again) and `silver.refresh_insider_filings` to 059's (no `bad_number` finding); the findings' CHECK loses the kind and its rows go. Before 059's, never after. Tested: 208 then this, both functions equal to 054's and 059's | none (lines refreshed since keep their numbers until refreshed again) |
 | [`insider_queue_059.sql`](insider_queue_059.sql) | 059: `silver.xml_date` and `silver.refresh_insider_filings` back to 054's bodies, `ops.document_outbox`, `ops.insider_queue` and `ops.insider_findings` dropped. Deploy the previous doc-fetcher image first, once the outbox is empty | none |
 
 ## Order
@@ -37,37 +62,63 @@ in the order they run ([Order](#order)), the two independent ones last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `release_figures_165.sql`
-2. `analyst_fixes_155.sql`
-3. `point_in_time_085.sql`
-4. `revenue_fallbacks_080.sql`
-5. `screener_figures_078.sql`
-6. `net_income_077.sql`
-7. `readings_069.sql`
-8. `revenue_part_064.sql`
-9. `rebuild_speed_063.sql`
-10. `currency_speed_061.sql`
-11. `annual_currency_060.sql`
-12. `banks_058.sql`
-13. `currency_readings_057.sql`
-14. `ifrs_currencies_056.sql`
-15. `filing_xbrl_facts_055.sql`
-16. `filers_debt_050.sql`
-17. `kpis_049.sql`
-18. `bank_metrics_048.sql`
-19. `interest_expense_043.sql`
-20. `gold_rules_038_041.sql`
+1. `sign_twins_225.sql`
+2. `wrong_scale_224.sql`
+3. `scale_pairs_222.sql`
+4. `q4_basis_221.sql`
+5. `coverage_218.sql`
+6. `industry_revenue_217.sql`
+7. `shells_215.sql`
+8. `acquired_statements_214.sql`
+9. `coverage_213.sql`
+10. `coverage_212.sql`
+11. `share_classes_209.sql`
+12. `reading_207.sql`
+13. `roe_202.sql`
+14. `coverage_201.sql`
+15. `balance_sheet_198.sql`
+16. `cash_194.sql`
+17. `cet1_193.sql`
+18. `share_counts_184.sql`
+19. `coverage_180.sql`
+20. `picks_177.sql`
+21. `share_scales_176.sql`
+22. `year_basis_172.sql`
+23. `release_figures_165.sql`
+24. `analyst_fixes_155.sql`
+25. `point_in_time_085.sql`
+26. `revenue_fallbacks_080.sql`
+27. `screener_figures_078.sql`
+28. `net_income_077.sql`
+29. `readings_069.sql`
+30. `revenue_part_064.sql`
+31. `rebuild_speed_063.sql`
+32. `currency_speed_061.sql`
+33. `annual_currency_060.sql`
+34. `banks_058.sql`
+35. `currency_readings_057.sql`
+36. `ifrs_currencies_056.sql`
+37. `filing_xbrl_facts_055.sql`
+38. `filers_debt_050.sql`
+39. `kpis_049.sql`
+40. `bank_metrics_048.sql`
+41. `interest_expense_043.sql`
+42. `gold_rules_038_041.sql`
 
-072's and 074's checks (`ops.check_financials`, `ops.check_segments`) and 073's
-`silver.refresh_filing_facts` have no file: the guards expect 074's, 072's and 073's bodies,
+The checks since 072 (`ops.check_financials`, last 226's; `ops.check_segments`, last 231's) and 073's
+`silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
 `currency_readings_057.sql` puts back 050's `ops.check_financials` as before, and the older bodies
-named in each migration's header (with their versions) undo them by hand.
+named in each migration's header (with their versions) undo them by hand. So does 167's body for
+232's `ops.company_backlog` (the guards expect 232's; `release_figures_165.sql` puts back 086's).
 
 Two groups stand apart, replacing functions the list above never touches, so each runs at any point,
-once, newest first within it: `segments_speed_062.sql` then `segments_same_basis_053.sql` (both
-`gold.refresh_segment_financials`: 062's file puts back 053's body, 053's then 018's), and
-`insider_queue_059.sql` (`silver.xml_date`, `silver.refresh_insider_filings`; it also refuses while
-`ops.document_outbox` still owes an event).
+once, newest first within it: `segments_entity_230.sql`, `segment_year_200.sql`,
+`segments_speed_062.sql`, then `segments_same_basis_053.sql` (all
+`gold.refresh_segment_financials`: 230's file puts back 200's body, 200's 062's, 062's 053's, 053's
+then 018's), and `insider_numbers_208.sql` then `insider_queue_059.sql`
+(`silver.xml_number`, `silver.xml_date`, `silver.refresh_insider_filings`: 208's file puts back
+054's number rule and 059's refresh, 059's then 054's; it also refuses while `ops.document_outbox`
+still owes an event).
 
 Each file starts with a guard that refuses, changing nothing, unless the database is exactly where that
 file belongs: every function any file above replaces or drops must have the body (md5 of its source)

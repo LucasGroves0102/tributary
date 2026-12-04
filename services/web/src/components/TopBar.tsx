@@ -174,7 +174,7 @@ function Freshness({ listed, lastIngested, valuesAsOf, me }: { listed: string | 
 }
 
 /** EDGAR business hours (6:00 am-5:30 pm ET, weekdays), when filings reach its feed within
- * minutes; after them the feed goes quiet until the next morning. */
+ * minutes; after them it lists insiders' forms as they come and holds most others until 6 am. */
 export function edgarOpen(now = new Date()): boolean {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23",

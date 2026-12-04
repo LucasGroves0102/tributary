@@ -39,7 +39,8 @@ from tributary_telemetry.logs import configure_logging
 
 log = logging.getLogger("parser_index")
 
-# Sections compared per form: Risk Factors and MD&A.
+# Sections compared per form: Risk Factors and MD&A. A transition report (10-KT, 10-QT) reads
+# as its family's (migration 204: ops.section_index_priors pairs within the family)
 DIFF_SECTIONS = {"10-K": ("1A", "7"), "10-Q": ("I-2", "II-1A")}
 LIMIT = 5000
 BATCH = 25
@@ -145,7 +146,7 @@ def process(conn: psycopg.Connection, accessions: list[str], reindex: set[str],
                 for basis, other in (("prior", prior), ("year_ago", year_ago)):
                     if other is None:
                         continue
-                    for key in DIFF_SECTIONS[form]:
+                    for key in DIFF_SECTIONS[form[:4]]:  # 204: 10-KT as 10-K
                         new, old = sections.get((accession_no, key)), sections.get((other, key))
                         if new is None or old is None:
                             continue
@@ -197,8 +198,11 @@ def write_statements(conn: psycopg.Connection, accessions: list[str]) -> int:
     """Read and store these filings' statement lines (the 10-K and 10-Q originals with a period of
     report among them): the served parser's tables (rust's when it has any) and the 600 characters
     of section text before each, every filing a silver.statement_reads row, lines or none."""
+    # migration 205: a period of report the SEC gives as the filing date reads as the filing's own
     docs = conn.execute(
-        "SELECT accession_no, cik, form, period_of_report, filed FROM bronze.filing_documents"
+        "SELECT accession_no, cik, form,"
+        " silver.report_period(accession_no, form, period_of_report, filed), filed"
+        " FROM bronze.filing_documents"
         " WHERE accession_no = ANY(%s) AND form IN ('10-K', '10-Q')"
         " AND period_of_report IS NOT NULL", (accessions,)).fetchall()
     if not docs:
@@ -263,12 +267,12 @@ def read_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
 
 def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
     """Read and store these filings' release figures (the 6-Ks among them; a 6-K without a period
-    of report reads from its filing date, rule 3): every 6-K a silver.release_reads row, figures or
-    none, with what was left out and why. The company's gold is then due (ops.company_backlog). A
-    6-K this READER read to the same figures before (a re-parse that changed no table) keeps its
-    rows and read_at: nothing becomes due, no history replays."""
+    of report, or with one after its filing date, reads from its filing date, rule 3): every 6-K a
+    silver.release_reads row, figures or none, with what was left out and why. The company's gold
+    is then due (ops.company_backlog). A 6-K this READER read to the same figures before (a re-parse
+    that changed no table) keeps its rows and read_at: nothing becomes due, no history replays."""
     docs = conn.execute(
-        "SELECT d.accession_no, d.cik, d.form, coalesce(d.period_of_report, d.filed), d.filed,"
+        "SELECT d.accession_no, d.cik, d.form, d.period_of_report, d.filed,"
         " (SELECT c.fiscal_year_end FROM silver.company_ciks k"
         "  JOIN silver.companies c ON c.company_id = k.company_id WHERE k.cik = d.cik LIMIT 1)"
         " FROM bronze.filing_documents d"
@@ -286,8 +290,9 @@ def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
             " WHERE accession_no = ANY(%s)", (ids,)):
         stored[row[0]][1].add(tuple(row))
     total = 0
-    for acc, cik, form, period, filed, fiscal_year_end in docs:
-        r = releases.read(tables.get(acc, []), period, releases.fye_month(fiscal_year_end))
+    for acc, cik, form, report, filed, fiscal_year_end in docs:
+        r = releases.read(tables.get(acc, []), releases.reading_day(report, filed),
+                          releases.fye_month(fiscal_year_end))
         rows = [(acc, f.metric, releases.period_start(f.period_end, f.months), f.period_end,
                  f.months, f.value, f.currency, f.scale, f.scale_named, f.label, f.section_key,
                  f.table_no, f.row_no, f.col_no, f.titled, f.attributable) for f in r.figures]
@@ -365,7 +370,9 @@ def index(conn: psycopg.Connection, accessions: list[str]) -> int:
                                             sections_parsed_at, sections, passages,
                                             indexed_at)
         SELECT g.accession_no, min(g.company_id), min(g.form), min(g.filed),
-               coalesce(min(g.period_of_report), min(g.filed)),
+               silver.report_period(g.accession_no, min(g.form),  -- migration 205
+                                    coalesce(min(g.period_of_report), min(g.filed)),
+                                    min(g.filed)),
                (SELECT max(s.parsed_at) FROM silver.filing_sections s
                 WHERE s.accession_no = g.accession_no),
                count(*), 0, clock_timestamp()

@@ -344,9 +344,11 @@ export function olderState(state: object): object | null {
   const s = state as Record<string, unknown>;
   let changed = false;
   const out: Record<string, unknown> = { ...s };
-  if ("issue" in out) {
-    delete out.issue;
-    changed = true;
+  for (const k of ["issue", "severity"]) {
+    if (k in out) {
+      delete out[k];
+      changed = true;
+    }
   }
   // a screen's sector filter and grouping (F4)
   for (const k of ["sector", "sector_industry"]) {
@@ -499,6 +501,10 @@ export const screener = (token: string, params: Params) =>
     // a data-check screen answered without the check (an API older than it, the minute of a
     // deploy) would list every company as having a finding: a failure to retry, not a result
     if (params.issue && r.issue !== params.issue) throw new ApiError("the data-check filter isn't available yet", 503);
+    // the same for its severity: an older API would list either severity under the row's count
+    if (params.issue_severity && r.issue_severity !== params.issue_severity) {
+      throw new ApiError("the data-check filter isn't available yet", 503);
+    }
     return r;
   });
 
@@ -661,9 +667,10 @@ export const insiderFilings = (token: string, companyId: string, limit = 100, cu
 export const components = (token: string, companyId: string, metric: string, periodEnd: string, view: "quarter" | "ttm") =>
   orNullOn404(get<Components>(token, `/v1/companies/${companyId}/components`, { metric, period_end: periodEnd, view }));
 
-/** A 10-Q/10-K's metrics vs the prior quarter and the year-ago quarter. */
-export const recap = (token: string, accessionNo: string) =>
-  get<Recap>(token, `/v1/filings/${accessionNo}/recap`);
+/** A 10-Q/10-K's metrics vs the prior quarter and the year-ago quarter. `companyId`: the company asked
+ * about, for a combined report each co-registrant files (Southern Co's 10-Q is Georgia Power's too). */
+export const recap = (token: string, accessionNo: string, companyId?: string) =>
+  get<Recap>(token, `/v1/filings/${accessionNo}/recap`, companyId ? { company_id: companyId } : {});
 
 /** A foreign filer's 6-K recapped (165): the quarter its results release reports (`periodEnd`, the
  * earnings answer's; default the latest the figures cite it for). null from a Query API one release

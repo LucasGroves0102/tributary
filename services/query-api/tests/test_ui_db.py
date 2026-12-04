@@ -4,7 +4,7 @@ rolled back."""
 
 import os
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -61,6 +61,9 @@ class OneConnection:
 @pytest.fixture
 def conn():
     with psycopg.connect(DSN) as conn, conn.transaction(force_rollback=True):
+        # "today" for the readings (gold.is_stale reads tributary.today, else current_date): the
+        # fixtures' 2026-06-30 periods would read stale from 2027-03-28
+        conn.execute("SET tributary.today = '2026-11-15'")
         for cid, fye, categories in ((C, "1231", ["Large accelerated filer"]),
                                      (W, "0927", None), (S, "1231", None)):
             conn.execute("INSERT INTO silver.companies (company_id, name, current_cik,"
@@ -147,6 +150,19 @@ def test_52_week_year_without_filer_category(conn, token):
 
 def test_stale_filers_get_no_estimate(conn, token):
     assert expected(conn, token, S) == []
+
+
+def test_a_company_that_filed_form_15_is_expected_no_more(conn, token):
+    """206: Encision filed its 15-12G (0001079973-26-000133) on 2026-01-29, after its 10-Q of
+    2025-11-13, and the calendar still had its next 10-Q and 10-K overdue ten months on. A Form 15
+    after the last report ends the estimates; one before it (a company reporting again) doesn't."""
+    def form_15(cid, form, filed):
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                     " VALUES (%s, %s, %s, %s)", (f"{cid}-15-{filed}", cid, form, filed))
+    form_15(W, "15-12B", "2026-07-01")  # before W's last 10-Q (2026-08-01): reporting again
+    form_15(C, "15-12G", "2026-08-05")  # after C's last 10-Q (2026-07-30)
+    assert expected(conn, token, C) == []
+    assert [e["period_end"] for e in expected(conn, token, W)] == ["2026-09-26", "2026-12-26"]
 
 
 def test_last_reports_include_amendments(conn):
@@ -439,6 +455,22 @@ def test_screener_lists_a_data_check_only_for_companies_the_caller_can_read(reca
     assert echoed["issue"] == "outlier"
     assert "issue" not in api.get("/v1/screener", headers=token("t-free")).json()
 
+    # the status page counts each check's companies per severity, and its links say which:
+    # outlier on hermes 2026-12-03, 2,703 companies with a warning, 3,983 with either
+    def of(severity):
+        r = api.get(f"/v1/screener?issue=impossible_value&issue_severity={severity}",
+                    headers=token("t-free"))
+        assert r.status_code == 200, r.text
+        return [row["company_id"] for row in r.json()["rows"]], r.json().get("issue_severity")
+
+    assert of("error") == ([R], "error")
+    assert of("warning") == ([], "warning")
+    assert api.get("/v1/screener?issue=outlier&issue_severity=fatal",
+                   headers=token("t-free")).status_code == 422
+    # a severity alone filters nothing and isn't echoed
+    alone = api.get("/v1/screener?issue_severity=error", headers=token("t-free")).json()
+    assert "issue_severity" not in alone
+
 
 def test_screener_rows_carry_the_confidence_mark_for_a_reader_only(recap_conn, token):
     """074: gold.company_confidence per page row, under RLS: a reader of the company's figures
@@ -611,6 +643,24 @@ def test_feed_status_runs_as_query_api_without_bronze_access(conn):
             as_query_api(conn, "SELECT 1 FROM bronze.filings LIMIT 1")
 
 
+def test_feed_status_reads_the_live_paths_only(conn):
+    """189: the nightly republish from the daily index (here a CORRESP released years after it was
+    filed, ingested after the feed's newest) moved "newest filing listed" to 2 am every night."""
+    conn.execute("DELETE FROM bronze.filings")
+    conn.execute(
+        "INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at, payload,"
+        " kafka_partition, kafka_offset, ingested_at) VALUES"
+        " ('9100000001-26-000001', %s, '8-K', '2026-12-02T21:57:38Z', '{\"source\": \"feed\"}',"
+        "  0, 0, '2026-12-02T21:58:50Z'),"
+        " ('9100000002-26-000001', %s, '4', '2026-12-01T23:24:43Z',"
+        "  '{\"source\": \"recheck\"}', 0, 1, '2026-12-02T11:07:00Z'),"
+        " ('9100000003-21-000001', %s, 'CORRESP', '2021-06-01T04:00:00Z',"
+        "  '{\"source\": \"daily-index\"}', 0, 2, '2026-12-03T07:00:19Z')", (C, C, C))
+    rows = as_query_api(conn, "SELECT last_accepted_at, last_ingested_at FROM ops.feed_status()")
+    utc = datetime.fromisoformat
+    assert rows == [(utc("2026-12-02T21:57:38+00:00"), utc("2026-12-02T21:58:50+00:00"))]
+
+
 def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
     """The public status page (migration 028): aggregates through SECURITY DEFINER functions,
     while query_api still can't read the tables behind them."""
@@ -633,15 +683,17 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         " ('9100000003-26-000001', %(s)s, '8-K', now() - interval '8 days',"
         "  '{\"source\": \"feed\"}', 0, 3, now() - interval '8 days')",
         {"c": C, "w": W, "s": S})
-    conn.execute(
-        "INSERT INTO ops.filing_completeness (day, indexed, missing, republished) VALUES"
-        " ((now() AT TIME ZONE 'America/New_York')::date - 1, 100, 1, 2),"
-        " ((now() AT TIME ZONE 'America/New_York')::date - 2, 50, 0, 0),"
-        " ((now() AT TIME ZONE 'America/New_York')::date - 40, 9, 9, 9)")  # outside the window
-    conn.execute("INSERT INTO gold.quarterly_financials (company_id, metric, period_end, value,"
-                 " unit, value_source, source_tag, accession_no, filed, source_accessions,"
-                 " ingested_at) VALUES (%s, 'revenue', '2026-06-30', 1, 'USD', 'reported',"
-                 " 'us-gaap:Revenues', '9100000001-26-000002', '2026-07-30', '{}', now())", (C,))
+    conn.execute(  # 173: what a day's checks found (the latest re-check finds them stored)
+        "INSERT INTO ops.filing_completeness (day, indexed, missing, republished, found_missing,"
+        " found_republished) VALUES"
+        " ((now() AT TIME ZONE 'America/New_York')::date - 1, 100, 0, 0, 1, 2),"
+        " ((now() AT TIME ZONE 'America/New_York')::date - 2, 50, 0, 0, 0, 0),"
+        " ((now() AT TIME ZONE 'America/New_York')::date - 40, 9, 9, 9, 9, 9)")  # outside
+    conn.execute("INSERT INTO gold.quarterly_financials (company_id, metric, period_start,"
+                 " period_end, value, unit, value_source, source_tag, accession_no, filed,"
+                 " source_accessions, ingested_at) VALUES (%s, 'revenue', '2026-04-01',"
+                 " '2026-06-30', 1, 'USD', 'reported', 'us-gaap:Revenues',"
+                 " '9100000001-26-000002', '2026-07-30', '{}', now())", (C,))
     conn.execute("INSERT INTO bronze.filing_documents (accession_no, cik, form, filed,"
                  " document_name, url, content_gzip, content_sha256, size_bytes) VALUES"
                  " ('9100000001-26-000002', %s, '10-Q', '2026-07-30', 'q.htm', 'https://x', '',"
@@ -652,15 +704,27 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
 
     assert as_query_api(conn, "SELECT filings, via_feed, p50_seconds, p95_seconds"
                               " FROM ops.public_ingest()") == [(2, 1, 30.0, 30.0)]
+    # 186: the live filing counts in EDGAR's listing hours when it was accepted in them (the
+    # rule's own test is test_edgar_listing_hours)
+    hours = conn.execute("SELECT ops.edgar_listing_hours(filed_at) FROM bronze.filings"
+                         " WHERE accession_no = '9100000001-26-000001'"
+                         " AND payload->>'source' = 'feed'").fetchone()[0]
+    assert as_query_api(conn, "SELECT in_hours, in_hours_p50_seconds, in_hours_p95_seconds"
+                              " FROM ops.public_ingest()") == [
+        (1, 30.0, 30.0) if hours else (0, None, None)]
     assert as_query_api(conn, "SELECT days, indexed, missing, republished, days_with_missing"
                               " FROM ops.public_completeness()") == [(2, 150, 1, 2, 1)]
     coverage = as_query_api(conn, "SELECT * FROM ops.public_coverage()")[0]
     assert coverage[:4] == (before[0] + 1, before[1] + 1, before[2] + 1, before[3] + 7)
     # 023's eleven checks, 041's mistagged_fact and net_debt_gap, 072's tag_disagreement, 074's
-    # statement_mismatch, 167's printed_mismatch, and the checks with findings of two severities
-    # (outlier, sign_flip, annual_sum): one row each, by tier
+    # statement_mismatch, 167's printed_mismatch, 200's segment_negative_quarter, 231's
+    # segment_over_revenue and segment_high_quarter, and the checks with findings of two
+    # severities (outlier, sign_flip, annual_sum): one row each, by tier
     quality = as_query_api(conn, "SELECT check_name, severity, tier FROM ops.public_quality()")
-    assert len(quality) == 19
+    assert len(quality) == 22
+    assert ("segment_negative_quarter", "warning", "warning") in quality
+    assert ("segment_over_revenue", "warning", "warning") in quality
+    assert ("segment_high_quarter", "warning", "warning") in quality
     assert ("printed_mismatch", "warning", "warning") in quality
     assert ("statement_mismatch", "warning", "warning") in quality
     assert [t for _, _, t in quality] == sorted(
@@ -668,7 +732,8 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         key=["error", "warning", "kept_out", "coverage", "info"].index)
     assert ("mistagged_fact", "info", "kept_out") in quality
     assert ("series_gap", "info", "coverage") in quality
-    assert len(as_query_api(conn, "SELECT * FROM ops.public_parser_quality()")) == 5
+    # 182, 199, 210, 211
+    assert len(as_query_api(conn, "SELECT * FROM ops.public_parser_quality()")) == 10
 
     body = client(conn).get("/v1/status/data").json()  # no token
     assert body["ingest"]["filings"] == 2 and body["ingest"]["live_pct"] == 50.0
@@ -676,7 +741,8 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
     assert {c["tier"] for c in body["quality"]["checks"]} == {
         "error", "warning", "kept_out", "coverage", "info"}
     assert {c["check"] for c in body["parser"]["checks"]} == {
-        "invalid_key", "no_sections", "missing_core_item", "duplicate_section", "empty_section"}
+        "invalid_key", "no_sections", "exhibit_unread", "missing_core_item", "missing_listed_item",
+        "text_between", "figures_outside", "cover_only", "duplicate_section", "empty_section"}
     # 141: the public catalog's size, a count only, though query_api reads public_access only with
     # a user (Riley, test 10, finding 36: one company count everywhere)
     conn.execute("DELETE FROM authz.public_access")
@@ -691,6 +757,31 @@ def test_status_data_runs_as_query_api_without_bronze_or_ops_access(conn):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             with conn.transaction():
                 as_query_api(conn, f"SELECT 1 FROM {table} LIMIT 1")
+
+
+def test_status_counts_companies_with_quarters_and_figures(conn):
+    """174: hermes, 2026-12-03: 'with quarterly financials' counted 6,666 companies with any gold
+    row (785 with annual figures only: 5,881), and 'companies checked' 8,136 checked companies
+    (1,470 with no figures at all: 6,666)."""
+    before = as_query_api(conn, "SELECT companies_with_financials FROM ops.public_coverage()")[0]
+    checked = as_query_api(conn, "SELECT max(companies_checked) FROM ops.public_quality()")[0]
+    for cid, start in ((W, None), (S, "2026-04-01")):  # W: a year's balance sheet only
+        conn.execute("INSERT INTO gold.quarterly_financials (company_id, metric, period_start,"
+                     " period_end, value, unit, value_source, source_tag, accession_no, filed,"
+                     " source_accessions, ingested_at) VALUES (%s, %s, %s, '2026-06-30', 1, 'USD',"
+                     " 'reported', 'us-gaap:Assets', 'x', '2026-07-30', '{}', now())",
+                     (cid, "total_assets" if start is None else "revenue", start))
+    run = conn.execute("INSERT INTO ops.quality_runs (companies, findings) VALUES (2, 0)"
+                       " RETURNING run_id").fetchone()[0]
+    for cid, figures in ((W, 0), (S, 40)):
+        conn.execute("INSERT INTO ops.quality_companies (company_id, run_id, checked_at, errors,"
+                     " warnings, figures) VALUES (%s, %s, now(), 0, 0, %s)"
+                     " ON CONFLICT (company_id) DO UPDATE SET figures = EXCLUDED.figures",
+                     (cid, run, figures))
+    assert as_query_api(conn, "SELECT companies_with_financials FROM ops.public_coverage()")[0] \
+        == (before[0] + 1,)
+    assert as_query_api(conn, "SELECT max(companies_checked) FROM ops.public_quality()")[0] \
+        == ((checked[0] or 0) + 1,)
 
 
 def test_status_catch_splits_live_hourly_and_nightly(conn):
@@ -749,3 +840,64 @@ def test_a_filing_index_period_on_the_filing_date_reads_as_unknown(conn):
         "t-nobody", [C], [], date(2008, 1, 1), date(2008, 12, 31), 10, 0, None)
     assert {r["form"]: r["period_of_report"] for r in rows} == {
         "10-K": None, "10-Q": date(2008, 4, 27), "8-K": date(2008, 5, 8)}
+
+
+def test_a_filing_index_row_is_the_company_the_filing_is_about(conn):
+    """219: EDGAR lists a 13G or a Form 4 under the holder and the company it is about (BlackRock's
+    13G on Navient). With both in scope the row is the feed's Subject or Issuer; co-registrants
+    (each a Filer) and daily-index rows (role Unknown) keep the lowest CIK."""
+    filings = [  # accession, form, (cik, role) for each company it names
+        ("9100000001-26-000101", "SCHEDULE 13G", ((C, "Filed by"), (W, "Subject"))),
+        ("9100000001-26-000102", "4", ((C, "Reporting"), (W, "Issuer"))),
+        ("9100000001-26-000103", "10-K", ((C, "Filer"), (W, "Filer"))),
+        ("9100000001-26-000104", "SCHEDULE 13G", ((C, "Unknown"), (W, "Unknown"))),
+    ]
+    offset = 0
+    for accession, form, rows in filings:
+        for cik, role in rows:
+            source = "daily-index" if role == "Unknown" else "feed"
+            offset += 1
+            conn.execute("INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at,"
+                         " payload, kafka_partition, kafka_offset) VALUES (%s, %s, %s,"
+                         " '2026-11-04T15:00:00Z', %s, 0, %s)",
+                         (accession, cik, form,
+                          f'{{"role": "{role}", "source": "{source}"}}', offset))
+    rows = Store(OneConnection(conn)).filing_index(
+        "t-nobody", [C, W], [], date(2026, 11, 1), date(2026, 11, 30), 10, 0, None)
+    assert {r["accession_no"]: r["company_id"] for r in rows} == {
+        "9100000001-26-000101": W, "9100000001-26-000102": W,
+        "9100000001-26-000103": C, "9100000001-26-000104": C}
+
+
+def test_a_combined_reports_company_is_the_one_asked_about(conn):
+    """Southern Co's 10-Q is filed under Georgia Power (a lower CIK) too: the recap's company is
+    the one named, else the one whose CIK starts the accession number (the parent files its own),
+    else the lowest CIK; a company the filing isn't under finds nothing."""
+    for accession in (f"{W}-26-000201", "0001193125-26-000202"):  # W's own; a filing agent's
+        for cik in (C, W):
+            conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
+                         " filing_date, report_date) VALUES (%s, %s, '10-Q', '2026-11-04',"
+                         " '2026-09-30')", (accession, cik))
+    store = Store(OneConnection(conn))
+    assert store.filing("t-nobody", f"{W}-26-000201")["company_id"] == W
+    assert store.filing("t-nobody", f"{W}-26-000201", C)["company_id"] == C
+    assert store.filing("t-nobody", "0001193125-26-000202")["company_id"] == C
+    assert store.filing("t-nobody", "0001193125-26-000202", W)["company_id"] == W
+    assert store.filing("t-nobody", f"{W}-26-000201", S) is None
+
+
+def test_edgar_listing_hours(conn):
+    """186: weekdays 06:00 to before 17:30 New York time, when EDGAR lists a filing as it accepts
+    it, in winter (EST) and summer (EDT)."""
+    cases = {
+        "2026-12-02 11:00Z": True,      # Wednesday 06:00 EST
+        "2026-12-02 10:59Z": False,     # 05:59
+        "2026-12-02 22:29:59Z": True,   # 17:29:59
+        "2026-12-02 22:30Z": False,     # 17:30: EDGAR lists it the next business morning
+        "2026-12-05 15:00Z": False,     # Saturday 10:00
+        "2026-07-01 10:00Z": True,      # Wednesday 06:00 EDT
+        "2026-07-01 21:30Z": False,     # 17:30 EDT
+    }
+    got = {at: conn.execute("SELECT ops.edgar_listing_hours(%s::timestamptz)", (at,)).fetchone()[0]
+           for at in cases}
+    assert got == cases

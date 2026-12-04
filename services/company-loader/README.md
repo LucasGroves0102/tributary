@@ -22,7 +22,11 @@ Sources:
     predecessor's 10-K/10-Q/20-F/40-F stop at the move. Candidates the rules refused (mergers,
     predecessors still reporting, two candidates, figures that disagree) are in
     `re_registrations_uncertain.csv` beside this README, for the owner;
-    `re_registrations_review.md` is the 2026-11-17 review of its 25 worth a look (9 linked)
+    `re_registrations_review.md` is the 2026-11-17 review of its 25 worth a look (9 linked).
+    ContextLogic Inc. (Wish) to ContextLogic Holdings was linked on 2026-12-03 (8-K12G3, 26 of
+    30 shared facts equal); the search had missed it. A predecessor that moved without an 8-K12
+    (Texas Pacific Land Trust, STERIS Ltd, Alkermes Inc.) is coverage's `predecessor` gap (213),
+    not linked here until the owner widens this file's rule
   - `ticker_history.csv`: retired tickers (e.g. FB)
 
 `company_id` is the first CIK in a company's lineage, so it never changes when a successor
@@ -42,7 +46,10 @@ Look up a company: `SELECT * FROM silver.resolve_company('FB');`
 make companies   # docker-compose job
 ```
 
-On k3s it runs nightly as the `companies` CronJob (03:00 New York).
+On k3s it runs nightly as the `companies` CronJob (03:00 New York). Each load records its run and
+counts in `ops.company_loads` (one transaction with the load), which `ops.pipeline_outputs` checks
+(db migration 171, alert `PipelineOutputStale` after 30 hours): a quiet night changes no company,
+so nothing else says it ran.
 
 Config (env): `SEC_USER_AGENT`, `DATABASE_URL` (both required), `LOG_LEVEL`.
 SEC requests share one rate limit with every other service (`libs/sec`): `SEC_CALLER_CLASS`
@@ -59,13 +66,23 @@ Loads the SEC's nightly `submissions.zip` (~1.6 GB, one JSON per CIK plus
   which the Query API's earnings and events read through `silver.company_8ks` (migration 045)
 - `silver.companies` metadata for known companies: SIC and industry, tickers, exchanges, fiscal
   year end (MMDD), state of incorporation, filer categories; former names as aliases
-  (`silver.refresh_company_metadata`)
+  (`silver.refresh_company_metadata`). The fiscal year end is the latest annual report's (10-K,
+  10-KT, 20-F, 40-F) period end where the SEC's `fiscalYearEnd` is more than 7 days from it or
+  missing (`silver.fiscal_year_end_of`, migration 175: CACI's "1231" against its June 10-Ks); one
+  filed within 14 days of its period end is a shell company report and doesn't count.
+  Tickers and exchanges are the submissions' that the SEC's daily company_tickers.json still lists,
+  each with its paired exchange, plus open tickers the submissions lack (`silver.trading_tickers`,
+  migration 197): a company that delisted and stopped filing has none, so coverage's listed
+  universe leaves it out (Kenvue, after its 25-NSE and 15-12G)
 - `silver.filings`: the live filings.raw sink (`bronze.filings`) plus the bulk history, one row
   per (accession, CIK), `source` = feed / daily-index / seed / submissions
 
 History is never published to `filings.raw`, so doc-fetcher and the ops freshness views only see
-live filings. The SEC's `acceptanceDateTime` is labelled UTC but runs ahead of it by the US
-Eastern offset; `accepted_at` stores the corrected time (`tributary_sec.acceptance_time`).
+live filings. The SEC's `acceptanceDateTime` is UTC, as labelled (checked 2026-12-02 against the
+live feed's own times); `accepted_at` stores it and `accepted_utc` marks the row. Rows loaded
+before 2026-12-02 are unmarked and 4-5 hours early (the loader used to shift the value by the
+Eastern offset): `silver.filings` reads them corrected (migration 170), and
+`bronze.correct_acceptance_times` rewrites them (db README, "Acceptance times").
 
 Each run downloads the zip through `libs/sec` to `--download-dir` (default `/tmp`;
 If-Modified-Since the last finished load, sent in UTC; a 304 ends the run), then loads at most `--max-ciks`

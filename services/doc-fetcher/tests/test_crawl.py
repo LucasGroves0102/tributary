@@ -4,6 +4,7 @@ an in-memory queue and producer."""
 import gzip
 import hashlib
 import json
+import math
 import threading
 from dataclasses import replace
 from datetime import date, timedelta
@@ -19,6 +20,12 @@ from doc_fetcher.crawl import (
     CATCHUP_IN_FLIGHT,
     CATCHUP_PAUSED,
     CATCHUP_PROGRESS,
+    COMPANYFACTS_BEHIND,
+    COMPANYFACTS_MISSING,
+    INSIDERS_MISSING,
+    OUTPUT_AGE,
+    OUTPUT_STALE,
+    OUTPUTS_READ,
     Config,
     Crawler,
     classify,
@@ -88,6 +95,27 @@ def test_10k_reads_its_index_for_an_annual_report_exhibit():
         assert fetched.requests == 2 + len(exhibits)
         assert [(e.exhibit_type, gzip.decompress(b.content_gzip))
                 for e, b in fetched.exhibits] == exhibits
+
+
+def test_an_8k_whose_index_page_has_no_table_is_read_from_its_headers_page():
+    """Walmart's Q3 FY2027 earnings 8-K, skipped as unusable on 2026-11-19 ("no 8-K document in
+    filing index"): its index page lists no documents; the headers page does (recorded)."""
+    base = "https://www.sec.gov/Archives/edgar/data/104169/000010416926000168/"
+    acc = "0000104169-26-000168"
+    calls: list[str] = []
+    pages = {
+        f"{base}{acc}-index.htm": (FIXTURES / "wmt-8-K-index-no-table.htm").read_bytes(),
+        f"{base}{acc}-index-headers.html": (FIXTURES / "wmt-8-K-index-headers.html").read_bytes(),
+        f"{base}wmt-20261119.htm": DOC_8K,
+        f"{base}earningsreleasefy27q3.htm": b"<html>earnings release</html>",
+        f"{base}earningspresentationfy27.htm": b"<html>presentation</html>",
+    }
+    t = Target(acc, "0000104169", "8-K", date(2026, 11, 19), None, None)
+    fetched = fetch_target(mock_client(pages, calls), t, 10**8)
+    assert calls == list(pages)
+    assert fetched.requests == 5
+    assert fetched.index.document_name == "wmt-20261119.htm"
+    assert [e.exhibit_type for e, _ in fetched.exhibits] == ["EX-99.1", "EX-99.2"]
 
 
 def test_8k_reads_the_index_then_document_and_exhibits():
@@ -202,6 +230,10 @@ class FakeQueue:
         self.paused = False
         self.states: list[tuple[str, int | None]] = []
         self.catchup: list[tuple] = []
+        self.outputs: list[tuple] = []
+        self.lag: list[tuple] = []
+        self.lag_reads = 0
+        self.insiders: tuple[int, int, int] = (0, 0, 0)
 
     def plan(self, since, eight_k_items):
         self.plans.append((since, eight_k_items))
@@ -263,6 +295,16 @@ class FakeQueue:
     def catchup_status(self):
         return self.catchup
 
+    def pipeline_outputs(self):
+        return self.outputs
+
+    def companyfacts_lag(self):
+        self.lag_reads += 1
+        return self.lag
+
+    def insider_gaps(self):
+        return self.insiders
+
 
 class FakeMessage:
     def __init__(self, topic):
@@ -297,11 +339,11 @@ def fetched(t: Target) -> Fetched:
                    Blob.of(doc), [], 1)
 
 
-def crawler(queue, fetch=fetched, producer=None, free=10**12, **config):
+def crawler(queue, fetch=fetched, producer=None, free=10**12, wall=lambda: 1.0, **config):
     config = {"workers": 2, "batch": 3, **config}
     return Crawler(queue, fetch, producer or FakeProducer(), Config(**config),
                    free_bytes=lambda: free, today=lambda: date(2026, 10, 20),
-                   clock=lambda: 0.0, wall=lambda: 1.0, stop=threading.Event())
+                   clock=lambda: 0.0, wall=wall, stop=threading.Event())
 
 
 def days(n):
@@ -428,6 +470,85 @@ def test_reports_the_catch_up_every_round_even_paused():
     queue.paused = False
     crawler(queue).round()
     assert queue.status == {"a1": "done"}
+
+
+def test_reports_every_jobs_output_every_round_even_paused():
+    # as ops.pipeline_outputs read on hermes at 22:02 New York on 2026-12-02: the trust count had
+    # never run and the hourly recheck had recorded nothing since 09:05 (it died at the feed's end)
+    queue = FakeQueue([target("a1")])
+    queue.paused = True
+    queue.outputs = [("filings recheck", "filings-recheck", 46_651.8, True),
+                     ("trust count", "financials-bulk", None, True),
+                     ("coverage", "financials-bulk", 60_959.1, False)]
+    crawler(queue, wall=lambda: 1_764_730_952.0).round()
+    assert OUTPUT_STALE.labels("filings recheck", "filings-recheck")._value.get() == 1
+    assert OUTPUT_AGE.labels("filings recheck", "filings-recheck")._value.get() == 46_651.8
+    assert OUTPUT_STALE.labels("trust count", "financials-bulk")._value.get() == 1
+    assert math.isnan(OUTPUT_AGE.labels("trust count", "financials-bulk")._value.get())
+    assert OUTPUT_STALE.labels("coverage", "financials-bulk")._value.get() == 0
+    assert OUTPUTS_READ._value.get() == 1_764_730_952.0
+
+    def broken():
+        raise psycopg.errors.UndefinedTable("ops.pipeline_outputs")
+    queue.pipeline_outputs = broken  # before migration 171, say: the crawl goes on, the read
+    queue.paused = False             # time stays where it was (PipelineOutputsUnread)
+    crawler(queue, wall=lambda: 1_764_740_000.0).round()
+    assert queue.status == {"a1": "done"}
+    assert OUTPUTS_READ._value.get() == 1_764_730_952.0
+
+
+def test_reports_tracked_companies_facts_behind_edgar_hourly():
+    """188: CompanyFactsBehindEdgar read ops-exporter's series, which hermes never ran: the alert
+    could not fire. doc-crawler reports the same series, once an hour."""
+    queue = FakeQueue([])
+    queue.lag = [("0001045810", "NVIDIA CORP", 0, 0.0),
+                 ("0000320193", "Apple Inc.", 1, 4 * 86400.0)]
+    now = [0.0]
+    c = crawler(queue)
+    c.clock = lambda: now[0]
+    c.round()
+    assert COMPANYFACTS_BEHIND.labels("0000320193", "Apple Inc.")._value.get() == 4 * 86400.0
+    assert COMPANYFACTS_MISSING.labels("0000320193", "Apple Inc.")._value.get() == 1
+    assert COMPANYFACTS_BEHIND.labels("0001045810", "NVIDIA CORP")._value.get() == 0
+    now[0] = 3599.0
+    c.round()
+    assert queue.lag_reads == 1  # an hour between reads: the view is a join over facts
+    now[0] = 3600.0
+    queue.lag = [("0000320193", "Apple Inc.", 0, 0.0)]
+    c.round()
+    assert queue.lag_reads == 2
+    assert COMPANYFACTS_BEHIND.labels("0000320193", "Apple Inc.")._value.get() == 0
+    # a company no longer tracked leaves no series behind to keep an alert firing
+    assert ("0001045810", "NVIDIA CORP") not in COMPANYFACTS_BEHIND._metrics
+
+
+def test_reports_insider_filings_the_catch_up_left_hourly():
+    """192: 1,150 Forms 3/4 of the last 90 days were never stored (a 7-day catch-up, companies that
+    became operating after the one-off backfill) and nothing said so. ops.insider_gaps as read on
+    hermes on 2026-12-03 before the fix: 1,123 overdue, none failed, 1,150 in all."""
+    queue = FakeQueue([])
+    queue.insiders = (1123, 0, 1150)
+    now = [0.0]
+    c = crawler(queue)
+    c.clock = lambda: now[0]
+    c.round()
+    assert INSIDERS_MISSING.labels("overdue")._value.get() == 1123
+    assert INSIDERS_MISSING.labels("failed")._value.get() == 0
+    assert INSIDERS_MISSING.labels("all")._value.get() == 1150
+    queue.insiders = (0, 0, 27)  # the next hour's read
+    now[0] = 3599.0
+    c.round()
+    assert INSIDERS_MISSING.labels("overdue")._value.get() == 1123  # read hourly
+    now[0] = 3600.0
+    c.round()
+    assert INSIDERS_MISSING.labels("overdue")._value.get() == 0
+
+    def broken():
+        raise psycopg.errors.UndefinedTable("ops.insider_gaps")
+    queue.insider_gaps = broken  # before migration 192: the crawl and the lag go on
+    now[0] = 7200.0
+    c.round()
+    assert queue.lag_reads == 3
 
 
 def test_backs_off_when_every_fetch_fails():

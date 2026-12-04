@@ -72,6 +72,36 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         " OPERATIONS (“MD&A”)\n", "\nPart I, Item 2\n", "\nPART II—OTHER INFORMATION\n",
         "\nRİSK FACTORS\n", "\nFORM 10-K SUMMARY\n", "\nUnregistered Sales of Equity Securities"
         " and Use of Proceeds (a list longer than twenty)\n", "\nExhibits (a))\n", "Risk Factors",
+        # rule 16: 8-K item headings without "Item " (and numbers that are none); rule 4: a
+        # backward cross-reference Part heading
+        "\nItem. 2.02 Results\n", "\nItem2.02\n", "\nItems 5.02 x\n", "\n5.02. Departure\n",
+        "\n9.01\n8.02\n", "\n1.05x as\n", "\nITEM:\n7.01\n", "\n6.10 Alt\n", "\n6.07 -\n",
+        "\nİtems 8.01\n", "\nItemſ 1.01\n", "\n2.02\u2014Results\n", "\n4.02(a)\n",
+        "\nPart I, Item 1A of\n", "\nPART I,\n", "\nPart II, Item 1\n", "\nPart IV , x\n",
+        # rule 3: an item's own next heading, Part-less 10-Q contents; rule 17: a 10-K's
+        # statements headed "Item 1" (and titles that are none)
+        "\nITEM 15. EXHIBITS\nITEM 15(A)(1)\n", "\nItem 1.\nItem 2.\nPART I\nItem 1.\n",
+        "\nPART I\nItem 1. Financial Statements\n", "\nItem 1 CONSOLIDATED  FINANCIAL STATEMENTS\n",
+        "\nItem 1 - Interim condensed financial statements\n", "\nItem 1 Financial statementſ\n",
+        "\nItem 1 \u212aonsolidated Financial Statements\n", "\nItem 1 Notes to Financial\n",
+        # rule 18: Item headings run into their title, combined items (and lines that are none)
+        "\nITEM 8FINANCIAL STATEMENTS\n", "\nITEM 9ACONTROLS\n", "\nITEM 1BUSINESS. \n",
+        "\nItem 2Management\u2019s Discussion\n", "\nITEM 6[RESERVED]\n", "\nItem 1Ax\n",
+        "\nITEM 4\u212aMINE\n", "\nITEM 7XRISK\n", "\nItem\n1Business\n",
+        "\nItem 1\u0661Business\n",
+        "\nItems 1 and 2. Business\n", "\nITEMS 1 & 2\nBUSINESS\n", "\nItems 1, 2 Risk\n",
+        "\nItems 1and 2 Business\n", "\nItems 1A and 1B Risk\n", "\nİtems 2 AND 3. Management\n",
+        "\nItems 10, 11 and 12 of\n", "\nItems 1 \u212and 2 Business\n", "\nItems 1 & 2.02 x\n",
+        # rule 19: 8-K cross-references, combined items, lower-case titles (and traps)
+        "\nItem 7.01, including\n", "\nItem 2.02 and 7.01. Results\n", "\nItem 2.02 result of\n",
+        "\nItem 2.02 and Item 7.01 of\n", "\nItem 2.02 results\n", "\nItem 3.02, Unregistered\n",
+        "\nItem 1A of our\n", "\nItem 5.05 amendment\n", "\nItem 8.01 & Item\u017f 9.01; other\n",
+        "\nItem 2.02 ANDitems:7.0\u0661 of\n", "\nItem 7.01 \u00e9xhibit\n", "\n2.02 of this\n",
+        "\nItem 7.01 ,; regulations\n", "\nItem 6.07 changes\n", "\nItem 9.01 and\n",
+        "\nItem 4.02 non-reliance\n", "\nItem 2.01, Item 3.01 and Item 5.03 of\n",
+        "\nItem 9.01(a) will\n", "\nItem 9.01(d) Exhibits\n", "\nItem 7.01 (including\n",
+        "\nItem 2.01(abcd) of\n", "\nSee\nItem 1.01. The\n", "\nItem 8.01 (1) x\n",
+        "\nItem 2.01 ;and item 3.0\u0661, of\n", "\nItem 5.02(\u00e9) of\n",
         # rule 11: table fragments (rows, cells, spans, head rows, nesting, spacer cells)
         "<table><tr><td>Revenue</td><td>$</td><td>1,234</td></tr><tr><td> </td></tr>",
         "<tr><td>a</td><td colspan=2> b  c </td></tr>", "<tr><th>x</th><th></th></tr>",
@@ -84,6 +114,9 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "Item 5A",
         "Item 16F", "\nItem 18. Financial Statements\n", "\n3.D\u2014Risk Factors (continued)\n",
         "\nİtem 3.d - Rİsk factors\n", "\nD Risk Factors.\n", "Item 2.02.A", "\ndRisk Factors\n",
+        # rules 12b and 10d: hard-wrapped 3.D headings and 20-F titles
+        "\nD.\nRISK\nFACTORS\n", "\n3.\nD.\nRisk\nFactors\n", "\n(D) RISK FACTORS\n", "\nRisk\n",
+        "\nFactors\n", "\nItem 4. Information on\nthe Company\n", "\nITEM 5. OPERATING\nAND\n",
         # rule 14: a header's contexts and units, and facts (whole, so many land in the text)
         '<div style="display:none"><ix:header><xbrli:context id="c1"><xbrli:period>'
         "<xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate> 2026-03-31 </xbrli:endDate>"
@@ -108,7 +141,54 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         "Item 2.\nManagement's Discussion\nConsolidated Financial Highlights\n4\nItem 3. Risk\n"
         "Part II\nItem 1. Legal\nItem 3. Defaults\n",
         "\nCONSOLIDATED BALANCE SHEETS\n", "\nConsolidated financial highlights (unaudited)\n",
-        "\nItem 3. Quantitative\n", "\nPart II\nItem 1. Legal Proceedings\n", "\nOperations\n"]
+        "\nItem 3. Quantitative\n", "\nPart II\nItem 1. Legal Proceedings\n", "\nOperations\n",
+        # rule 4: a page header naming the Part of the items before any Part heading; rule 20:
+        # Part lines that read as a sentence (and headings that stay)
+        "\nItem 1. Business\nPart I\nItem 1A.\n", "\nItem 9A\nPart II\n", "\nItem 15\nPART IV\n",
+        "\nPart II, Item 1A of this Quarterly Report\n", "\nPart II of the study\n",
+        "\nPart I Our\n", "\nPart III, “Item 10”\n", "\nPart II \"x\"\n", "\nPart I ofthis\n",
+        "\nPart II—THIS\n", "\nPart IV: of\n", "\npart Ii other information\n", "\nPart I x7our\n",
+        "\nPart II ours\n", "\nPart I ﬀ this\n", "\nPart II, OTHER INFORMATION\n",
+        # rule 21: an Item after a Part heading's numeral (titled, untitled, lower-case, 8-K-like)
+        "\nPart I. Item 1. Consolidated Financial Statements\n", "\nPART II - ITEM 1A. RISK\n",
+        "\nPart II Item 5\nEXHIBITS\n", "\nPart II. Item 7. 1\n", "\nPart I Item 1A and 1B\n",
+        "\nPart II. Item 1.01 Entry\n", "\nPart I—Item 2: Management\n", "\nPart I Item 3É\n",
+        "\nPart I. Item\n4. Controls\n", "\nPart III, Item 10. Directors\n",
+        # rule 18b: "." or ":" after the first combined number
+        "\nItems 1. and 2. Business\n", "\nItems 7: & 7A Management\n", "\nItems 1.and 2\n",
+        # rule 22: 8-K item numbers in a 10-K's item; rule 23: lettered items written with a mark
+        # (titled, untitled, run on, two spaces, outside ASCII, outside the form's letters)
+        "\nItem 9B. Other\nItem 5.02. Departure\n", "\nItem 9.01 Exhibits\n", "\nItem 16.10-K\n",
+        "\nITEM 1 (A). RISK FACTORS\n", "\nItem 1(a) | Risk Factors\n", "\nItem 1.A. Risk\n",
+        "\nItem 1(b) Financial\n", "\nItem 1(a)Risk\n", "\nItem 1  (a) Risk\n",
+        "\nItem 1(\u0130) Risk\n", "\nItem 4.A. Executive\n", "\nItem 4(a) Information\n",
+        "\nItem 12(a). Security\n", "\nItem 7 (A)\nQuantitative\n", "\nItem 9.a:\n",
+        "\nItem 1\u0661(a) Risk Factors\n", "\nItem 1(a) |Risk\n", "\nİtem 9(c) Disclosure\n",
+        # rule 5: rule 22's headings end an untitled heading's span
+        "\nExhibit\nItem\n2.1\nDeed\nExhibit\nItem\n4.10\n", "\nItem 2 |  Properties\n",
+        "\nITEM 2. BUSINESS DESCRIPTION\nItem 2.01. Business\n", "\nItem 9B. Other\n",
+        "\nItem 2 / x\n",
+        # rule 4: running page headers ("|", "/", continued titles, page numbers), none after a kept
+        # Part heading
+        "\nItem 7 | Management\u2019s Discussion\n", "\nITEM 7 | Executive Summary\n",
+        "\nItem 7 / Results\n", "\nItem 7. MD&A\n", "\nItem 7. MD&A - Results\n",
+        "\nITEM 7. MD&A (Continued)\n", "\nItem 7. MD&A \u2013 x\n", "\nItem 7. md&a 34\n",
+        "\nItem 7. MD&A 3\u0664\n", "\nItem 7. MD&A -\n", "\nItem 7. MD&A \u2014 \n",
+        "\nItem 1. Business\nItem 1 | Business\n", "\nItem 7. \u212aey (x\n", "\nItem 7. Key\n",
+        "\nITEM 15 | Exhibits,\nPart IV\nITEM 15 | Exhibits, Financial\n",
+        # rule 3: the first item's own next heading when its key repeats later, a Part heading of
+        # another Part between an item's two headings; rule 21's items read by rule 23; rule 15:
+        # the gap after the contents' last Item heading, the body's Part I heading, an item's title
+        "\nItem 15.\nItem 15\nItem 8 \u2013 x\nItem 15(a)\n", "\nItem 9A on Form\nItem 9A.\n",
+        "\nItem 8.\nPART IV\n15.\nItem 8.\n", "\nPart II, Item 8\nItem 8.\n",
+        "\nPart II: Item 9.A \u2013 CONTROLS AND PROCEDURES\n", "\nPart IV: Item 15 - EXHIBITS\n",
+        "\nItem 1. Financial Statements\n3\nItem 2. Management's Discussion\n31\n"
+        "Item 6. Exhibits\n",
+        "\nPART I - Financial Information\n", "\nMANAGEMENT'S DISCUSSION\n",
+        "\nPart I, Item 2. Management's\n", "\nFINANCIAL STATEMENTS\n",
+        # rule 17: a Part I heading over the statements after Part IV
+        "\nPART IV\nItem 15.\nPART I - FINANCIAL INFORMATION\nREPORT\n"
+        "Item 1. Financial Statements\n"]
 BYTES = [b"\xff", b"\x80", b"\xe2\x80", b"\xc3\xa9"]
 RARE = [b"\x0c", b"\x01", b"&#12;", b"&#xFFFE;", b"\xef\xbf\xbe"]  # lxml rejects them in tails
 PREFIXES = [b"", b"<?xml version='1.0' encoding='ASCII'?>", b"<html>", b"<!DOCTYPE html>",

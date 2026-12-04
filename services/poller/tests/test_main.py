@@ -4,7 +4,7 @@ import httpx
 from prometheus_client import REGISTRY
 
 from poller.edgar import Filing, parse_page
-from poller.main import FeedState, SeenSet, WalkConfig, new_filings, poll_once
+from poller.main import FEED_NEWEST, FeedState, SeenSet, WalkConfig, new_filings, poll_once
 
 T0 = datetime.fromisoformat("2026-10-16T12:00:00-04:00")
 TEN = WalkConfig(page_size=10)  # the saved page's 40 entries as four pages
@@ -36,14 +36,15 @@ def test_seen_set_is_bounded():
 
 
 class FakeProducer:
-    def __init__(self):
+    def __init__(self, undelivered=0):
         self.published = []
+        self.undelivered = undelivered  # what flush reports Kafka didn't take
 
     def publish(self, filing):
         self.published.append(filing)
 
     def flush(self, timeout=10.0):
-        pass
+        return self.undelivered
 
 
 def polls(result):
@@ -74,8 +75,85 @@ def test_poll_once_publishes_new_filings_and_records_success(feed):
     assert polls("ok") == ok + 2
     assert REGISTRY.get_sample_value("tributary_poller_last_success_timestamp_seconds") \
         == 1_800_000_030.0
+    # what EDGAR listed newest, for FilingsNotArriving (a holiday's feed lists nothing new)
+    assert REGISTRY.get_sample_value("tributary_poller_feed_newest_seconds") \
+        == entries(feed)[0].filed_at.timestamp()
     # 40 entries where 100 were asked: the feed's end, so one page each
     assert len(server.requests) == 2 and "start" not in server.requests[0].params
+
+
+def test_a_poll_kafka_didnt_take_is_no_success_and_the_next_one_publishes_again(feed):
+    """Until 2026-12-03 flush's result was ignored: the filings were marked seen and the poll
+    counted ok, so with the broker down PollerNotSucceeding stayed quiet and the filings waited
+    for the hourly recheck."""
+    state, server = FeedState(), feed()
+    poll_once(server.client(), FakeProducer(), state, clock=lambda: 1_800_000_000.0)
+    late = entries(feed)[:3]  # three new entries come in while Kafka is down
+    for f in late:
+        state.seen.forget(f.key)
+    state.newest = entries(feed)[3].filed_at
+    down = FakeProducer(undelivered=3)
+    undelivered = polls("undelivered")
+    poll_once(server.client(), down, state, clock=lambda: 1_800_000_030.0)
+    assert down.published == list(reversed(late))
+    assert polls("undelivered") == undelivered + 1
+    assert REGISTRY.get_sample_value("tributary_poller_last_success_timestamp_seconds") \
+        == 1_800_000_000.0
+    up = FakeProducer()
+    poll_once(server.client(), up, state, clock=lambda: 1_800_000_060.0)
+    assert up.published == list(reversed(late))  # published again, now delivered
+    assert REGISTRY.get_sample_value("tributary_poller_last_success_timestamp_seconds") \
+        == 1_800_000_060.0
+
+
+def test_the_producer_reports_what_kafka_did_not_take(feed):
+    from poller.producer import FilingProducer
+
+    class Kafka:  # confluent_kafka.Producer: delivery callbacks run in poll() and flush()
+        def __init__(self):
+            self.callbacks, self.left = [], 0
+
+        def produce(self, topic, key, value, on_delivery):
+            self.callbacks.append(on_delivery)
+
+        def poll(self, timeout):
+            return 0
+
+        def flush(self, timeout):
+            msg = type("Msg", (), {"topic": lambda self: "filings.raw"})()
+            for i, cb in enumerate(self.callbacks):
+                cb("Local: Message timed out" if i == 0 else None, msg)
+            self.callbacks = []
+            return self.left
+
+    kafka = Kafka()
+    producer = FilingProducer(kafka)
+    failed = REGISTRY.get_sample_value("tributary_messages_delivery_failed_total",
+                                       {"topic": "filings.raw"}) or 0
+    for f in entries(feed)[:2]:
+        producer.publish(f)
+    kafka.left = 1  # and one more still queued when flush gave up
+    assert producer.flush() == 2  # the first timed out
+    assert REGISTRY.get_sample_value("tributary_messages_delivery_failed_total",
+                                     {"topic": "filings.raw"}) == failed + 1
+    producer.publish(entries(feed)[2])
+    kafka.left = 0
+    assert producer.flush() == 1  # the next flush counts its own: this one failed again
+
+
+def test_a_feed_with_nothing_new_keeps_the_newest_listing_time(feed):
+    """Thanksgiving, 2026-11-26: EDGAR listed nothing all day (no row reached bronze.filings from
+    10:00 to 24:00 UTC). The gauge keeps the newest time the feed listed, so FilingsNotArriving,
+    which asks for a listing within 90 minutes, stays quiet while every poll succeeds."""
+    producer, server = FakeProducer(), feed()
+    state = seen_state(feed)
+    FEED_NEWEST.set(0)
+    assert poll_once(server.client(), producer, state, clock=lambda: 1_800_000_060.0) == []
+    assert producer.published == []
+    assert REGISTRY.get_sample_value("tributary_poller_feed_newest_seconds") \
+        == entries(feed)[0].filed_at.timestamp()
+    assert REGISTRY.get_sample_value("tributary_poller_last_success_timestamp_seconds") \
+        == 1_800_000_060.0
 
 
 def test_poll_once_counts_edgar_errors_without_raising(feed):

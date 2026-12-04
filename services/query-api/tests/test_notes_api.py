@@ -1,12 +1,14 @@
 """Data notes routes with fake layers: financials tier checked first, companies only from
 readable(), and the note shapes (kinds, filings, newest first)."""
 
+import json
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from query_api.app import create_app
-from query_api.notes import accessions_of, note_date, shape
+from query_api.notes import _split_events, accessions_of, note_date, shape
 
 from .conftest import SECRET
 from .test_api import NVDA, TSLA, FakeAuthorizer
@@ -19,8 +21,9 @@ ORIG, RESTATED, Q4 = "0001045810-25-000023", "0001045810-26-000021", "0001045810
 
 
 class Store:
-    def __init__(self):
+    def __init__(self, fiscal=()):
         self.calls = []
+        self.fiscal = list(fiscal)
 
     def data_notes(self, user_id, company_ids, derived, limit):
         self.calls.append(("data_notes", user_id, tuple(company_ids), derived, limit))
@@ -49,6 +52,10 @@ class Store:
         return {a: {"form": "10-K", "filed": date(2026, 2, 25), "cik": "0001045810",
                     "period_end": date(2026, 1, 25)} for a in accessions}
 
+    def fiscal_year_changes(self, user_id, company_ids):
+        self.calls.append(("fiscal_year_changes", user_id, tuple(company_ids)))
+        return [r for r in self.fiscal if r["company_id"] in company_ids]
+
     def coverage(self, user_id, company_id):
         self.calls.append(("coverage", user_id, company_id))
         return [{"kind": "documents_missing", "cause": "partial", "reason": "fixable",
@@ -60,8 +67,8 @@ class Store:
                  "first_seen": CHECKED}]
 
 
-def client(grants=GRANTS, down=False):
-    store = Store()
+def client(grants=GRANTS, down=False, fiscal=()):
+    store = Store(fiscal)
     auth = FakeAuthorizer(grants, down)
     c = TestClient(create_app(auth, store, SECRET))
     c.store, c.authz = store, auth  # type: ignore[attr-defined]
@@ -178,6 +185,12 @@ def test_accessions_and_dates_from_detail():
     assert accessions_of(n) == [("source", "a"), ("annual", "b"), ("quarter", "c"),
                                 ("quarter", "d")]
     assert note_date(n) == date(2026, 1, 1)
+    # 203's EPS pair (PAVmed's Q3 2025) and 194's cash pair cite both filings
+    assert accessions_of({"detail": {"rule": "basis", "accession_no": "0001493152-25-022017",
+                                     "other_accession_no": "0001437749-26-037174"}}) == [
+        ("source", "0001493152-25-022017"), ("source", "0001437749-26-037174")]
+    assert accessions_of({"detail": {"accession_no": "x", "cash_accession_no": "y"}}) == [
+        ("source", "x"), ("source", "y")]
     assert note_date({"detail": {"restated_filed": "2026-02-25"}}) == date(2026, 2, 25)
     assert note_date({"detail": {}, "period_end": None}) is None
 
@@ -262,6 +275,8 @@ def test_two_splits_of_one_company_are_two_notes():
     filing = ("0001045810-21-000131", "2021-08-20")
     four = [restated("eps_diluted", date(2020, 7, 26), -0.7475, *filing),
             restated("weighted_shares_diluted", date(2020, 7, 26), 3.0, *filing)]
+    for r in four:  # first filed in 2020 (a restatement's original always precedes it)
+        r["detail"]["original_filed"] = "2020-08-19"
     notes = shape([*four, *TEN_FOR_ONE], [], [], {})
     assert sorted(n["detail"]["split"] for n in notes) == ["10-for-1", "4-for-1"]
 
@@ -337,6 +352,14 @@ def test_a_spike_only_this_quarter_has_stays_a_warning():
     assert n["severity"] == "warning" and "seasonal" not in n["detail"]
     # no series at all: nothing to say it's seasonal
     assert "seasonal" not in shape([spike(date(2015, 12, 31))], [], [], {})[0]["detail"]
+
+
+def test_a_scale_dip_is_never_seasonal():
+    # Deckers' Decembers peak every year; a December a thousandth of its neighbours is a slip
+    dip = spike(date(2024, 12, 31), 0.0010164)
+    dip["detail"]["rule"] = "scale"
+    n = shape([dip], [], [], {}, {(NVDA, "operating_cash_flow"): DECK})[0]
+    assert n["severity"] == "warning" and "seasonal" not in n["detail"]
 
 
 def test_one_other_year_is_a_coincidence_not_a_season():
@@ -456,3 +479,259 @@ def test_a_mistagged_fact_is_dated_by_its_filing_not_its_period():
     from query_api.notes import note_date
     note = {"period_end": date(2033, 3, 31), "detail": {"filed": "2024-05-09"}}
     assert note_date(note) == date(2024, 5, 9)
+
+
+# production's share and EPS restatement findings (tests/fixtures/README.md)
+SPLITS = json.loads((Path(__file__).parent / "fixtures/splits/restatements.json").read_text())
+SNEX = json.loads((Path(__file__).parent / "fixtures/per_share/snex.json").read_text())["findings"]
+
+
+def split_dates(findings):
+    return [(e["label"], str(e["first_filed"])) for e in _split_events(findings)]
+
+
+def test_splits_of_one_ratio_a_year_apart_are_separate_splits():
+    """StoneX: four 3-for-2s, the last two inside one year's comparatives (Q2 2025's shares
+    restated x2.25 in August 2026). Until 2026-12-02 restatements up to 550 days apart were one
+    split: StoneX read one, dated 2024-02-06."""
+    assert split_dates(SNEX) == [("3-for-2", "2024-02-06"), ("3-for-2", "2025-05-07"),
+                                 ("3-for-2", "2026-05-06"), ("3-for-2", "2026-08-05")]
+    notes = only(shape(SNEX, [], [], {}), "stock_split")
+    assert len(notes) == 4
+    # Q2 2025's x2.25 restatement is explained by the two splits its filings bracket
+    q2 = [n for n in notes if n["detail"]["last_period_end"] == "2025-09-30"]
+    assert len(q2) == 2
+
+
+def test_two_splits_eighteen_months_apart_are_two_and_pair_across_filings():
+    """AMETEK's 3-for-2s of December 2010 and June 2012: the 2010 one's share counts were restated
+    in the 2011 10-Qs, its EPS only in the 2012 10-K (the same periods, another filing)."""
+    assert split_dates(SPLITS["ametek"]) == [("3-for-2", "2011-05-05"), ("3-for-2", "2012-08-02")]
+
+
+def test_a_split_is_dated_by_the_first_filing_on_its_basis():
+    """California Resources' 1-for-10 of May 2016: its first clean share restatement came in the
+    2017 10-K, but EPS was restated in the 10-Q of 2016-08-04, which every share count's window
+    allows. Its other share counts moved by the split and a unit change (x100,078): not counted."""
+    assert split_dates(SPLITS["california_resources"]) == [("1-for-10", "2016-08-04")]
+
+
+def test_a_period_whose_other_share_count_moved_otherwise_is_no_split():
+    """Four Corners' basic weighted shares for Q1 2016 restated x0.81, its diluted x0.98 in the
+    same filing: a split moves every share count, so this is a restatement."""
+    assert split_dates(SPLITS["four_corners"]) == []
+    kinds = {n["kind"] for n in shape(SPLITS["four_corners"], [], [], {})}
+    assert kinds == {"restatement"}
+
+
+def test_a_unit_change_is_never_several_splits_and_one_restatement_never_makes_two():
+    one = restated("weighted_shares_diluted", date(2023, 7, 30), 9.0)
+    unit = restated("weighted_shares_diluted", date(2023, 10, 29), 999.0,
+                    "0001045810-24-000316", "2024-11-20")  # x1,000: never three 10-for-1s
+    eps = restated("eps_diluted", date(2023, 7, 30), -0.9)
+    events = _split_events([one, unit, eps])
+    assert [len(e["findings"]) for e in events] == [2]
+    assert unit not in events[0]["findings"]
+    # shares x2.25 and EPS x0.444 across one window: two 3-for-2s only beside one placed there
+    twice = [restated("weighted_shares_diluted", date(2023, 7, 30), 1.25),
+             restated("eps_diluted", date(2023, 7, 30), -0.5556)]
+    earlier = [restated("weighted_shares_diluted", date(2021, 7, 30), 0.5,
+                        "0001045810-22-000100", "2022-08-30"),
+               restated("eps_diluted", date(2021, 7, 30), -0.3333,
+                        "0001045810-22-000100", "2022-08-30")]
+    for r in earlier:
+        r["detail"]["original_filed"] = "2021-08-30"
+    assert split_dates([*twice, *earlier]) == [("3-for-2", "2022-08-30")]
+    assert not any(r in e["findings"] for e in _split_events([*twice, *earlier]) for r in twice)
+    beside = restated("weighted_shares_diluted", date(2023, 4, 30), 0.5,
+                      "0001045810-24-000200", "2024-05-28")
+    assert split_dates([*twice, *earlier, beside]) == [
+        ("3-for-2", "2022-08-30"), ("3-for-2", "2024-05-28"), ("3-for-2", "2024-08-28")]
+
+
+def test_two_splits_in_one_window_are_each_counted_not_read_as_their_product():
+    """Sunshine Biopharma: its Q3 2025 counts were restated x1/200 in the 10-Q of 2026-11-12,
+    across its 1-for-10 (first on its basis 2026-08-13) and a 1-for-20. Until 2026-12-03 that
+    read as no split beside the 1-for-10 (the 1-for-20 missing, Q1-Q3 2026 EPS on three bases),
+    and its 1-for-100 of 2024 as a 1-for-99."""
+    assert split_dates(SPLITS["sunshine"]) == [
+        ("1-for-100", "2024-05-20"), ("1-for-10", "2026-08-13"), ("1-for-20", "2026-11-12")]
+    events = _split_events(SPLITS["sunshine"])
+    q3 = [r for r in SPLITS["sunshine"] if r["period_end"] == "2025-09-30"
+          and r["detail"]["restated_filed"] == "2026-11-12"]
+    assert q3 and all(sum(r in e["findings"] for e in events) == 2 for r in q3)
+
+
+def test_k_splits_of_one_ratio_read_across_another_split_in_the_window():
+    """Future FinTech: a 1-for-10 (April 2025) and three 1-for-4s (January, July and August 2026,
+    its 8-Ks); Q2 2025's count restated x1/16 and Q3's x1/64 in one filing each. Until 2026-12-03
+    those read as a 1-for-16 and a 1-for-64 of their own."""
+    assert split_dates(SPLITS["future_fintech"]) == [
+        ("1-for-10", "2025-05-20"), ("1-for-4", "2026-03-18"), ("1-for-4", "2026-08-14"),
+        ("1-for-4", "2026-11-16")]
+
+
+def test_a_reverse_split_past_one_for_a_hundred_is_a_split():
+    """Avalo's 1-for-240 of December 2023 (shares 192,382,419 at 2023-09-30, 801,746 at year-end):
+    no split until 2026-12-03, ratios stopping at 100."""
+    assert split_dates(SPLITS["avalo"]) == [("1-for-240", "2024-03-29")]
+
+
+def test_a_large_factor_its_windows_other_split_cant_make_is_no_split():
+    """Workhorse: a 1-for-20 (June 2024) and a 1-for-12.5 (March 2025, not a listed ratio); its
+    2023 year-end and Q1 2024 counts restated x1/250 across both. Read alone that is a 1-for-250,
+    which beside the 1-for-20 would adjust Q1 2024 5,000-fold: no split."""
+    assert split_dates(SPLITS["workhorse"]) == [("1-for-20", "2024-08-19")]
+
+
+def test_a_scale_slip_stays_no_split():
+    """Autoscope's weighted share counts restated x0.001 and back x1,000 (2019-2021), EPS never:
+    a unit change and nothing else, ratios past 100 notwithstanding."""
+    assert split_dates(SPLITS["autoscope"]) == []
+    assert not only(shape(SPLITS["autoscope"], [], [], {}), "stock_split")
+
+
+def test_a_factor_reads_as_the_ratio_its_four_places_state():
+    from query_api.notes import split_ratio
+    assert split_ratio(0.01) == (100.0, "1-for-100", True)  # never the 1-for-99 1.5% off
+    assert split_ratio(0.0156) == (64.0, "1-for-64", True)
+    assert split_ratio(0.0198)[1] == "1-for-50"  # off every ratio's four places: the roundest
+    assert split_ratio(1 / 240 * 1.002)[1] == "1-for-240"
+    assert split_ratio(0.0013) is None  # 1-for-750 and 1-for-800 alike: past 1-for-500
+    assert split_ratio(0.001) is None and split_ratio(1000.0) is None  # unit changes
+    assert split_ratio(0.0042, 0.1) == (24.0, "1-for-24", True)  # after a 1-for-10 in its window
+
+
+def test_adjacent_ratios_read_from_one_filing_are_one_split():
+    """Vuzix's 2013 1-for-75: one count restated 1/75, the other 1/76 (four places: 0.0133 and
+    0.0132). Two splits dated by one filing would adjust its figures 5,700-fold."""
+    rows = [restated("weighted_shares_basic", date(2023, 7, 30), -0.9867),
+            restated("weighted_shares_diluted", date(2023, 7, 30), -0.9868),
+            restated("eps_basic", date(2023, 7, 30), 74.0),
+            restated("eps_diluted", date(2023, 7, 30), 75.0)]
+    events = _split_events(rows)
+    assert [(e["label"], len(e["findings"])) for e in events] == [("1-for-75", 4)]
+
+
+def test_a_split_read_alone_isnt_parted_across_one_that_came_before_its_window():
+    """Bio-Path's 2017 year-end count restated x1/20 (filed 2018-04-02, restated 2019-03-19): its
+    1-for-20 of January 2019. The 1-for-10 is dated 2018-05-15, its first restating filing, but
+    was in February 2018, before the window; its 1-for-20 stands on counts whose windows hold no
+    1-for-10. Read as a 1-for-10 and a 1-for-2 the count fell out of the 1-for-20, re-dated
+    2019-05-15."""
+    assert split_dates(SPLITS["bio_path"]) == [
+        ("1-for-10", "2018-05-15"), ("1-for-20", "2019-03-19"), ("1-for-20", "2024-03-07")]
+    twenty = _split_events(SPLITS["bio_path"])[1]
+    assert any(r["period_end"] == "2017-12-31" for r in twenty["findings"])
+
+
+def test_counts_a_ratio_apart_are_one_split():
+    """Oragenics' 1-for-60 of January 2023: counts restated 1/58.14 (four places: a 1-for-58) and
+    1/59.88 (a 1-for-60). Only a 1-for-59 is within 1.5% of both: one split, dated by its first
+    restating filing (2023-04-17), not a 1-for-60 of August. HeartSciences' 1/100 and 1/98.04
+    are one split too, never a 1-for-100 and a 1-for-98 (9,800-fold); Kalaris' neighbouring
+    readings merge into the one its counts state."""
+    assert split_dates(SPLITS["oragenics"]) == [
+        ("1-for-10", "2018-02-16"), ("1-for-59", "2023-04-17"), ("1-for-30", "2025-08-08")]
+    assert len(_split_events(SPLITS["oragenics"])[1]["findings"]) == 6
+    assert split_dates(SPLITS["heartsciences"]) == [("1-for-99", "2024-07-29")]
+    assert split_dates(SPLITS["kalaris"]) == [("1-for-87", "2025-05-14")]
+
+
+def test_a_ratio_beside_a_split_its_counts_dont_state_is_no_split():
+    """Silexion: 1-for-9 (2024), 1-for-15 (2025), 1-for-10 (2026) and 1-for-24 (2026). Its
+    '1-for-34' is no split (135 over its 3.98 merger exchange ratio; counts 1/33.67), so the Q3
+    2024 count x1/135 across it is no 1-for-4. The Q3 2025 count x1/240 across the 1-for-10
+    states a 1-for-24 to four places (0.0042)."""
+    assert split_dates(SPLITS["silexion"]) == [
+        ("1-for-34", "2025-08-12"), ("1-for-10", "2026-08-10"), ("1-for-24", "2026-11-12")]
+
+
+# --- a fiscal year change (migration 223) ---------------------------------------------------------
+# gold.fiscal_year_changes' rows as recorded on hermes on 2026-12-04 (read-only, 175's year ends)
+L3HARRIS, HRB = "0000202058", "0000012659"
+L3HARRIS_CHANGE = {
+    "company_id": L3HARRIS, "current_end": "0102",
+    "old_end": "0628", "old_first_period_end": date(1994, 6, 30), "old_reports": 26,
+    "old_accession_no": "0000202058-19-000090", "old_form": "10-K",
+    "old_filing_date": date(2019, 8, 22), "old_period_end": date(2019, 6, 28),
+    "new_end": "0103", "new_accession_no": "0000202058-20-000011", "new_form": "10-KT",
+    "new_filing_date": date(2020, 3, 3), "new_period_end": date(2020, 1, 3),
+    "transition_accession_no": "0000202058-20-000011", "transition_form": "10-KT",
+    "transition_filing_date": date(2020, 3, 3), "transition_period_end": date(2020, 1, 3),
+    "quarters_before": 46, "example_period_end": date(2018, 12, 28), "example_fiscal_year": 2018}
+# H&R Block, April to June: the stub in a 10-QT, the first year on the new end in the next 10-K;
+# none of its April-year quarters lands on a June fiscal Q4, so no example
+HRB_CHANGE = {
+    "company_id": HRB, "current_end": "0630",
+    "old_end": "0430", "old_first_period_end": date(1994, 4, 30), "old_reports": 28,
+    "old_accession_no": "0001838862-21-000028", "old_form": "10-K",
+    "old_filing_date": date(2021, 6, 15), "old_period_end": date(2021, 4, 30),
+    "new_end": "0630", "new_accession_no": "0001838862-22-000028", "new_form": "10-K",
+    "new_filing_date": date(2022, 8, 16), "new_period_end": date(2022, 6, 30),
+    "transition_accession_no": "0001838862-21-000036", "transition_form": "10-QT",
+    "transition_filing_date": date(2021, 8, 9), "transition_period_end": date(2021, 6, 30),
+    "quarters_before": 60, "example_period_end": None, "example_fiscal_year": None}
+
+
+def test_a_fiscal_year_change_is_one_note_dated_by_the_new_ends_first_report():
+    """L3Harris: Harris' years ended near June 30 until 2019; its 10-KT to 2020-01-03 is the
+    first report on the new end and the transition report, cited once; the old end's last 10-K
+    too. The labels' own example: "FY2018" is the four quarters to 2018-12-28."""
+    filings = {a: {"cik": "0000202058"} for a in ("0000202058-19-000090", "0000202058-20-000011")}
+    (n,) = shape([], [], [], filings, now=NOW, fiscal_years=[L3HARRIS_CHANGE])
+    assert (n["kind"], n["severity"], n["rank"], n["metric"]) == (
+        "fiscal_year_changed", "info", "note", None)
+    assert n["date"] == date(2020, 1, 3) and n["period_end"] == date(2020, 1, 3)
+    assert n["detail"] == {
+        "old_end": "0628", "new_end": "0103", "current_end": "0102",
+        "old_first_period_end": "1994-06-30", "old_period_end": "2019-06-28", "old_form": "10-K",
+        "old_reports": 26, "new_period_end": "2020-01-03", "new_form": "10-KT",
+        "transition_period_end": "2020-01-03", "transition_form": "10-KT",
+        "quarters_before": 46, "example_period_end": "2018-12-28", "example_fiscal_year": 2018}
+    assert [(f["role"], f["accession_no"], f["form"], f["filed"]) for f in n["filings"]] == [
+        ("transition", "0000202058-20-000011", "10-KT", date(2020, 3, 3)),
+        ("old_end", "0000202058-19-000090", "10-K", date(2019, 8, 22))]
+    assert n["filings"][0]["filing_url"].endswith("/202058/000020205820000011/")
+
+
+def test_a_transition_report_apart_from_the_first_year_on_the_new_end_is_cited_too():
+    """H&R Block: the 10-QT for May-June 2021 is the transition report; the 10-K for the year to
+    2022-06-30 is the first on the new end and dates the note."""
+    (n,) = shape([], [], [], {}, now=NOW, fiscal_years=[HRB_CHANGE])
+    assert n["date"] == date(2022, 6, 30)
+    assert [(f["role"], f["form"]) for f in n["filings"]] == [
+        ("new_end", "10-K"), ("transition", "10-QT"), ("old_end", "10-K")]
+    assert n["filings"][0]["filing_url"] is None  # no filer CIK looked up: no link made up
+    assert n["detail"]["example_fiscal_year"] is None and n["detail"]["quarters_before"] == 60
+
+
+def test_two_changes_of_one_company_stay_two_notes_and_rank_above_minor_ones():
+    later = dict(HRB_CHANGE, old_end="0630", old_period_end=date(2023, 6, 30),
+                 new_end="1231", new_period_end=date(2024, 12, 31),
+                 new_accession_no="0001838862-25-000001")
+    notes = shape([], [{"company_id": HRB, "metric": "revenue", "quarters": 9,
+                        "first_period_end": date(2017, 1, 31),
+                        "latest_period_end": date(2026, 9, 30), "latest_accession": Q4}],
+                  [], {}, now=NOW, fiscal_years=[HRB_CHANGE, later])
+    assert [(n["rank"], n["kind"], str(n["date"])) for n in notes] == [
+        ("note", "fiscal_year_changed", "2024-12-31"),
+        ("note", "fiscal_year_changed", "2022-06-30"),
+        ("minor", "derived_quarters", "2026-09-30")]
+
+
+def test_the_company_page_reads_fiscal_year_changes_and_the_cross_company_route_doesnt(token):
+    c = client(grants={"bob": {L3HARRIS: {"financials"}}}, fiscal=[L3HARRIS_CHANGE])
+    r = c.get(f"/v1/companies/{L3HARRIS}/data-notes", headers=token("bob"))
+    assert r.status_code == 200
+    (n,) = [n for n in r.json()["notes"] if n["kind"] == "fiscal_year_changed"]
+    assert n["date"] == "2020-01-03" and n["rank"] == "note"
+    assert n["detail"]["example_period_end"] == "2018-12-28"
+    assert ("fiscal_year_changes", "bob", (L3HARRIS,)) in c.store.calls  # type: ignore[attr-defined]
+    # its filings' CIKs come from the public index lookup with the others
+    (refs,) = [x for x in c.store.calls if x[0] == "filing_refs"]  # type: ignore[attr-defined]
+    assert {"0000202058-19-000090", "0000202058-20-000011"} <= set(refs[2])
+    c = client(grants={"bob": {L3HARRIS: {"financials"}}}, fiscal=[L3HARRIS_CHANGE])
+    r = c.get("/v1/data-notes", headers=token("bob"))
+    assert "fiscal_year_changed" not in {n["kind"] for n in r.json()["notes"]}
+    assert not any(x[0] == "fiscal_year_changes" for x in c.store.calls)  # type: ignore[attr-defined]

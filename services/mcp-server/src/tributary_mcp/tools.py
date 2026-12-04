@@ -50,7 +50,7 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempot
 
 # the agent's section keys (tributary_agent.tools.SECTION_KEY): 10-K "1A", 10-Q "II-1A", 8-K
 # "2.02", exhibits "EX-99.1"
-SECTION_KEY = r"^(?:(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?|EX-99\.[0-9]{1,2})$"
+SECTION_KEY = r"^(?:(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?|EX-99(?:\.[0-9]{1,2})?)$"
 NAME = r"^[a-z0-9_]{1,64}$"  # metric and screener column names
 MAX_SECTION_READ = 1_000_000  # the Query API's max_chars cap: how far into a section one can read
 MAX_SECTION_CHARS = 20_000  # one read_section answer (the agent's get_section cap)

@@ -20,6 +20,7 @@ from doc_fetcher.index import (
     SEC_BASE,
     Exhibit,
     FilingIndex,
+    fetch_index,
     index_url,
     parse_exhibits,
     parse_index,
@@ -98,14 +99,13 @@ def fetch_target(client: httpx.Client, target: Target, max_bytes: int) -> Fetche
     requests = 0
     exhibits: list[Exhibit] = []
     if needs_index(target):
-        resp = client.get(index_url(target.cik, target.accession_no))
-        requests += 1
-        resp.raise_for_status()
+        page, page_url, made = fetch_index(client, index_url(target.cik, target.accession_no))
+        requests += made
         try:
-            index = parse_index(resp.content, target.form)
+            index = parse_index(page, target.form, page_url)
         except ValueError as e:
             raise Unusable(str(e)) from e
-        exhibits = parse_exhibits(resp.content, target.form)
+        exhibits = parse_exhibits(page, target.form, page_url)
     else:
         assert target.primary_document is not None
         index = FilingIndex(

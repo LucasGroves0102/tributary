@@ -76,6 +76,10 @@ it("shows the release beside its 10-Q figures, its outlook and its adjustments, 
   const rows = [...figures.querySelectorAll("tbody tr")].map((r) => r.querySelector("td")?.textContent);
   expect(rows).toEqual(["Revenue", "Operating income", "Net income", "EPS (diluted)", "Free cash flow", "Gross margin", "Operating margin", "Net margin"]);
   expect(figures.querySelector("tbody tr td.n b")?.textContent).toBe("$4.31B");
+  // the company asked about: a combined report is filed under each co-registrant (Southern Co's 10-Q)
+  const asked = (vi.mocked(fetch).mock.calls as unknown as [string][]).map(([u]) => new URL(u, "http://x"))
+    .filter((u) => u.pathname.endsWith("/v1/filings/0001628280-26-067893/recap"));
+  expect(asked.map((u) => u.searchParams.get("company_id"))).toEqual([VRT]);
   // outlook: the release's own Guidance blocks, quoted line by line, each with its place in the release
   const blocks = $$(".release-block").filter((b) => b.closest("section")?.querySelector("h3")?.textContent === "Outlook stated in the release");
   expect(blocks.map((b) => b.querySelector(".rl.heading")?.textContent)).toEqual([

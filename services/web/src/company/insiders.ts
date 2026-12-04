@@ -5,9 +5,11 @@
  *   A name the filing writes in capitals ("STEVENS MARK A") reads in name case ("Stevens Mark A",
  *   `nameCase`), in the filing's order; the name as filed is the hover (`ownersFiled`).
  * - A filing's line in the filing index: owner, then "sold 34,918 shares ($7.62M)", "bought ...",
- *   and "N other transactions" (awards, withholding, gifts) with their shares; a Form 3 or a filing
- *   with only holdings reads "holdings only". Values are the API's; "value not stated" when a priced
- *   total isn't known.
+ *   and the other transactions' kinds (awards, withholding, gifts) with their shares; a Form 3 or a
+ *   filing with only holdings reads "holdings only". Values are the API's; "value not stated" when a
+ *   priced total isn't known. Derivative trades (options, swaps, receipts: Table II) are no shares
+ *   of the company: each security with its kinds of trade, "Call Option (right to buy): open-market
+ *   purchase", never a share count.
  * - A transaction's shares carry their direction: "+160,418" acquired, "-4,681" disposed. */
 
 import { companyName, money } from "../format";
@@ -35,6 +37,12 @@ export function priceText(s: string | null): string {
 export function valueText(s: string | null): string {
   const n = num(s);
   return n === null ? "—" : money(n, "USD");
+}
+
+/** A line's value: shares × price, or why there is none where the price as filed is the trade's
+ * total (227: SL Science's 4,545,306 shares "at" 2,272,653). */
+export function lineValueText(l: InsiderLine): string {
+  return l.value_note === "price_looks_like_total" ? "price looks like the total" : valueText(l.value);
 }
 
 /** A fund, trust or company filing as an insider: cased as a company's name is. */
@@ -121,10 +129,30 @@ export function filingLine(f: InsiderFiling): string {
     `${verb} ${sharesText(x.shares)} shares (${x.value === null ? "value not stated" : valueText(x.value)})`;
   if (s.sold) parts.push(trade("sold", s.sold));
   if (s.bought) parts.push(trade("bought", s.bought));
-  const others = f.lines.filter((l) => l.kind === "transaction" && l.code !== "S" && l.code !== "P");
-  if (others.length) {
-    const labels = [...new Set(others.map((l) => (l.code_label ?? l.code ?? "other").toLowerCase()))];
-    parts.push(`${labels.join(", ")}: ${sharesText(s.other?.shares ?? null)} shares`);
+  const label = (l: InsiderLine) => (l.code_label ?? l.code ?? "other").toLowerCase();
+  const labels = (ls: InsiderLine[]) => [...new Set(ls.map(label))].join(", ");
+  const trades = f.lines.filter((l) => l.kind === "transaction");
+  const others = trades.filter((l) => !l.derivative && l.code !== "S" && l.code !== "P");
+  if (others.length && s.other && !s.other_acquired && !s.other_disposed) {
+    // an older API's one total of every other line
+    parts.push(`${labels(others)}: ${sharesText(s.other.shares)} shares`);
+  } else {
+    // acquired and disposed of apart: one total added both (Microsoft's 29,724 awarded and 18,081
+    // withheld read 47,805 shares)
+    const ways = [["A", s.other_acquired, " acquired"], ["D", s.other_disposed, " disposed of"],
+      [null, s.other, ""]] as const;
+    for (const [dir, total, verb] of ways) {
+      const these = others.filter((l) => (l.acquired_disposed ?? null) === dir);
+      if (these.length) parts.push(`${labels(these)}: ${sharesText(total?.shares ?? null)} shares${verb}`);
+    }
+  }
+  const derivative = new Map<string, Set<string>>();
+  for (const l of trades.filter((t) => t.derivative)) {
+    const title = l.security_title ?? "derivative";
+    derivative.set(title, (derivative.get(title) ?? new Set()).add(label(l)));
+  }
+  if (derivative.size) {
+    parts.push([...derivative].map(([title, labels]) => `${title}: ${[...labels].join(", ")}`).join("; "));
   }
   if (!parts.length) parts.push(f.lines.length ? "holdings only" : "no securities listed");
   return `${ownersText(f)} · ${parts.join(" · ")}`;

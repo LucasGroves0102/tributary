@@ -3,18 +3,33 @@
 import re
 from dataclasses import dataclass
 from datetime import date
+from urllib.parse import urljoin
 
+import httpx
 from lxml import html
 
 SEC_BASE = "https://www.sec.gov"
-EXHIBIT = re.compile(r"EX-99\.\d{1,2}")
+# A press release is typed EX-99.1, EX-99.01 or plain EX-99 (Target, Pfizer, Eaton, Best Buy:
+# about 3% of earnings 8-Ks, a few even described "EX-99.1"). Until 2026-12-03 only the numbered
+# types were stored, so 8,590 stored earnings 8-Ks had no release.
+EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # The exhibits stored with each form: an 8-K's press releases and similar (EX-99.x); a 10-K's
 # annual report to shareholders (EX-13), where IBM, Wells Fargo and others print their financial
 # statements, Item 8 only pointing to it (the coverage sweep's statements_exhibit, migration 076);
-# a 6-K's press release and a 40-F's annual information form, MD&A and statements (EX-99.x,
-# migration 095: a 40-F's own document is a cover).
+# a 6-K's press release; and a 40-F's annual information form, MD&A and statements (migration
+# 095: a 40-F's own document is a cover, FORTY_F).
+# A 40-F's exhibits are numbered as the filer likes: EX-99.x most often, but EX-1 and EX-2 (Royal
+# Bank of Canada, FirstService), EX-1.1 to 1.3 (Pan American Silver) or EX-13.1 to 13.3
+# (TransCanada PipeLines), which until 2026-12-03 were never stored: 121 stored 40-Fs held only
+# their cover. Every exhibit typed as a section key can be (parser rule 8, ops.section_key_valid:
+# "EX-" 1-3 digits, an optional "." and 1-3 digits, an optional letter) is kept, but those typed
+# as consents (EX-23), certifications (EX-31, EX-32) and clawback policies (EX-97). CIBC's
+# "EX-99.B3(A)" is no such key (left out: the owner's call; ops.check_sections' cover_only shows
+# its 40-Fs).
+FORTY_F = re.compile(r"EX-(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?")
 EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": EXHIBIT,
-            "40-F": EXHIBIT, "40-F/A": EXHIBIT}
+            "40-F": FORTY_F, "40-F/A": FORTY_F,
+            "10-KT": re.compile(r"EX-13(\.\d{1,2})?")}  # 204: a transition report's, as a 10-K's
 
 
 @dataclass(frozen=True)
@@ -26,22 +41,64 @@ class FilingIndex:
     description: str | None = None  # the primary document's, "FORM 6-K"; None when it's the type
 
 
-def parse_index(raw: bytes, form: str) -> FilingIndex:
-    """The primary document is the row whose Type equals the form (sequence 1 in practice)."""
-    doc = html.fromstring(raw)
-    info = _form_info(doc)
-    for tr in doc.xpath("//table[@class='tableFile']//tr[td]"):
+TABLE = b"tableFile"  # the index page's document table
+
+
+def fetch_index(client: httpx.Client, url: str) -> tuple[bytes, str, int]:
+    """(page, its URL, requests made): the filing's index page, or where EDGAR's has no document
+    table, its -index-headers.html, which lists every document's type and file name. Walmart's
+    Q3 FY2027 earnings 8-K (0000104169-26-000168, 59 documents) has an index page that ends in
+    "undefined" where the table should be, since 2026-11-19: the crawl skipped it as unusable and
+    the live path dropped it. An HTTP error raises."""
+    resp = client.get(url)
+    resp.raise_for_status()
+    if TABLE in resp.content or not url.endswith("-index.htm"):
+        return resp.content, url, 1
+    headers = url.removesuffix(".htm") + "-headers.html"
+    alt = client.get(headers)
+    alt.raise_for_status()
+    return alt.content, headers, 2
+
+
+def _rows(raw: bytes, page_url: str | None) -> list[tuple[str, str, str, str]]:
+    """(description, type, document name, URL) of each document a page lists: the index page's
+    table, or a headers page's <DOCUMENT> blocks (their links are relative to the page)."""
+    if TABLE not in raw and b"&lt;DOCUMENT&gt;" in raw:
+        out = []
+        for block in _HEADER_DOC.findall(raw.decode("latin-1")):
+            f = dict(_HEADER_FIELD.findall(block))
+            if f.get("TYPE") and f.get("FILENAME"):
+                out.append((f.get("DESCRIPTION", ""), f["TYPE"], f["FILENAME"],
+                            urljoin(page_url or SEC_BASE, f["FILENAME"])))
+        return out
+    out = []
+    for tr in html.fromstring(raw).xpath("//table[@class='tableFile']//tr[td]"):
         cells = [c.text_content().strip() for c in tr.xpath("./td")]
         hrefs = tr.xpath(".//a/@href")
-        if len(cells) >= 4 and cells[3] == form and hrefs:
+        if len(cells) >= 4 and hrefs:
             href = hrefs[0].removeprefix("/ix?doc=")  # inline-XBRL viewer link
+            out.append((cells[1], cells[3], href.rsplit("/", 1)[-1], urljoin(SEC_BASE, href)))
+    return out
+
+
+_HEADER_DOC = re.compile(r"&lt;DOCUMENT&gt;(.*?)&lt;/DOCUMENT&gt;", re.S)
+_HEADER_FIELD = re.compile(r"&lt;(TYPE|SEQUENCE|FILENAME|DESCRIPTION)&gt;([^\r\n<]*)")
+_HEADER_DATE = re.compile(r"<(FILING-DATE|PERIOD)>(\d{8})")
+
+
+def parse_index(raw: bytes, form: str, page_url: str | None = None) -> FilingIndex:
+    """The primary document is the row whose Type equals the form (sequence 1 in practice).
+    `page_url` resolves a headers page's relative links (fetch_index)."""
+    info = _info(raw)
+    for description, kind, name, url in _rows(raw, page_url):
+        if kind == form:
             return FilingIndex(
                 filed=date.fromisoformat(info["Filing Date"]),
                 period_of_report=(date.fromisoformat(info["Period of Report"])
                                   if "Period of Report" in info else None),
-                document_name=href.rsplit("/", 1)[-1],
-                url=SEC_BASE + href,
-                description=cells[1] if cells[1] and cells[1] != cells[3] else None,
+                document_name=name,
+                url=url,
+                description=description if description and description != kind else None,
             )
     raise ValueError(f"no {form} document in filing index")
 
@@ -54,43 +111,49 @@ class Exhibit:
     url: str
 
 
-def parse_exhibits(raw: bytes, form: str = "8-K") -> list[Exhibit]:
+def parse_exhibits(raw: bytes, form: str = "8-K", page_url: str | None = None) -> list[Exhibit]:
     """The form's stored HTML exhibits (EXHIBITS: an 8-K's EX-99.x, a 10-K's EX-13), in index
     order; none for another form."""
     pattern = EXHIBITS.get(form)
     if pattern is None:
         return []
-    doc = html.fromstring(raw)
-    exhibits = []
-    for tr in doc.xpath("//table[@class='tableFile']//tr[td]"):
-        cells = [c.text_content().strip() for c in tr.xpath("./td")]
-        hrefs = tr.xpath(".//a/@href")
-        if len(cells) < 4 or not hrefs or not pattern.fullmatch(cells[3]):
-            continue
-        href = hrefs[0].removeprefix("/ix?doc=")
-        if not href.lower().endswith((".htm", ".html")):
-            continue
-        exhibits.append(Exhibit(
-            exhibit_type=cells[3],
-            description=cells[1] if cells[1] and cells[1] != cells[3] else None,
-            document_name=href.rsplit("/", 1)[-1],
-            url=SEC_BASE + href,
-        ))
-    return exhibits
+    return [Exhibit(exhibit_type=kind,
+                    description=description if description and description != kind else None,
+                    document_name=name, url=url)
+            for description, kind, name, url in _typed(_rows(raw, page_url))
+            if pattern.fullmatch(kind) and name.lower().endswith((".htm", ".html"))]
+
+
+def _typed(rows: list[tuple[str, str, str, str]]) -> list[tuple[str, str, str, str]]:
+    """Each row's type as its first word: CAE's 40-F index types its annual information form
+    "EX-99.1 AIF" (0001173382-18-000021)."""
+    return [(d, k.split(maxsplit=1)[0] if k.strip() else k, n, u) for d, k, n, u in rows]
 
 
 ITEM = re.compile(r"Item\s+(\d{1,2}\.\d{2})")
 
 
 def parse_items(raw: bytes) -> frozenset[str]:
-    """An 8-K's items from its index page ("Item 2.02: Results of ..." lines), e.g.
-    {"2.02", "9.01"}; empty when the page lists none."""
+    """An 8-K's items from its index page ("Item 2.02: Results of ..." lines) or headers page
+    (<ITEMS>2.02), e.g. {"2.02", "9.01"}; empty when the page lists none."""
+    if TABLE not in raw and b"<ITEMS>" in raw:
+        return frozenset(re.findall(r"<ITEMS>(\d{1,2}\.\d{2})", raw.decode("latin-1")))
     return frozenset(ITEM.findall(_form_info(html.fromstring(raw)).get("Items", "")))
 
 
 def index_url(cik: str, accession_no: str) -> str:
     return (f"{SEC_BASE}/Archives/edgar/data/{int(cik)}/{accession_no.replace('-', '')}/"
             f"{accession_no}-index.htm")
+
+
+def _info(raw: bytes) -> dict[str, str]:
+    """'Filing Date' and 'Period of Report' (ISO) from an index page, or a headers page's
+    FILING-DATE and PERIOD."""
+    if TABLE not in raw and b"&lt;DOCUMENT&gt;" in raw:
+        names = {"FILING-DATE": "Filing Date", "PERIOD": "Period of Report"}
+        return {names[k]: f"{v[:4]}-{v[4:6]}-{v[6:]}"
+                for k, v in _HEADER_DATE.findall(raw.decode("latin-1"))}
+    return _form_info(html.fromstring(raw))
 
 
 def _form_info(doc: html.HtmlElement) -> dict[str, str]:
@@ -101,3 +164,38 @@ def _form_info(doc: html.HtmlElement) -> dict[str, str]:
         values = [e.text_content().strip() for e in group.xpath("./div[@class='info']")]
         info.update(zip(labels, values, strict=False))
     return info
+
+
+COVER_CHARS = 8_000  # longer, the 6-K's document is its material, not a cover listing it
+_BLOCK_END = re.compile(rb"(?i)<(?:br|/p|/div|/tr|/td|/th|/li|/h[1-6]|/table)\b[^>]*>")
+_MATERIAL = re.compile(r"(?i)^(?:exhibit index|index to exhibits|exhibits?|exhibit no\.?"
+                       r"|material contained in this report)\b")
+_ITEM = re.compile(r"(?i)^(?:exhibit\s*(?:no\.?\s*)?)?(?:99(?:\.\d{1,2})?|[ivx]{1,4}\.|\d{1,2}\.)"
+                   r"(?:\s|[\u2013\u2014:\-]|$)")
+_SIGNATURE = re.compile(r"(?i)^signatures?\b")
+
+
+def cover_material(raw: bytes) -> str:
+    """What a 6-K's cover says it carries, one item a line (ops.results_cover reads it, 183): the
+    lines after its "Exhibit index", "Exhibits", "Exhibit No." or "Material contained in this
+    report" heading up to the signatures, else its lines starting "Exhibit 99"; a line starting
+    with an exhibit number or "I." starts an item, others continue it. Empty for a document over
+    COVER_CHARS characters (it is the material itself, which rules A-C read by name)."""
+    text = html.fromstring(_BLOCK_END.sub(b"\n", raw) or b"<html/>").text_content()
+    lines = [" ".join(line.split()) for line in text.split("\n")]
+    lines = [line for line in lines if line]
+    if sum(len(line) + 1 for line in lines) > COVER_CHARS:
+        return ""
+    start = next((i for i, line in enumerate(lines) if _MATERIAL.match(line)), None)
+    if start is None:
+        return "\n".join(line for line in lines if re.match(r"(?i)^exhibit\s*99", line))
+    items: list[str] = []
+    for line in lines[start + 1:]:
+        if _SIGNATURE.match(line):
+            break
+        if _ITEM.match(line) or not items:
+            items.append(line)
+        else:
+            items[-1] += " " + line
+    return "\n".join(items)
+

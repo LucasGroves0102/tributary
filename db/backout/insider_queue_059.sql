@@ -19,7 +19,7 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: none, this is the newest) and this one
+-- nothing, unless every newer backout has run (newest first: insider_numbers_208.sql) and this one
 -- hasn't, and unless the login owns the functions (the migrate login; header).
 DO $guard$
 DECLARE
@@ -28,7 +28,8 @@ DECLARE
 BEGIN
     FOR w IN SELECT v.fn, v.want, to_regprocedure(v.fn) AS id FROM (VALUES
         ('silver.refresh_insider_filings(text[])', 'cdb39280a93c62adb80ff457ddb8808c'),
-        ('silver.xml_date(text)', '7766844ec2c1ed3f90e1892aa312530a')
+        ('silver.xml_date(text)', '7766844ec2c1ed3f90e1892aa312530a'),
+        ('silver.xml_number(text)', '1b7b9a10f658326573bd51fcf6fe84f7')
     ) v(fn, want) LOOP
         SELECT pg_get_userbyid(p.proowner) INTO fn_owner FROM pg_proc p WHERE p.oid = w.id;
         IF fn_owner IS NOT NULL AND fn_owner <> current_user THEN
@@ -39,7 +40,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'none, this is the newest');
+                'changed.', w.fn, 'insider_numbers_208.sql');
         END IF;
     END LOOP;
 END

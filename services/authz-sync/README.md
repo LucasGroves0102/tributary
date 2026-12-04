@@ -27,9 +27,14 @@ Opening or closing the catalog is therefore one tuple plus `public_access` (~12,
 INSERT or DELETE statement), applied like any other change: OpenFGA first (deletes first),
 then the three Postgres tables in one transaction. How to flip it: [db/app](../../db/app/README.md),
 "Open access". Catalog membership is re-read every `CATALOG_REFRESH_SECONDS` (default 600), so a
-company that gets its first data becomes readable within ten minutes; a load that fails, or that
-would shrink the catalog to under half (a gold rebuild mid-way), is ignored and counted in
-`tributary_authz_catalog_refused_total`. The `app.public.public_catalogs` topic is optional: on a
+company that gets its first data becomes readable within ten minutes; a load that fails (counted
+in `tributary_authz_catalog_load_failures_total`), or that would shrink the catalog to under half
+(a gold rebuild mid-way, counted in `tributary_authz_catalog_refused_total`), is ignored. A load
+that finds the database connection gone (Postgres restarted) ends the process instead: its pod
+restarts with a new connection and replays the topics, as at any start. Until 2026-12-03 that
+case was only logged too, and after Postgres restarted at 06:25 UTC no company that got its first
+data was added to `authz.public_access` for hours. Alert `AuthzCatalogNotLoaded`: no catalog read
+accepted for 30 minutes (`tributary_authz_catalog_loaded_timestamp_seconds`). The `app.public.public_catalogs` topic is optional: on a
 deployment where Debezium was already running, it only appears with the row's first update, and
 authz-sync starts reading it (from the beginning) within 5 s of that.
 
@@ -52,7 +57,7 @@ through row-level security (layer 2, `authz.readable_companies`, db/migrations/0
 |---|---|
 | Input | `app.public.users`, `app.public.subscriptions`, `app.public.plan_tiers`, `app.public.company_grants` (compacted; waits until all exist), `app.public.public_catalogs` (optional, see above); `authz.catalog_companies()` in the Tributary DB |
 | Output | OpenFGA tuples in store `tributary`; `authz.user_access` `(user_id, company_id, tier)`, `authz.user_tiers` `(user_id, tier)`, `authz.public_access` `(company_id, tier)` |
-| Metrics | `tributary_authz_reconciles_total`, `tributary_authz_changes_total{kind}` (`tuples_*`, `access_*`, `tiers_*`, `public_*`), `tributary_authz_propagation_seconds`, `tributary_authz_caught_up`, `tributary_authz_catalog_companies`, `tributary_authz_catalog_public`, `tributary_authz_catalog_refused_total` |
+| Metrics | `tributary_authz_reconciles_total`, `tributary_authz_changes_total{kind}` (`tuples_*`, `access_*`, `tiers_*`, `public_*`), `tributary_authz_propagation_seconds`, `tributary_authz_caught_up`, `tributary_authz_catalog_companies`, `tributary_authz_catalog_public`, `tributary_authz_catalog_refused_total`, `tributary_authz_catalog_load_failures_total`, `tributary_authz_catalog_loaded_timestamp_seconds` |
 
 ## Run
 

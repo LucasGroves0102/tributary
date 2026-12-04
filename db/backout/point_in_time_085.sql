@@ -22,7 +22,12 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: release_figures_165.sql,
+-- nothing, unless every newer backout has run (newest first: sign_twins_225.sql,
+-- wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql,
+-- industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql,
+-- coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql,
+-- balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql,
+-- picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql,
 -- analyst_fixes_155.sql) and this one hasn't, and unless the login owns the functions (the migrate
 -- login; header).
 DO $guard$
@@ -62,6 +67,7 @@ BEGIN
         ('gold.not_meaningful(text,numeric,jsonb,numeric)', '472cb5abb2f6cb3ad0cbf64734468ee4'),
         ('gold.not_meaningful(text,numeric,jsonb,numeric,text)', '9f4c2cd4aeaefa663263efb806700f5d'),
         ('gold.not_meaningful_for(text,text)', NULL),
+        ('gold.per_share_originals(text,date)', '1bc9655eff3066cf7baf95feec027b2d'),
         ('gold.quarterly_recent(text,date)', NULL),
         ('gold.quarterly_recent(text,date,date)', 'b7e20593a6dc7b936c9a138a15fb0951'),
         ('gold.quarterly_rows(text[],date)', '58f05bc5ff7d5f1f6bce48ec05d1201a'),
@@ -77,9 +83,10 @@ BEGIN
         ('gold.screen_backlog()', '972441f449f03e3d8fa36a9748610e85'),
         ('gold.screen_company(text)', 'd0ab770fb304683145115aeb8dcee30d'),
         ('gold.screen_reading(text,text,text,text,date,boolean,numeric,text,boolean)', 'f110e0894f0dff22b6fb8fe0423313fe'),
+        ('gold.share_scales(text[])', NULL),
         ('gold.usable_facts(text[])', NULL),
         ('gold.usable_facts(text[],date)', 'fe486d44c294971b08f43188f6822765'),
-        ('ops.check_financials(text[])', 'eaa4c2a716277bbc35680d007b987eb5'),
+        ('ops.check_financials(text[])', 'e1247fc61d1ade04a4c97041d2eaa7a2'),
         ('ops.company_backlog(text)', 'c57e6d676904010c5295c661689911ca'),
         ('ops.company_rule_version(text)', 'c42c4ab6b3199df8659901cfcff470c4'),
         ('ops.coverage_found()', '096f77959baa05c70f1dfd1e0c31b974'),
@@ -97,7 +104,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'release_figures_165.sql, analyst_fixes_155.sql');
+                'changed.', w.fn, 'sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql');
         END IF;
     END LOOP;
 END

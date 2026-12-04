@@ -1,5 +1,6 @@
-/** Data notes in plain language: what each quality finding (ops checks), derived-quarters note
- * and "companyfacts behind EDGAR" note means for someone reading the numbers. The Query API
+/** Data notes in plain language: what each quality finding (ops checks), derived-quarters note,
+ * "companyfacts behind EDGAR" note and fiscal year change (223) means for someone reading the
+ * numbers. The Query API
  * sends kinds, dates, filings and relative sizes; values only where a note needs them, read for
  * this reader (a tag disagreement's two figures, migration 075). The words live here. */
 
@@ -33,9 +34,10 @@ function stated(d: Record<string, unknown>): { tag: string; text: string }[] | n
 export const NOTE_GROUPS: { key: string; label: string; kinds: (k: string) => boolean }[] = [
   { key: "freshness", label: "Freshness", kinds: (k) => k === "companyfacts_behind" },
   { key: "splits", label: "Stock splits", kinds: (k) => k === "stock_split" },
+  { key: "fiscal_year", label: "Fiscal year changes", kinds: (k) => k === "fiscal_year_changed" },
   { key: "restated", label: "Restated figures", kinds: (k) => k === "restatement" || k === "annual_sum" },
   { key: "periods", label: "Gaps and overlapping periods", kinds: (k) => ["series_gap", "overlapping_quarters", "calendar_collision", "net_debt_gap"].includes(k) },
-  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact"].includes(k) || k.startsWith("segment_sum_") },
+  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter", "segment_over_revenue", "segment_high_quarter"].includes(k) || k.startsWith("segment_sum_") },
   { key: "derived", label: "Derived quarters", kinds: (k) => k === "derived_quarters" },
 ];
 
@@ -67,6 +69,12 @@ const AXES: Record<string, string> = {
   geography: "geographic areas",
   product_service: "products and services",
 };
+
+/** A year end as the API sends it ("0628") in words: "Jun 28"; null when it isn't one. */
+function monthDay(v: unknown): string | null {
+  const s = str(v);
+  return s && /^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(s) ? day(`2000-${s.slice(0, 2)}-${s.slice(2)}`) : null;
+}
 
 /** The SEC's XBRL data usually follows a filing within this many days; past it the note says so
  * rather than promising the usual. */
@@ -137,6 +145,40 @@ function explainOne(n: DataNote, now: number): Explained {
           (waited > USUAL_LAG_DAYS
             ? `${count === 1 ? "It has" : "The oldest has"} been waiting ${waited} days, longer than the usual day or two. The figures update only when the SEC publishes that data; until then, read the filing itself.`
             : "They update once the SEC publishes that data, usually within a day or two."),
+      };
+    }
+    case "fiscal_year_changed": {
+      // 223: the labels follow today's year end; the years before the change were reported on another
+      const oldEnd = monthDay(d.old_end) ?? "another date";
+      const newEnd = monthDay(d.new_end) ?? "another date";
+      const oldForm = str(d.old_form) ?? "annual report";
+      const newForm = str(d.new_form) ?? "annual report";
+      const trForm = str(d.transition_form);
+      const trEnd = str(d.transition_period_end);
+      // the first report on the new end can be the transition report itself (L3Harris' 10-KT)
+      const firstIsTransition = trForm !== null && trForm === newForm && trEnd !== null && trEnd === str(d.new_period_end);
+      // one report on the old end (often the first annual report on file): its year, not its years
+      const before = (num(d.old_reports) ?? 2) > 1
+        ? `Its fiscal years ended around ${oldEnd} until the ${oldForm} for the year ended ${date(d.old_period_end)}`
+        : `Its year end was around ${oldEnd} in the ${oldForm} for the year ended ${date(d.old_period_end)}`;
+      // "from", never "since": a later change can move it again (its own note)
+      const change = firstIsTransition
+        ? `; its transition report, the ${trForm} for the period ended ${date(trEnd)}, moved the year end to around ${newEnd}. `
+        : `, and around ${newEnd} from the ${newForm} for the year ended ${date(d.new_period_end)}. ` +
+          (trForm && trEnd ? `The transition report, the ${trForm} for the period ended ${date(trEnd)}, covers the months between. ` : "");
+      // the API's example: the last fiscal Q4 the labels make in the old years (none when no quarter lands on one)
+      const year = num(d.example_fiscal_year);
+      const labels = "Fiscal years and quarters here are labelled by its current year end, so before the change they aren't the years and quarters it reported";
+      const what = year !== null && str(d.example_period_end)
+        ? `${labels}: "FY${year}" here is the four quarters to ${date(d.example_period_end)}, while its fiscal years then ended around ${oldEnd}. `
+        : (num(d.quarters_before) ?? 0) > 0
+          ? `${labels}. None of its quarters before the change ends where a fiscal Q4 does today, so those years have no annual column here. `
+          : `${labels}. `;
+      return {
+        title: "Fiscal year end changed",
+        text:
+          before + change + what +
+          "Compare those figures with its filings by period end, not by fiscal label.",
       };
     }
     case "stock_split": {
@@ -222,6 +264,14 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `The ${str(d.form) ?? "filing"}${filed} tags current and noncurrent debt for ${pe} that add up to ${factor ? `${factor.toLocaleString("en-US")} times` : "many times"} the total debt it tags for the same date, a scale slip in its XBRL. The parts aren't used.`,
         };
       }
+      if (str(d.rule) === "regulatory_threshold") {
+        // 193: First Hawaiian's 10-Qs, the standard CET1 tag on the 4.50% minimum, its own ratio
+        // under an extension tag
+        return {
+          title: `${m}: left out, a regulatory minimum`,
+          text: `The ${str(d.form) ?? "filing"}${filed} tags a CET1 ratio for ${pe} at exactly a regulatory threshold (4.5%, 6.5% or 7.0%): the requirement column of its capital table, not the bank's own ratio, which it tags under a tag of its own or not at all. The figure isn't used.`,
+        };
+      }
       return str(d.rule) === "debt_above_liabilities"
         ? {
             title: `${m}: left out, larger than total liabilities`,
@@ -299,6 +349,58 @@ function explainOne(n: DataNote, now: number): Explained {
     }
     case "impossible_value": {
       const rule = str(d.rule);
+      // 191: EPS times the quarter's share count is net income in size, not in sign
+      if (rule === "sign") {
+        return {
+          title: `${m}: the sign contradicts net income`,
+          text: `At ${pe}, ${m} times the quarter's share count matches net income in size but not in sign: a loss per share tagged as a profit, or the reverse, in the filing's XBRL. It is shown as filed; read its sign in the filing.`,
+        };
+      }
+      // 195: EPS, net income and the share count a scale apart (BridgeBio Oncology prints 705.20)
+      if (rule === "scale") {
+        return {
+          title: `${m}: a thousand times net income per share`,
+          text: `At ${pe}, ${m} times the share count is about 1,000 (or 1,000,000) times net income, so one of the three is a scale slip, sometimes printed so in the filing itself (net income in dollars divided by shares in thousands). Each is shown as filed; check the filing before using them.`,
+        };
+      }
+      // 194: the total holds the cash; a warning when the two come from filings on different bases
+      if (rule === "cash > cash_and_restricted_cash") {
+        return {
+          title: "Cash exceeds cash and restricted cash",
+          text: n.severity === "warning"
+            ? `At ${pe}, cash is larger than cash and restricted cash, which holds it. The two come from different filings: the total from a later filing's comparative, on a basis that filing changed. Read both in the filings before using either.`
+            : `At ${pe}, cash is larger than cash and restricted cash, which holds it, so one of the two is tagged wrongly in the filing's XBRL, often a scale slip (thousands tagged as units). Check the filing before using either.`,
+        };
+      }
+      // 203: one quarter's basic and diluted EPS from two filings on two share bases
+      if (rule === "basis") {
+        const other = n.metric === "eps_basic" ? "diluted EPS" : "basic EPS";
+        const x = num(d.factor);
+        return {
+          title: `${m}: from an earlier filing than ${other}`,
+          text: `At ${pe}, ${m} is an earlier filing's figure${x !== null ? `, ${Math.abs(x) < 1 ? `${(1 / Math.abs(x)).toFixed(1)} times smaller than` : `${Math.abs(x).toFixed(1)} times`}` : `, far from`} the ${other} a later filing gives for the quarter. The later filing restated the quarter (for a reverse split, or in an amendment) and tagged only ${other}, so the two are on different share bases. Read both in the later filing before comparing them.`,
+        };
+      }
+      // 203: diluted EPS above basic, which anti-dilution rules out but for one exception
+      if (rule === "eps_diluted > eps_basic") {
+        return n.severity === "info"
+          ? {
+              title: "Diluted EPS above basic, as filed",
+              text: `At ${pe}, the filing prints diluted EPS above basic EPS. Dilution can't raise earnings per share, except when continuing operations and net income have opposite signs (one is a profit, the other a loss), or when the filing computes one of them wrongly. Both are shown as filed; read the filing's per-share note.`,
+            }
+          : {
+              title: "Diluted EPS above basic, from two filings",
+              text: `At ${pe}, diluted EPS is above basic EPS, which dilution can't do. The two come from different filings: a later one (often an amendment) restated one of them and not the other. Read both in the later filing before using either.`,
+            };
+      }
+      // 203: gross profit isn't revenue less cost of revenue in the filing's own figures
+      if (rule === "gross_identity") {
+        const x = num(d.factor);
+        return {
+          title: `${m} isn't revenue less cost of revenue`,
+          text: `At ${pe}, ${m.toLowerCase()} is ${x !== null ? `${(x * 100).toFixed(0)}% of` : "far from"} revenue less cost of revenue, all three from the same filing. One of them is another measure: a segment's profit tagged as gross profit, or a cost of revenue that leaves out depreciation or covers only part of the costs. The gross margin may not be what it seems; check the filing's income statement.`,
+        };
+      }
       if (rule && rule.includes(">")) {
         const [a, b] = rule.split(">").map((s) => metricLabel(s.trim()));
         return {
@@ -319,12 +421,40 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `${m} for ${pe} is negative as filed, unlike the quarters around it: forfeited awards reversing expense booked earlier, or cash-settled awards remeasured. The filing's own year-to-date figures agree, so it isn't a slip.`,
         };
       }
+      // 226: any quarter of a cost or outflow below zero, not only one between two of the other sign
+      if (str(d.rule) === "negative") {
+        return {
+          title: `${m}: below zero as filed`,
+          text: `${m} for ${pe} is below zero as filed, which this line can't be: the filing's XBRL most likely reversed the sign (the amount itself is usually right). Check the filing before using it.`,
+        };
+      }
       return {
         title: `${m}: sign flips for one quarter`,
         text: `${m} for ${pe} has the opposite sign from the quarters around it, usually a sign convention slip in the filing's XBRL rather than a real change.`,
       };
     case "outlier": {
       const x = num(d.vs_neighbours);
+      // 191: a quarter a thousandth (or a millionth) of the quarters around it
+      // 203: the newest quarter, against the two before it (none after it yet)
+      if (str(d.rule) === "scale" && d.side === "before") {
+        const up = x !== null && Math.abs(x) > 1;
+        const size = up
+          ? (Math.abs(x!) > 100000 ? "about a million times" : "about a thousand times")
+          : x !== null && Math.abs(x) < 0.00001 ? "about a millionth of" : "about a thousandth of";
+        return {
+          title: `${m}: the latest quarter at another scale`,
+          text: up
+            ? `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it, which agree with each other: one side is a scale slip in the filings' XBRL (thousands tagged as units, or the reverse). Check the filings before using either.`
+            : `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it: almost always a scale slip in the filing's XBRL (thousands tagged as units), not a real change. Check the filing before using it.`,
+        };
+      }
+      if (str(d.rule) === "scale") {
+        const share = x !== null && Math.abs(x) < 0.00001 ? "a millionth" : "a thousandth";
+        return {
+          title: `${m}: one quarter at another scale`,
+          text: `${m} for ${pe} is about ${share} of the quarters around it: almost always a scale slip in the filing's XBRL (thousands tagged as units), not a real change. Check the filing before using it.`,
+        };
+      }
       const size = `${x !== null ? `${Math.abs(x).toFixed(1)}×` : "many times"} the size of the quarters around it`;
       // 072: a line that swings by nature (a debt raise, an acquisition, a special dividend, a tax charge)
       if (str(d.rule) === "lumpy" && d.seasonal !== true) {
@@ -393,6 +523,49 @@ function explainOne(n: DataNote, now: number): Explained {
           "The line is linked so you can read it; until they agree, the figure isn't marked as stated by the filing.",
       };
     }
+    case "segment_negative_quarter": {
+      // migration 200: a derived quarter (the year less the nine months) below zero for a member whose
+      // reported quarters are all above zero: the two filings give the member on different bases
+      const axis = AXES[str(d.axis) ?? ""] ?? "segments";
+      const members = Array.isArray(d.members) ? d.members.length : 1;
+      return {
+        title: `${m}: a segment's quarter below zero`,
+        text:
+          `For ${pe}, ${members === 1 ? "one of the" : `${members} of the`} ${axis} comes out below zero ` +
+          "although every quarter the filings report for it is above zero. The quarter is the year in one filing less the " +
+          "first nine months in another, and the two give the segment on different bases: a recast the other filing never " +
+          "made, or a row tagged with another member. Read the two filings linked here before using that quarter.",
+      };
+    }
+    case "segment_over_revenue": {
+      // migration 231: a member of revenue above three times the company's revenue for the quarter
+      const axis = AXES[str(d.axis) ?? ""] ?? "segments";
+      const members = Array.isArray(d.members) ? d.members.length : 1;
+      const ratio = num(d.ratio);
+      return {
+        title: `${m}: a segment larger than the company`,
+        text:
+          `For ${pe}, ${members === 1 ? "one of the" : `${members} of the`} ${axis} is ` +
+          `${ratio !== null ? `${times(ratio)} times` : "several times"} the company's revenue. A part can't be larger than the ` +
+          "whole: the filing gives that line in another scale or on another basis (an investee's revenue, sales before " +
+          "deductions), or the company's revenue is off. Read the filing linked here before comparing the segment with the total.",
+      };
+    }
+    case "segment_high_quarter": {
+      // migration 231: a derived quarter above five times the member's largest reported quarter within 400 days
+      const axis = AXES[str(d.axis) ?? ""] ?? "segments";
+      const members = Array.isArray(d.members) ? d.members.length : 1;
+      const ratio = num(d.ratio);
+      return {
+        title: `${m}: a segment's quarter far above its others`,
+        text:
+          `For ${pe}, ${members === 1 ? "one of the" : `${members} of the`} ${axis} comes out at ` +
+          `${ratio !== null ? `${times(ratio)} times` : "several times"} the largest quarter the filings report for it within a year. ` +
+          "The quarter is a year (or year to date) in one filing less the months before it in another, and the two give the " +
+          "segment on different bases or scales, or one tags a row with another member. Read the two filings linked here before " +
+          "using that quarter.",
+      };
+    }
     default: {
       if (n.kind.startsWith("segment_sum_")) {
         const dev = num(d.deviation);
@@ -425,6 +598,9 @@ export const ROLE_LABEL: Record<NoteFiling["role"], string> = {
   restated: "restated in",
   missing: "on EDGAR",
   total: "consolidated",
+  old_end: "last on the old year end",
+  new_end: "first on the new year end",
+  transition: "transition report",
 };
 
 /** EDGAR links only (the URLs come from the SEC's own index). */

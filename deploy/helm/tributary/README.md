@@ -39,6 +39,8 @@ kubectl -n tributary create job --from=cronjob/companies companies-1
 kubectl -n tributary create job --from=cronjob/financials financials-1
 kubectl -n tributary create job --from=cronjob/seed-documents seed-documents-1
 kubectl -n tributary create job --from=cronjob/insiders-backfill insiders-backfill-1  # Forms 3/4/5, last 90 days
+kubectl -n tributary create job --from=cronjob/exhibits-backfill exhibits-backfill-1  # earnings 8-Ks' EX-99
+kubectl -n tributary create job --from=cronjob/covers-backfill covers-backfill-1  # results 6-Ks by cover
 ```
 
 ## Deployments and CronJobs
@@ -50,7 +52,7 @@ with the Flux release's overrides:
 |---|---|---|---|
 | `poller` | poller | 1 | EDGAR's latest-filings feed every 30 s, paged back to the last poll (up to 20 pages) → `filings.raw` |
 | `bronze-loader` | bronze-loader | 1 | `filings.raw` → `bronze.filings` |
-| `doc-fetcher` | doc-fetcher | 1 | tracked companies' 10-K/10-Q/8-K, every operating company's new 10-K, 10-Q and material 8-K, and Forms 3/4/5 → bronze, `documents.fetched` |
+| `doc-fetcher` | doc-fetcher | 1 | tracked companies' 10-K/10-Q/8-K, every operating company's new 10-K, 10-Q (and 10-KT/10-QT) and material 8-K, and Forms 3/4/5 → bronze, `documents.fetched` |
 | `parser` | parser-rs | 1 | `documents.fetched` → `silver.filing_sections` |
 | `doc-crawler` | doc-fetcher (`doc-crawler`) | 1 (chart default 0) | the document crawl (below) → bronze, `documents.backfill` |
 | `parser-backfill` | parser-rs | 1 (chart default 0) | `documents.backfill` → `silver.filing_sections` |
@@ -61,7 +63,9 @@ with the Flux release's overrides:
 | `web` | web | 1 | nginx with the built web app, port 8080; the tunnel's only target |
 
 CronJob schedules are New York time (`timeZone`). Every job has `concurrencyPolicy: Forbid`,
-`backoffLimit: 2` and a deadline of `timeoutSeconds` (default 1 h); finished Jobs are kept 7 days.
+`backoffLimit: 2` and a deadline of `timeoutSeconds` (default 1 h); a finished Job is kept up to 7
+days, and only each CronJob's last 2 successful and 3 failed (the history limits remove older ones
+first).
 
 | CronJob | Image (command) | Schedule | On hermes | Does |
 |---|---|---|---|---|
@@ -71,14 +75,16 @@ CronJob schedules are New York time (`timeZone`). Every job has `concurrencyPoli
 | `financials` | facts-fetcher | daily 04:00 | on | tracked companies' XBRL companyfacts → bronze, silver, gold |
 | `financials-bulk` | facts-fetcher (`facts-fetcher-bulk`) | daily 05:00 | on | every filer's XBRL facts from `companyfacts.zip`, in batches of 500 changed companies; then the extremes report (072, `ops.extremes`) and the coverage report (076, `ops.coverage`) |
 | `submissions` | company-loader (`company-loader-submissions`) | daily 05:30 | on | every filer's filing history and metadata from `submissions.zip` |
-| `insiders-catchup` | doc-fetcher (`doc-fetcher-insiders`) | daily 08:45 | on | Forms 3/4/5 of the last 7 days the live doc-fetcher missed (059) |
+| `insiders-catchup` | doc-fetcher (`doc-fetcher-insiders`) | daily 08:45 | on | Forms 3/4/5 of the last 90 days not stored: what the live doc-fetcher missed, and a newly operating company's history (059, 192) |
 | `filing-facts` | facts-fetcher (`facts-fetcher-filings`) | daily 09:30 | on (Flux release) | filings companyfacts lacks, from their own XBRL (055) |
 | `demo-cleanup` | query-api (`query-api-demo-cleanup`) | hourly at :15 | on | deletes expired demo sandboxes |
 | `segments` | facts-fetcher (`facts-fetcher-segments`) | hourly at :20 | on (Flux release) | segment and KPI facts from the stored documents' inline XBRL (018); then up to 40 min of catch-up: gold, its history and checks an older rule built (071) |
-| `section-index` | parser (`parser-index`) | hourly at :40 | on (Flux release) | search passages and section diffs (021) and the parser-output checks of what it indexes (072); then catch-up: re-queues 3,000 documents of an older parser for `parser-backfill` (paused until the owner starts it), up to 5 min of parser checks on older documents (072), the rest of 20 min on older passages (071) |
+| `section-index` | parser (`parser-index`) | hourly at :40 | on (Flux release) | search passages and section diffs (021) and the parser-output checks of what it indexes (072); then catch-up: re-queues 3,000 documents of an older parser for `parser-backfill` (each parser version's migration pauses it until the owner starts it: version 9's re-read ran 2026-11-28 to 11-30; 185 pauses it for version 10), up to 5 min of parser checks on older documents (072), the rest of 20 min on older passages (071) |
 | `alerts` | query-api (`query-api-alerts`) | every 10 minutes | on | filing alerts and webhooks (app migration 016); watched screens, each once after the nightly figures land (app 024, tributary 110) |
 | `business-peers` | parser (`parser-peers`) | Sundays 05:30 | on | peers by business (047, 160) |
 | `financials-rebuild` | facts-fetcher (`facts-fetcher --rebuild`) | suspended | emergency only | re-derives silver and gold from bronze, all at once (the `segments` catch-up does it by itself) |
+| `exhibits-backfill` | doc-fetcher (`doc-fetcher-exhibits --items 2.02 --since 2016-01-01`) | suspended | by hand | stored earnings 8-Ks' missing releases → `bronze.filing_exhibits`, queued for parser-backfill |
+| `covers-backfill` | doc-fetcher (`doc-fetcher-covers --silent --since 2015-11-17`) | suspended | by hand | results 6-Ks rules A-C missed, by their covers (183) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks` |
 | `insiders-backfill` | doc-fetcher (`doc-fetcher-insiders`, 90 days) | suspended | by hand | Forms 3/4/5 history |
 | `seed-documents` | doc-fetcher (`doc-fetcher-seed`) | suspended | by hand | tracked companies' recent 10-K/10-Q/8-K → `filings.raw` |
 | `section-passages` | parser (`parser-index --passages`) | suspended | emergency only | rebuilds older search passages all at once; no diffs (the `section-index` catch-up does it by itself) |
@@ -86,6 +92,11 @@ CronJob schedules are New York time (`timeZone`). Every job has `concurrencyPoli
 
 A suspended job keeps a placeholder schedule (January 1) and runs only when started with
 `kubectl -n tributary create job --from=cronjob/<name> <name>-1`.
+
+Each scheduled pipeline job's own record of its last run is checked against its schedule in
+`ops.pipeline_outputs` (db migration 171; alert `PipelineOutputStale`): a job that fails, stops
+being scheduled or succeeds without writing shows there. A changed schedule or a new job that
+writes data updates its row (a new migration) in the same change.
 
 Notes per job (what each reads and uses, its limits, measurements and hermes history) are in
 [DESIGN.md](DESIGN.md#jobs-in-detail). What to do by hand:

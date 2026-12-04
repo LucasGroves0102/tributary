@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DataNote } from "../types";
-import { edgarUrl, explain, groupNotes, noteWhen, rankOf, summaryText } from "./notes";
+import { edgarUrl, explain, groupNotes, noteWhen, rankOf, ROLE_LABEL, summaryText } from "./notes";
 
 const note = (kind: string, detail: Record<string, unknown> = {}, over: Partial<DataNote> = {}): DataNote => ({
   company_id: "0000320193", kind, severity: "warning", metric: "revenue", period_end: "2025-03-29", date: "2025-03-29",
@@ -16,10 +16,21 @@ it.each([
     "Revenue: two quarters in one calendar quarter", "Fiscal quarters ending Jan 4, 2025 and Mar 29, 2025 both fall in calendar 2025Q1"],
   ["impossible_value", { rule: "negative" }, "Revenue is negative", "below zero"],
   ["impossible_value", { rule: "current_assets > total_assets" }, "Current assets exceeds total assets", "current assets is larger than total assets"],
+  ["impossible_value", { rule: "debt > total_liabilities" }, "Debt exceeds total liabilities", "debt is larger than total liabilities"],
+  ["impossible_value", { rule: "sign" }, "Revenue: the sign contradicts net income", "matches net income in size but not in sign"],
   ["sign_flip", {}, "Revenue: sign flips for one quarter", "opposite sign"],
+  ["sign_flip", { rule: "negative" }, "Revenue: below zero as filed", "reversed the sign"],
   ["outlier", { vs_neighbours: 12.5 }, "Revenue: one-quarter spike", "12.5× the size of the quarters around it"],
+  ["outlier", { vs_neighbours: 0.0010164, rule: "scale" }, "Revenue: one quarter at another scale", "about a thousandth of the quarters around it"],
+  ["outlier", { vs_neighbours: 0.000001, rule: "scale" }, "Revenue: one quarter at another scale", "about a millionth of the quarters around it"],
   ["segment_sum_geography", { axis: "geography", members: 4, deviation: 0.031 }, "Revenue: geographic areas don't add up",
     "4 geographic areas sum to 3.1% more than consolidated revenue"],
+  ["segment_negative_quarter", { axis: "product_service", members: ["zts:DogsAndCatsMember"], ratio: -2.67 },
+    "Revenue: a segment's quarter below zero", "one of the products and services comes out below zero"],
+  ["segment_over_revenue", { axis: "product_service", members: ["KOPN:MedicalMember"], ratio: 34.06 },
+    "Revenue: a segment larger than the company", "one of the products and services is 34 times the company's revenue"],
+  ["segment_high_quarter", { axis: "geography", members: ["us-gaap:EMEAMember"], ratio: 3330.7 },
+    "Revenue: a segment's quarter far above its others", "one of the geographic areas comes out at 3,331 times the largest quarter"],
   ["something_new", {}, "Revenue: something new", "A data check flagged revenue"],
 ])("explains %s", (kind, detail, title, text) => {
   const e = explain(note(kind, detail));
@@ -254,6 +265,49 @@ describe("ranked and grouped notes (M2)", () => {
     const parts = explain(note("mistagged_fact", { rule: "debt_parts_scale", form: "10-K", filed: "2020-03-11", factor: 1000 }, { metric: "long_term_debt_current", period_end: "2019-12-31" }));
     expect(parts.title).toBe("Debt: left out, parts in the wrong scale");
     expect(parts.text).toContain("add up to 1,000 times the total debt");
+    const eps = explain(note("impossible_value", { rule: "scale" }, { metric: "eps_basic", period_end: "2026-06-30", severity: "error" }));
+    expect(eps.title).toBe("EPS (basic): a thousand times net income per share");
+    expect(eps.text).toContain("one of the three is a scale slip");
+    const slip = explain(note("impossible_value", { rule: "cash > cash_and_restricted_cash", accession_no: "0001855644-26-000006" }, { metric: "cash_and_restricted_cash", period_end: "2026-06-30", severity: "error" }));
+    expect(slip.title).toBe("Cash exceeds cash and restricted cash");
+    expect(slip.text).toContain("scale slip");
+    const apart = explain(note("impossible_value", { rule: "cash > cash_and_restricted_cash" }, { metric: "cash_and_restricted_cash", period_end: "2025-12-31", severity: "warning" }));
+    expect(apart.text).toContain("different filings");
+    expect(apart.text).not.toContain("tagged wrongly");
+    const minimum = explain(note("mistagged_fact", { rule: "regulatory_threshold", form: "10-Q", filed: "2022-08-08", tag: "CommonEquityTierOneCapitalRatio" }, { metric: "cet1_ratio", period_end: "2022-06-30" }));
+    expect(minimum.title).toBe("CET1 ratio: left out, a regulatory minimum");
+    expect(minimum.text).toContain("10-Q filed Aug 8, 2022");
+    expect(minimum.text).toContain("not the bank's own ratio");
+  });
+});
+
+describe("203: the newest quarter, EPS pairs and gross profit", () => {
+  it("words the latest quarter against the two before it, either way", () => {
+    // Guided Therapeutics' shares outstanding at 2026-09-30: 98,188 after 96,537,000
+    const down = explain(note("outlier", { vs_neighbours: 0.0010171, rule: "scale", side: "before" }, { metric: "shares_outstanding", period_end: "2026-09-30" }));
+    expect(down.title).toBe("Shares outstanding: the latest quarter at another scale");
+    expect(down.text).toContain("about a thousandth of the two quarters before it");
+    // Geron's weighted shares: 672,293,000 after 670,696 and 669,375 (the two before slipped)
+    const up = explain(note("outlier", { vs_neighbours: 1002.38, rule: "scale", side: "before" }, { metric: "weighted_shares_basic", period_end: "2026-09-30" }));
+    expect(up.text).toContain("about a thousand times the two quarters before it");
+    expect(up.text).toContain("one side is a scale slip");
+  });
+  it("words an EPS pair from two filings and diluted above basic", () => {
+    // PAVmed's Q3 2025: diluted -0.29 (the quarter's 10-Q) beside basic -8.81 (restated a year on)
+    const basis = explain(note("impossible_value", { rule: "basis", factor: 0.0329 }, { metric: "eps_diluted", period_end: "2025-09-30" }));
+    expect(basis.title).toBe("EPS (diluted): from an earlier filing than basic EPS");
+    expect(basis.text).toContain("30.4 times smaller than the basic EPS a later filing gives");
+    const own = explain(note("impossible_value", { rule: "eps_diluted > eps_basic" }, { metric: "eps_diluted", period_end: "2026-06-30", severity: "info" }));
+    expect(own.title).toBe("Diluted EPS above basic, as filed");
+    expect(own.text).toContain("opposite signs");
+    const two = explain(note("impossible_value", { rule: "eps_diluted > eps_basic" }, { metric: "eps_diluted", period_end: "2026-03-31" }));
+    expect(two.title).toBe("Diluted EPS above basic, from two filings");
+  });
+  it("words gross profit that isn't revenue less cost of revenue (LendingTree's segment profit)", () => {
+    const g = explain(note("impossible_value", { rule: "gross_identity", factor: 0.2896 }, { metric: "gross_profit", period_end: "2026-09-30" }));
+    expect(g.title).toBe("Gross profit isn't revenue less cost of revenue");
+    expect(g.text).toContain("gross profit is 29% of revenue less cost of revenue");
+    expect(g.title).not.toContain(">");
   });
 });
 
@@ -310,5 +364,71 @@ describe("072: checks that say what they mean", () => {
     expect(year.text).toContain("the restatement is the difference, not an error");
     const quarter = explain(note("annual_sum", { deviation: 0.08, restated: "quarter" }, { severity: "info" }));
     expect(quarter.text).toContain("One of the year's quarters was restated");
+  });
+});
+
+describe("a fiscal year change the labels don't follow (223)", () => {
+  // the Query API's notes for gold.fiscal_year_changes' rows as recorded on hermes (2026-12-04)
+  const l3harris = note("fiscal_year_changed", {
+    old_end: "0628", new_end: "0103", current_end: "0102", old_first_period_end: "1994-06-30",
+    old_period_end: "2019-06-28", old_form: "10-K", old_reports: 26, new_period_end: "2020-01-03", new_form: "10-KT",
+    transition_period_end: "2020-01-03", transition_form: "10-KT", quarters_before: 46,
+    example_period_end: "2018-12-28", example_fiscal_year: 2018,
+  }, {
+    company_id: "0000202058", severity: "info", metric: null, period_end: "2020-01-03", date: "2020-01-03", rank: "note",
+    filings: [
+      { role: "transition", accession_no: "0000202058-20-000011", form: "10-KT", filed: "2020-03-03", filing_url: "https://www.sec.gov/Archives/edgar/data/202058/000020205820000011/" },
+      { role: "old_end", accession_no: "0000202058-19-000090", form: "10-K", filed: "2019-08-22", filing_url: "https://www.sec.gov/Archives/edgar/data/202058/000020205819000090/" },
+    ],
+  });
+  const hrb = note("fiscal_year_changed", {
+    old_end: "0430", new_end: "0630", current_end: "0630", old_first_period_end: "1994-04-30",
+    old_period_end: "2021-04-30", old_form: "10-K", old_reports: 28, new_period_end: "2022-06-30", new_form: "10-K",
+    transition_period_end: "2021-06-30", transition_form: "10-QT", quarters_before: 60,
+    example_period_end: null, example_fiscal_year: null,
+  }, { company_id: "0000012659", severity: "info", metric: null, period_end: "2022-06-30", date: "2022-06-30", rank: "note" });
+
+  it("says the old and new ends, the transition report and what the labels make of the years before", () => {
+    const e = explain(l3harris);
+    expect(e.title).toBe("Fiscal year end changed");
+    expect(e.text).toBe(
+      "Its fiscal years ended around Jun 28 until the 10-K for the year ended Jun 28, 2019; its transition report, " +
+      "the 10-KT for the period ended Jan 3, 2020, moved the year end to around Jan 3. " +
+      "Fiscal years and quarters here are labelled by its current year end, so before the change they aren't the years and quarters it reported: " +
+      "\"FY2018\" here is the four quarters to Dec 28, 2018, while its fiscal years then ended around Jun 28. " +
+      "Compare those figures with its filings by period end, not by fiscal label.");
+    expect(noteWhen(l3harris)).toBe("Jan 3, 2020");
+  });
+
+  it("names a transition report apart from the first year on the new end, and says when no year has a column", () => {
+    const { text } = explain(hrb);
+    expect(text).toContain("until the 10-K for the year ended Apr 30, 2021, and around Jun 30 from the 10-K for the year ended Jun 30, 2022. " +
+      "The transition report, the 10-QT for the period ended Jun 30, 2021, covers the months between.");
+    expect(text).toContain("None of its quarters before the change ends where a fiscal Q4 does today, so those years have no annual column here.");
+    expect(text).not.toContain("FY");
+  });
+
+  it("never trusts the detail's types, and an older note without a transition says none", () => {
+    const odd = explain(note("fiscal_year_changed", { old_end: "1399", new_end: "<b>", old_form: "10-K", old_period_end: "2019-06-28",
+      new_form: "10-K", new_period_end: "2020-12-31", example_fiscal_year: "2018", example_period_end: "2018-12-28" }));
+    expect(odd.text).toContain("ended around another date until the 10-K for the year ended Jun 28, 2019, and around another date from the 10-K for the year ended Dec 31, 2020. ");
+    expect(odd.text).not.toContain("transition");
+    expect(odd.text).not.toContain("FY2018");
+    expect(odd.text).toContain("aren't the years and quarters it reported. Compare those figures");
+  });
+
+  it("words one report on the old end as that year, not years", () => {
+    // Concrete Pumping: its SPAC's 10-K for 2017, the 10-KT to Dec 5, 2018, then October years
+    const { text } = explain(note("fiscal_year_changed", {
+      old_end: "1231", new_end: "1031", old_reports: 1, old_form: "10-K", old_period_end: "2017-12-31",
+      new_form: "10-K", new_period_end: "2019-10-31", transition_form: "10-KT", transition_period_end: "2018-12-05", quarters_before: 6,
+    }));
+    expect(text).toMatch(/^Its year end was around Dec 31 in the 10-K for the year ended Dec 31, 2017, and around Oct 31 from the 10-K for the year ended Oct 31, 2019\. The transition report, the 10-KT for the period ended Dec 5, 2018, covers the months between\. /);
+  });
+
+  it("files it under its own group and labels its filings", () => {
+    expect(groupNotes([l3harris, note("restatement")]).map((g) => g.key).sort()).toEqual(["fiscal_year", "restated"]);
+    expect(l3harris.filings.map((f) => ROLE_LABEL[f.role])).toEqual(["transition report", "last on the old year end"]);
+    expect(ROLE_LABEL.new_end).toBe("first on the new year end");
   });
 });

@@ -334,10 +334,14 @@ export function proofFigures(d: DataStatus): { value: string; what: string }[] {
     // one count everywhere (Riley, test 10, finding 36): the catalog's, as the sidebar counts; an older API's quarterly count
     c.catalog_companies ? { value: n(c.catalog_companies), what: "companies to read: XBRL financials or a filing's text" }
       : c.companies_with_financials !== null && { value: n(c.companies_with_financials), what: "companies with quarterly financials from XBRL" },
-    c.documents !== null && { value: n(c.documents), what: "10-K, 10-Q and 8-K documents stored" },
+    // every primary document stored: foreign filers' 20-F, 40-F and 6-K and amendments too
+    c.documents !== null && { value: n(c.documents), what: "10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored" },
+    // 186: within EDGAR's listing hours; the whole week's p95 is EDGAR's overnight hold, not ours
     i.p50_seconds !== null && {
-      value: duration(i.p50_seconds),
-      what: `typically from EDGAR to here${i.p95_seconds !== null ? `; 95% within ${duration(i.p95_seconds)}` : ""}`,
+      value: duration(i.in_hours_p50_seconds ?? i.p50_seconds),
+      what: i.in_hours_p95_seconds != null
+        ? `typically from EDGAR to here; 95% within ${duration(i.in_hours_p95_seconds)} on weekdays 6 am-5:30 pm ET, when EDGAR lists filings as it accepts them`
+        : "typically from EDGAR to here",
     },
     // what the tests mean for a reader, not how they're scored (Riley 74: "0 of 59 attempts ... succeeded")
     r.citations.figures > 0 && { value: `${n(r.citations.figures_traced)} of ${n(r.citations.figures)}`, what: "figures the assistant gave in testing traced back to their filings" },

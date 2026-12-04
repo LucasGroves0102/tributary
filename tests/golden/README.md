@@ -110,7 +110,8 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    it to make a failing test pass: a failure means gold disagrees with the filing.
 4. The fixtures are the same companies' companyfacts payloads as stored in
    `bronze.company_facts.raw_gzip`, trimmed by [`trim_facts.py`](trim_facts.py) to the mapped
-   us-gaap tags and to periods ending in the two fiscal years up to year-end. Facts filed after
+   us-gaap tags (and, since 217, the mapped ifrs-full tags) and to periods ending in the two fiscal
+   years up to year-end. Facts filed after
    the 10-K (later 10-Qs, proxy statements) are kept: they are what the pipeline really sees.
    Mapping a new tag doesn't re-trim them: re-running `trim_facts.py` on today's payloads would also
    bring every comparative filed since. For 038 only the tags its fix needs were added, from the
@@ -120,11 +121,84 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    `NetIncomeLossAvailableToCommonStockholdersBasic` (26 facts) to its reference fixture; 080
    `LiabilitiesAndStockholdersEquity` to every reference fixture (1,900 facts, each fixture's own
    window; total assets must still read `Assets`). 080's revenue industry tags have no facts in the
-   fixtures' years (2024-2026): test_gold_selection.py has their cases. 155's tags (short-term
-   borrowings, commercial paper, convertibles, debt evidence) aren't in the reference fixtures:
-   [`test_analyst_fixes.py`](test_analyst_fixes.py) has its own (`fixtures/analyst/`, trim_facts'
-   rule with 155's tags, from bronze on hermes 2026-11-18: Apple, Walmart, Palantir, Rapid7,
-   Teradyne, Alnylam, Broadcom's FY2018).
+   fixtures' years (2024-2026): test_gold_selection.py has their cases.
+   [`test_analyst_fixes.py`](test_analyst_fixes.py) has its own for 155 (`fixtures/analyst/`,
+   trim_facts' rule with 155's tags, from bronze on hermes 2026-11-18: Apple, Walmart, Palantir,
+   Rapid7, Teradyne, Alnylam, Broadcom's FY2018). Until 2026-12-03 155's tags weren't in these
+   fixtures, so CI read the old debt figure while production read 155's and eight rows disagreed
+   with hermes, CI green. On 2026-12-03 every fixture gained the mapped tags it lacked, from the
+   latest payload in bronze on hermes, each fixture's own window, its other facts unchanged: 6,612
+   facts in 94 reference fixtures (155's debt tags, 077's net income fallback) and 1,088 in the
+   five 10-K fixtures (`services/facts-fetcher/tests/fixtures/golden/`). CrowdStrike's and
+   StoneX's were re-trimmed whole (payloads of 2026-11-24 and 11-28): later filings restated
+   CrowdStrike's FY2026 quarters and StoneX's shares for two splits.
+   [`test_year_basis.py`](test_year_basis.py) has its own for 172 (`fixtures/basis/`, trim_facts'
+   rule, from bronze on hermes 2026-12-03: IFF, L3Harris, Comfort Systems, ASML with its 6-K
+   release figures as hermes read them, Analog Devices, Parker-Hannifin, Apple), each expectation
+   checked against the new rules run inline on hermes;
+   [`test_share_scales.py`](test_share_scales.py) for 176 (`fixtures/scales/`, the same rule and
+   day: McDonald's and Nutanix's share counts without their scale, NVIDIA's and Netflix's EPS growth
+   across a split, Spectral Capital and Fitness Champs where no scale applies);
+   [`test_gold_picks.py`](test_gold_picks.py) for 177 (`fixtures/picks/`: Quetta's and SmartKem's
+   own 10-Qs over their merger statements, McDonald's D&A, Hooker's cost of revenue and Johnson &
+   Johnson's cash over a sub-line or a zero tagged as the whole);
+   [`test_interest_tag.py`](test_interest_tag.py) for 179 (`fixtures/interest/`: Arrow Financial's
+   and ACNB's net interest income and revenue under the 2024 tag, the old name still first);
+   [`test_share_counts.py`](test_share_counts.py) for 184 and 209 (`fixtures/counts/`: Wave Life
+   Sciences' count over its Q3 2026 10-Q's "nil"; Community West's and a SPAC's 0, an empty class's
+   count beside shares weighted to the day, read as no count; a trust's 0 before its launch that
+   stands);
+   [`test_check_rules.py`](test_check_rules.py) for 191, 195, 196 and 203 (`fixtures/checks/`:
+   DarioHealth's EPS sign, Jefferson Capital's debt above its liabilities, Digital Realty's share
+   count a thousandth of its neighbours, BridgeBio Oncology's EPS printed a thousand times too
+   large, Geron's fourth quarters missing after two or three; 203, from bronze on hermes
+   2026-12-03 to 2026-12-31: Guided Therapeutics' newest shares outstanding a thousandth of the
+   two before, PAVmed's EPS pair from two filings, Etsy's diluted EPS above basic as printed,
+   LendingTree's segment profit tagged GrossProfit);
+   [`test_cet1.py`](test_cet1.py) for 193 (`fixtures/cet1/`, fiscal 2021-2022: Alerus' and
+   Catalyst's CET1 ratios tagged as percents, Catalyst's real 0.6351, First Hawaiian's 4.50%
+   minimum under the standard tag);
+   [`test_cash_restricted.py`](test_cash_restricted.py) for 194 (`fixtures/cash/`, the year to
+   2026-09-30: Consolidated Water's disposal-group total below its plain total, Zura Bio's total
+   tagged in thousands beside cash in dollars);
+   [`test_foreign_figures.py`](test_foreign_figures.py) for 198 (`fixtures/foreign/`: Strategy's
+   2024-12-31 equity from its 10-K's balance sheet over its 10-Qs' opening balance after ASU
+   2023-08, Essential Utilities' figures over its 8-K of American Water's statements, H&R Block's
+   Jan-Mar quarters over its later 10-Q's Jul-Sep losses tagged with their dates, Interactive
+   Brokers' net income its common holders' share, not ProfitLoss with IBG LLC's other holders,
+   trimmed to 2026-12-31);
+   [`test_acquired_statements.py`](test_acquired_statements.py) for 214 (`fixtures/acquired/`:
+   Kraft Heinz's 8-K of Kraft Foods Group's statements and Six Flags' of Former Six Flags' give
+   gold nothing, Energy Vault's de-SPAC 8-K, which agrees with its own 10-K on a day, still gives
+   its 2019 balance);
+   [`test_shells.py`](test_shells.py) for 215 (`fixtures/shells/`: HMH's and Calumet's shell
+   10-Qs give gold nothing, Opendoor's SPAC's 2019 year-end column gives way to Opendoor's own,
+   Golden Sun's 6-K beside its 20-F's 1,000 times as much stays, LabCorp's 10-K quarters that
+   are 2014's year rank after its 10-Qs' while Titan's restated Q2 2018 EPS a 10-Q agrees with
+   stays, GE Capital's revenues rank after GE's sales, FVCBankcorp's fee income isn't its
+   revenue, Bravo Multinational's balance sheet dated after its filing isn't read);
+   [`test_industry_revenue.py`](test_industry_revenue.py) for 217 (`fixtures/industry_revenue/`:
+   nine companies whose revenue is under a tag mapped for them only, ONE Gas's total not its gas
+   line, five 20-F filers' years among them);
+   [`test_q4_basis.py`](test_q4_basis.py) for 221 (`fixtures/q4_basis/`: Becton Dickinson's Q4
+   FY2024 revenue from the year as its nine months' filings knew it, not its FY2026 10-K's
+   presentation; Sports Entertainment Gaming's 10-K/A years, one a later 10-Q confirms and one it
+   doesn't; FormFactor's 2010 year filed with the other sign, no basis; Spectral Capital's S-1
+   years in thousands under Oct-Dec's dates read as none; and CrowdStrike's FY2025 annual figure
+   the year as revised, in `test_point_in_time.py`);
+   [`test_scale_pairs.py`](test_scale_pairs.py) for 222 (`fixtures/scale_pairs/`: First Northern's
+   and InspireMD's D&A under two tags 1,000 times apart, Origin Investment Corp I's cash above its
+   total assets, Nordicus Partners' cash in thousands tagged as dollars);
+   [`test_wrong_scale.py`](test_wrong_scale.py) for 224 (`fixtures/wrong_scale/`: Dyadic's 10-Q
+   a thousand times too large, Great Southern Bancorp's in thousands tagged as dollars, and New
+   Concept Energy's 10-Q/A in dollars among reports in thousands, read);
+   [`test_sign_twins.py`](test_sign_twins.py) for 225 (`fixtures/sign_twins/`: Carver Bancorp's
+   and Timberland Bancorp's 10-Ks whose quarters' noninterest expense slipped negative, the 10-Qs'
+   read; Southwest's Q4s from a year and quarters of opposite signs, none; Kartoon Studios' and
+   Gen Digital's stock-based compensation from filings that slipped its sign, not read; and 226's
+   finding on Southwest's Q1 2008 buybacks, negative as filed). Until
+   2026-12-03 `trim_facts.py` skipped every metric with a
+   digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
 ## Reference set
 
@@ -160,6 +234,27 @@ way): not every company has every metric. Nobody has hand-checked these rows yet
 within a year" the balance sheet's short-term debt (the filer's DebtCurrent where larger than the
 current portion): Cisco's row is now its balance sheet's $10,161M and Qualcomm's $2,492M (both
 lines read in the stored 10-Ks' text), not the debt notes' current portions ($3,500M, $1,993M).
+AbbVie's, Philip Morris', Duke's, Enbridge's and Home Depot's rows (`10k_figures.csv`) became their
+balance sheets' short-term lines together on 2026-12-03, read in the stored 10-Ks' tables (each
+row's `notes` cites them); StoneX's split-adjusted EPS became $5.89 over its two 3-for-2 splits
+since the 10-K (2.6178), which the split rule merged until then. American Tower's net income was its
+"NET INCOME" line (2,628.5M, `ProfitLoss`: its minority interests' share included), the one its 10-K
+tags with gold's best tag it carries; every other row reads the parent's share, and since 198 gold
+does for American Tower too: the row is now "NET INCOME ATTRIBUTABLE TO AMERICAN TOWER CORPORATION
+COMMON STOCKHOLDERS" (2,529.5M, the line its EPS divides).
+
+### Against production
+
+The rows above are checked on fixtures frozen when they were read, so production can drift with
+CI green. [`check_production.py`](check_production.py) reads production's gold for every `annual`
+and `differs` row of both CSVs (798; EPS rows run under RLS as a user and are left out) with each
+test's own lookup and tolerance, read-only, and lists every disagreement:
+`make reference-production PSQL="ssh tributary psql -d tributary -XAt"` (or `DATABASE_URL`). Run
+it after a gold rule change lands on hermes and monthly with the coverage sample.
+[`test_check_production.py`](test_check_production.py) replays production's answer of
+2026-12-03 (`fixtures/production/`): one disagreement today, American Tower's net income, which
+production reads as before 198 until the owner's gold rebuild (`BEFORE_REBUILD`), and the eight of
+origin/main's rows.
 
 ### Exceptions (owner-visible)
 
@@ -174,7 +269,9 @@ Rows where gold holds another figure (`differs`):
 
 | Company | Line | Printed | Gold | Why |
 |---|---|---|---|---|
-| CrowdStrike | net income | -162.5M | -149.0M | Q1-Q2 FY2026 restated in the FY2027 10-Qs, Q3 and Q4 not: TTM of restated and original quarters (072 `annual_sum` 'quarter') |
+| Coca-Cola | debt due within a year | 3,373 | 3,317 | its "Loans and notes payable" line is tagged `NotesAndLoansPayable`, which gold doesn't read, so only the commercial paper inside it (1,495) is added |
+| NextEra | debt due within a year | 6,063 | 5,455 | its "Other short-term debt" (608) is tagged `OtherShortTermBorrowings`, which gold doesn't read |
+| StoneX | diluted EPS (annual) | $5.89 | $2.62 | the FY2026 10-K states FY2025 after two 3-for-2 splits; annual EPS reads the latest 10-K, by design |
 | Zions | total assets, liabilities | 88,990; 81,810 | 88,690; 81,510 | the Q3 2026 10-Q restated Dec 31, 2025; the latest filing wins, by design |
 | FedEx | cash, current debt | 13,311; 1,676 | 13,060; 1,633 | the Q2 FY2027 10-Q restated May 31, 2026 (FedEx Freight's separation), by design |
 | Bank of America, American Express | long-term debt | 317,816; 56,387 | none | a bank: no noncurrent debt tag by design (012, 039), as JPMorgan |

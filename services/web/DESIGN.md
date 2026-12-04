@@ -332,8 +332,8 @@ recorded results of the adversarial, citation and golden-figure suites (linked t
 the commit they were recorded in, which shows only on the link's hover). It is public: signed out, `#/status` renders it without the
 app shell (and without calling `/v1/me`), linked from the front door; signed in, from the
 sidebar footer. Every figure comes from the API; the page hard-codes none. A signed-in reader can
-follow a check's company count to the screener (`#/companies?issue=<check>`: the companies they can
-read with such a finding; the counts are coloured as links and a line above the table says so); the
+follow a check's company count to the screener (`#/companies?issue=<check>&severity=<severity>`:
+the companies they can read with such a finding of the row's severity, as the row counts them; the counts are coloured as links and a line above the table says so); the
 status route itself stays aggregate, and signed out there are no such links, only a line saying
 that signing in lists the companies (#55). The agent's page context reports it as `about` (agent-api has no `status` page) and
 leaves the data-check filter out of the screen it sends (its filters are strict).
@@ -615,7 +615,11 @@ Statements since F5 (migration 049; `company/data.ts` `STATEMENTS`, `cashBridges
   table in **Worth a look** with a link to its filing: "Dividends paid, FY2027 Q2: -$6.05B, 25 times the two
   quarters before it (-$242.00M and -$243.00M). The filing says why." A row whose sign changes in three or
   more of the shown quarters is said once ("Net cash from operating activities changes sign in 6 of these
-  8 quarters, from -$251.84B to $147.76B"). The page never decides one; it never calls a figure wrong.
+  8 quarters, from -$251.84B to $147.76B"). Each figure in a sentence reads as the row's cells do: in the
+  table's currency, per share to the cent ("EPS (diluted), FY2026 Q3: $15.72, 10 times the two quarters
+  before it, $1.51 and $1.21"), a share count without "$" (until 2026-12-04 every one was whole US dollars:
+  Alnylam's EPS "$16 ... $2 and $1", a euro filer's in "$"). The page never decides one; it never calls a
+  figure wrong.
 - **Reported vs standardised**: a standardised line (a derived figure such as net debt, cash and
   investments, free cash flow or a ratio; gross profit computed as revenue less cost; a line tagged as
   parts) has ▸. Opened, its lines show under it across the periods (from each column's `inputs`, signed:
@@ -663,7 +667,8 @@ median, a sort or a size band. A company reporting in another currency (a
 20-F/40-F filer, migration 056) shows its amounts in it, never converted: `money()` writes the symbol or
 the ISO code (€2.10B, CAD 1.20B, €1.87 a share); a screener, Peers or Compare cell the API reads
 `other_currency` shows the figure in its currency and leaves sorts, filters and medians ("1 in another
-currency" in the median's hover); the company header says "figures in EUR", the statements' unit and
+currency" in the median's hover), and an old or stale one (207: the API reads it `old` or `stale`
+with its `unit`) is dated and shown in its currency too, "Reported in EUR." in the hover; the company header says "figures in EUR", the statements' unit and
 note say it too (`MetricTable.currency`, from the rows' units), and a filer whose figures are fiscal
 years (`cadence: "annual"`) is told so beside the statements with a button to Annual. Charts (057): a
 formula series whose money isn't dollars says so (`currency`), and `toSeries` draws it in that unit

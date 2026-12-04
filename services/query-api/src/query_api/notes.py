@@ -11,6 +11,15 @@ them. Sources (migration 023):
   companyfacts API doesn't carry yet ("companyfacts behind EDGAR").
 - ops.coverage (076, the company route's `coverage`): the nightly coverage sweep's gaps, each
   with its cause and reason (`coverage_notes`).
+- gold.fiscal_year_changes (223, the company route only): each change of the annual reports' year
+  end that today's fiscal labels misname, where gold holds quarters of the old end's years
+  (`fiscal_year_changed`, one note per change). gold.financials labels every period by today's
+  year end, so before a change the fiscal years and quarters aren't the ones the company reported
+  (L3Harris' "FY2016" is the four quarters to 2016-12-30; Harris' 10-K reports the year ended
+  2016-07-01). The labels stay (relabelling history is the owner's call); the note says so: the old
+  end, the new end, the transition report, and the last fiscal Q4 the labels make in the old years
+  as the reader's example. Dated by the first report on the new end, citing it; always a `note`
+  in rank (no figure is wrong, but every annual column before the change reads otherwise).
 
 Findings are about values, so they are NOT public metadata: the company route calls
 require(financials) and the cross-company route takes the companies from readable(); then
@@ -19,11 +28,53 @@ ops.quality_companies, gold.quarterly_financials) filters again.
 
 What a finding says is decided here, what it finds isn't: no check is suppressed, every finding
 still reaches a note (ops.check_financials' rule: fix causes, never hide findings).
-- A stock split isn't a restatement. Restated share counts and EPS move by reciprocal factors in the
-  same filing (NVIDIA's weighted shares x10 and EPS x0.1, filed 2024-08-28, for the quarter ending
-  2023-07-30). Those findings become one `stock_split` note, saying how many it covers. A clean
-  factor without the other side stays a restatement, with `may_be_split`: real restatements are
-  never folded into a split on a guess.
+- A stock split isn't a restatement. Restated share counts and EPS of one period move by reciprocal
+  factors (NVIDIA's weighted shares x10 and EPS x0.1, filed 2024-08-28, for the quarter ending
+  2023-07-30; AMETEK's 2010 shares in the 2011 10-Qs, its EPS in the 2012 10-K). Each split becomes
+  one `stock_split` note, saying how many findings it covers. A clean factor without the other side
+  stays a restatement, with `may_be_split`, and so does a period whose other share count moved by
+  something else in the same filing (Four Corners' basic x0.81, diluted x0.98): real restatements
+  are never folded into a split on a guess.
+  Ratios (SPLIT_RATIOS): 3-for-2, 5-for-4, 4-for-3, whole numbers to 100 and the round ones past
+  it to 1-for-500 (Avalo's 1-for-240), a factor within 1.5% of one or within the four places its
+  change is rounded to; of several, the one those four places state (0.0100 a 1-for-100, never the
+  1-for-99 1.5% off), else the roundest, then the closest. Never 1,000 or 1,000,000.
+  Which splits: each restatement brackets its splits between the period's original filing and the
+  restating one, k of them when its factor is a ratio to the k-th power (2.25: two 3-for-2s; never
+  a unit change, never a factor that is itself a ratio), the ratio being one a single restatement
+  of the company shows: of the ratios a count is within the tolerance of, the one most of the
+  company's counts are (Oragenics' 1-for-60, counts at 1/58.14 and 1/59.88: one 1-for-59, not a
+  1-for-58 and a 1-for-60 of August). Placed: the fewest split dates that give each single-split
+  restatement one, each at its restating filing; a k-split restatement adds one beside those,
+  never two alone and never on a date that has one. Dated: each moves back to the earliest
+  restating filing (share count's or EPS's) that leaves every share count's number of splits as it
+  was. A finding belongs to the splits its window holds when they number its k. StoneX's four
+  3-for-2s: 2024-02-06, 2025-05-07, 2026-05-06, 2026-08-05. One split a day: ratios within the
+  tolerance of each other dated by one filing, or explaining one finding, are one split, dated by
+  the earlier (Vuzix's 1/75 and 1/76 counts of its 2013 1-for-75; HeartSciences' 1/100 and 1/98.04
+  of 2024).
+  Two splits in one window (since 2026-12-03): a restatement across splits of different ratios
+  (Sunshine Biopharma's Q3 2025 count x1/200 across its 1-for-10 of August 2026 and 1-for-20 of
+  November 2026; FTFT's x1/40 across a 1-for-10 and a 1-for-4) counts for each of them, not as the
+  one ratio its factor reads as (a 1-for-200 beside the 1-for-10 adjusted that quarter
+  2,000-fold). Its window's splits make its factor, or the settled ones (splits every share count
+  they explain alone agrees with) and one more round ratio (`_round`; past 1-for-100, any ratio
+  its four places state across splits surely in the window: Silexion's x1/240 across its 1-for-10,
+  a 1-for-24) do; its EPS of the same filing goes with it. Never across a split whose ratio is
+  neither round nor stated to four places by a count (Silexion's "1-for-34", 135 over its 3.98
+  merger exchange ratio: its x1/135 is no 1-for-34 and a 1-for-4), nor, for a ratio no count reads
+  alone, across a split that may predate the window when the count's own split stands without it
+  (Bio-Path's x1/20 of 2019: its 1-for-10, dated 2018-05-15, was in February 2018). A factor past
+  1-for-100 its window's other splits can't make is no split (Workhorse's x1/250 across its
+  1-for-20 and a 1-for-12.5); k splits of one ratio re-read only a restatement a split explained
+  alone (FTFT's 1-for-16 and 1-for-64 restatements: its three 1-for-4s). Readings repeat until
+  they settle (MAX_ROUNDS; else each restatement is read alone); a restatement whose splits aren't
+  all found stays a restatement, and a split left without a period whose share count and EPS both
+  moved is none. Splits the findings never show apart still read as one (Nutex's 1-for-15 and
+  1-for-10 of 2024 as a 1-for-150).
+  Until 2026-12-02 restatements up to 550 days apart were one split (StoneX's four read as one,
+  dated 2024-02-06; AMETEK's two as one). Splits closer together than the comparatives' year can
+  still merge or date a filing late (HEICO's 5-for-4s): the restatements alone can't tell.
   When it took effect, as far as the findings show (analyst test 4: the notes dated NVIDIA's
   June 2024 split by the restating filing of May 28, 2025): after `effective_after`, the newest
   period restated (every restated period was first reported on the old basis), and by the period of
@@ -34,14 +85,16 @@ still reaches a note (ops.check_financials' rule: fix causes, never hide finding
 - A factor of exactly 1,000 or 1,000,000 is the filing's unit changing (NVIDIA's 2011 shares), said
   as `unit_change`.
 - A one-quarter spike is `seasonal` when the same quarter peaks in another year too (Deckers'
-  December operating cash flow), instead of being called a scale error, and drops to info.
+  December operating cash flow), instead of being called a scale error, and drops to info. A
+  quarter a thousandth of its neighbours (191's rule 'scale') is never seasonal.
 
 Statement callouts (F5, `callouts`, on /financials with callouts=true): the same tests placed on
 the statement's own cells, so a figure far outside its series is said where it is read. A quarter
 is called out when, against the quarters beside it, it is
 - an `outlier`: ops.check_financials' (041) outlier test, OUTLIER_FACTOR times the larger of the two
   quarters beside it, which agree (same sign, within NEIGHBOUR_SPREAD of each other); `seasonal`
-  when it is the company's habit, by the test above;
+  when it is the company's habit, by the test above; or, by 191's rule 'scale', a thousandth (or a
+  millionth) of the smaller, to within SCALE_TOLERANCE (`factor` under 1, never seasonal);
 - a `sign` change: 041's sign_flip test (the quarters beside it share a sign, it has the other), on
   041's cost metrics and operating cash flow, where a change of sign is news. Not on the cash flow
   subtotals or the change in cash, which change sign as a matter of course.
@@ -61,15 +114,16 @@ series). No finding is dropped; what changes is how many notes they make and whi
   MATERIAL_CHANGE or more, any 10x spike, an impossible value) + recency (+1 within RECENT_YEARS
   of today, -1 older than OLD_YEARS) + a headline metric (HEADLINE: revenue, earnings, cash flow,
   debt, cash, equity). 4 or more is attention, 3 a note, less minor. Some kinds have a fixed
-  place: filings missing from the figures are always attention; derived quarters, stock-based
-  compensation benefits (050), unit changes and seasonal peaks are minor; segment sums and
-  figures gold left out (mistagged, net debt gap) are at most a note.
+  place: filings missing from the figures are always attention; a fiscal year change (223) is
+  always a note; derived quarters, stock-based compensation benefits (050), unit changes and
+  seasonal peaks are minor; segment sums and figures gold left out (mistagged, net debt gap) are
+  at most a note.
 - Notes come attention first, then note, then minor, each newest first (severity breaks ties); a
   group's rank is its most important member's. Both routes add `summary`: notes per rank and the
   findings behind them, so a page can say "3 need attention" before listing 40 minor ones.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
@@ -83,19 +137,30 @@ CompanyId = Annotated[str, Path(pattern=r"^\d{10}$", description="canonical comp
 
 # Kinds of the notes that don't come from ops.quality_findings.
 DERIVED, BEHIND = "derived_quarters", "companyfacts_behind"
+FISCAL_YEAR = "fiscal_year_changed"  # migration 223
 # Restatements of these, moving by reciprocal factors, are a stock split (or reverse split).
 SHARE_METRICS = {"weighted_shares_basic", "weighted_shares_diluted", "shares_outstanding"}
 EPS_METRICS = {"eps_basic", "eps_diluted"}
 SPLIT = "stock_split"
-# Split ratios companies use, old shares to new: 3-for-2, 5-for-4, 4-for-3 and whole numbers.
+# Split ratios companies use, old shares to new: 3-for-2, 5-for-4, 4-for-3, whole numbers to 100,
+# and the round ones above it that reverse splits use, to 1-for-500 (Chesapeake's 1-for-200 of
+# April 2020, Avalo's 1-for-240 of December 2023). Not beyond: a change rounded to four places
+# reads 1-for-750 and 1-for-800 alike (0.0013), and 1,000 or 1,000,000 is a unit change.
+LARGE_RATIOS = (110, 120, 125, 150, 175, 200, 225, 240, 250, 300, 350, 400, 450, 500)
 SPLIT_RATIOS: tuple[tuple[float, str], ...] = (
     (1.25, "5-for-4"), (4 / 3, "4-for-3"), (1.5, "3-for-2"),
-    *((float(n), f"{n}-for-1") for n in range(2, 101)),
+    *((float(n), f"{n}-for-1") for n in (*range(2, 101), *LARGE_RATIOS)),
 )
 RATIO_TOLERANCE = 0.015  # a share count restated to within this of a clean ratio
+# ops.check_financials rounds a restatement's change to four places: a factor of 0.0029 is anything
+# from 1/339 to 1/351, so a factor is also within this of its ratio's (1-for-350's 0.002857)
+CHANGE_ROUNDING = 0.5e-4
 # EPS is rounded to cents, so its side of the pair is loose: $0.29 / 10 reads $0.03, 3% off.
 EPS_TOLERANCE = 0.15
-SPLIT_EVENT_DAYS = 550  # restatements of one split arrive with comparatives for about a year
+MAX_STEPS = 4  # a restatement's factor can be this many splits of one ratio (StoneX: 1.5 x 1.5)
+# two splits in one window: readings settle within this many (FTFT's in 2; on hermes' findings of
+# 2026-12-03 none needed more than 3)
+MAX_ROUNDS = 4
 UNIT_FACTORS = (1e3, 1e6)
 PEAK = 3  # another year's quarter this many times its neighbours: the spike is that quarter's habit
 SEASON_YEARS = 2
@@ -103,6 +168,9 @@ SEASON_YEARS = 2
 # OUTLIER_FACTOR times the larger of the quarters beside it, which agree within NEIGHBOUR_SPREAD
 OUTLIER_FACTOR = 10
 NEIGHBOUR_SPREAD = 2
+# 191's outlier rule 'scale': the smaller of the quarters beside it is UNIT_FACTORS times this one,
+# to within this share
+SCALE_TOLERANCE = 0.1
 # 041's sign_flip metrics (costs, where the sign is a convention) and operating cash flow (F5)
 SIGN_METRICS = frozenset({
     "cost_of_revenue", "research_and_development", "sga", "interest_expense", "capex",
@@ -110,9 +178,11 @@ SIGN_METRICS = frozenset({
     "operating_cash_flow"})
 
 # detail keys that name a filing, and the role the UI shows for each
+# 194's cash pair and 203's EPS pair name the other figure's filing too: a source as well
 FILING_KEYS = {"accession_no": "source", "annual_accession": "annual",
                "original_accession": "original", "restated_accession": "restated",
-               "total_accession": "total"}
+               "total_accession": "total", "cash_accession_no": "source",
+               "other_accession_no": "source"}
 FILING_LIST_KEYS = {"quarter_accessions": "quarter"}
 
 
@@ -141,19 +211,57 @@ def accessions_of(n: dict) -> list[tuple[str, str]]:
     return out
 
 
-def split_ratio(factor: float) -> tuple[float, str, bool] | None:
-    """(ratio, its name, reverse) when a share count's restatement factor is a clean split ratio."""
-    if factor <= 0:
-        return None
-    reverse = factor < 1
-    size = 1 / factor if reverse else factor
+def _near(factor: float, target: float) -> bool:
+    """A restatement's factor is `target` to within RATIO_TOLERANCE, or to the rounding of its
+    change (`_exact`, which only a factor under 1/300 needs)."""
+    return factor > 0 and (abs(factor - target) <= RATIO_TOLERANCE * target
+                           or _exact(factor, target))
+
+
+def _exact(factor: float, target: float) -> bool:
+    """The factor is `target` to the four places its change is rounded to (never under 1/1,000,
+    where four places tell nothing)."""
+    return target > 1e-3 and abs(factor - target) <= CHANGE_ROUNDING * (1 + 1e-9)
+
+
+def split_ratio(factor: float, base: float = 1.0) -> tuple[float, str, bool] | None:
+    """(ratio, its name, reverse) when a share count's restatement factor is a clean split ratio.
+    Of several within the tolerance, the one the factor states to its four places (0.0100 is a
+    1-for-100, never the 1-for-99 1.5% from it; FTFT's 0.0156 a 1-for-64), else, the restated
+    count being off the ratio, the roundest, then the closest (Knightscope's 0.0198 its 1-for-50,
+    not a 1-for-51). After `base`, the factor of splits already known in its window (module
+    docstring: two splits in one window)."""
+    readings = _readings(factor, base)
+    return max(readings, key=readings.__getitem__) if readings else None
+
+
+def _readings(factor: float, base: float = 1.0) -> "dict[Ratio, tuple[bool, int, float]]":
+    """Every split ratio `factor` is within the tolerance of (after `base`), each with its rank
+    for `split_ratio`: stated to four places, roundness, closeness."""
+    if factor <= 0 or base <= 0:
+        return {}
+    reverse = factor < base
+    found: dict[Ratio, tuple[bool, int, float]] = {}
     for ratio, label in SPLIT_RATIOS:
-        if abs(size - ratio) <= RATIO_TOLERANCE * ratio:
+        target = base / ratio if reverse else base * ratio
+        if _near(factor, target):
             if reverse:
                 new, old = label.split("-for-")
-                return ratio, f"{old}-for-{new}", True
-            return ratio, label, False
-    return None
+                label = f"{old}-for-{new}"
+            found[(ratio, label, reverse)] = (
+                _exact(factor, target), _roundness(ratio), -abs(factor / target - 1))
+    return found
+
+
+def _round(ratio: float) -> bool:
+    """A ratio a split's reading may add unseen: a whole number to 12 or a multiple of 5 (1-for-20,
+    never the 1-for-19, 1-for-21 or 1-for-41 that any factor past 1-for-33 is within 1.5% of)."""
+    return not ratio % 1 and (ratio <= 12 or ratio % 5 == 0)
+
+
+def _roundness(ratio: float) -> int:
+    """How round a ratio is: of 5, 10, 25, 50 and 100, how many divide it (500: all five)."""
+    return 0 if ratio % 1 else sum(1 for n in (5, 10, 25, 50, 100) if ratio % n == 0)
 
 
 def _change(r: dict) -> float | None:
@@ -200,6 +308,16 @@ def is_outlier(value: float, a: float, b: float) -> bool:
     return big <= NEIGHBOUR_SPREAD * small and abs(value) >= OUTLIER_FACTOR * big
 
 
+def is_scale_dip(value: float, a: float, b: float) -> bool:
+    """191's outlier rule 'scale': the quarters beside it agree as in is_outlier and the smaller is
+    a thousand (or a million) times this one, to within SCALE_TOLERANCE."""
+    if value == 0 or a == 0 or b == 0 or (a > 0) != (b > 0):
+        return False
+    big, small = max(abs(a), abs(b)), min(abs(a), abs(b))
+    return big <= NEIGHBOUR_SPREAD * small and any(
+        abs(small / abs(value) / u - 1) <= SCALE_TOLERANCE for u in UNIT_FACTORS)
+
+
 def is_sign_change(value: float, a: float, b: float) -> bool:
     """041's sign_flip test: none is zero, the quarters beside it share a sign, it has the other."""
     return value != 0 and a != 0 and b != 0 and (a > 0) == (b > 0) and (value > 0) != (a > 0)
@@ -218,26 +336,35 @@ def callouts(metric: str, series: list[tuple[date, float]]) -> list[dict]:
         else:
             continue
         a, b = beside[0][1], beside[1][1]
+        factor: float | None = None
         if is_outlier(value, a, b):
-            kind = "outlier"
+            kind, factor = "outlier", round(abs(value) / max(abs(a), abs(b)), 1)
+        elif is_scale_dip(value, a, b):
+            kind, factor = "outlier", float(f"{abs(value) / min(abs(a), abs(b)):.2g}")
         elif metric in SIGN_METRICS and is_sign_change(value, a, b):
             kind = "sign"
         else:
             continue
         out.append({
             "metric": metric, "period_end": end, "kind": kind, "edge": edge,
-            "value": value,
-            "factor": round(abs(value) / max(abs(a), abs(b)), 1) if kind == "outlier" else None,
+            "value": value, "factor": factor,
             "beside": [{"period_end": d, "value": v} for d, v in beside],
-            "seasonal": kind == "outlier" and _is_outlier_seasonal(series, end),
+            "seasonal": factor is not None and factor >= 1 and _is_outlier_seasonal(series, end),
         })
     return out
 
 
+Ratio = tuple[float, str, bool]  # split_ratio's (ratio, label, reverse)
+Counted = list[tuple[dict, set[int]]]  # restatements and how many splits of one ratio each holds
+
+
 def _split_events(findings: list[dict]) -> list[dict]:
     """Stock splits established by the findings themselves: for one company, restatements whose
-    share counts moved by a clean ratio and whose EPS moved by its reciprocal in the same period and
-    filing. Each event: {company_id, ratio, label, reverse, findings: every finding it explains}."""
+    share counts moved by a split ratio (or a power of one, or across splits of two ratios: module
+    docstring) and whose EPS moved by its reciprocal in the same period and filing. Each event,
+    oldest first: {company_id, ratio, label, reverse, first_filed, first_accession (the restating
+    filing that dates it, which need not be one it explains: HEICO's 2018-05-31), findings: every
+    finding it explains}."""
     by_company: dict[str, list[dict]] = {}
     for r in findings:
         if r["check_name"] == "restatement" and r["metric"] in SHARE_METRICS | EPS_METRICS \
@@ -245,40 +372,292 @@ def _split_events(findings: list[dict]) -> list[dict]:
             by_company.setdefault(r["company_id"], []).append(r)
     events: list[dict] = []
     for company_id, rows in by_company.items():
-        groups: dict[tuple[float, bool], list[dict]] = {}
-        for r in rows:
-            if r["metric"] in SHARE_METRICS and (s := split_ratio(1 + _change(r))):  # type: ignore[operator]
-                groups.setdefault((s[0], s[2]), []).append(r)
-        for (ratio, reverse), shares in groups.items():
-            factor = 1 / ratio if reverse else ratio
-            label = next(s[1] for r in shares
-                         if (s := split_ratio(1 + _change(r))))  # type: ignore[operator]
-            eps = [r for r in rows if r["metric"] in EPS_METRICS
-                   and _eps_matches(_change(r), factor)]  # type: ignore[arg-type]
-            for cluster in _clusters([*shares, *eps]):
-                pairs = {(r["period_end"], r["detail"].get("restated_accession"))
-                         for r in cluster if r["metric"] in SHARE_METRICS}
-                if any((r["period_end"], r["detail"].get("restated_accession")) in pairs
-                       for r in cluster if r["metric"] in EPS_METRICS):
-                    events.append({"company_id": company_id, "ratio": ratio, "label": label,
-                                   "reverse": reverse, "findings": cluster})
+        shares = [r for r in rows if r["metric"] in SHARE_METRICS]
+        lists: dict[Ratio, tuple[Counted, Counted]] = {}
+        for key in sorted(_ratios_read(shares)):
+            step = _step(key)
+            counted: Counted = []
+            for r in shares:
+                change = _change(r)
+                k = _steps(1 + change, step)  # type: ignore[operator]
+                # a factor that is itself a split ratio is that split (4 is a 4-for-1, not two
+                # 2-for-1s); 1,000 is a unit change, never three 1-for-10s
+                if k and (k == 1 or not (split_ratio(1 + change)  # type: ignore[operator]
+                                         or _unit_change(change))):  # type: ignore[arg-type]
+                    counted.append((r, {k}))
+            lists[key] = (counted, [
+                (r, ks) for r in rows if r["metric"] in EPS_METRICS
+                if (ks := {k for k in range(1, MAX_STEPS + 1)
+                           if _eps_matches(_change(r), step ** k)})])  # type: ignore[arg-type]
+        found = first = _events(company_id, shares, lists)
+        read = {id(r) for e in first for r in e["findings"]}  # restatements a split explains
+        # two splits in one window (module docstring): such a restatement counts for each of the
+        # splits it holds instead of for the ratio its factor alone would be, until that settles
+        eps_rows = [r for r in rows if r["metric"] in EPS_METRICS]
+        parts: dict[int, dict[Ratio, int]] = {}
+        for _ in range(MAX_ROUNDS):
+            again = _two_in_one(shares, eps_rows, found, lists, parts, read)
+            if again == parts:
+                break
+            parts = again
+            found = _events(company_id, shares, {
+                key: (_moved(lists.get(key, ([], []))[0], shares, parts, key),
+                      _moved(lists.get(key, ([], []))[1], eps_rows, parts, key))
+                for key in set(lists) | {k for p in parts.values() for k in p}})
+        else:
+            found, parts = first, {}  # never settles: each restatement is read alone
+        # one whose splits aren't all there stays a restatement, in no split; a split left
+        # without a period whose shares and EPS both moved is none
+        for e in found:
+            e["findings"] = [r for r in e["findings"] if id(r) not in parts or all(
+                sum(any(x is r for x in f["findings"]) for f in found if _key(f) == key) == n
+                for key, n in parts[id(r)].items())]
+        events += _one_a_day([e for e in found if _paired(e["findings"])])
+    return sorted(events, key=lambda e: e["first_filed"])
+
+
+def _ratios_read(shares: list[dict]) -> set[Ratio]:
+    """The ratios a company's share counts read as: each count's ratio, of those within the
+    tolerance of it, the one most of its counts are within the tolerance of, then `split_ratio`'s
+    (Oragenics' 2023 1-for-60, its counts at 1/58.14 and 1/59.88: both within 1.5% of a 1-for-59
+    only, one split, not a 1-for-58 and a 1-for-60)."""
+    each = [_readings(1 + c) for r in shares if (c := _change(r)) is not None]
+    return {max(ranks, key=lambda key: (sum(key in other for other in each), ranks[key]))
+            for ranks in each if ranks}
+
+
+def _one_a_day(found: list[dict]) -> list[dict]:
+    """One split a day: ratios within the tolerance of each other read from one restating filing
+    (Vuzix's 2013 1-for-75, its counts 1/75 and 1/76), or explaining one finding (Kalaris' 1/87.7,
+    1/87 and 1/85.5 counts as a 1-for-87 and a 1-for-86), are that one split: the reading that
+    explains the most (then the roundest, then the one most counts state to four places), with
+    every finding of the others, dated by the earliest."""
+    def stating(e: dict) -> int:
+        return sum(1 for r in e["findings"] if r["metric"] in SHARE_METRICS
+                   and _exact(1 + _change(r), _step(_key(e))))  # type: ignore[operator]
+
+    kept: list[dict] = []
+    for e in sorted(found, key=lambda e: (-len(e["findings"]), -_roundness(e["ratio"]),
+                                          -stating(e))):
+        same = next((k for k in kept if k["reverse"] == e["reverse"]
+                     and abs(k["ratio"] / e["ratio"] - 1) <= 2 * RATIO_TOLERANCE
+                     and (k["first_filed"] == e["first_filed"] or k["ratio"] != e["ratio"] and any(
+                         r is x for r in e["findings"] for x in k["findings"]))), None)
+        if same is None:
+            kept.append(e)
+        else:
+            same["findings"] += [r for r in e["findings"]
+                                 if all(r is not x for x in same["findings"])]
+            if e["first_filed"] < same["first_filed"]:
+                same["first_filed"] = e["first_filed"]
+                same["first_accession"] = e["first_accession"]
+    return [e for e in found if any(e is k for k in kept)]
+
+
+def _paired(rows: list[dict]) -> bool:
+    """Some period's share count and EPS are both among the rows."""
+    periods = {r["period_end"] for r in rows if r["metric"] in SHARE_METRICS}
+    return any(r["period_end"] in periods for r in rows if r["metric"] in EPS_METRICS)
+
+
+def _step(key: Ratio) -> float:
+    """What one split of this ratio multiplies a share count by."""
+    return 1 / key[0] if key[2] else key[0]
+
+
+def _events(company_id: str, shares: list[dict],
+            lists: dict[Ratio, tuple[Counted, Counted]]) -> list[dict]:
+    """The company's splits of each ratio from its share count and EPS restatements of it."""
+    events: list[dict] = []
+    for (ratio, label, reverse), (counted, eps) in sorted(lists.items()):
+        # a split moves every share count a filing restates: a period whose basic count moved
+        # by the ratio while its diluted count, in the same filing, moved by 2% is no split
+        others = {(r["period_end"], r["detail"].get("restated_accession")) for r in shares
+                  if all(r is not c for c, _ in counted)}
+        for at, dating, explained in _placed(counted, eps):
+            # shares and EPS of one period both moved across it (the same filing, or
+            # AMETEK's 2010 split: shares restated in the 2011 10-Qs, EPS in the 2012 10-K)
+            periods = {r["period_end"] for r in explained if r["metric"] in SHARE_METRICS
+                       and (r["period_end"], r["detail"].get("restated_accession"))
+                       not in others}
+            if any(r["period_end"] in periods for r in explained if r["metric"] in EPS_METRICS):
+                events.append({"company_id": company_id, "ratio": ratio, "label": label,
+                               "reverse": reverse, "first_filed": at,
+                               "first_accession": dating["detail"].get("restated_accession"),
+                               "findings": explained})
     return events
 
 
-def _clusters(rows: list[dict]) -> Iterable[list[dict]]:
-    """Restatements of one split: restating filings no more than SPLIT_EVENT_DAYS apart."""
-    ordered = sorted(rows, key=lambda r: str(r["detail"].get("restated_filed") or ""))
-    cluster: list[dict] = []
-    last: date | None = None
-    for r in ordered:
-        filed = _as_date(r["detail"].get("restated_filed"))
-        if cluster and filed and last and (filed - last).days > SPLIT_EVENT_DAYS:
-            yield cluster
-            cluster = []
-        cluster.append(r)
-        last = filed or last
-    if cluster:
-        yield cluster
+def _two_in_one(shares: list[dict], eps: list[dict], found: list[dict],
+                lists: dict[Ratio, tuple[Counted, Counted]],
+                before: dict[int, dict[Ratio, int]], read: set[int]
+                ) -> dict[int, dict[Ratio, int]]:
+    """Share restatements whose window holds splits of more than one ratio, or of another ratio
+    than their factor alone reads as (module docstring): id → {ratio: how many of its splits}, {}
+    for none. Either the splits in its window make its factor (FTFT's 2024 year-end count x1/40
+    across its 1-for-10 and a 1-for-4), or the settled ones (`anchors`: splits every share count
+    they explain, other than those `before` read across two, agrees with) and one more `_round`
+    ratio do (Sunshine Biopharma's Q3 2025 count x1/200 across its 1-for-10 of August 2026: a
+    1-for-10 and a 1-for-20, never a 1-for-200). A factor past 1-for-100 is read across the other
+    splits in its window when none is settled, and is no split when they can't make it; its one
+    more ratio may be any its four places state when every split beside it is surely in the window
+    (`earliest`). The splits beside the one more ratio must each be `stated`, and a ratio no count
+    reads alone (`seen`) is never added beside a split that may predate the window when the
+    count's own split `stands` without it (Silexion; Bio-Path: module docstring). k splits of one
+    ratio only for a restatement in `read` (one a split explained alone). The EPS of the period, in
+    the same filing, moved by the reciprocal of the whole factor counts the same."""
+    def window(r: dict, b: tuple[date, date]) -> list[dict]:
+        return [e for e in found if b[0] < e["first_filed"] <= b[1]]
+
+    def agrees(r: dict) -> bool:
+        b = _bracket(r)
+        return b is not None and _near(1 + _change(r), _product(window(r, b)))  # type: ignore[operator]
+
+    def own(e: dict) -> list[dict]:
+        return [r for r in e["findings"] if r["metric"] in SHARE_METRICS and id(r) not in before]
+
+    def earliest(e: dict) -> date:
+        """After every window of the restatements it explains: the earliest it can have been."""
+        return max((w[0] for r in e["findings"] if (w := _bracket(r))), default=date.min)
+
+    def stands(r: dict, inside: list[dict]) -> bool:
+        """r's split read alone also explains a share count whose window holds none of `inside`."""
+        return any(any(x is r for x in e["findings"]) and any(
+            x is not r and x["metric"] in SHARE_METRICS and (w := _bracket(x)) is not None
+            and not any(w[0] < i["first_filed"] <= w[1] for i in inside) for x in e["findings"])
+            for e in found if _key(e) in alone[id(r)])
+
+    def stated(e: dict) -> bool:
+        """A split's ratio is round or a share count it explains states it to four places."""
+        return _round(e["ratio"]) or any(
+            x["metric"] in SHARE_METRICS and _exact(1 + _change(x), _step(_key(e)))  # type: ignore[operator]
+            for x in e["findings"])
+
+    anchors = [e for e in found if all(agrees(r) for r in own(e))]
+    alone = {id(r): {key: k for key, (counted, _) in lists.items()
+                     for x, ks in counted if x is r for k in ks} for r in shares}
+    seen = {_key(e) for e in found} | {key for a in alone.values() for key, k in a.items()
+                                       if k == 1}
+    parts: dict[int, dict[Ratio, int]] = {}
+    by_filing: dict[tuple, tuple[float, dict[Ratio, int]]] = {}
+    for r in shares:
+        b, change = _bracket(r), _change(r)
+        if b is None or change is None or change <= -1 or _unit_change(change):
+            continue
+        f = 1 + change
+        large = bool(alone[id(r)]) and all(key[0] >= LARGE_RATIOS[0] for key in alone[id(r)])
+        inside = window(r, b)
+        if not _near(f, _product(inside)):
+            inside = [e for e in anchors if e in inside] or (
+                [e for e in inside if _key(e) not in alone[id(r)]] if large else [])
+        if not inside or any((_step(_key(e)) < 1) != (f < 1) for e in inside):
+            continue  # nothing settled in it, or a reverse split and a forward one
+        count: dict[Ratio, int] = {}
+        for e in inside:
+            count[_key(e)] = count.get(_key(e), 0) + 1
+        if not _near(f, _product(inside)):
+            base = _product(inside)
+            more = split_ratio(f, base)
+            if more is None or more[2] != (f < 1) or not all(map(stated, inside)) or not (
+                    _round(more[0]) or large and _exact(f, base * _step(more))
+                    and all(earliest(e) >= b[0] for e in inside)) or (
+                    more not in seen and any(earliest(e) < b[0] for e in inside)
+                    and stands(r, inside)):
+                if large:  # past 1-for-100 and not across the splits beside it: no split
+                    parts[id(r)] = {}
+                continue
+            count[more] = count.get(more, 0) + 1
+        if len(count) == 1 and id(r) not in read:
+            continue  # k splits of one ratio, a factor that is itself one: as `_steps` reads it
+        if count != alone[id(r)]:
+            parts[id(r)] = count
+            by_filing[(r["period_end"], r["detail"].get("restated_accession"))] = (f, count)
+    for r in eps:
+        f, count = by_filing.get((r["period_end"], r["detail"].get("restated_accession")),
+                                 (0.0, {}))
+        if count and _eps_matches(_change(r), f):  # type: ignore[arg-type]
+            parts[id(r)] = count
+    return parts
+
+
+def _moved(counted: Counted, rows: list[dict], parts: dict[int, dict], key: Ratio) -> Counted:
+    """One ratio's restatements with those of two splits in one window counted by their parts."""
+    return ([(r, ks) for r, ks in counted if id(r) not in parts]
+            + [(r, {parts[id(r)][key]}) for r in rows if key in parts.get(id(r), {})])
+
+
+def _key(e: dict) -> Ratio:
+    return e["ratio"], e["label"], e["reverse"]
+
+
+def _product(events: list[dict]) -> float:
+    f = 1.0
+    for e in events:
+        f *= _step(_key(e))
+    return f
+
+
+def _steps(factor: float, step: float) -> int | None:
+    """k when `factor` is `step` to the k-th power (1 <= k <= MAX_STEPS), within the tolerance."""
+    for k in range(1, MAX_STEPS + 1):
+        if _near(factor, step ** k):
+            return k
+    return None
+
+
+def _bracket(r: dict) -> tuple[date, date] | None:
+    """A restatement's (original filing, restating filing): its splits lie after the one, by the
+    other."""
+    o = _as_date(r["detail"].get("original_filed"))
+    f = _as_date(r["detail"].get("restated_filed"))
+    return (o, f) if o and f and o < f else None
+
+
+def _placed(counted: list[tuple[dict, set[int]]], eps: list[tuple[dict, set[int]]]
+            ) -> list[tuple[date, dict, list[dict]]]:
+    """Split dates for restatements of one ratio (module docstring). Placed: single-split
+    restatements in the order of their restating filing each place a split there unless one
+    already lies in their window (the fewest dates); then a restatement of k splits whose window
+    lacks one adds it, only beside those already there (one restatement never makes two) and never
+    on a date that has one (Profusa's x1/10,000 beside a 1-for-100 dated by the same filing). Dated:
+    each moved back to the earliest restating filing, share count's or EPS's, that leaves every
+    share count's number of splits as it was (the first filing on the new basis). Each date with
+    the restatements it explains: their window holds as many dates as their factor has splits. And
+    the restatement whose restating filing dates it (its first filing on the new basis)."""
+    brackets = [(r, b, ks) for r, ks in counted if (b := _bracket(r))]
+    placed: list[tuple[date, dict]] = []  # (date, the restatement that dates it)
+
+    def inside(b: tuple[date, date], ds: list[date]) -> int:
+        return sum(1 for d in ds if b[0] < d <= b[1])
+
+    for r, b, ks in sorted(brackets, key=lambda x: (min(x[2]) > 1, x[1][1])):
+        k, n = min(ks), inside(b, [d for d, _ in placed])
+        if (k == 1 and n == 0) or (k > 1 and n == k - 1 and all(d != b[1] for d, _ in placed)):
+            placed.append((b[1], r))
+    placed.sort(key=lambda p: p[0])
+    dates = [d for d, _ in placed]
+    counts = [inside(b, dates) for _, b, _ in brackets]
+    windows = _windows(counted, eps)
+    candidates = sorted({b[1] for _, b, _ in windows})
+    for i, d in enumerate(dates):
+        for c in candidates:
+            if c >= d:
+                break
+            if i and c <= dates[i - 1]:
+                continue
+            trial = [*dates[:i], c, *dates[i + 1:]]
+            if [inside(b, trial) for _, b, _ in brackets] != counts:
+                continue
+            dating = next((r for r, b, ks in windows if b[1] == c and inside(b, trial) in ks), None)
+            if dating is not None:
+                dates[i], placed[i] = c, (c, dating)
+                break
+    return [(d, dating, [r for r, b, ks in windows if b[0] < d <= b[1]
+                         and inside(b, dates) in ks]) for d, dating in placed]
+
+
+def _windows(*lists: list[tuple[dict, set[int]]]) -> list[tuple[dict, tuple[date, date], set[int]]]:
+    return [(r, b, ks) for rows in lists for r, ks in rows if (b := _bracket(r))]
 
 
 def _disagreeing(r: dict, figures: dict[tuple, dict]) -> dict:
@@ -314,10 +693,12 @@ def _plain_restatement(r: dict) -> dict:
 def shape(findings: list[dict], derived: list[dict], behind: list[dict],
           filings: dict[str, dict],
           series: dict[tuple[str, str], list[tuple[date, float]]] | None = None,
-          now: datetime | None = None, figures: dict[tuple, dict] | None = None) -> list[dict]:
+          now: datetime | None = None, figures: dict[tuple, dict] | None = None,
+          fiscal_years: list[dict] | None = None) -> list[dict]:
     """One list of notes, most important first (module docstring, M2): findings as checked (a
-    stock split's as one note, a series' repeats as one), a derived-quarters note per metric, and
-    a companyfacts-behind note per company (listing every missing filing), each with its `rank`.
+    stock split's as one note, a series' repeats as one), a derived-quarters note per metric, a
+    companyfacts-behind note per company (listing every missing filing) and a fiscal-year note
+    per change (`fiscal_years`: Store.fiscal_year_changes' rows, 223), each with its `rank`.
     `series`: (company, metric) → its quarters, oldest first, for the outliers. `figures`: the
     tag_disagreement findings' two figures (Store.disagreeing_figures), read for this reader."""
 
@@ -371,7 +752,8 @@ def shape(findings: list[dict], derived: list[dict], behind: list[dict],
             n["detail"].update(_plain_restatement(r))
         elif n["kind"] == "tag_disagreement" and figures is not None:
             n["detail"].update(_disagreeing(r, figures))
-        elif n["kind"] == "outlier" and series and _is_outlier_seasonal(
+        elif n["kind"] == "outlier" and n["detail"].get("rule") != "scale" and series \
+                and _is_outlier_seasonal(
                 series.get((r["company_id"], r["metric"]), []), r["period_end"]):
             n["detail"]["seasonal"] = True
             n["severity"] = "info"
@@ -408,11 +790,50 @@ def shape(findings: list[dict], derived: list[dict], behind: list[dict],
                          "filing_url": filing_url(r["cik"], r["accession_no"])}
                         for r in sorted(rows, key=lambda r: r["filing_date"], reverse=True)],
         })
+    notes += [fiscal_year_note(r, filings) for r in fiscal_years or []]
     today = (now or datetime.now(UTC)).date()
     for n in notes:
         n["date"] = note_date(n)
         n["rank"] = rank(n, today)
     return order(group_repeats(notes))
+
+
+def fiscal_year_note(r: dict, filings: dict[str, dict]) -> dict:
+    """A change of the year end today's fiscal labels misname (gold.fiscal_year_changes, 223), as
+    a note: facts only (the old end, its last annual report, the new end's first, the transition
+    report, gold's quarters in the old years and the last fiscal Q4 its labels make there). Dated
+    by the new end's first report's period, which it cites; the transition report and the old
+    end's last report too. Forms and dates are the function's own; the filer CIK (for the link)
+    comes from `filings`."""
+
+    def cite(role: str, acc: str, form: Any, filed: Any) -> dict:
+        return {"role": role, "accession_no": acc, "form": form, "filed": filed,
+                "filing_url": filing_url(filings.get(acc, {}).get("cik"), acc)}
+
+    new_acc, transition = r["new_accession_no"], r.get("transition_accession_no")
+    cited = [cite("transition" if new_acc == transition else "new_end", new_acc, r["new_form"],
+                  r["new_filing_date"])]
+    if transition and transition != new_acc:
+        cited.append(cite("transition", transition, r["transition_form"],
+                          r["transition_filing_date"]))
+    cited.append(cite("old_end", r["old_accession_no"], r["old_form"], r["old_filing_date"]))
+    return {
+        "company_id": r["company_id"], "kind": FISCAL_YEAR, "severity": "info", "metric": None,
+        "period_end": r["new_period_end"],
+        "detail": {"old_end": r["old_end"], "new_end": r["new_end"],
+                   "current_end": r["current_end"],
+                   "old_first_period_end": _iso(r["old_first_period_end"]),
+                   "old_period_end": _iso(r["old_period_end"]), "old_form": r["old_form"],
+                   "old_reports": r["old_reports"],
+                   "new_period_end": _iso(r["new_period_end"]), "new_form": r["new_form"],
+                   "transition_period_end": _iso(r.get("transition_period_end")),
+                   "transition_form": r.get("transition_form"),
+                   "quarters_before": r["quarters_before"],
+                   "example_period_end": _iso(r.get("example_period_end")),
+                   "example_fiscal_year": r.get("example_fiscal_year")},
+        "checked_at": None,
+        "filings": cited,
+    }
 
 
 # --- ranking and grouping (module docstring, M2) ---
@@ -455,6 +876,8 @@ def rank(n: dict, today: date) -> str:
     kind, d = n["kind"], n["detail"]
     if kind == BEHIND:
         return "attention"
+    if kind == FISCAL_YEAR:
+        return "note"  # every annual column before the change reads otherwise; no figure is wrong
     if kind in ALWAYS_MINOR or d.get("seasonal") is True or d.get("rule") == "benefit" \
             or d.get("unit_change") is True:
         return "minor"
@@ -466,7 +889,7 @@ def rank(n: dict, today: date) -> str:
 
 
 def _group_key(n: dict) -> tuple | None:
-    if n["kind"] in (BEHIND, SPLIT, DERIVED):
+    if n["kind"] in (BEHIND, SPLIT, DERIVED, FISCAL_YEAR):
         return None  # already one note each
     d = n["detail"]
     return (n["company_id"], n["kind"], n["metric"], d.get("axis"), d.get("rule"),
@@ -545,6 +968,8 @@ COMPANY_FINDINGS = 1000  # newest findings per company page (restatements can be
 MAX_COMPANIES = 50  # as /v1/filing-index: a watchlist; beyond it the URL and the id list get long
 SPLIT_ROOM, MIN_RAW_FINDINGS = 10, 200
 _SEVERITY = {"error": 2, "warning": 1, "info": 0}
+# the filings a fiscal-year note cites (223), looked up for their filer CIKs
+FISCAL_YEAR_FILINGS = ("new_accession_no", "transition_accession_no", "old_accession_no")
 
 
 def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str],
@@ -555,9 +980,13 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
     def load(user_id: str, company_ids: list[str] | None, derived: bool,
              limit: int) -> tuple[list[dict], Any, int]:
         raw = store.data_notes(user_id, company_ids, derived, limit)
+        # 223: the company's page only, like derived quarters (standing notes, not news)
+        fiscal = store.fiscal_year_changes(user_id, company_ids) if derived and company_ids \
+            else []
         accs = sorted({a for r in raw["findings"]
                        for _, a in accessions_of({"detail": r["detail"]})}
-                      | {r["latest_accession"] for r in raw["derived"]})
+                      | {r["latest_accession"] for r in raw["derived"]}
+                      | {r[k] for r in fiscal for k in FISCAL_YEAR_FILINGS if r.get(k)})
         filings = store.filing_refs(user_id, accs) if accs else {}
         spikes = [r for r in raw["findings"] if r["check_name"] == "outlier"]
         series = store.metric_series(user_id, sorted({r["company_id"] for r in spikes}),
@@ -567,17 +996,18 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
                            if r["check_name"] == "tag_disagreement"})
         figures = store.disagreeing_figures(user_id, disagree) if disagree else {}
         return (shape(raw["findings"], raw["derived"], raw["behind"], filings, series,
-                      figures=figures),
+                      figures=figures, fiscal_years=fiscal),
                 raw["checked_at"], len(raw["findings"]))
 
     @app.get("/v1/companies/{company_id}/data-notes", response_model=dict)
     def company_notes(user_id: User, company_id: CompanyId) -> dict:
         """Data-quality and freshness notes for one company: gaps, overlapping quarters,
-        restatements, derived quarters, filings the SEC's XBRL API doesn't reflect yet. Each
-        names its filings. `coverage`: what is missing from its figures or documents and why
-        (no figures, history cut short, a metric missing lately, figures behind its latest report,
-        a re-registration not linked, documents or statements not stored). Needs the financials
-        tier (the notes are about values)."""
+        restatements, derived quarters, filings the SEC's XBRL API doesn't reflect yet, a change
+        of fiscal year end the fiscal labels don't follow. Each names its filings. `coverage`:
+        what is missing from its figures or documents and why (no figures, history cut short, a
+        metric missing lately, figures behind its latest report, a re-registration not linked,
+        documents or statements not stored). Needs the financials tier (the notes are about
+        values)."""
         require(user_id, "financials", company_id)
         notes, checked, findings = load(user_id, [company_id], True, COMPANY_FINDINGS)
         return {"company_id": company_id, "as_of": _now(), "checked_at": checked,
@@ -592,7 +1022,7 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
                                      "watchlist; default: the companies you can read")] = None,
                      ) -> dict:
         """The newest notes across the companies whose financials the caller can read, or those
-        of them named (without the standing derived-quarters notes)."""
+        of them named (without the standing derived-quarters and fiscal-year notes)."""
         if company_id is not None and (
                 len(company_id) > MAX_COMPANIES
                 or any(len(c) != 10 or not c.isdigit() for c in company_id)):

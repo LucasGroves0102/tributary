@@ -37,7 +37,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | Route | Needs | Returns |
 |---|---|---|
 | `GET /health` | | `{"status": "ok"}` |
-| `GET /v1/status` | | `last_accepted_at` and `last_ingested_at` for outside uptime checks (`ops.feed_status()`, migration 026); no filing or company |
+| `GET /v1/status` | | `last_accepted_at` and `last_ingested_at` of the newest filing the live paths (feed, hourly recheck) stored, for outside uptime checks (`ops.feed_status()`, migrations 026, 189: the nightly daily-index republish doesn't count); no filing or company |
 | `GET /v1/status/data` | | the public status page: aggregate counts and timestamps only, cached 60 s ([Status page](#status-page)) |
 | `GET /v1/demo/users` | `DEMO_USERS` set | demo accounts (404 when disabled) |
 | `POST /v1/demo/token` | `DEMO_USERS` set | an 8-hour token for a demo account (never a sandbox, GitHub or password user) |
@@ -74,7 +74,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | `GET /v1/companies/{id}/segments?axis=&metric=&quarters=&view=&basis=&format=` | financials | values per segment member, exact decimals, a citation per value ([Segments](#segments)) |
 | `GET /v1/companies/{id}/filings?limit=&accession_no=` | filings | recent parsed filings (or one) and their section outline, no text |
 | `GET /v1/companies/{id}/filing-index?form=&from=&to=&limit=&offset=` | token | every filing in the SEC index (public metadata), newest first; `sections` count only where the caller reads filings |
-| `GET /v1/filing-index?company_id=&form=&from=&to=&limit=&offset=` | token | the same across up to 50 companies (default: the caller's readable companies) |
+| `GET /v1/filing-index?company_id=&form=&from=&to=&limit=&offset=` | token | the same across up to 50 companies (default: the caller's readable companies), one row a filing: the company it is about where the feed names it (a 13G's subject, a Form 4's issuer; migration 219), not the holder |
 | `GET /v1/filings/latest?limit=` | token | newest parsed filings the caller can read |
 | `GET /v1/companies/{id}/sections/{key}?form=&accession_no=&limit=&max_chars=` | filings | section text + citation; `form` 10-K, 10-Q, 8-K, 20-F, 40-F or 6-K; `max_chars` default 8,000, up to 1,000,000 |
 | `GET /v1/companies/{id}/relations?limit=` | filings | companies its business section (10-K Item 1, 20-F Item 4) names outside competition, and those whose business sections name it (`names`, `named_by`): each with the sentence as filed and its filing; not classified; `limit` sentences a side 1-500 (default 200), `truncated` (`gold.business_relations`, 160) |
@@ -82,7 +82,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | `GET /v1/search?q=&company=&form=&section=&from=&to=&limit=&offset=&sort=&window=` | filings (every company searched) | best passage per section, with snippet, citation and a total ([Search](#search)) |
 | `GET /v1/companies/{id}/events` | filings | 8-Ks since the latest 10-Q/10-K period end: items, an excerpt, the press release, `announced`, `stale` figures ([Earnings and events](#earnings-and-events)) |
 | `GET /v1/companies/{id}/earnings?quarters=&tables=` | filings | each quarter's earnings release (Item 2.02; a foreign filer's 6-K), `quarters` 1-8 (default 4): headline, outlook, adjustments; `tables=true` adds the release's tables as grids |
-| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes, ranked, each with its filings, and the company's coverage gaps ([Data notes](#data-notes)) |
+| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes (a fiscal year end change among them), ranked, each with its filings, and the company's coverage gaps ([Data notes](#data-notes)) |
 | `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year as the 10-K states them (036; `years` 1-30, default 10) |
 | `GET /v1/companies/{id}/per-share?view=&basis=&shares=&quarters=` | financials | EPS and weighted shares on one share basis: `view` quarter, ttm or annual; `shares` adjusted (default) or as_filed; `quarters` 1-120 (default 40) ([Per-share figures](#per-share-figures-on-one-share-basis)) |
 | `GET /v1/companies/{id}/restatements?as_of=` | financials | every quarter or TTM sum a later filing changed: original and restated value, each with its filing and day, and the kind (`split`, `another_line`, `same_line`) ([Point in time](#point-in-time)) |
@@ -96,7 +96,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | `PUT` / `DELETE /v1/watchlist/{id}` | token, app DB | add / remove a company (grants nothing) |
 | `GET /v1/calendar/expected-filings?days=&scope=&format=` | token | expected 10-Q/10-K filings in the next N days (watchlist or readable companies) |
 | `GET /v1/companies/{id}/expected-filings?periods=` | token | estimated next 10-Q/10-K dates with their basis |
-| `GET /v1/filings/{accession}/recap?metrics=&period_end=` | financials (flags: filings) | a 10-Q's, 10-K's or 6-K's metrics against the prior quarter and a year ago, cited; one-time-item flags ([Filing recap](#filing-recap)) |
+| `GET /v1/filings/{accession}/recap?metrics=&period_end=&company_id=` | financials (flags: filings) | a 10-Q's, 10-K's (10-QT/10-KT too) or 6-K's metrics against the prior quarter and a year ago, cited, for the company named (a combined report's co-registrant); one-time-item flags ([Filing recap](#filing-recap)) |
 | `GET /v1/companies/{id}/peers?limit=&columns=&access=` | financials | suggested peers by business, else SIC and size, each with why ([Peers](#peers)) |
 | `GET /v1/companies/{id}/peers/check/{candidate}` | financials on `{id}` | can `candidate` join these comps, and if not why |
 | `GET /v1/sectors` | token | the open sector and industry grouping over SIC codes (migration 046) |
@@ -236,11 +236,14 @@ limits, alignment, n/m points and error shapes: [DESIGN.md](DESIGN.md#formulas).
 
 `GET /v1/screener`: every company with a figure in at least one requested column (`<metric>_ttm`
 or `<metric>_q` for every catalog metric), with filters (SIC, sectors and industries, exchange, filer category,
-size bands, `where=<column>:<op>:<number>`, `issue`), sorts, `limit`/`offset` and `format=csv`.
+size bands, `where=<column>:<op>:<number>`, `issue` with an optional `issue_severity`: the status
+page's rows count each check's companies per severity), sorts, `limit`/`offset` and `format=csv`.
 Companies you can't read are listed with metadata only and never match a value filter.
 `readings` say how each value reads (migration 035, the only definition: `not_meaningful`,
 `not_applicable` for banks, `old`, `behind`, `stale` and `not_computed` (069), `other_currency`
-(056)); every reading but `behind` sorts after real values and never passes a filter or a band.
+(056): a current or behind amount in another currency; an old or stale one reads `old` or `stale`
+(207)), each with the figure's `unit`; every reading but `behind` sorts after real values and never
+passes a filter or a band.
 `/financials?readings=true` adds the same per row. Each row also carries `confidence` (migration
 074, `gold.company_confidence`): `{level: high | medium | low, reasons: [...]}` in words, from public
 signals (the checks' findings per 1,000 figures, the filings' own statements against gold, how old
@@ -255,8 +258,10 @@ sectors and co-registrants: [DESIGN.md](DESIGN.md#screener).
 
 `GET /v1/companies/{id}/per-share` (`per_share.py`, its docstring is the spec) is the one
 per-share pipeline the Statements tab reads. Split-adjusted by default (each row keeps `as_filed`
-and the `splits` applied); fiscal Q4 and TTM are derived and labelled (`derivation`);
-`shares=as_filed` reads each period as its own filing stated it (140). Gold and
+and the `splits` applied); fiscal Q4 and TTM are derived and labelled (`derivation`; diluted EPS's
+Q4 from basic shares where a filer tags no diluted count and its diluted EPS is its basic);
+`shares=as_filed` reads each period as its own filing stated it (140). Values are exact decimal
+strings in plain digits (-50, never "-5E+1": the agent's verify.py reads no exponent). Gold and
 `/financials` keep every per-share figure as filed. `/annual-per-share` stays (the 10-K's own
 figures; MCP's tools read it). Rules: [DESIGN.md](DESIGN.md#per-share-figures-on-one-share-basis).
 
@@ -319,13 +324,19 @@ deadline (`deadline`); no history and no filer category → no date (`basis` nul
 (Form 10-K / 10-Q General Instruction A): 10-K 60 / 75 / 90 days, 10-Q 40 / 40 / 45 days after
 the period end for large accelerated / accelerated / non-accelerated filers, moved off weekends
 (Rule 0-3; holidays not modelled). `status`: `upcoming`, `due` (period over, before the
-deadline), `overdue`. Companies with no periodic report in 400 days get none.
+deadline), `overdue`. Companies with no periodic report in 400 days get none, nor a company that filed a
+Form 15 (15-12B, 15-12G, 15-15D, 15F, or an amendment) after its last 10-K or 10-Q: it has
+stopped reporting (206).
 
 ## Filing recap
 
 `GET /v1/filings/{accession}/recap`: per metric, the current value against the prior quarter and
-a year ago, cited, with `change` and `pct_change`. An unknown accession is the same 403 as a
-company you can't read. `shapes.percent_change` is the one rule for a percentage change (recap and
+a year ago, cited, with `change` and `pct_change`. A transition report (10-KT, 10-QT) recaps its
+period like a 10-K or 10-Q. A combined report is filed under each co-registrant (Southern Co's
+10-Q under Georgia Power too): `company_id` names the company asked about (the Earnings tab sends
+its own); without it, the company whose CIK starts the accession number (the parent files its
+own: 102 of the 120 combined reports since 2024), then the lowest CIK. An unknown accession, or
+one not filed under `company_id`, is the same 403 as a company you can't read. `shapes.percent_change` is the one rule for a percentage change (recap and
 alerts); the recap says why there is none in `pct_not_meaningful`. With `filings` access, `flags`
 lists one-time-item wording in MD&A and EX-99 sections; flags are optional and never fail the
 recap. A foreign filer's 6-K recaps the quarter its results release reports: `period_end` (only
@@ -338,7 +349,8 @@ release's table has `citation.release`. Details: [DESIGN.md](DESIGN.md#filing-re
 first, then peers by business (the similarity of a 10-K's Item 1 or a 20-F's Item 4 and
 competitors named, built weekly by parser-peers,
 [services/parser](../parser/README.md#peers-by-business)) when the company has a profile, else by
-SIC and size. A customer, supplier, partner or owner either text names is left out (160). Each peer
+SIC and size. A customer, supplier, partner or owner either text names is left out (160), and so is a
+related company whose business section is nearly its own (a parent and its operating partnership). Each peer
 says why (`match`); `basis_reason` says why there was no business text; a bank gets bank columns. `/peers/check/{candidate}` says whether a company can join
 the comps. Scoring, the fallback and what was measured: [DESIGN.md](DESIGN.md#peers).
 
@@ -624,9 +636,12 @@ Design, limits' reasons, organisation sharing and own files (next): [DESIGN.md](
 ## Statement callouts
 
 `/financials?callouts=true` (view `quarter`; `notes.py` `callouts`, its docstring is the spec) adds
-`callouts`: quarters far outside their neighbours (`outlier`, with `seasonal`) or of the other sign
-(`sign`), tested as `ops.check_financials` (041) tests them, plus the newest quarter against the two
-before it (`edge`). Without the flag the answer is unchanged. Details:
+`callouts`: quarters far outside their neighbours (`outlier`, with `seasonal`; a `factor` under 1 is
+191's scale dip, a thousandth or a millionth of them) or of the other sign (`sign`), tested as
+`ops.check_financials` (041, 191) tests them, plus the newest quarter against the two before it
+(`edge`; since 203 ops.check_financials stores a finding for its scale slips too). Data notes cite
+every filing a finding names, both of a pair (`other_accession_no`, `cash_accession_no`). Without
+the flag the answer is unchanged. Details:
 [DESIGN.md](DESIGN.md#statement-callouts).
 
 ## Reported vs standardised
@@ -660,7 +675,9 @@ per segment member, from `gold.segments` (migration 018; built by facts-fetcher'
 
 `notes.py` (migration 023): data-quality and freshness notes from `ops.check_financials` /
 `ops.check_segments` findings, filings companyfacts doesn't carry yet, derived quarters and stock
-splits. Findings are about values, so the routes need `financials`. Nothing is dropped: repeats are
+splits (one note per split, placed between the filings its restatements bracket: StoneX's four
+3-for-2s of 2024-2026 are four, not one; per-share figures and `/restatements` use the same
+rule). Findings are about values, so the routes need `financials`. Nothing is dropped: repeats are
 grouped into one note and every note has a `rank` (attention, note, minor) and a `summary`. The
 wording is the web app's. Kinds, dates and ranking: [DESIGN.md](DESIGN.md#data-notes).
 The company route also returns `coverage` (migration 076, `coverage_notes`): the nightly coverage
@@ -672,6 +689,11 @@ filing states them, `[{tag, value, unit}]`, gold's tag first, read when the note
 (`gold.disagreeing_figures`); `detail.corrected: true` when silver no longer holds both. The stored
 finding stays figure-free (014). `statement_mismatch` (074) notes name the line, the factor and the
 filing.
+`fiscal_year_changed` (migration 223, company route only, rank `note`): the company's fiscal year
+end changed and gold's fiscal labels follow today's end, so the years before it aren't the years it
+reported (L3Harris' "FY2016" is the four quarters to December 2016). Read as the user
+(`gold.fiscal_year_changes`, `Store.fiscal_year_changes`); `[]` on a database before 223. The labels
+themselves are unchanged.
 
 ## Earnings and events
 
@@ -710,8 +732,9 @@ citations into both filings. A section re-parsed since its diff is `stale: true`
 With `view=reading|ranked` (or `q`, `numbers=new`) a second pass runs at query time (`changes.py`,
 its docstring is the spec): page furniture, split paragraphs, calendar rollovers, figure-only
 rows and a 10-Q's prior-year comparatives (`comparative`: the passage the earlier 10-Q already
-wrote about that period, or one about a year no longer presented) are hidden and counted; each
-change gets a period, figures, a score and why. Without them the
+wrote about that period, or one about a year no longer presented) and passages whose words stand,
+in order, in the other filing (`verbatim`: moved, or a line-wrapped filing split at other lines)
+are hidden and counted; each change gets a period, figures, a score and why. Without them the
 answer is exactly the stored one. Details and measurements:
 [DESIGN.md](DESIGN.md#read-for-materiality).
 
@@ -719,9 +742,11 @@ answer is exactly the stored one. Details and measurements:
 
 `GET /v1/companies/{id}/insiders` (`insiders.py`, its docstring is the spec): Forms 3, 4 and 5 from
 `silver.insider_filings` / `insider_transactions` (migration 054) under RLS after
-`require(filings)`. Per filing: owners and roles, a summary, each line with its Form 4 code in
-words, and a citation; numbers as exact decimal strings. Pages by `cursor`. Not an agent tool.
-Details: [DESIGN.md](DESIGN.md#insider-filings).
+`require(filings)`. Per filing: owners and roles, a summary (bought, sold, and other shares
+acquired and disposed of apart), each line with its Form 4 code in words, and a citation; numbers
+as exact decimal strings. A line whose price is the trade's total (`gold.insider_total_as_price`,
+migration 227) has no value and `value_note` "price_looks_like_total". Pages by `cursor`. Not an
+agent tool. Details: [DESIGN.md](DESIGN.md#insider-filings).
 
 ## Backlog and orders from the text
 

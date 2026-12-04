@@ -97,6 +97,12 @@ _DELETE_MERGED = """
 
 # 7. metadata and names from the bulk submissions load (bronze.submissions), where present
 _REFRESH_METADATA = "SELECT silver.refresh_company_metadata()"
+_RECORD_RUN = """
+    INSERT INTO ops.company_loads (companies, tracked, tickers_opened, tickers_closed,
+                                   companies_merged, companies_relinked)
+    VALUES (%(companies)s, %(tracked)s, %(tickers_opened)s, %(tickers_closed)s,
+            %(companies_merged)s, %(companies_relinked)s)
+"""
 
 # Before step 2: the companies whose CIKs this load changes (a CIK new to a company, or moved
 # from one to another), the old and the new company. A re-registration linked
@@ -139,14 +145,18 @@ def load(conn: psycopg.Connection, snap: Snapshot, today: date) -> dict[str, int
         cur.execute(_REFRESH_METADATA)
         if relinked:
             cur.execute(_REBUILD_SOON, (relinked,))
-    return {
-        "companies": len(snap.companies),
-        "tracked": sum(c.tracked for c in snap.companies),
-        "tickers_opened": opened,
-        "tickers_closed": closed,
-        "companies_merged": merged,
-        "companies_relinked": len(relinked),
-    }
+        counts = {
+            "companies": len(snap.companies),
+            "tracked": sum(c.tracked for c in snap.companies),
+            "tickers_opened": opened,
+            "tickers_closed": closed,
+            "companies_merged": merged,
+            "companies_relinked": len(relinked),
+        }
+        # the job's own record of the run, for ops.pipeline_outputs (migration 171): a quiet night
+        # changes no company, so nothing else it writes says it ran
+        cur.execute(_RECORD_RUN, counts)
+    return counts
 
 
 def _copy(cur: psycopg.Cursor, table: str, rows: list[tuple]) -> None:

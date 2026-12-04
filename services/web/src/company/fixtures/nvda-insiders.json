@@ -17,7 +17,7 @@
     }
    ],
    "summary": {
-    "other": {
+    "other_disposed": {
      "shares": "500000",
      "value": "0"
     }
@@ -35,6 +35,7 @@
      "shares": "500000",
      "price": "0",
      "value": "0",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "23171360",
      "direct_indirect": "I",
@@ -55,6 +56,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "57378",
      "direct_indirect": "D",
@@ -75,6 +77,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "4852480",
      "direct_indirect": "I",
@@ -107,7 +110,7 @@
     }
    ],
    "summary": {
-    "other": {
+    "other_acquired": {
      "shares": "160418",
      "value": "0"
     }
@@ -125,6 +128,7 @@
      "shares": "160418",
      "price": "0",
      "value": "0",
+     "value_note": null,
      "acquired_disposed": "A",
      "shares_after": "160418",
      "direct_indirect": "D",
@@ -157,7 +161,7 @@
     }
    ],
    "summary": {
-    "other": {
+    "other_disposed": {
      "shares": "40747",
      "value": "8645290.99"
     },
@@ -179,6 +183,7 @@
      "shares": "40747",
      "price": "212.17",
      "value": "8645290.99",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "800021",
      "direct_indirect": "D",
@@ -199,6 +204,7 @@
      "shares": "4681",
      "price": "218.0144",
      "value": "1020525.4064",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "795340",
      "direct_indirect": "D",
@@ -219,6 +225,7 @@
      "shares": "20369",
      "price": "219.0172",
      "value": "4461161.3468",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "774971",
      "direct_indirect": "D",
@@ -239,6 +246,7 @@
      "shares": "9868",
      "price": "219.5932",
      "value": "2166945.6976",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "765103",
      "direct_indirect": "D",
@@ -259,6 +267,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "83060",
      "direct_indirect": "I",
@@ -279,6 +288,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "712934",
      "direct_indirect": "I",
@@ -299,6 +309,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "4000",
      "direct_indirect": "I",
@@ -319,6 +330,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "4000",
      "direct_indirect": "I",
@@ -339,6 +351,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "451498",
      "direct_indirect": "I",
@@ -359,6 +372,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "451498",
      "direct_indirect": "I",
@@ -379,6 +393,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "2032048",
      "direct_indirect": "I",
@@ -399,6 +414,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "271592",
      "direct_indirect": "I",
@@ -449,6 +465,7 @@
      "shares": "198707",
      "price": "227.6954",
      "value": "45244669.8478",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "3160063",
      "direct_indirect": "I",
@@ -469,6 +486,7 @@
      "shares": "1293",
      "price": "228.2703",
      "value": "295153.4979",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "3158770",
      "direct_indirect": "I",
@@ -489,6 +507,7 @@
      "shares": "200000",
      "price": "229.8705",
      "value": "45974100.0000",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "2958770",
      "direct_indirect": "I",
@@ -509,6 +528,7 @@
      "shares": "197180",
      "price": "230.4039",
      "value": "45431041.0020",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "2761590",
      "direct_indirect": "I",
@@ -529,6 +549,7 @@
      "shares": "237820",
      "price": "231.1677",
      "value": "54976302.4140",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "2523770",
      "direct_indirect": "I",
@@ -549,6 +570,7 @@
      "shares": "182628",
      "price": "233.4615",
      "value": "42636606.8220",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "2341142",
      "direct_indirect": "I",
@@ -569,6 +591,7 @@
      "shares": "4611",
      "price": "234.0043",
      "value": "1078993.8273",
+     "value_note": null,
      "acquired_disposed": "D",
      "shares_after": "2336531",
      "direct_indirect": "I",
@@ -589,6 +612,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "11544612",
      "direct_indirect": "D",
@@ -609,6 +633,7 @@
      "shares": null,
      "price": null,
      "value": null,
+     "value_note": null,
      "acquired_disposed": null,
      "shares_after": "15017750",
      "direct_indirect": "I",

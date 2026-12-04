@@ -410,6 +410,12 @@ jobs:
           --set 'prometheus-kafka-exporter.kafkaServer[0]=kafka.platform.svc.cluster.local:9094'
           > monitoring-sasl.yaml
           && grep -q -- --sasl.mechanism=scram-sha512 monitoring-sasl.yaml"
+      - name: alert rules (promtool test rules, replays of real failures)
+        run: |
+          python3 deploy/helm/monitoring/tests/extract_rules.py < monitoring.yaml \
+            > deploy/helm/monitoring/tests/rules.rendered.yaml
+          docker run --rm -v "$PWD:/repo" -w /repo --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 \
+            test rules deploy/helm/monitoring/tests/rules.test.yaml
       - name: kubeconform (monitoring, kafka-exporter SASL off and on)
         run: >-
           cat monitoring.yaml monitoring-sasl.yaml |

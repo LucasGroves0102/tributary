@@ -39,18 +39,38 @@ def test_versions_live_with_their_rules():
         # the parser-output checks, per document; 074 the statement reconciliation; 077 gold's
         # net income rules, 080 its revenue industry tags, 155 its debt, citations and gross
         # profit (every company rebuilt), 165 a results release's figures (scoped: the companies
-        # whose releases are read); 095 the parser-output checks' keys for 20-F, 40-F and 6-K
-        # (every document re-checked); 167 the printed_mismatch finding (every company re-checked)
+        # whose releases are read), 172 fiscal Q4 and the year on the year's basis, 176 share
+        # counts' scale and EPS growth, 177 merger statements and sub-lines, 179 net interest
+        # income's 2024 tag, 184 a nil share count beside a count, 193 CET1 ratios, 194 a cash
+        # total with disposal groups, 198 equity off a balance sheet, other companies' 8-Ks and
+        # mis-dated quarters, 209 a count of 0 for a day with shares weighted, 214 an acquired
+        # company's statements in an 8-K, 215 shells' balance sheets, years under quarters'
+        # dates and parts of revenue, 217 two companies' industry revenue tags, 221 a fiscal Q4
+        # on its nine months' basis and the year as stated, 222 a figure under two tags 1,000
+        # times apart, 224 a report in the wrong scale, 225 a line that can't be negative read
+        # negative beside its positive twin (every company, paused below); 095 the
+        # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
+        # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
+        # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
+        # cash below cash, 195 EPS scales, 196 a quarter missing after two, 203 the newest quarter's
+        # scale, EPS pairs and gross profit, 226 every negative quarter of a line that can't be
+        # negative (every company re-checked); 200 the negative segment
+        # quarter, 231 a segment above revenue and a derived one far above its others (every
+        # company re-checked, not paused)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (165, 167, 72, 95)
+                         ).fetchone() == (225, 226, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),
             ("known", 0)]  # 086: no company has a history at the deploy
         # 071 ships the parser kind paused (the owner's call), and 166 pauses it again (version
-        # 9's re-parse waits for the owner's OK of its budget); every other kind running
-        assert c.execute("SELECT kind FROM ops.catchup WHERE paused").fetchall() == [("parser",)]
+        # 9's re-parse waits for the owner's OK of its budget, 185 version 10's); 172, 176, 177,
+        # 179, 184, 193, 194 and 198 pause gold and known, 178, 181, 191-196, 203 and 226
+        # check_financials (every company's rebuild, history replay and re-check wait for the
+        # same OK); 216 releases (164 6-Ks re-read); every other kind running
+        assert c.execute("SELECT kind FROM ops.catchup WHERE paused ORDER BY 1").fetchall() == [
+            ("check_financials",), ("gold",), ("known",), ("parser",), ("releases",)]
         assert c.execute("SELECT ops.parser_version_number('rust-7'),"
                          " ops.parser_version_number('python-12'),"
                          " ops.parser_version_number('odd')").fetchone() == (7, 12, 0)

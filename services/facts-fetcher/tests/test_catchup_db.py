@@ -17,6 +17,22 @@ ALL = sorted([NVDA, COST, JPM, XOM, HD])  # conftest.py's companies
 FOREVER = float("inf")
 
 
+@pytest.fixture(autouse=True)
+def unpaused(conn):
+    """Every gold rules migration since 172 ships the gold and known kinds paused, 178, 181,
+    191-196, 203 and 226 check_financials (a rebuild and a re-check of every company wait for the
+    owner's OK of their budget): these tests run the catch-up as it runs once the owner unpauses
+    them."""
+    conn.execute("UPDATE ops.catchup SET paused = false"
+                 " WHERE kind IN ('gold', 'known', 'check_financials')")
+
+
+def current(conn, function: str = "gold.rules_version") -> int:
+    """The version the migrations left: what every build stamps. Read, never written down here,
+    so a migration that bumps it doesn't fail these tests (221 did: "assert 221 == 217")."""
+    return conn.execute(f"SELECT {function}()").fetchone()[0]
+
+
 def bump(conn, function: str, version: int) -> None:
     """What a migration that changes a rule does."""
     conn.execute(f"CREATE OR REPLACE FUNCTION {function}() RETURNS integer"
@@ -43,14 +59,15 @@ def refreshed(conn) -> list[tuple]:
 
 
 def test_every_refresh_stamps_its_companies(loaded):
-    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == dict.fromkeys(ALL, 165)
+    assert {c: v[0] for c, v in stamps(loaded, "gold").items()} == \
+        dict.fromkeys(ALL, current(loaded))
     assert {c: v[0] for c, v in stamps(loaded, "check_financials").items()} == \
-        dict.fromkeys(ALL, 167)
+        dict.fromkeys(ALL, current(loaded, "ops.check_financials_version"))
 
 
 def test_first_deploy_counts_every_company_current(loaded):
     loaded.execute("DELETE FROM ops.company_builds")  # as on the day 071 lands
-    bump(loaded, "gold.rules_version", 64)  # 071's rules (077, 080, 155, 165 bumped them since)
+    bump(loaded, "gold.rules_version", 64)  # 071's rules (077-217 bumped them since)
     results = catchup.run(loaded, 60)
     # current at 071's baseline, except the checks 072 changed: every company re-checked
     assert [(r.kind, r.done, r.behind, r.failed) for r in results] == [
@@ -69,7 +86,9 @@ def test_a_rules_bump_rebuilds_every_company_in_budgeted_batches(loaded):
     rest = catchup.catch_up(loaded, "gold", FOREVER, batch=2)
     assert (rest.done, rest.behind) == (3, 0)
     assert gold(loaded) == before  # same rules, same gold
-    assert {v[0] for v in stamps(loaded, "check_financials").values()} == {167}
+    # the gold catch-up re-checks what it rebuilds, at today's check version
+    assert {v[0] for v in stamps(loaded, "check_financials").values()} == {
+        current(loaded, "ops.check_financials_version")}
     # idempotent: nothing left, nothing touched
     at = stamps(loaded, "gold")
     again = catchup.catch_up(loaded, "gold", FOREVER)
@@ -93,7 +112,22 @@ def test_a_company_whose_ciks_changed_is_rebuilt_first(loaded):
 
     catchup.catch_up(loaded, "gold", FOREVER, batch=1, build=build)
     assert built[0] == XOM and sorted(built) == ALL
-    assert stamps(loaded, "gold")[XOM][0] == 165
+    assert stamps(loaded, "gold")[XOM][0] == current(loaded)
+
+
+def test_a_paused_kind_rebuilds_nothing_until_unpaused(loaded):
+    """As every gold rules migration since 172 ships: the rules bump makes
+    every company due, and nothing is rebuilt until the owner runs
+    `UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known')`."""
+    loaded.execute("UPDATE ops.catchup SET paused = true WHERE kind IN ('gold', 'known')")
+    at = stamps(loaded, "gold")
+    bump(loaded, "gold.rules_version", 999)
+    results = {r.kind: r for r in catchup.run(loaded, 60)}
+    assert (results["gold"].paused, results["gold"].done) == (True, 0)
+    assert (results["known"].paused, results["known"].done) == (True, 0)
+    assert stamps(loaded, "gold") == at
+    loaded.execute("UPDATE ops.catchup SET paused = false WHERE kind IN ('gold', 'known')")
+    assert catchup.catch_up(loaded, "gold", FOREVER).done == 5
 
 
 def test_a_check_bump_reruns_the_check_without_rebuilding(loaded):
@@ -108,6 +142,30 @@ def test_a_check_bump_reruns_the_check_without_rebuilding(loaded):
     assert {v[0] for v in stamps(loaded, "check_segments").values()} == {998}
 
 
+def test_gold_built_after_a_segment_check_makes_the_check_due(loaded):
+    """232: the segment check compares members with gold's quarter, which the financials job lands
+    after the segments job checked; gold built after a company's segment check makes the check due
+    again, for a company with segment gold only. Stamps share the test transaction's now(): the
+    test moves the checks an hour back, as if run before the gold build."""
+    loaded.execute("SELECT ops.recheck('check_segments', %s)", (ALL,))
+    loaded.execute(
+        "INSERT INTO gold.segment_financials (company_id, span, axis, member, member_label,"
+        " member_aliases, metric, period_start, period_end, value, unit, value_source,"
+        " source_tag, axis_qname, accession_no, filer_cik, form, filed, source_accessions,"
+        " ingested_at) VALUES (%s, 'quarter', 'business_segment', 'nvda:ComputeMember',"
+        " 'Compute', '{}', 'revenue', '2026-04-27', '2026-07-26', 1, 'USD', 'reported',"
+        " 'us-gaap:Revenues', 'us-gaap:StatementBusinessSegmentsAxis', 'acc', %s, '10-Q',"
+        " '2026-08-26', ARRAY['acc'], now())", (NVDA, NVDA))
+    backlog = "SELECT company_id FROM ops.company_backlog('check_segments') ORDER BY 1"
+    assert loaded.execute(backlog).fetchall() == []
+    loaded.execute("UPDATE ops.company_builds SET built_at = built_at - interval '1 hour'"
+                   " WHERE kind = 'check_segments' AND company_id = ANY(%s)", ([NVDA, COST],))
+    assert loaded.execute(backlog).fetchall() == [(NVDA,)]  # Costco has no segment gold
+    results = {r.kind: r for r in catchup.run(loaded, 60)}
+    assert results["check_segments"].done == 1 and results["gold"].done == 0
+    assert loaded.execute(backlog).fetchall() == []
+
+
 def known(conn) -> list[tuple]:
     return conn.execute(
         "SELECT company_id, span, metric, period_end, known_from, known_to, value"
@@ -120,7 +178,8 @@ def test_the_history_is_replayed_after_the_deploy_and_kept_by_every_build(loaded
     assert stamps(loaded, "known") == {} and known(loaded) == []
     r = catchup.catch_up(loaded, "known", FOREVER, batch=2)
     assert (r.done, r.behind, r.failed) == (5, 0, 0)
-    assert {c: v[0] for c, v in stamps(loaded, "known").items()} == dict.fromkeys(ALL, 165)
+    assert {c: v[0] for c, v in stamps(loaded, "known").items()} == \
+        dict.fromkeys(ALL, current(loaded))
     history = known(loaded)
     assert {h[0] for h in history} == set(ALL)
     # the open versions are gold today
@@ -167,10 +226,11 @@ def test_a_company_that_raises_is_recorded_and_left_until_the_next_version(loade
             raise psycopg.errors.DataError("numeric field overflow")
         catchup.build(conn, kind, companies)
 
+    before = current(loaded)
     bump(loaded, "gold.rules_version", 999)
     r = catchup.catch_up(loaded, "gold", FOREVER, build=build)
     assert (r.done, r.behind, r.failed) == (4, 0, 1)
-    assert stamps(loaded, "gold")[NVDA][::2] == (165, 999)  # (version, failed_version)
+    assert stamps(loaded, "gold")[NVDA][::2] == (before, 999)  # (version, failed_version)
     assert catchup.catch_up(loaded, "gold", FOREVER, build=build).done == 0
     bump(loaded, "gold.rules_version", 1000)
     assert catchup.catch_up(loaded, "gold", FOREVER).done == 5
@@ -224,7 +284,7 @@ def test_a_new_versions_backlog_is_recorded_before_the_run_works(loaded):
                                  " WHERE kind = 'gold'").fetchone())
         catchup.build(conn, kind, companies)
 
-    catchup.catch_up(loaded, "gold", FOREVER)  # 165: nothing to do, recorded
+    catchup.catch_up(loaded, "gold", FOREVER)  # the migrations' version: nothing to do
     bump(loaded, "gold.rules_version", 999)
     catchup.catch_up(loaded, "gold", FOREVER, build=build, batch=5)
     assert seen == [("999", "catching_up", 5)]

@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 from dataclasses import dataclass
+from datetime import date
 
 import psycopg
 
@@ -37,6 +38,15 @@ def results_release(conn: psycopg.Connection, cik: str, index: FilingIndex) -> b
         " %s, %s)",
         (index.period_of_report, index.filed, cik, index.document_name, index.description),
     ).fetchone()
+    return bool(row and row[0])
+
+
+def results_cover(conn: psycopg.Connection, material: str) -> bool:
+    """Whether a 6-K's cover says it carries results (migration 183's ops.results_cover, rule D),
+    from what index.cover_material read off it."""
+    if not material:
+        return False
+    row = conn.execute("SELECT ops.results_cover(%s)", (material,)).fetchone()
     return bool(row and row[0])
 
 
@@ -135,14 +145,114 @@ def owed_events(conn: psycopg.Connection, limit: int, older_than_seconds: int = 
     return [dict(zip(keys, r[:7], strict=True)) for r in sorted(rows, key=lambda r: r[7])]
 
 
-def eight_ks_without_exhibits(conn: psycopg.Connection) -> list[tuple[str, str]]:
-    """(accession_no, cik) of stored 8-Ks with no exhibits fetched yet."""
+def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
+                             items: list[str] | None = None, since: date | None = None,
+                             coverage: bool = False, cover_only: bool = False,
+                             limit: int | None = None) -> list[tuple[str, str, str]]:
+    """(accession_no, cik, form) of stored filings of the form with no exhibit stored, oldest
+    first: those filed since `since`, those the submissions data lists with one of `items` (8-K
+    items), those an ops.coverage statements_exhibit gap names (`coverage`: a 10-K whose Item 8
+    points to its EX-13); `cover_only`: instead those an ops.section_findings cover_only finding
+    names (211: a 40-F stored as its cover, with or without an exhibit such as TransCanada's code
+    of ethics)."""
     return conn.execute(
         """
-        SELECT d.accession_no, d.cik FROM bronze.filing_documents d
-        WHERE d.form = '8-K'
-          AND NOT EXISTS (SELECT 1 FROM bronze.filing_exhibits e
-                          WHERE e.accession_no = d.accession_no)
-        ORDER BY d.filed
-        """
+        SELECT d.accession_no, d.cik, d.form FROM bronze.filing_documents d
+        WHERE d.form = %(form)s
+          AND (%(cover_only)s OR NOT EXISTS (SELECT 1 FROM bronze.filing_exhibits e
+                                             WHERE e.accession_no = d.accession_no))
+          AND (NOT %(cover_only)s OR d.accession_no IN (
+                SELECT f.accession_no FROM ops.section_findings f
+                WHERE f.check_name = 'cover_only'))
+          AND (%(since)s::date IS NULL OR d.filed >= %(since)s::date)
+          AND (%(items)s::text[] IS NULL OR EXISTS (
+                SELECT 1 FROM bronze.submission_filings s
+                WHERE s.accession_no = d.accession_no AND s.cik = d.cik
+                  AND string_to_array(replace(s.items, ' ', ''), ',') && %(items)s::text[]))
+          AND (NOT %(coverage)s OR d.accession_no IN (
+                SELECT c.detail ->> 'accession_no' FROM ops.coverage c
+                WHERE c.kind = 'statements_exhibit'))
+        ORDER BY d.filed, d.accession_no
+        LIMIT %(limit)s
+        """,
+        {"form": form, "items": items, "since": since, "coverage": coverage,
+         "cover_only": cover_only, "limit": limit},
     ).fetchall()
+
+
+def cover_candidates(conn: psycopg.Connection, *, since: date, silent: bool = False,
+                     limit: int | None = None) -> list[tuple[str, str]]:
+    """(accession_no, cik) of 6-Ks filed on or after `since` by operating companies (gold
+    financials, the crawl's set) that ops.results_release doesn't take, that aren't stored and
+    whose cover no run has read (ops.cover_checks), newest first; `silent`: only filers none of
+    whose 6-Ks since `since` the rule takes (183)."""
+    return [(r[0], r[1]) for r in conn.execute(
+        """
+        WITH f AS MATERIALIZED (
+            SELECT s.accession_no, s.cik, k.company_id, s.filing_date,
+                   coalesce(ops.results_release(s.report_date, s.filing_date, c.fiscal_year_end,
+                                                s.primary_document, s.primary_doc_description),
+                            false) AS taken
+            FROM bronze.submission_filings s
+            JOIN silver.company_ciks k ON k.cik = s.cik
+            JOIN silver.companies c ON c.company_id = k.company_id
+            WHERE s.form = '6-K' AND s.filing_date >= %(since)s
+              AND EXISTS (SELECT 1 FROM gold.quarterly_financials q
+                          WHERE q.company_id = k.company_id)
+        )
+        SELECT DISTINCT ON (f.filing_date, f.accession_no) f.accession_no, f.cik
+        FROM f
+        WHERE NOT f.taken
+          AND NOT EXISTS (SELECT 1 FROM bronze.filing_documents d
+                          WHERE d.accession_no = f.accession_no)
+          AND NOT EXISTS (SELECT 1 FROM ops.cover_checks x WHERE x.accession_no = f.accession_no)
+          AND NOT (%(silent)s AND EXISTS (SELECT 1 FROM f g
+                                         WHERE g.company_id = f.company_id AND g.taken))
+        ORDER BY f.filing_date DESC, f.accession_no
+        LIMIT %(limit)s
+        """, {"since": since, "silent": silent, "limit": limit}).fetchall()]
+
+
+def record_cover(conn: psycopg.Connection, accession_no: str, results: bool) -> None:
+    conn.execute("INSERT INTO ops.cover_checks (accession_no, results) VALUES (%s, %s)"
+                 " ON CONFLICT (accession_no) DO UPDATE SET results = EXCLUDED.results,"
+                 " checked_at = now()", (accession_no, results))
+
+
+def record_live_failure(conn: psycopg.Connection, accession_no: str, attempt: int, cik: str,
+                        form: str, reason: str, error: str, retrying: bool) -> None:
+    """One failed live fetch (migration 187). A replayed message's first attempt is recorded
+    once (keyed by accession and attempt)."""
+    conn.execute(
+        "INSERT INTO ops.live_fetch_failures (accession_no, attempt, cik, form, reason, error,"
+        " retrying) VALUES (%s, %s, %s, %s, %s, left(%s, 500), %s)"
+        " ON CONFLICT (accession_no, attempt) DO NOTHING",
+        (accession_no, attempt, cik, form, reason, error, retrying))
+
+
+def queue_parse(conn: psycopg.Connection, accession_no: str) -> None:
+    """Ask parser-backfill to parse a stored filing again (its exhibits changed): the crawl sends
+    documents.backfill for a done target with no published_at (ops.parser_catchup's way). A target
+    the crawl still has pending or claimed is left alone: it is published when done."""
+    conn.execute(
+        """
+        WITH requeued AS (
+            UPDATE ops.doc_crawl_targets t SET status = 'done', published_at = NULL
+            WHERE t.accession_no = %(a)s AND t.status NOT IN ('pending', 'claimed')
+            RETURNING t.accession_no
+        )
+        INSERT INTO ops.doc_crawl_targets AS t
+            (accession_no, cik, company_id, form, filing_date, report_date, primary_document,
+             items, priority, status, finished_at, published_at, last_error, files)
+        SELECT d.accession_no, d.cik, k.company_id, d.form, d.filed, d.period_of_report,
+               d.document_name, h.items, CASE WHEN c.tracked THEN 0 ELSE 1 END, 'done',
+               d.fetched_at, NULL, 'already stored', 0
+        FROM bronze.filing_documents d
+        JOIN silver.company_ciks k ON k.cik = d.cik
+        JOIN silver.companies c ON c.company_id = k.company_id
+        LEFT JOIN bronze.submission_filings h ON h.accession_no = d.accession_no AND h.cik = d.cik
+        WHERE d.accession_no = %(a)s AND NOT EXISTS (SELECT 1 FROM requeued)
+        ON CONFLICT (accession_no) DO NOTHING
+        """,
+        {"a": accession_no},
+    )

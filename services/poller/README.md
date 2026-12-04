@@ -18,7 +18,7 @@ key. The event shape is in [streaming/topics.md](../../streaming/topics.md).
 |---|---|
 | Input | EDGAR latest-filings Atom feed (through [libs/sec](../../libs/sec)) |
 | Output | `filings.raw` (`source: feed`, exact acceptance time) |
-| Metrics | `tributary_poller_polls_total{result}`, `tributary_poller_last_success_timestamp_seconds`, `tributary_poller_feed_pages_total`, `tributary_poller_unsettled_polls_total` |
+| Metrics | `tributary_poller_polls_total{result}` (`ok`, `http_error`, `failed`, `undelivered`: Kafka didn't take every filing, so the poll isn't a success and the next one publishes them again), `tributary_poller_last_success_timestamp_seconds` (alert `PollerNotSucceeding`: none in 10 minutes, weekdays), `tributary_poller_feed_newest_seconds` (the newest acceptance time EDGAR's feed has listed; alert `FilingsNotArriving`: one within 90 minutes and nothing on `filings.raw` in 2 hours, so a holiday or a night, when EDGAR lists nothing, is quiet), `tributary_messages_delivery_failed_total{topic}` (alert `KafkaDeliveryFailing`; the recheck and the backfill fail their run rather than record a republish Kafka didn't take), `tributary_poller_feed_pages_total`, `tributary_poller_unsettled_polls_total` |
 
 ## Paging
 
@@ -54,11 +54,24 @@ index nightly), and what the poller misses is timing, not form types. EDGAR list
 between 10 pm and 6 am ET; at 6 am it lists the evening's late filings, which the 06:05 run
 finds.
 
+EDGAR's feed is shallower than that window on most runs: it holds about 5,100 filer rows
+(recorded 2026-12-02 at 21:34 ET: back to 21:05 ET the evening before), and a weekday has
+4,500-6,400. Past its last entry EDGAR answers 200 with an empty body
+(`tests/fixtures/feed-past-end.xml`), which ends the walk; until 2026-12-02 that empty body
+killed the run before it republished or recorded anything (most runs from 2026-11-28 to
+12-02). A page after the first that fails also ends the walk with what it listed. The older part
+of the window was covered by earlier runs: even on a deadline day the feed spans several hours,
+so hourly runs overlap.
+
 Each run is a row of `ops.filing_rechecks` (migration 169, `ops.filing_recheck_status` for
-`ops_reader`): pages read, rows listed, missing, republished, and how far back the feed reached
-(`complete` is false when it ended, stopped paging or hit `--max-pages` (400) before the
-window's start). Requests: one per page, at the `batch` class; ~55-110 pages a run on a median
-day (5,200 filer rows), ~1,500 a day. The nightly daily-index check (below) stays the final word.
+`ops_reader`): pages read (SEC requests), rows listed, missing, republished, and how far back the
+feed reached in its own order (`complete` is false when it ended, stopped paging, failed or hit
+`--max-pages` (400) before the window's start: routine from mid-morning on a busy day). An old
+filing EDGAR re-lists among new ones (an entry older than one listed after it) is not the reach:
+until 2026-12-03 it marked runs complete that weren't (3 of 9 recorded). A run that records
+nothing failed on its first page or the database. Requests: one per page, at the `batch` class;
+at most ~52 a run (the feed's depth), ~900 a day. The nightly daily-index check (below) stays
+the final word.
 
 ## Run
 
@@ -90,8 +103,11 @@ Without `DATABASE_URL` it publishes every filing of each day. With it (the night
 completeness check: each day's `(accession, filer)` rows are looked up in `bronze.filings` and
 `bronze.submission_filings` (what `silver.filings` unions), only the missing ones are published,
 and the day is recorded in `ops.filing_completeness` (migration 027: accessions indexed, missing
-at that check, rows republished; ops_reader reads `ops.filing_completeness_status`). The lookup
-takes a few seconds per day.
+at that check, rows republished; ops_reader reads `ops.filing_completeness_status`). Each night
+re-checks every day of its window, so a day also keeps the most any check found
+(`found_missing`, `found_republished`, migration 173: normally the first, which republishes
+them); the status page sums those. Until 173 it summed the latest check's, 0 the night after a
+republish. The lookup takes a few seconds per day.
 
 ```bash
 make backfill DAYS=7
@@ -107,7 +123,7 @@ submissions load has a filing's items, the document crawl's 8-K item filter keep
 
 `pytest services/poller`: feed and daily-index parsing against saved responses in
 `tests/fixtures/`, and the poll loop and the recheck with a fake publisher and clock.
-`conftest.py` serves the saved feed page's 40 real entries as EDGAR pages them, so a test lists
-them as the feed stood at an earlier poll (a burst, a late listing, a failed page, a feed that
-stops paging). `test_completeness_db.py` and `test_recheck_db.py` (need `TEST_DATABASE_URL`)
+`conftest.py` serves the saved feed page's 40 real entries as EDGAR pages them, and past them
+EDGAR's recorded empty answer, so a test lists them as the feed stood at an earlier poll (a
+burst, a late listing, a failed page, a feed that stops paging or ends). `test_completeness_db.py` and `test_recheck_db.py` (need `TEST_DATABASE_URL`)
 check the missing-filing lookup, the per-day and per-run records and the recheck's window.

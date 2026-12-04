@@ -4,7 +4,7 @@ migrated Postgres when TEST_DATABASE_URL is set; each is rolled back."""
 
 import gzip
 import os
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,6 +13,7 @@ import pytest
 
 from doc_fetcher import ownership
 from doc_fetcher.main import Config, Coverage, drain_insiders
+from doc_fetcher.ownership import HISTORY_DAYS
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ownership"
 NVDA = "0001045810"
@@ -69,6 +70,23 @@ def test_the_feed_line_under_the_issuer_is_the_one_taken():
     assert ownership.wanted({**issuer, "form_type": "4/A"}, ciks)
     assert Config.from_env({"FETCH_INSIDERS": "false"}).insiders is False
     assert Coverage(frozenset({"a"}), frozenset({"b"})).issuers == {"a", "b"}
+
+
+REPO = Path(__file__).parents[3]
+
+
+def test_the_insider_window_and_forms_are_one_rule():
+    """192: the daily catch-up looked back 7 days while the backfill took 90, so a company that
+    became operating after the backfill never got its history. Both jobs, ops.insider_gaps'
+    window and the forms the live path wants agree with HISTORY_DAYS and INSIDER_FORMS."""
+    yaml = pytest.importorskip("yaml")
+    jobs = yaml.safe_load((REPO / "deploy/helm/tributary/values.yaml").read_text())["jobs"]
+    for name in ("insiders-catchup", "insiders-backfill"):
+        assert jobs[name]["env"]["INSIDERS_DAYS"] == str(HISTORY_DAYS), name
+    sql = (REPO / "db/migrations/192_insider_gaps.sql").read_text()
+    assert f"ops.insider_missing(current_date - {HISTORY_DAYS})" in sql
+    forms = sql.split("s.form IN (", 1)[1].split(")", 1)[0]
+    assert {f.strip(" '") for f in forms.split(",")} == ownership.INSIDER_FORMS
 
 
 DSN = os.environ.get("TEST_DATABASE_URL")
@@ -183,6 +201,56 @@ def test_the_backfill_takes_operating_issuers_missing_filings_newest_first(conn)
     assert ownership.pending(conn, date(2026, 1, 1), 10) == []
 
 
+GOLD_ROW = ("INSERT INTO gold.quarterly_financials (company_id, metric, period_start, period_end,"
+            " value, unit, value_source, source_tag, accession_no, filed, source_accessions,"
+            " ingested_at) VALUES (%s, 'revenue', '2026-04-27', '2026-07-26', 1, 'USD', 'reported',"
+            " 't', 'a', '2026-08-26', '{a}', %s)")
+
+
+def gaps(conn) -> tuple:
+    return conn.execute("SELECT overdue, overdue_ciks, failed, missing FROM ops.insider_gaps"
+                        ).fetchone()
+
+
+@db
+def test_the_catch_up_takes_the_history_of_a_company_that_became_operating_after_the_backfill(
+        conn):
+    """192: the one-off backfill takes companies with gold financials when it starts, and the
+    daily catch-up looked back 7 days, so a company that became operating later never got its
+    earlier filings (TSMC's 39 Form 3s of March 2026). The catch-up now reaches back HISTORY_DAYS
+    as the backfill does, and ops.insider_gaps counts what a run should have taken."""
+    today = date.today()
+    conn.execute("DELETE FROM gold.quarterly_financials WHERE company_id = %s", (NVDA,))
+    for acc, filed in ((KRESS, today - timedelta(days=30)), (STEVENS, today - timedelta(days=1)),
+                       (COXE, today - timedelta(days=HISTORY_DAYS + 1))):
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
+                     " filing_date) VALUES (%s, %s, '4', %s)", (acc, NVDA, filed))
+    before = gaps(conn)
+    conn.execute(GOLD_ROW, (NVDA, datetime.now(UTC)))  # operating from now on
+    assert gaps(conn)[0] == before[0]  # no run has had the chance yet
+    assert gaps(conn)[3] == before[3] + 2  # but both are missing; COXE is before the window
+    conn.execute("UPDATE gold.quarterly_financials SET ingested_at = now() - interval '3 days'"
+                 " WHERE company_id = %s", (NVDA,))
+    assert gaps(conn)[:2] == (before[0] + 1, before[1] + 1)  # KRESS; STEVENS is a day old
+
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, content=raw(r.url.path.rsplit("/", 1)[-1][:-4]))))
+    assert ownership.backfill(conn, client, today, 7, 10) == 1  # the old window: STEVENS only
+    assert gaps(conn)[0] == before[0] + 1
+    assert ownership.backfill(conn, client, today, HISTORY_DAYS, 10) == 1  # KRESS
+    assert gaps(conn) == before
+    assert ownership.pending(conn, today - timedelta(days=HISTORY_DAYS), 10) == []
+
+    ownership.enqueue(conn, {"accession_no": "0000000000-26-000001", "cik": NVDA,
+                             "form_type": "4", "filed_at": "2026-09-18T20:05:00+00:00"})
+    conn.execute("UPDATE ops.insider_queue SET status = 'failed'"
+                 " WHERE accession_no = '0000000000-26-000001'")
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                 " VALUES ('0000000000-26-000001', %s, '4/A', %s)",
+                 (NVDA, today - timedelta(days=20)))
+    assert gaps(conn) == (before[0], before[1], before[2] + 1, before[3] + 1)  # kept failed
+
+
 def kress_with(old: str, new: str) -> str:
     xml = ownership.ownership_xml(raw(KRESS))
     assert xml.count(old) >= 1
@@ -245,6 +313,65 @@ def test_a_parse_that_fails_keeps_bronze_and_records_it(conn):
     assert conn.execute("SELECT count(*) FROM silver.insider_filings").fetchone() == (0,)
     kind, detail = conn.execute("SELECT kind, detail FROM ops.insider_findings").fetchone()
     assert kind == "parse_failed" and detail.startswith("CardinalityViolation")
+
+
+# Real ownership documents as stored on hermes (bronze.ownership_documents, read 2026-12-03), each
+# with a number written without a leading zero: (issuer CIK, name, filed)
+LEADING_POINT = {
+    "0001493152-26-054896": ("0001289340", "Stereotaxis, Inc.", date(2026, 12, 2)),  # P at .0959
+    "0001667071-26-000004": ("0001111741", "DYNARESOURCE, INC.", date(2026, 9, 3)),  # warrants .51
+    "0002077096-26-000235": ("0000731122", "MUNCY COLUMBIA FINANCIAL Corp",
+                             date(2026, 8, 25)),  # a sale of .885 shares
+}
+
+
+def leading_point(conn, accession: str, xml: str | None = None) -> int:
+    cik, name, filed = LEADING_POINT[accession]
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik) VALUES (%s, %s, %s)"
+                 " ON CONFLICT (company_id) DO NOTHING", (cik, name, cik))
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)"
+                 " ON CONFLICT DO NOTHING", (cik, cik))
+    xml = xml or gzip.decompress((FIXTURES / f"{accession}.xml.gz").read_bytes()).decode()
+    return ownership.store(conn, accession, cik, "4", filed, "u", xml)
+
+
+@db
+def test_a_number_written_without_a_leading_zero_is_read(conn):
+    """208: silver.xml_number wanted a digit before the point, so Stereotaxis' purchase of 47,750
+    shares at $.0959 had no price, Muncy Columbia's sale of .885 shares no share count and
+    DynaResource's warrants no exercise price (77 stored documents on hermes)."""
+    assert conn.execute("SELECT silver.xml_number('.0959'), silver.xml_number('0.'),"
+                        " silver.xml_number(' -.5 '), silver.xml_number('1,000'),"
+                        " silver.xml_number('.')").fetchone() == (
+        Decimal("0.0959"), Decimal("0"), Decimal("-0.5"), None, None)
+    for accession in LEADING_POINT:
+        assert leading_point(conn, accession) == 1
+    lines = {(r[0], r[1]): r[2:] for r in conn.execute(
+        "SELECT accession_no, line, code, shares, price, shares_after, exercise_price"
+        " FROM silver.insider_transactions WHERE accession_no = ANY(%s)", (list(LEADING_POINT),))}
+    assert lines[("0001493152-26-054896", 1)] == (
+        "P", Decimal("47750"), Decimal("0.0959"), Decimal("227077"), None)
+    assert lines[("0002077096-26-000235", 1)][:4] == (
+        "S", Decimal("0.885"), Decimal("28.11"), Decimal("223088.069"))
+    assert lines[("0001667071-26-000004", 2)][::4] == ("P", Decimal("0.51"))
+    assert conn.execute("SELECT count(*) FROM ops.insider_findings").fetchone() == (0,)
+
+
+@db
+def test_a_number_that_is_not_one_is_recorded(conn):
+    """208: a value silver can't read as a number is NULL with a `bad_number` finding (054's rule
+    dropped '.0959' with nothing to say so); storing it again readable clears the finding."""
+    accession = "0001493152-26-054896"
+    xml = gzip.decompress((FIXTURES / f"{accession}.xml.gz").read_bytes()).decode()
+    assert xml.count("<value>.0959</value>") == 1
+    assert leading_point(conn, accession, xml.replace("<value>.0959<", "<value>0,0959<")) == 1
+    assert conn.execute("SELECT price FROM silver.insider_transactions WHERE accession_no = %s",
+                        (accession,)).fetchone() == (None,)
+    assert conn.execute("SELECT kind, detail FROM ops.insider_findings WHERE accession_no = %s",
+                        (accession,)).fetchall() == [
+        ("bad_number", "line 1 transactionPricePerShare 0,0959")]
+    assert leading_point(conn, accession) == 1
+    assert conn.execute("SELECT count(*) FROM ops.insider_findings").fetchone() == (0,)
 
 
 def queue(conn) -> dict:

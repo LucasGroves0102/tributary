@@ -4,6 +4,7 @@ production's Store.per_share_inputs answers (hermes, 2026-11-15) for NVIDIA (4-f
 10-for-1 in 2024), JPMorgan (preferred dividends) and Deckers (6-for-1 in 2024)."""
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from query_api.app import create_app
+from query_api.notes import _split_events
 from query_api.per_share import compute, splits
 
 from .conftest import SECRET
@@ -255,3 +257,147 @@ def test_the_route_checks_the_tier_first_and_cites_each_figure(client, token):
     store.calls.clear()
     c.get(f"/v1/companies/{NVDA}/per-share", headers=token("alice"))
     assert store.calls == [NVDA]
+
+
+def test_a_split_dated_by_a_filing_it_doesnt_explain_still_serves(token):
+    """HEICO's seven 5-for-4s (production's inputs, 2026-12-04): the 2018 June split is dated by
+    the 10-Q of 2018-05-31, which restates no figure that split explains (theirs are 2018-08-31 and
+    later). The route raised StopIteration (HTTP 500) looking for that filing among them."""
+    heico = "0000046619"
+    data = inputs("heico")
+
+    class HeicoStore:
+        def per_share_inputs(self, user_id, company_id, as_of=None):
+            return data
+
+    auth = FakeAuthorizer({"alice": {heico: {"financials"}}})
+    c = TestClient(create_app(auth, HeicoStore(), SECRET))  # type: ignore[arg-type]
+    for view in ("quarter", "ttm"):
+        r = c.get(f"/v1/companies/{heico}/per-share", params={"view": view},
+                  headers=token("alice"))
+        assert r.status_code == 200, r.text
+    got = [(s["label"], s["first_filed"], s["first_accession"]) for s in r.json()["splits"]]
+    assert [g[1] for g in got] == ["2011-09-01", "2012-05-31", "2013-12-19", "2017-05-25",
+                                   "2018-03-01", "2018-05-31", "2019-05-30"]
+    assert got[5] == ("5-for-4", "2018-05-31", "0000046619-18-000056")
+    assert all(s["first_accession"] for s in r.json()["splits"])
+    june = next(e for e in _split_events(data["findings"]) if str(e["first_filed"]) == "2018-05-31")
+    assert "0000046619-18-000056" not in {f["detail"]["restated_accession"]
+                                          for f in june["findings"]}
+
+
+def test_a_filer_with_no_diluted_share_count_gets_its_fiscal_q4_and_ttm_from_basic_shares():
+    """Exxon (production's inputs, 2026-12-03) tags diluted EPS equal to basic and no diluted
+    weighted shares since 2014: its newest TTM diluted EPS was 2014-09-30 (7.9531), which the
+    Overview showed as its twelve-month EPS."""
+    xom = inputs("xom")
+    assert not [r for r in xom["quarters"]
+                if r["metric"] == "weighted_shares_diluted" and r["period_end"] >= "2014"]
+    q4 = at(compute(xom, "quarter")["rows"], "eps_diluted", "2025-12-31")
+    # FY2025 $6.70 (10-K 0000034088-26-000045) less Q1-Q3's 1.76 + 1.64 + 1.76 = 1.54
+    assert (q4["value"], q4["value_source"]) == ("1.5355", "derived")
+    assert q4["derivation"]["inputs"][1]["metric"] == "weighted_shares_basic"
+    assert "basic weighted shares are used" in q4["derivation"]["note"]
+    # no diluted share count is made from basic ones
+    assert not [r for r in compute(xom, "quarter")["rows"]
+                if r["metric"] == "weighted_shares_diluted" and r["period_end"] >= "2014"]
+    ttm = [r for r in compute(xom, "ttm")["rows"] if r["metric"] == "eps_diluted"]
+    assert (ttm[0]["period_end"], ttm[0]["value"]) == ("2026-09-30", "9.7355")
+    fy25 = at(ttm, "eps_diluted", "2025-12-31")
+    assert abs(Decimal(fy25["value"]) - Decimal("6.70")) < Decimal("0.01")
+
+
+def test_a_q4_from_basic_shares_needs_diluted_eps_equal_to_basic_everywhere():
+    xom = inputs("xom")
+    for r in xom["quarters"]:  # Q2 2025's diluted EPS a cent under basic: no Q4 for FY2025
+        if r["metric"] == "eps_diluted" and r["period_end"] == "2025-06-30":
+            r["value"] = "1.63"
+    rows = compute(xom, "quarter")["rows"]
+    assert not [r for r in rows if r["metric"] == "eps_diluted" and r["period_end"] == "2025-12-31"]
+    assert at(rows, "eps_diluted", "2024-12-31")["value_source"] == "derived"
+
+
+def test_four_splits_of_one_ratio_put_stonex_on_one_share_basis():
+    """StoneX (production's inputs, 2026-12-03): four 3-for-2 splits from 2024 to 2026, read until
+    2026-12-02 as one dated 2024-02-06, so "split-adjusted" diluted shares went 31M, 47M, 74M,
+    112M, 54M, 124M quarter to quarter."""
+    snex = inputs("snex")
+    assert [(s["label"], str(s["first_filed"])) for s in splits(snex["findings"])] == [
+        ("3-for-2", "2024-02-06"), ("3-for-2", "2025-05-07"), ("3-for-2", "2026-05-06"),
+        ("3-for-2", "2026-08-05")]
+    rows = [r for r in compute(snex, "quarter")["rows"]
+            if r["metric"] == "weighted_shares_diluted" and r["period_end"] >= "2021-12-31"]
+    counts = [Decimal(r["value"]) for r in rows]  # newest first
+    assert all(abs(a / b - 1) < Decimal("0.07") for a, b in zip(counts, counts[1:], strict=False))
+    q2 = at(rows, "weighted_shares_diluted", "2025-12-31")
+    assert (q2["as_filed"], q2["value"]) == ("53654586", "120722818")  # x2.25: filed before two
+
+
+def test_a_q4_after_an_ipo_is_checked_in_money_not_by_adding_eps():
+    """CoreWeave (production's inputs, 2026-12-03): its 2025 IPO took the diluted count from 249M
+    in Q1 to 487M in Q2. The year's EPS less Q1-Q3's (-2.75 + 2.22 = -0.53 basic) is no Q4 EPS
+    when the count moves, so the check refused the Q4 (-0.92) and with it every TTM EPS after
+    2025-09-30, the Overview's twelve-month EPS a year stale. In money it agrees: the year's EPS x
+    shares less Q1-Q3's EPS x shares, over Q4's shares, is -0.89."""
+    crwv = inputs("crwv")
+    rows = compute(crwv, "quarter")["rows"]
+    basic = at(rows, "eps_basic", "2025-12-31")
+    assert (basic["value"], basic["value_source"]) == ("-0.9167", "derived")
+    assert at(rows, "weighted_shares_basic", "2025-12-31")["value"] == "505456522"
+    ttm = [r for r in compute(crwv, "ttm")["rows"] if r["metric"] == "eps_diluted"]
+    assert (ttm[0]["period_end"], ttm[0]["value"]) == ("2026-09-30", "-4.7469")
+
+
+def test_a_q4_with_one_share_count_is_still_checked_by_adding_eps():
+    """Where Q1-Q3's and the year's counts are within 15% (NVIDIA's), only the year's EPS less
+    Q1-Q3's checks a Q4: a Q4 net income $1B off is refused, though in money it would agree."""
+    data = inputs("nvda")
+    for r in data["quarters"]:
+        if r["metric"] == "net_income" and r["period_end"] == "2026-01-25":
+            r["value"] = str(Decimal(r["value"]) * Decimal("1.5"))
+    rows = compute(data, "quarter")["rows"]
+    assert not [r for r in rows if r["metric"] == "eps_diluted" and r["period_end"] == "2026-01-25"]
+
+
+def test_two_splits_in_one_window_put_sunshine_on_one_share_basis():
+    """Sunshine Biopharma (production's inputs, 2026-12-03): a 1-for-10 first on its basis in the
+    10-Q of 2026-08-13 and a 1-for-20 in the 10-Q of 2026-11-12, whose Q3 2025 restatement
+    (x1/200) holds both. Until 2026-12-03 the 1-for-20 went unseen: Q1-Q3 2026 basic EPS read
+    -2.5, -1.15 and -5.2, three share bases."""
+    data = inputs("sunshine")
+    assert [(s["label"], str(s["first_filed"])) for s in splits(data["findings"])] == [
+        ("1-for-100", "2024-05-20"), ("1-for-10", "2026-08-13"), ("1-for-20", "2026-11-12")]
+    rows = compute(data, "quarter")["rows"]
+    got = [(Decimal(at(rows, "eps_basic", end)["value"]), at(rows, "eps_basic", end)["as_filed"])
+           for end in ("2026-03-31", "2026-06-30", "2026-09-30")]
+    assert got == [(Decimal("-50"), "-0.25"), (Decimal("-23"), "-1.15"), (Decimal("-5.2"), "-5.2")]
+    assert [s["label"] for s in at(rows, "eps_basic", "2026-03-31")["splits"]] == [
+        "1-for-10", "1-for-20"]
+
+
+PLAIN = re.compile(r"-?\d+(?:\.\d+)?")  # tributary_agent/verify.py `_number`: a value it reads
+
+
+def _strings(out: dict) -> list[tuple[str, str]]:
+    """Every value string compute() serves: each row's value and as-filed figure and its
+    derivation's inputs."""
+    got = []
+    for r in out["rows"]:
+        where = f'{r["metric"]} {r["period_end"]}'
+        got += [(where, r[k]) for k in ("value", "as_filed") if r.get(k) is not None]
+        got += [(where, i["value"]) for i in (r.get("derivation") or {}).get("inputs", [])
+                if i.get("value") is not None]
+    return got
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in FIXTURES.glob("*.json")))
+def test_every_value_is_a_plain_decimal(name):
+    """A computed figure that is a multiple of 10 was served in exponent form: Sunshine
+    Biopharma's split-adjusted Q1 2026 basic EPS as "-5E+1" (Decimal.normalize()), a TTM of
+    exactly 10 as "1E+1". The agent's verify.py reads a value only as plain digits, so a correct
+    citation of such a quarter went unverified; the API, MCP tools and add-ins served the
+    exponent."""
+    for view in ("quarter", "ttm", "annual"):
+        for basis in ("adjusted", "as_filed"):
+            for where, v in _strings(compute(inputs(name), view, basis)):  # type: ignore[arg-type]
+                assert isinstance(v, str) and PLAIN.fullmatch(v), (view, basis, where, v)

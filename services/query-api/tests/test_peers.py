@@ -140,6 +140,23 @@ def test_customers_suppliers_and_owners_are_no_peers():
     assert not P.not_a_peer(tsm, 4) and P.not_a_peer(imo, 4)
 
 
+def test_a_parent_and_its_operating_partnership_are_one_business():
+    """Restaurant Brands International's stored neighbours (gold.business_peers on hermes,
+    2026-12-03): its limited partnership at 0.995, related and in its SIC (5812), was its top peer
+    over Yum (0.225). Related but less alike, a company in the target's SIC stays a peer (as
+    Imperial Petroleum's spin-off C3is does for it, 0.731)."""
+    qsp = cand("0001618755", sic="5812", sim=0.995, revenue=Decimal("9.4e9"), readable=True,
+               related=True)
+    yum = cand("0001041061", sic="5812", sim=0.225, revenue=Decimal("8e9"), readable=True)
+    spun = cand("SPUN", sic="5812", sim=0.731, revenue=Decimal("8e9"), readable=True,
+                related=True)
+    assert [c.company_id for c in P.rank("5812", Decimal("9.4e9"), [qsp, yum, spun])] == [
+        "SPUN", "0001041061"]
+    # a fund family's near-identical prospectus text, unrelated, stays (the currency trusts)
+    twin = cand("TWIN", sic="5812", sim=1.0, revenue=Decimal("9e9"), readable=True)
+    assert not P.not_a_peer(twin, 4)
+
+
 class BusinessStore(PeerStore):
     """NVDA's stored neighbours: AMD (named in NVDA's Item 1), TSLA, a blank check; TSLA's Item 1
     names NVDA too."""

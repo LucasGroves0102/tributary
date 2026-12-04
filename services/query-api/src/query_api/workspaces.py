@@ -236,6 +236,7 @@ class ScreenState(_Strict):
     exchange: str | None = Field(default=None, min_length=1, max_length=20)
     filer: Literal["large_accelerated", "accelerated", "non_accelerated"] | None = None
     issue: str | None = Field(default=None, pattern=r"^[a-z_]{1,64}$")
+    severity: Literal["error", "warning", "info"] | None = None  # with issue: of this severity
     mine: bool | None = None
     sort: str | None = Field(default=None,
                              pattern=rf"^-?({'|'.join(SCREEN_SORTS)}|m_[0-9a-f]{{32}})$")

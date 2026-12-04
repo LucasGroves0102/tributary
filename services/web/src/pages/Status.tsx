@@ -25,10 +25,21 @@ interface Props {
 
 const count = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString("en-US"));
 
+/** 186: the p95 within EDGAR's listing hours, then the whole week's, which is EDGAR's overnight hold
+ * (of filings accepted after 5:30 pm ET it lists insiders' Forms 3, 4, 5 and 144 at once and most
+ * others at 6 am the next business day: on hermes, 7 days to 2026-12-03, 810 of 810 insiders' within
+ * the hour, 87 of 751 others; so "many", not "most", later filings wait). */
+export function latencyNote(i: DataStatus["ingest"]): string {
+  const week = `${count(i.via_feed)} live-feed filings, last ${i.window_days} days`;
+  if (i.in_hours_p95_seconds == null) return `95% within ${duration(i.p95_seconds)}; ${week}`;
+  return `95% within ${duration(i.in_hours_p95_seconds)} for the ${count(i.in_hours)} accepted weekdays 6 am-5:30 pm ET; ` +
+    `${duration(i.p95_seconds)} over all hours, as EDGAR holds many later filings until the next business morning; ${week}`;
+}
+
 export { duration };
 
 /** How the window's filings arrived: the live feed's as EDGAR listed them, the hourly check's
- * later the same hour or day (with its typical lag), the nightly check's only the next day. An
+ * later the same hour or day (with its typical lag), the nightly check's a day or more later. An
  * API without the split says what it always did. */
 export function caughtNote(i: DataStatus["ingest"]): string {
   const live = `${count(i.via_feed)} of ${count(i.filings)} filings`;
@@ -37,7 +48,7 @@ export function caughtNote(i: DataStatus["ingest"]): string {
   }
   const lag = i.recheck_p50_seconds == null ? "" : ` (typically ${duration(i.recheck_p50_seconds)} after EDGAR)`;
   return `${live} as EDGAR listed them; ${count(i.via_recheck)} later the same hour or day, by the hourly check${lag}; ` +
-    `${count(i.via_index)} only the next day, from EDGAR's daily index`;
+    `${count(i.via_index)} a day or more later, from EDGAR's daily index`;
 }
 
 /** "Nov 6, 2026, 3:30 PM PST": the app's one way to write a moment (format.ts `localTime`). */
@@ -113,10 +124,8 @@ function Body({ data, now, signedIn, readable }: { data: DataStatus; now: number
         </div>
         <div>
           <div className="k">From EDGAR to here, typically</div>
-          <div className="v">{duration(i.p50_seconds)}</div>
-          <div className="p">
-            95% within {duration(i.p95_seconds)}; {count(i.via_feed)} live-feed filings, last {i.window_days} days
-          </div>
+          <div className="v">{duration(i.in_hours_p50_seconds ?? i.p50_seconds)}</div>
+          <div className="p">{latencyNote(i)}</div>
         </div>
         <div>
           <div className="k">Caught by the live feed</div>
@@ -139,8 +148,9 @@ function Body({ data, now, signedIn, readable }: { data: DataStatus; now: number
         )}
       </section>
       <p className="faint small status-note">
-        EDGAR accepts filings until 10 pm ET, but most accepted after 5:30 pm ET reach its feed the next
-        business morning; they count in the latency above.
+        EDGAR accepts filings until 10 pm ET. It lists insiders' Forms 3, 4, 5 and 144 at once, but most
+        other filings accepted after 5:30 pm ET only the next business morning: they count in the
+        all-hours figure above, not the typical time.
       </p>
       <div className="status-grid">
         <Completeness data={data} when={when} />
@@ -150,7 +160,7 @@ function Body({ data, now, signedIn, readable }: { data: DataStatus; now: number
           </div>
           <div className="kv">
             <div>
-              <div className="k">10-K, 10-Q and 8-K documents stored</div>
+              <div className="k">10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, amendments included</div>
               <div className="v">{count(c.documents)}</div>
             </div>
             <div>
@@ -201,7 +211,7 @@ function Completeness({ data, when }: { data: DataStatus; when: (iso: string | n
               <div className="k">Missing at a check, then fetched</div>
               <div className="v">{count(c.missing)}</div>
               <div className="p">
-                {c.days_with_missing ? `filings the feed had missed, all on ${count(c.days_with_missing)} of those days` : "on none of those days"}
+                {c.days_with_missing ? `filings not yet in the database, found on ${count(c.days_with_missing)} of those days` : "on none of those days"}
               </div>
             </div>
             <div>
@@ -216,8 +226,8 @@ function Completeness({ data, when }: { data: DataStatus; when: (iso: string | n
             </div>
           </div>
           <p className="foot">
-            Each night the last {c.window_days} days of EDGAR's indexes are compared with the database. Missing is what
-            each day's latest check found before fetching it again, so a day reads 0 at its next check.
+            Each night the last {c.window_days} days of EDGAR's indexes are compared with the database. Missing is the
+            most any check of that day found and fetched again (a later check finding none doesn't clear it).
           </p>
         </>
       )}
@@ -262,14 +272,14 @@ export const TIERS: { tier: QualityTier; label: string; meaning: string }[] = [
  * have findings of two: an outlier on a lumpy line is information). Falls back to the screener's
  * description (companies/screen.ts CHECKS). */
 const MEANING: Record<string, string> = {
-  impossible_value: "Negative revenue, assets or share counts, or a part larger than its total (gross profit above revenue): one of the figures is tagged wrongly in the filing",
+  impossible_value: "Negative revenue, assets or share counts, a part larger than its total (gross profit above revenue, debt above total liabilities), or EPS whose sign contradicts net income: one of the figures is tagged wrongly in the filing",
   overlapping_quarters: "A quarter that starts before the previous one ends, usually a change of fiscal calendar: comparisons across it may be off",
   "tag_disagreement:warning": "The filing tags one line two ways that can't both be right (one figure in two scales, a total under a fifth of its own part, two names of a line 5× apart); the figure shown is one of them",
   "statement_mismatch:warning": "The filing's own statement table prints another revenue, net income or total assets than the figure shown, which its XBRL states: one of the two is mistagged, or the table was misread",
   "printed_mismatch:warning": "A figure's XBRL value differs from the number its own filing prints at that line (the filing's inline XBRL, read to the printed precision): the data and the page disagree, so the line is shown, not trusted",
-  "outlier:warning": "A quarter 10× or more the quarters around it: a one-off, or a scale slip in the filing",
-  "outlier:info": "A 10× swing on a line that swings by nature (cash flow subtotals, the change in cash, buybacks, dividends, income tax)",
-  "sign_flip:warning": "A cost or outflow with the opposite sign to the quarters around it, usually a sign slip in the filing",
+  "outlier:warning": "A quarter 10× or more the quarters around it, or a thousandth of them: a one-off, or a scale slip in the filing",
+  "outlier:info": "A 10× swing, or a thousandth, on a line that swings by nature (cash flow subtotals, the change in cash, buybacks, dividends, income tax)",
+  "sign_flip:warning": "A cost or outflow below zero, or with the opposite sign to the quarters around it: usually a sign slip in the filing",
   "sign_flip:info": "Negative stock-based compensation that the filing's own year to date confirms: a benefit, not a slip",
   "annual_sum:warning": "Four quarters more than 1% off the year's reported figure, with no restatement to explain it",
   "annual_sum:info": "Four quarters off a year that a later filing restated (the year or one of its quarters): the restatement explains it",
@@ -277,7 +287,10 @@ const MEANING: Record<string, string> = {
   segment_sum_business_segment: "Business segments that add up to the company total in no combination (±0.5%)",
   segment_sum_geography: "Geographic areas that add up to the company total in no combination (±0.5%)",
   segment_sum_product_service: "Products and services that add up to the company total in no combination (±0.5%)",
-  mistagged_fact: "A source figure the data leaves out: a period ending after its filing, or debt above total liabilities and assets",
+  segment_negative_quarter: "A segment's fiscal quarter of revenue, capex or depreciation below zero where every quarter its filings report is above: the year and the nine months it's derived from come from filings on different bases",
+  segment_over_revenue: "A segment, area or product line whose quarter's revenue is above three times the company's: the filing gives it in another scale or on another basis, or the total is off",
+  segment_high_quarter: "A segment's derived fiscal quarter of revenue, capex or depreciation above five times the largest quarter its filings report within a year: the year and the nine months it's derived from come from filings on different bases or scales",
+  mistagged_fact: "A source figure the data leaves out: a period ending after its filing, debt above total liabilities and assets, or a CET1 ratio at a regulatory minimum",
   series_gap: "A quarter missing from a series (often capex, buybacks or stock compensation the 10-Qs don't tag): TTM and growth that need it are left blank",
   net_debt_gap: "Debt and cash on file but net debt left out, where investments or debt can't be told apart",
   restatement: "A figure a later filing changed by more than 0.5%: the latest is shown",
@@ -347,7 +360,7 @@ function Quality({ data, when, signedIn }: { data: DataStatus; when: (iso: strin
                   <td>{meaning(c.check, c.severity)}</td>
                   <td className="n">
                     {signedIn && checkName(c.check) && c.companies ? (
-                      <a className="count-link" href={href({ view: "companies", screen: { issue: c.check } })} title="List these companies in the screener">
+                      <a className="count-link" href={href({ view: "companies", screen: { issue: c.check, severity: c.severity } })} title="List these companies in the screener">
                         {count(c.companies)}
                       </a>
                     ) : (
@@ -467,8 +480,13 @@ function Gaps({ gaps, when }: { gaps: NonNullable<DataStatus["gaps"]>; when: (is
 /** What each parser-output check means for someone reading a filing's sections. */
 const PARSER_MEANING: Record<string, string> = {
   invalid_key: "A section labelled with an item its form doesn't have (an 8-K's \"Item 7\", a 10-Q's Part I Item 6)",
-  no_sections: "A stored filing that couldn't be split into sections: no item headings were found in its text",
+  no_sections: "A stored filing whose own text couldn't be split into sections: no item headings were found in it (its exhibits may still be read)",
+  exhibit_unread: "An exhibit of a filing, such as its press release, that couldn't be read into a section",
   missing_core_item: "A 10-K without Item 1, 1A, 7 or 8, or a 10-Q without Part I Items 1 and 2",
+  missing_listed_item: "An 8-K without a section for an item EDGAR's index lists for it (some filers' index names an item their 8-K doesn't have)",
+  text_between: "A 10-K or 10-Q item that ends early, the text after it in no section (a page header or cross-reference read as a Part heading)",
+  figures_outside: "A 10-K, 10-Q or 20-F most of whose printed figures lie in no section (its contents read as its items, statements before the first item, or a cross-reference index layout)",
+  cover_only: "A 40-F stored as its cover page alone: its annual information form, MD&A and statements, filed as exhibits, are not stored",
   duplicate_section: "The same text under two items",
   empty_section: "An item with nothing past its heading",
 };

@@ -1294,3 +1294,1985 @@ feed hourly back to the previous filing day and republishes what bronze lacks as
 - Only `feed` rows count in `ops.filing_latency` and `public_ingest` (unchanged). No stored row is
   re-processed and no version bumped; the views are replaced under `lock_timeout` (a brief ACCESS
   EXCLUSIVE each, no rewrite).
+
+### 170_acceptance_times.sql
+
+`tributary_sec.acceptance_time` shifted the SEC's `acceptanceDateTime` by the US Eastern offset,
+after saved responses of 2026-10 that read 4-5 hours ahead of UTC (fixtures since replaced by
+values recorded 2026-12-02). Every production load got UTC, so every stored time was the offset
+early: all 143,849 filer rows the live feed also caught, from every load day 10-24 to 12-02, were
+4 h (EDT) or 5 h (EST) early and none exact; the initial load's rows (2026-10-20) put 10.5% of
+acceptances at 01:00-05:59 ET, when EDGAR accepts nothing. Found 2026-11-28, fixed 2026-12-02.
+
+- `bronze.submission_filings.accepted_utc`: true on rows the fixed loader writes (an ADD COLUMN
+  without a default: catalog only). A reloaded CIK's rows all change (their time does), so a
+  CIK is never half marked.
+- `bronze.submission_accepted_at(t, utc)`: the one rule, inlinable. A shifted value holds the
+  Eastern wall clock in UTC digits, so `(t AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York'`
+  is the true instant (EDGAR accepts nothing near a DST change).
+- `silver.filings`: 169's view through the rule; every reader is right from the migration on.
+- `bronze.correct_acceptance_times(n)` and `bronze.acceptance_correction`: the optional rewrite,
+  n CIKs a call in CIK order, resuming; the owner runs it (README, "Acceptance times").
+
+### 171_pipeline_outputs.sql
+
+A job could fail for weeks, or succeed having written nothing, without an alert. Found 2026-12-02:
+`ops.trust_runs` was empty (168's trust count had never run: the bulk job's `refresh_quietly`
+logged the error nightly) and the hourly recheck (169) had recorded 9 runs of ~69 (it died at the
+end of EDGAR's feed). `KubeJobFailed` sees a failed Job only, and its delivery is unverified.
+
+- `ops.pipeline_outputs`: one row per scheduled job's output, from the job's own record (run
+  logs, `max()` of a written timestamp: 7 ms on hermes), with its allowed age and `stale`. The
+  ages come from the schedules and the run logs (hourly jobs' largest gap 1 h 22 min over two
+  weeks: 4 hours; nightly 24 h 07 min: 30 hours; the submissions load skips nights the SEC
+  didn't change its file: 4 days; the recheck only weekdays from 09:00 New York).
+- `ops.recheck_expected(t)` and `ops.output_stale(evidence, max_age, judged, t)`: the rules,
+  pure and inlinable, tested at fixed times; the view calls them with `now()` (functions that
+  read tables would run with the caller's rights, and `ops_reader` reads views only).
+- `ops.company_loads`: the companies job (company identity, nightly) recorded no run: on a quiet
+  night it changes no company, so `silver.companies.updated_at` can't say it ran. Its load now
+  inserts one row of counts in the same transaction; its output's allowed age is 30 hours.
+- The companyfacts output is the bulk job's own check (`bronze.bulk_loads.checked_at`, set by
+  every run, an unchanged zip's 304 included): `bronze.company_facts.last_checked_at` is also
+  written by the financials job (tracked companies, nightly), and each job updates rows the other
+  inserted, so it stayed fresh with the bulk job stopped; and `updated_at` moves only with a new
+  zip, which the SEC builds on weeknights only (no new zip reached hermes' Sunday and Monday runs,
+  2026-11-15 to 12-01, nor Thanksgiving's): 72 hours old every Monday, a false alarm each
+  weekend. Jobs that write nothing on a quiet day or write to the app database
+  (financials, filing-facts, insiders-catchup, alerts, demo-cleanup) are watched by their
+  CronJobs' last success instead (`CronJobNotSucceeding`).
+- Read on hermes before it shipped (2026-12-02 22:02 New York): exactly two rows stale, the trust
+  count (never) and the recheck (13 hours).
+
+### 172_year_basis.sql
+
+Gold derives a fiscal Q4 as the year less the nine months, each picked alone by `best_facts` as
+the latest filing's value. When a later 10-Q recasts the nine months (a divestiture, a new
+presentation) before the next 10-K, the subtraction mixes bases: IFF's FY2025 revenue 10,890M (its
+10-K) less 5,838M (nine months recast by its Q3 2026 10-Q) gave Q4 5,052M; on the 10-K's basis
+(8,301M) it is 2,589M. The fiscal year was then served as the sum of four quarters on two bases
+(11,683M). On hermes (2026-12-03) 63 companies' revenue and 51's net income had such a Q4.
+
+`best_facts` now also returns, for each quarter and year-to-date figure, the value filed by the day
+its year was (`basis_value`, `basis_accession`) where a later filing changed it, and
+`quarterly_rows` derives Q4 from it; every other reader keeps the latest value. A year has no basis
+of its own when its report restated the year before it, compared by end (Bank of America's 2025
+10-K presented 2024 anew, and its 2026 10-Qs recast 2025 to match; Caterpillar's FY2010 10-K gave
+2009 a start of 2008-12-31). `derived_rows` lets the stated year replace a TTM sum at a year end
+that its quarters, one restated after the year, miss by more than 1% (`annual_sum`'s test).
+
+The same migration takes four more causes of wrong years and Q4s: a 10-Q's figure tagged with a
+whole year's context ranks after the annual report's (Comfort Systems' Q1 2026 10-Q replaced its
+FY2025 revenue with Q1 2025's 1,831M); an annual report's quarter-context fact carrying the year's
+value is the year (L3Harris' 21,325M read as Q4 FY2024); commercial paper is added to the current
+portion unless within 1% of it (155's 10% band read Apple's 9,923M of paper beside 9,345M as one
+line); and a fiscal Q4 is the year less three consecutive quarters where no nine months exist
+(ASML's releases print quarters only: no Q4 and no TTM after FY2025).
+
+The new steps are window passes over one sorted set, never joins: the planner estimates
+`usable_facts` at a few rows and ran a first draft's joins as nested loops (800M row pairs for 8
+companies, 70 s). As written they take 1.1-1.4x today's time per call. The rules version is 172;
+the gold and known catch-ups ship paused, for the owner to start (about 9-11 h and 4-5 days).
+Backout: `db/backout/year_basis_172.sql`.
+
+### 173_completeness_found.sql
+
+The nightly completeness check (027) re-checks every day of its window each night and upserts the
+day's row, so the night after it republishes a day's missing filings the row reads 0. The public
+figure (028's `ops.public_completeness`, the status page, the README) summed those: on 2026-12-02
+"131 missing, on 1 day" of 20, while bronze held the check's republished rows on all 20 (5,769
+accessions by filing day; 2,812 on 2026-11-16).
+
+- `found_missing`, `found_republished`: the most any check of the day found and republished
+  (normally the first). `missing`/`republished` stay the latest check's, what is still absent.
+- History from bronze: rows with source `daily-index` by the filing day the index gives them (a
+  row listed in a later day's index under an older date counts on its own day), or the table's
+  own count where larger (12-01: 131, SEC correspondence released under 2022-2026 dates).
+- `ops.public_completeness` keeps its columns and sums the found counts.
+
+### 174_status_counts.sql
+
+Two public counts said more than they count (hermes, 2026-12-03): `ops.public_coverage`'s
+`companies_with_financials`, worded "with quarterly financials", counted every company with a gold
+row (6,666; 785 of them annual figures only), and `ops.quality_tiers.companies_checked` (the
+"companies checked" and the Share column's base) every checked company (8,136; 1,470 with no
+figures, none with a finding). They now count companies with a quarter (5,881) and with figures
+(6,666), so the status page's reconciling sentence holds. The quarter count adds one index probe
+per company to the skip scan (about 1 s; the route caches a minute).
+
+### 175_fiscal_year_ends.sql
+
+`silver.companies.fiscal_year_end` copied the SEC submissions' `fiscalYearEnd`, which the filer's
+EDGAR profile sets and nothing keeps current. On hermes (2026-12-03) 55 of the 6,503 companies with
+an annual report held a value more than 7 days from their latest report's period end, 36 of them
+filers since 2025-06: CACI's and Amcor's "1231" against June 10-Ks, Brown & Brown's "0119", Gaming &
+Leisure's "1207", Sun Communities' "0513" against December ones. Every fiscal label is read from it
+(014's `gold.fiscal_year_end`), so CACI's quarter to 2026-09-30, its FY2027 Q1, was served as FY2026
+Q3, and its April-June quarter as Q2: `query_api/per_share.py` found no fiscal Q4 and its latest TTM
+EPS ended 2022-03-31. 211 more held none, 202 of them filers since 2025-06 (174 of 20-F or 40-F).
+
+`silver.fiscal_year_end_of(sec, report)` keeps the SEC's value within 7 days of the latest annual
+report's (10-K, 10-KT, 20-F, 40-F) period end, in its year or the next or last (a 52/53-week year:
+Apple's "0925" against 2026-09-26, J&J's "0103" against 2025-12-28), and otherwise takes the
+report's month and day; with no annual report, the SEC's. An annual report filed within 14 days of
+its period end doesn't count: a shell company report (the 20-F a company files dated at its business
+combination's closing: General Fusion's to 2026-07-10, filed six days later beside a 10-K for its
+December year) or an old shell's. Since 2020 97 20-Fs and 12 10-Ks were filed within 14 days, none
+from 15 to 21 days but 16 fast filers' 10-Ks; the first measurement (55 corrected) counted 12 such
+companies, which keep the SEC's value. `silver.refresh_company_metadata` applies it on every nightly
+load, and the migration to every company (254 rows: 43 corrected, 211 filled; 7.7 s). Nothing stores a
+fiscal label, so nothing is rebuilt. 095's results-release rule reads the month too: a filled one
+puts a foreign filer's quarters where its year has them (Black Titan's July year), where an empty
+one read as December.
+
+### 176_share_scales.sql
+
+Some filers tag their weighted average share counts in the table's own unit, millions or thousands,
+without the scale the other figures carry: McDonald's 10-Qs tag diluted shares 708.3 for the
+quarter its table prints as 708.3 million, Nutanix 294,602 for 294.6 million. Gold read them as
+filed, so the Statements tab showed 708 shares, a quarter tagged at another scale sat beside them
+(NVIDIA's 2010 quarters: 590,997 next to 582,648,000), and `query_api/per_share.py`'s fiscal Q4 EPS,
+net income over a Q4 share count made from the year's and three quarters' counts, failed its check
+and was left out. On hermes (2026-12-03) 3,522 gold quarters at 418 companies were 1,000 times short
+and 222 at 40 a million times.
+
+`gold.share_scales(companies)` reads each filing's own evidence, per share tag: in every period it
+gives net income, EPS (one currency) and the count, net income / EPS is 1,000 or 1,000,000 times the
+count within a factor of 2 (EPS is rounded to the cent), and in none is it the count. It also needs
+every value of the count in the filing within 100 times of the others (one scale fits all: Fitness
+Champs tags 1 share for 2024 and 15,000,000 for 2025) and no shares outstanding in the filing at
+the count's own scale (then net income or EPS is the slip: Spectral Capital's Q4 2025 net income
+918,355,000 is a thousand times its year's, beside quarters whose ratio is 1). `usable_facts`,
+`annual_per_share` and `per_share_originals` multiply the count by it. The tag stays the filer's:
+the figure is the line the filing prints, and `gold.printed_lines` still finds it. Since 2025-07 it
+scales 237 filings at 103 CIKs by 1,000 and 15 at 7 by 1,000,000.
+
+The final survey (2026-12-03) found the other way: counts tagged 1,000 or 1,000,000 times too large.
+Waters' Q2 2026 10-Q prints diluted shares 98,204 under "(In millions...)" and tags 98,204,000,000;
+F&M Bank's 10-Qs tag 3,587,229 at scale 3. The same evidence reads them at 0.001 (0.000001): net
+income / EPS a thousandth of the count in every period, one scale for all its values. Only where the
+filing's own shares outstanding bear the corrected count out (between half the lowest and twice the
+highest value, corrected), since a count too large beside a right one is as likely EPS a thousand
+times small; a count too small needed no such check (the shares-outstanding guard above already
+says which is wrong). Inline on hermes, every company with gold: 295 filings at 130 CIKs at 0.001
+and 34 at 13 at 0.000001 (Lincoln National's 2011 diluted 318,489,182,000,000 beside 301,659,175
+outstanding); since 2025-07, 23 at 16 and 2 at 2; no scale above 1 changes.
+
+The same survey found debt counted twice. 155 reads a LongTermDebt total beside its current portion
+as holding it when it is above all noncurrent liabilities; a balance sheet with no current
+liabilities (REITs, insurers, some lenders) gives that test nothing to compare, so the total was
+read as the noncurrent part and the portion added again. Alpine Income Property Trust's "Long-Term
+Debt-Net" of 377,739 (thousands) at 2025-12-31 holds the 100,000 term loan due in 2026: net debt
+read 473,150,000 for 373,150,000, debt to equity 1.71 for 1.35. CBL's Q3 2026 10-Q tags
+LongTermDebtCurrent on its principal-payments schedule's total, 1,981,919 beside 2,025,450 of
+indebtedness: net debt read 3,946,414,000. `usable_facts` now also reads the total as holding the
+portion where the two together would be more than every liability of the date (by 1%) and the
+total alone isn't: what the balance sheet itself proves. Against gold on hermes, 26 quarters at 9
+companies, 14 at 5 since 2025. An unclassified balance sheet whose total and portion both
+fit within its liabilities (733 quarters at 73 companies) stays as read: some insurers print
+short-term debt on its own line, so "unclassified means total" would be wrong for them; that rule
+is the owner's call. 191's check flags what is left above total liabilities.
+
+The same migration reads `eps_growth` from one filing. Gold keeps each quarter as the latest filing
+to state it, so a quarter restated in the next year's 10-Q after a split sat beside a year-ago
+quarter last stated before it: NVIDIA's Q1 FY2025 read 0.60 (after the 10-for-1) against 0.82, -27%,
+where its own 10-Q says 5.98 against 0.82, +629%; Netflix's Q3 2025 read -89%. 1,063 eps_growth
+rows at 321 companies lay across a split. `derived_rows` now takes both quarters from the latest
+periodic filing to state them under gold's tag (one filing presents every period on one share
+basis), and gold's two quarters only where none does; the growth's inputs and citation are that
+filing's. In a 400-company sample a further 4% of rows change, where a recast for other reasons
+reached one quarter and not the other. A split-adjusted EPS is still only `per_share.py`'s.
+
+Inline on hermes, 24 companies: only weighted share counts (9 companies) and eps_growth (18) change;
+derived_rows for 8 companies 11.5 s against 172's 12.9 s. Rules version 176; the gold and known
+catch-ups are paused again, so one owner's unpause rebuilds both migrations' rules (172's budget).
+Backout: `db/backout/share_scales_176.sql`.
+
+### 177_gold_picks.sql
+
+Two ways gold believed a figure the company's own filing contradicts, both fixed where gold picks,
+in `gold.best_facts`.
+
+A business combination's registration statement (S-4, F-4 and amendments) presents the target's and
+the combined company's figures beside the filer's, and some filers tag them as their own. Quetta
+Acquisition's F-4/A, filed after its 10-Q, gave 2026-03-31's total liabilities 9,745 where the 10-Q
+says 5,389,398, and gold took the later filing; SmartKem's S-4 gave its Q2 2025 operating loss as
++4,372,000 and EPS -14.87 for -0.30. Such a statement now ranks after every other filing: for a tag
+and period any other filing's value first, and of the period's tags any other filing's tag first.
+And where one of its figures for a period contradicts the company's own report (any 10-K, 10-Q, 20-F
+or 40-F's value for the tag, unit and period, beyond rounding), none of its figures for that period
+is read, even where nothing else gives one: Quetta's and Cayson Acquisition's F-4/As gave the
+target's receivables, payables and deferred revenue, which no SPAC report states (10 figures, now
+gaps). Otherwise its figure stays where no other filing gives the period (a new holding company's
+first figures). S-1 and F-1 are left alone: a de-SPAC's predecessor and a reverse split's restated
+EPS come from them. On hermes 47 gold figures at 7 companies differed from the company's own 10-K or
+10-Q under the same tag, and 439 at 32 companies cited such a statement.
+
+A filing sometimes tags a sub-line with the whole's tag: McDonald's tags
+DepreciationDepletionAndAmortization 111M for the quarter its cash flow statement gives
+DepreciationAndAmortization 565M (gold read 61-124M a quarter since 2019, and EBITDA with it);
+Hooker's CostOfRevenue 4,269,000 beside CostOfGoodsAndServicesSold 43,151,000. 064 ranked such a
+figure last for revenue alone; now any metric's figure ranks after the others of its period when
+the same filing gives a part of it (`ops.tag_relations` 'part', 072) more than 5 times larger,
+unless the two are one figure in two scales (1,000 or 1,000,000 times, within 0.5%). The check
+already found these as `tag_disagreement`'s `total_below_part`: 1,945 findings at 501 companies. A
+total of zero or less beside a positive part counts too, since no metric with parts is ever
+negative: Johnson & Johnson's 10-Qs tag cash with restricted cash including its disposal group 0
+at 6 period ends after the Kenvue separation, beside 19.7-25.5B, and gold read 0; SPACs tag cash
+and equivalents 0 beside Cash (420 such figures in gold, at 126 companies).
+
+Inline on hermes beside 172's body (both over 176's `usable_facts`): of the 68 companies with any
+merger statement's facts 18 change (125 quarters to the company's own report, 10 to nothing); of
+the 149 with a total of zero or less beside a positive part 136 change (677 figures, 420 from zero
+to the part, the rest quarters derived from them or sub-lines); of 28 companies (8 citing a merger
+statement, 8 with a recent `total_below_part`, 12 at random) 14 change, 53 quarters; of 21 large
+companies only Johnson & Johnson (cash with restricted cash at 12 period ends: 6 the size of its
+disposal group's line, 21,183M at 2023-07-02 for 1,225M, and 6 the zeros; 5 fiscal Q4s of R&D).
+Batches of 7-10 companies ran both bodies in 1-20 s. Rules version 177; the gold and known
+catch-ups stay paused: the owner's one unpause rebuilds 172's, 176's and 177's rules together,
+within 172's budget.
+Backout: `db/backout/picks_177.sql`.
+
+### 178_statement_spans.sql
+
+`ops.statement_comparisons` (074) compares gold's figure with the filing's statement lines, the
+titled tables' first when the filing has any. The reader keeps each table's shortest duration
+(statements.py rule 3), but a table that prints only the year to date keeps that: a 10-Q's cash flow
+statement starts from net income for six or nine months. Where that table is titled and the income
+statement isn't, the check put gold's quarter against the year to date: Gentherm's Q3 net loss of
+2,590,000, printed in its income statement, against 6,048,000 for nine months, as `differs`; Apogee,
+Tilray and United Parks the same against six months. A 10-Q's lines are now compared only at the
+shortest duration of 3 months or more the filing states for the line, or none stated (AI Financial's
+six months read as "1 month" stay out). On hermes 702 `differs` at 234 companies agree, 40 have
+nothing to compare with and 67 unclear comparisons agree; none turns to `differs`; companies with any
+statement finding go from 738 to 571, and the confidence mark reads them.
+
+Left as found: a titled statement giving net income before noncontrolling interests where gold's is
+the company's share (Century Casinos, WW International), and a missed title (Royal Caribbean's
+income statement untitled, a note titled): gold's figure is printed in those filings' statements,
+about 1,100 such comparisons. Telling them apart needs the reader's label rules.
+
+Check version 178; the `check_financials` catch-up is paused with gold and known, so the owner's one
+unpause re-checks every company (167's re-check ran about 0.5 s a company; findings are replaced).
+No backout, as for 074 and 167: 074's body and version 167 undo it.
+
+### 179_interest_revenue_tag.sql
+
+Net interest income is a bank's headline, and gold mapped one tag for it, `InterestIncomeExpenseNet`
+(048), which is also half of 038's bank revenue sum with `NoninterestIncome`. Since mid-2024 some
+filers tag the line `InterestRevenueExpenseNet`: Arrow Financial and ACNB from Q3 2024, AmeriServ for
+2026's quarters. Arrow's net interest income, revenue and efficiency ratio stopped at 2024-06-30
+though every 10-Q since prints them; ACNB's revenue fell back to its `Revenues` tag, interest income
+plus noninterest income (Q3 2026: 53,983 thousand where the bank statement's "Net revenue" row means
+43,807), a break in its series at Q3 2024; AmeriServ's to its fee income.
+
+The new name maps after the old one: net interest income priority 2, a sum part (`gold_line` false)
+and the sum at priority 1.6, after 038's 1.5. Where filings give both names for a period they are
+the same figure at Arrow, ACNB, PNC, Popular, Regions, Wintrust, Pathward and others, and differ at a
+few non-banks and three banks (Bally's, Chicago Atlantic, Park National, RBB, Heritage): there the
+old name keeps first place, so no figure the old name gives moves.
+
+Measured on the stored companyfacts of the 101 companies whose stored documents print the tag:
+988 quarter and 321 year periods of net interest income at 74 companies (71 not banks: their net
+interest line, as gold already reads under the old name at 480 non-banks), bank revenue added for 9
+periods at Arrow and changed for 9 at ACNB and 5 at AmeriServ. Rules 179; the gold and known
+catch-ups stay paused, one rebuild with 172, 176 and 177 (172's budget). No function the backouts
+guard changes: the undo (header) deletes the tag's rows and silver facts, then the rebuild.
+
+### 180_revenue_none_reported.sql
+
+A metric_missing gap with no later fact in silver was `not_read`, `fixable` (081), and the company
+page said the metric "isn't in the figures Tributary reads". On hermes (2026-12-03) 95 companies had
+one, 93 for revenue alone, and for 61 the latest 10-K or 10-Q gives no revenue: the statement
+reader read its income statement (a net income line) and found no revenue line, and the document's
+printed inline XBRL (parser v9) has no fact under any revenue tag gold reads, a bank's sum parts at a
+bank, or the industry totals 080 measured and left unmapped. 49 are biotechs and device makers whose
+collaboration or grant revenue ended (Gain Therapeutics' last in 2023), the rest exploration-stage
+miners and 5 mortgage REITs whose statements stop at net interest income. Their cause is now
+`none_reported`, reason `not_in_sec_data`; the web says "the latest report gives no revenue". The
+other 34 stay Tributary's: revenue under a tag gold doesn't map (lease income at American Homes 4
+Rent, ILPT and One Liberty; Tredegar's own tags), banks with sum parts printed, Arrow (179), and
+companies with no read report to show. A biotech's net interest income on its cash is never revenue
+evidence outside a bank (081's rule). The status page's metric_missing `fixable` count goes from 107
+to 46 at the next nightly sweep; the rule adds 0.9 s on hermes. Backout: `db/backout/coverage_180.sql`.
+
+### 181_annual_sum_quarters.sql
+
+`annual_sum` (072) compares each fiscal year the 10-K states with gold's derived TTM row at its end.
+172 lets the stated year stand where the quarters, one of them filed after the year, sum to more
+than 1% off it (IFF's FY2025 revenue: 10,890M stated, 11,683M of quarters on two bases). The stated
+year is a TTM row too, with the year as its one input, so the check compared the year with itself
+and found nothing, while the quarters gold serves still miss the year. On hermes, before 172's
+rebuild, 3,324 `annual_sum` findings at 1,267 companies have a quarter filed after the year: the
+comparisons 172's rule takes away.
+
+Where the derived row is a stated year, the check now also sums the four quarters gold serves by the
+TTM sum's own rule (four, each starting within 7 days of the one before, 350-380 days) and compares
+them with the year, under the year's dates. One finding per year end, the derived row's own first:
+149 findings at 69 companies compare a stated year with a different pick of the year today, and
+stay. Before the rebuild no additive stated year has four served quarters, so nothing changes until
+172's rules are built. Check version 181; the `check_financials` catch-up stays paused with 178's
+(one re-check of every company). No backout (a check, as 167 and 178): 167's body and version 178
+undo it.
+
+The quarter sums are read through a LATERAL beside the derived row, from a materialized CTE; the
+year is still joined to `gold.derived_financials` itself. A first draft put a UNION of the derived
+rows and the quarter sums in its place: the planner could no longer probe the derived table's key
+from the year, and the branch cost 8.2 s instead of 1.9 s for the five golden companies on hermes,
+202 s instead of 7.7 s with nested loops forced (what a planner without statistics picks: CI's
+golden suite ran 9x slower). As written: 1.9 s and 9.3 s, the same rows.
+
+### 182_filing_parts.sql
+
+Both parser services parsed a filing's document and its exhibits in one go, so one part that raised
+lost the filing: on hermes 208 stored 8-Ks had no sections and their 246 press releases (2.7 MB) were
+in no search, event or diff. 196 head their items in a way rule 2 doesn't read (Red River
+Bancshares' "Item. 8.01", 81; a bare "2.02" line or "2.02: Results of Operations"), 12 have a release
+holding "&#11;", a character lxml refuses (Intellia's Q3 2026). Parser rule 8 now parses each part on
+its own; a part that can't be split or read is left out with a warning (Python `main.parts`, the Rust
+service's twin, the parity test over both recorded filings).
+
+A filing can then have its exhibits and none of its own sections, or its own and not an exhibit's.
+`no_sections` now means none of the document's own (the exhibits' count in the detail) and
+`missing_core_item` stays quiet beside it; `exhibit_unread` (error) names a stored exhibit with no
+section in a filing that has sections. The summary view lists it (the status page shows six checks).
+
+The check version stays 95. Neither rule changes a stored result: on hermes (2026-12-03) no filing
+has only exhibit sections and no parsed filing lacks an exhibit's section, because until now a
+part's failure lost the whole filing. Re-checking the 667,605 documents would take ~90 hours (095's
+run) to change nothing. The filings the rules are for get sections only by being parsed again, and
+section-index checks every filing whose sections change with this body. The 208 are re-queued by the
+owner (write-up; no SEC request). Undo: 095's function and 072's view.
+
+### 183_results_cover.sql
+
+`ops.results_release` (095) decides a 6-K from its name, description and period of report. Many
+foreign filers name every 6-K alike ("tm2630263d1_6k.htm", "FORM 6-K") and date it the filing day:
+since 2015-11-17, 379 of 1,358 operating foreign filers had none of their 29,543 6-Ks taken (9,440
+since 2025: Alibaba, Baidu, PDD, NetEase, Trip.com, Toyota), so they have no release text and no
+quarter from a release (165). Only the cover says what a 6-K carries: Alibaba's lists "Announcement
+of the September Quarter 2026 Results", Toyota's "Material Contained in this Report: I. ...
+Unaudited Condensed Consolidated Financial Statements".
+
+Rule D reads that list, one item a line (doc-fetcher's `index.cover_material`), and takes a line
+with rule B's results words and none of its own exclusions: notices of a date or a meeting, a
+future "to report", calls, votes, proxies, grants, dividends, buy-backs, disclosure returns,
+appointments, offerings. B's exclusions are not reused: they are written for a document's name and a
+cover's sentences trip them (Toyota's statements are "filed with the Director of the Kanto Local
+Finance Bureau"). Sixteen recorded covers are its tests (each answer checked against the 6-K's
+exhibit): results at Alibaba, NetEase, PDD, Trip.com, Baidu and Toyota (whose item II of four is its
+quarter), and the notices beside them (Trip.com's results date and "to Report", PDD's AGM, grants,
+disclosure returns, a dividend date, a buy-back, a cover listing nothing).
+
+The live path asks rule D of each 6-K rules A-C reject: one more request, its document (about 70 a
+day). History is the owner's `doc-fetcher-covers` back-fill (two requests a candidate, ~61,000-66,000
+for the silent filers' 29,543 at the bulk class, ~0.5-1.3 GB with sections), which records each cover
+it reads in `ops.cover_checks` so it never reads one twice. The crawl plan is unchanged: nothing is
+re-planned. Undo: drop the table and the function.
+
+
+### 184_share_counts.sql
+
+`gold.best_facts` reads each tag's figure for a date from the latest filing to give it. A later
+filing's comparative column can give the count of a registrant or share class that didn't exist yet:
+Wave Life Sciences' Q3 2026 10-Q prints "197,213,583 and nil shares issued and outstanding at
+September 30, 2026 and December 31, 2025" for the common stock it has had since redomiciling, while
+its 2025 10-K and two 10-Qs gave 187,660,263 ordinary shares at 2025-12-31. Gold served 0 shares
+outstanding (every per-share and market figure at that date with it). The same at Cigna (2016 and
+2017, the holding company formed for the Express Scripts merger), Sirius XM (2023), Loar, Ardent
+Health, Marcus & Millichap and Chefs' Warehouse before their IPOs: 49 gold quarters at 46 companies.
+The gate can't see it: the filing prints "nil" and the fact agrees with its line.
+
+184 leaves out a `shares_outstanding` version of 0 where another version of the same tag, unit and
+date (not a merger statement's, 177) is a count, so the latest filing to give a count is read. Run
+inline on hermes beside 177's body (read-only), the 46 companies and a 30-company sample change in
+those 49 rows alone, each a 0 that becomes a count: 33 within half and twice the next served count,
+12 a count from before a merger or IPO (Virgin Galactic's 2018), 4 off from it by a
+later split or scale. A 0 no other filing contradicts stays (409 rows: shells, SPACs before their
+offering, trusts). As of a day, only what was filed by then: a zero filed before any count is read
+until a count is filed. Rules version 184; the gold and known catch-ups stay paused (one rebuild
+with 172, 176, 177 and 179; nothing measurable added). Backout: `share_counts_184.sql`.
+
+### 185_parser_10.sql
+
+Parser version 10 adds rule 16 (an 8-K whose items are headed "Item. 2.02", "Item2.02", "Items
+5.02" or a bare "5.02.", when rule 2 reads no Item heading in it) and amends rule 4 (a
+cross-reference Part heading naming an earlier Part, "Part I, Item 1A of our Annual Report" inside
+Part II, no longer sets it). Each changes few stored documents, so its re-parse is scoped as 166's
+was: `ops.parser_catchup` re-queues below 10 only (a) an 8-K with a `no_sections` finding and no
+sections, and (b) a 10-Q with a Part I section after a Part II section. Measured on recorded
+documents run through both versions: all 26 changed 10-Qs (of 320) are in (b), with 2 unchanged
+ones; no 10-K (of 100) or 8-K with sections (of 400) changes; 372 of the 477 8-Ks gain sections. On
+hermes the selection holds 1,136 documents (477 8-Ks, 659 of 133,757 10-Qs, 1.6 GB of HTML) and
+takes 7 s; the catch-up re-queues them within an hour once the owner unpauses the parser kind.
+
+The catch-up only ever listed documents with section rows, so a document no version split was never
+retried. It now counts as parsed by the version before the current one: a scoped version re-queues
+it when its scope says so, an unscoped one always. An 8-K that still yields none is `failed` in
+`ops.catchup_status` (tried at this version), not `behind`, so `CatchupStalled` stays quiet.
+
+Version 10 also carries three fixes the final survey found (rules 3, 17 and 18; services/parser
+README), so the scope adds (c) a 10-K or 10-Q with a `missing_core_item` finding (rules 3 and 18
+change documents that lost core items: against hermes' parser 15 of 100 sampled from (c) change, 9
+of 40 10-Ks and 6 of 60 10-Qs; the 8 documents rule 18 was found on are all in (c)) and (d) a 10-K
+whose section 1 is titled as the financial statements (rule 17's 356). On hermes 8,970 more
+documents (1,993 10-Ks and 6,667 10-Qs, 367 10-Ks; 1.1 GB of stored HTML), their selection 2.3 s:
+about 10,100 in all, 3.4 hours at 3,000 an hour. About 140M characters of new section text
+(+30,000 a scoped 10-K, +9,400 a scoped 10-Q, +40,000 a statements 10-K); at hermes' 2.2 bytes a
+character of sections, search passages and tables (25 + 69 + 21 GB for 52G characters), about 0.3
+GB more, about 1 GB of rows rewritten for the ~1,500 documents that change and 0.17 GB of
+printed-facts rows (19 kB each) for every one.
+
+Hard-wrapped 20-Fs (rules 12b and 10d, the same survey): filing agents that wrap their HTML source
+at about 130 columns leave "D." / "Risk" / "Factors" on lines of their own (rule 1 keeps source
+newlines), so about 400 stored 20-Fs had no 3.D, and 2,378 had a title cut at a line's end
+("INFORMATION ON THE"). The scope adds (e) a 20-F whose section 3 holds "Risk" and "Factors" on two
+lines or "(D) Risk Factors", and (f) a 20-F with a title that is the start of one of TITLES_20F's
+(the list is in the migration too; a test keeps the two equal). A missing_core_item finding is not
+the scope: a 20-F whose 3.D was taken at a later "Risk Factors" line changes too, and one without
+the finding (the check didn't run on it) does. On 210 stored 20-Fs (80 random) every document that
+changes is in (e) or (f), and 106 of the 109 in them change. On hermes 2,604 20-Fs (8.8 GB of
+HTML), selection 0.6 s: about 12,700 documents in all, 4.2 hours. They move no text (titles, and
+section 3 split where its 3.D starts), so about nothing more stored, but 1.57G characters' rows
+rewritten (about 3.4 GB at 2.2 bytes, dead until autovacuum; hermes had 183 GB free on
+2026-12-03) and 0.05 GB of printed facts.
+
+8-K cross-references and contents (rules 19 and 3, the re-survey): a sentence wrapped onto a line
+"Item 7.01, including Exhibit 99.1, shall not be deemed ...", "Item 2.01, Item 3.01 and Item 5.03 of
+this Current Report" or "Item 9.01(a) will be filed" read as an item heading, and rule 3 took it,
+or "See" / "Item 1.01. The issuance ...", for the end of a table of contents: every item before it
+was in no section (ESCO's 8-K one 7.01 section, Kenvue's merger 8-K without 1.02, 3.01 and 3.03,
+Katapult's without all but 9.01). Rule 19 reads such lines as none, and an 8-K has no table of
+contents (rule 5 keeps the body's headings where one has an index: Peoples Bancorp's). Since June
+2026 315 of 26,955 8-Ks lacked a section for an item EDGAR lists (`bronze.submission_filings.items`,
+9.01 aside). On 768 recorded 8-Ks 2,100 of the 2,133 items EDGAR lists have a section, against
+1,902 before, none lost. The scope adds (g) an 8-K with a section, not an exhibit, titled
+lower-case, "&", "(" or "Item" (rule 10 drops the ", " of "Item 7.01, including"), or without a
+section for an item EDGAR lists: all 243 of the 768 that change are in it, 243 of the 275 in it
+change. A first test on the sections' text was slower (30-80 s against 7.7 s, every hourly run
+while documents are below 10) and caught "Item 9.01Financial" too. On hermes 10,927 8-Ks (469 MB
+of HTML): about 23,600 documents in all, 7.9 hours. Their section rows rewritten (265M characters,
+about 0.6 GB) and about 3,200 characters gained by an 8-K that changes (about 31M characters, 0.07
+GB).
+
+Rules 4 and 20 (the second re-survey, 2026-12-03): Part lines that ended an item. A running page
+header naming the Part of the items before any Part heading (ServiceNow's "Part I" inside Item 1,
+whose body starts at "Item 1. Business") was kept as Part I's heading; and a Part line that reads
+as a sentence ("Part II, Item 1A. Risk Factors for a discussion of ... our business", "Part II of
+the SERENITY III study") set a Part, so MD&A or Business ended there and a 10-Q's Items 3 and 4
+read II-3 and II-4. Until the body's first kept Part heading the last item implies its Part, and
+a Part line whose text starts with "of" or holds "this", "our" or a double quotation mark is no
+heading (services/parser README). The scope adds (h) a 10-Q with text between two Part I sections
+or a 10-K between a Part-less section and the next of its item's Part (1,346: every document the
+samples change by rule 4, and 7 of the 8 cited), (i) over 2,000 characters between two of a 10-K's
+or 10-Q's sections (2,211) and (j) a 10-Q whose II-3 or II-4 comes before its II-1 (381): every
+rule-20 change of the samples. Together 3,327 documents (9.9 GB of HTML; selection 14 s), about
+27,000 in all, 9 hours; their section rows rewritten (755M characters, about 1.7 GB) and at most
+the 114M characters they now leave between sections gained (0.25 GB).
+
+The third re-survey (2026-12-03) found Expedia's 10-Ks and 10-Qs read as their contents' lines:
+every body item is headed "Part I. Item 1. Consolidated Financial Statements", which rule 2 reads
+as a Part heading only, so rule 3 found no repeat and the contents lines were the sections (1,069
+of a 10-Q's 130,851 characters). Rule 21: when rule 3 finds no table of contents, such a line is
+the Item's heading too if its title starts with a capital (not an index entry, "Part II Item 5" or
+"Part II. Item 7. 1", nor a page header, "Part I Item 1A and 1B"). No stored section can show a
+document's text in no section, so the printed facts are the ruler: (k) a 10-K or 10-Q whose
+sections hold under 20,000 characters while more than half its printed facts (at least 50, dei
+aside) lie in none, 2,219 documents (4.6 GB of HTML, selection 20 s) with Expedia's 30; on 150 of
+them 3 change, all Expedia's, and on 620 others none. About 29,200 documents in all, 9.7 hours;
+Expedia's text gained (about 6.9M characters, 0.015 GB) and the scope's printed facts rewritten
+(0.03 GB). Documents without inline XBRL (before 2019) have no printed facts: a later unscoped
+version re-parses them.
+
+The fourth re-survey (2026-12-03) found heading shapes that cut core items (services/parser
+README). "Items 1. and 2. Business and Properties" (rule 18b, Freeport's) changes only documents
+missing a core item, (c): it needs no clause.
+
+Rules 22 and 23 (the same survey): an 8-K item number in a 10-K ("Item 5.02." between ICE's "ITEM
+9 (B)." and "ITEM 9 (C).", which broke rule 3's own-next-heading exemption: version 10 left ICE's
+items 1-9B in no section) is none in a 10-K, 10-Q or 20-F with another Item heading, and still
+ends the span of a heading not titled as its item (rule 5); lettered items "ITEM 1 (A).", "Item
+1(a) | Risk Factors", "Item 1.A." were read as their number (rule 23: the form's lettered item
+when titled as it). The scope adds (l) a 10-K, 10-Q or 20-F with a section keyed an 8-K item
+number (753 documents, selection 2.4 s), (m) a 10-K's section 1, 4, 7 or 9 or a 10-Q's II-1
+titled with a letter mark, "(a). Risk Factors", or a letter and a space, "A Risk Factors" (459,
+2.4 s), and (n) a list of 181 accessions: the 10-Ks and 10-Qs outside the other clauses whose
+sections' text holds a lettered item line ("Item 1(a)", "ITEM 1.A") and that version 10 changes
+for the better, found by a text search of every stored 10-K and 10-Q (1,290 have such a line, 556
+outside the other clauses, 183 of those change; 3.7 minutes, too slow for every run). Two that
+change are left out: one whose Part II items, stored as I-1 to I-6, give way to exhibit numbers,
+and Lifetime Brands' 10-K/A 0001193125-16-721708, whose Item 8 (99,892 characters) rule 3 left
+in no section (split as version 9 did since the regression sweep, below). Today (a)-(k) hold
+26,678 documents and (l)-(n) add 1,121 (the counts above overlap; 263M characters of sections,
+3.1 GB of HTML): 27,799, 9.3 hours at 3,000 an hour.
+Most of the 1,121 are rewritten (at most 0.6 GB, dead until autovacuum, and 0.014 GB of printed
+facts); (n)'s 181 and 27 of (m)'s 33 new ones gain 0.76M characters.
+
+Rule 4's running page headers (the same survey): "ITEM 7 | Executive Summary", "Item 7. MD&A -
+Critical Accounting Estimates", "(Continued)" were each kept by rule 5 as the item's heading, a
+page deep in it (AIG's, Corebridge's and Delta's MD&A, mostly in "[Reserved]" Item 6); rule 4
+skips them, though not after a Part heading kept since the current heading. The scope adds (o) a
+10-K's or 10-Q's section whose first line is such a header (6,932, 30.9 s; 20 of 80 sampled from
+it change): 6,034 documents more (1.21G characters of sections, 17 GB of HTML), 33,833, 11.3
+hours at 3,000 an hour. On the 80 sampled the 20 that change hold 30% of the characters, so
+about 360M characters' rows rewritten (0.8 GB, dead until autovacuum), about 2,700 characters
+gained a document (16M, 0.04 GB) and 0.08 GB of printed facts rewritten. With (a)-(k) the four
+rules' clauses hold all 181 recorded documents they change (the last, a 10-Q's "Item 1.A."
+inside II-1's text, by (n)). The whole selection takes 92-100 s, (a)-(k) 48.5 s, on every run
+while version 10 is current (documents outside the scope stay below it).
+
+The regression sweep (2026-12-04, 185's item 15): 3,300 random stored 10-Ks, 10-Qs and 20-Fs (300
+a year 2016-2026), version 9 against version 10, flagged 5 that lost an item or 20,000 covered
+characters: 3 version 10 wrong, 1 both wrong, 1 version 10 right. Rule 3's own-next-heading
+exemption had cut Caesars' 9A and Cyanotech's Item 8, as Lifetime Brands' Item 8 (10-K/As; it now
+ends at another Part's heading and restarts at the first item's own next heading when its key
+repeats later), rule 21 read AVITA Medical's "Item 9.A" as 9 (rule 23 reads it now), and rule 15
+now places Arrow Financial's and RTB Digital's statements (services/parser README). The 10-K/As
+split as version 9 did, outside the scope; on 8,059 recorded documents the 100 10-Qs that change
+all gain I-1 or I-2 inside the scope, so no clause. A second sample (3,232) flagged one version 10
+right and Aditxt's 10-K, both wrong (its statements, under a "PART I" heading after Item 15, were
+version 9's Item 1 and in no section in version 10): rule 17 now drops that Part I heading too,
+and of 3,365 recorded 10-Ks and (d)'s 367 only Aditxt's two change, both in (d). 33,833 documents
+recounted clause by clause, the same ids, 11.3 hours. About 800 of (c)'s 6,668 10-Qs gain about
+40M characters (0.09 GB) and rewrite 37M (0.08 GB, dead until autovacuum).
+
+### 186_ingest_hours.sql
+
+EDGAR lists a filing accepted on a weekday from 6 am to 5:30 pm New York time as it accepts it. Of
+those accepted 5:30-10 pm it lists insiders' Forms 3, 4, 5 and 144 at once (810 of 810 within the
+hour in the 7 days to 2026-12-03) and most others only at 6 am the next business day (87 of 751). Since the
+poller's late-listing rule (2026-11-28) takes those as feed rows with their exact acceptance time,
+`ops.public_ingest()`'s p95 over all hours is that hold: over the 7 days to 2026-12-03, 13,805 feed
+filings, p50 51.8 s, p95 20,959 s ("95% within 5h 50m" on the sign-in page). The 12,189 accepted in
+listing hours: p50 51.0 s, p95 77.8 s, none over an hour.
+
+`ops.edgar_listing_hours(ts)` is the one rule for those hours (pure, tested at both edges in EST and
+EDT). `ops.public_ingest()` keeps its columns and adds `in_hours` and its p50/p95; it is dropped and
+created (its OUT columns change) with 028's REVOKE and GRANT. The sign-in page and status page time
+filings within listing hours and say so; the status page gives the all-hours p95 beside it, as
+EDGAR's hold. Catalog only; nothing stored changes.
+
+### 187_live_fetch_failures.sql
+
+doc-fetcher dropped a filing in scope whose live fetch failed (an SEC error, a page it couldn't
+read, a database error on its data) after a log line; the crawl's next plan, every 6 hours, took
+it. Over the 14 weekdays from 2026-11-10 to 2026-12-01, of 4,359 10-Ks, 10-Qs and material 8-Ks
+accepted in EDGAR's listing hours, 201 were stored by the crawl instead, a median 2.6 hours after
+acceptance: 1-3.4% a normal day, 81 of 265 on 2026-11-23 and 42 of 190 on 2026-11-24, failing one
+by one between filings stored on time. The shared SEC bucket recorded no throttle, and no error
+was kept, so the cause can't be read now.
+
+doc-fetcher now retries a failed fetch itself (2, 10, 30 and 60 minutes later) and writes one row
+per failed attempt to `ops.live_fetch_failures` (primary key accession and attempt: a replayed
+message's first attempt is recorded once), the error at most 500 characters; `retrying` is false
+on the last. About 10-100 rows a weekday, never purged at that size. Catalog only.
+
+### 188_companyfacts_lag.sql
+
+`CompanyFactsBehindEdgar` reads `tributary_companyfacts_behind_seconds`, which only ops-exporter
+exported; hermes doesn't run it (it needs the `grafana_reader` login and secret), so the alert
+had no data and could never fire. doc-crawler, which already reports `ops.catchup_status` and
+`ops.pipeline_outputs` for alerts, now reports the series hourly. 010's view took 23.3 s on hermes
+for its 22 rows: it ranked every company's latest 10-K/10-Q fact and grouped every company's
+10-K/10-Q in `bronze.filings` before keeping the tracked ones. 188 starts from the tracked
+companies' CIKs: 0.3 s, the same rows (all columns but `behind_seconds`, which reads `now()`,
+compared both ways with EXCEPT ALL). Same columns; catalog only.
+
+### 189_feed_status_live.sql
+
+026's `ops.feed_status()` gave the newest acceptance and ingest over every bronze row. The nightly
+completeness check republishes from EDGAR's daily index around 2 am New York, mostly filings EDGAR
+released days or years after filing (CORRESP, UPLOAD), so every night the newest ingest moved to
+2 am (2026-12-03: a daily-index row at 07:00 UTC, the feed's newest at 02:58) and the uptime
+check's off-hours limit measured that job rather than the poller. Both timestamps now come from
+the live paths' rows (feed, recheck; no source is a feed row). Same signature and grants; 25 ms.
+
+### 190_seed_times.sql
+
+016 meant to mark the first doc-fetcher-seed rows (no `source`, acceptance time the Eastern offset
+late) `seed` and correct them by matching them with `bronze.submission_filings`, whose times were
+themselves the offset early (fixed by 170): 8-10 hours apart, nothing matched. On hermes 185 rows
+from one load (2026-10-19) have no source; 140 are exactly the offset late (NVIDIA's 10-K at 02:42
+UTC for the SEC's 21:42Z, Costco's 10-K served as accepted at 1:13 am ET), 45 exact.
+`bronze.correct_seed_times()` takes a row without a source whose time, read as an Eastern wall
+clock, is the SEC's (`bronze.submission_accepted_at`), and sets that time (column and payload) and
+source `seed`. A feed row is never the offset off the SEC's time and a corrected row has a source,
+so it is idempotent; the migration calls it once (140 rows, under a second). Filing dates come from
+submissions and were right; only acceptance times move. The 45 exact rows keep no source (read as
+feed): their times are right and they are older than every window that counts feed rows.
+
+### 191_check_rules.sql
+
+Three kinds of figure `ops.check_financials` let through, found by the final survey (2026-12-03):
+
+- EPS of the wrong sign. Filers tag a "loss per share ... $ 0.73" as 0.73: DarioHealth's Q3 2026
+  10-Q beside a net loss of 8,849,000 on 12,060,332 shares, Ivanhoe Electric's 0.19 on a 30.8M
+  loss. Gold keeps EPS as filed (it never flips a metric's sign), so the check says it:
+  `impossible_value`, rule `sign`, an error, where EPS times the quarter's weighted count is net
+  income to within 5% but of the other sign. The 5% keeps out preferred dividends and two-class
+  EPS, which move the magnitude; EPS under 10 cents is left out, where rounding to the cent moves
+  the product more. On hermes before the rebuild: 339 basic and 331 diluted quarters at 110
+  companies, 37 and 39 since 2025-07.
+- Debt above every liability: `impossible_value`, rule `debt > total_liabilities`, the quarter's
+  long-term debt and its current portion more than total liabilities (by 1%). 176's debt rule reads
+  the common case (a total that holds its portion, on a balance sheet without current
+  liabilities); what is left is tagged wrongly: Jefferson Capital's LongTermDebt 1,753.8M beside
+  liabilities of 1,611.2M. 498 quarters at 230 companies (57 at 33 since 2025-07), 26 of them
+  176's.
+- A quarter a thousandth of its neighbours. 041's outlier test only looked up (10 times the
+  quarters beside it), and a restating filing's comparative tagged without its scale is a
+  restatement finding, info: Digital Realty's 10-K for 2025 tags its 2024-12-31 shares outstanding
+  336,637, which gold serves as the latest filing's. Now `outlier`, rule `scale`: the two quarters
+  beside it agree within 2 times and the smaller is 1,000 or 1,000,000 times it, to within 10%
+  (warning; info on the lines that swing by nature). `vs_neighbours` is the quarter over the
+  smaller neighbour. 1,156 quarters at 477 companies (28 since 2025-07), 860 of them share counts,
+  and 42 on lumpy lines. A band of 500-2,000 found 1,788: the wider band took real swings near
+  break-even. The data notes never call a scale dip seasonal, and the statement callouts place the
+  same rule on the statement's cells (`query_api/notes.py` `is_scale_dip`, its constants tested
+  against this file).
+
+Check version 191; the `check_financials` catch-up stays paused with 178's and 181's (one re-check
+of every company, about 0.5 s a company). No backout (a check): 181's body and version undo it; the
+backouts' guards expect this body.
+
+### 192_insider_gaps.sql
+
+1,150 Forms 3/4 of the last 90 days at 177 companies were never stored (TSMC 83, AXIA 59, YPF 44,
+Arqit 36), and nothing said so. The one-off `insiders-backfill` (90 days) ran once, from 2026-11-09
+20:05, over the companies with gold financials when it started; 595 companies got their first gold
+row in the hours after (TSMC 22:59, AXIA 23:28), and up to 33 a day have since. The daily
+`insiders-catchup` looked back 7 days, so an operating company's earlier filings were never taken.
+
+The catch-up now looks back as far as the backfill (`ownership.HISTORY_DAYS`, both jobs'
+`INSIDERS_DAYS`; a test keeps Helm, Python and this migration in step). Its selection, which was
+`ownership.pending`'s own SQL, is `ops.insider_missing(since)`: Forms 3/4/5 in
+`bronze.submission_filings` of operating companies that `bronze.ownership_documents` lacks, one row
+per accession, with whether `ops.insider_queue` keeps it failed and since when its company has gold
+rows (the first `ingested_at`). 0.9 s for 90 days on hermes (the old SQL, grouped, 2.7 s).
+
+`ops.insider_gaps` counts what a run leaves: `overdue`, never tried and filed, with the company
+operating, two days ago or more (in the 05:30 submissions load before an 08:45 run); `failed`, kept
+failed with their error; `missing`, every one. Before the fix: 1,123 overdue at 173 CIKs (oldest
+filed 2026-09-04), 0 failed, 1,150 missing. doc-crawler reports it hourly
+(`tributary_insider_filings_missing{state}`); `InsiderFilingsOverdue` fires when filings stay
+overdue for 26 hours, a further run having left them too. A gold rebuild that rewrote every row's
+`ingested_at` would hide new gaps for two days, no more.
+
+Fetching the 1,150: one SEC request each at the bulk class (about 4 minutes when the crawl leaves it
+room; a week of outage, ~3,500, took ~10), about 2.2 kB a filing in bronze and 1 kB in silver: about
+4 MB. It happens at the first 08:45 run after the deploy; nothing stored is re-processed.
+
+### 193_cet1_ratio.sql
+
+Two ways a bank's CET1 ratio (unit pure: 12.48% is 0.1248) was served wrong, found by the final
+survey (2026-12-03):
+
+- A hundred times too large. Filers tagged the percent printed without the scale of -2 their other
+  quarters carry: Alerus' 10-K for 2019 tags 12.48 between 0.1238 and 0.1236, International
+  Bancshares' five filings from 2020-09 to 2021-09 18.57 to 19.64, Catalyst Bancorp's 10-Q for
+  2022-06 58.51. Gold served them as filed and the pages read 1,248%: 110 of 1,836 gold quarters at
+  28 of 147 banks, 2019-12 to 2022-09. No CET1 ratio is 200% of risk-weighted assets, and none is
+  under 2% (under 4.5% a bank is undercapitalized), so gold reads a value above 2 as a percent. The
+  high real ratios of thrifts with few risk-weighted assets stay (Catalyst's 0.42 to 0.64,
+  Magnolia's 0.73 to 1.13).
+- The regulatory minimum read as the bank's ratio. First Hawaiian's 10-Qs tag their own ratio
+  under an extension (`fhb:CommonEquityTierOneRiskBasedCapitalToRiskWeightedAssets`, 11.98% in Q2
+  2022) and the standard tag on the capital table's 4.50% minimum; Unity and LCNB do the same, Dime
+  Commercial tags 7.0% (the minimum with the conservation buffer). Gold served 4.5%. A ratio of
+  exactly 4.5%, 6.5% or 7.0% is now left out, so the quarter has no CET1 ratio (or a later filing's
+  real one) rather than the minimum, and the check records each (`mistagged_fact`, rule
+  `regulatory_threshold`, info: kept out). 28 gold quarters at 6 banks (3 since 2025). 10% and
+  10.5% stay: they are real ratios as often as thresholds (Huntington's 0.1050 at 2024-12-31).
+
+`gold.cet1_ratio(value)` is the rule, once: `gold.usable_facts` reads every CET1 fact through it
+(NULL: left out) and `ops.check_financials` finds what it leaves out. Rules version 193, check
+version 193; the gold, known and check catch-ups stay paused for the one rebuild the owner starts
+(nothing measurable added). Backout `backout/cet1_193.sql` (176's `usable_facts`; `cet1_ratio` stays
+for the check). Test: `tests/golden/test_cet1.py` on the three banks' payloads.
+
+### 194_cash_restricted.sql
+
+Cash, cash equivalents and restricted cash holds cash and cash equivalents, so it is never the
+smaller (under US GAAP the cash flow statement's total reconciles to the balance sheet). Gold served
+it smaller in 1,217 quarters at 595 companies (142 since 2025-07), and no check said so (found by the
+final survey, 2026-12-03).
+
+- Gold's own cause: it reads `...IncludingDisposalGroupAndDiscontinuedOperations` first, and some
+  filers tag another line there. Consolidated Water's 10-Qs put their discontinued operations' cash
+  under it (45,947 at 2026-06-30) beside the plain total of 132,629,006. That total is never below
+  the one without disposal groups, so `gold.usable_facts` leaves it out where the same filing's plain
+  total for the date is more than it (by 1%), and reads the plain one: 300 of 40,662 gold quarters on
+  the tag at 93 companies (41 since 2025-07); 221 of the 226 below cash agree with it after.
+- The rest: `impossible_value`, rule `cash > cash_and_restricted_cash`. An error where both figures
+  come from one filing or are a scale apart (Zura Bio's 10-Qs since 2026-08 tag the total in
+  thousands beside cash in dollars; 30 quarters at 18 companies a thousand times apart), a warning
+  where they come from two filings, the total a later filing's comparative on a basis it changed
+  (Inhibikase's 2025-12-31: 178.8M of cash in the 10-K, 139.2M from a 2026 10-Q). Not an IFRS total,
+  which may net bank overdrafts. Detail: the total's filing and the cash's, never values. Choosing
+  the filing to read where one is a scale slip (a scale pair rule in `best_facts` for every metric)
+  is the owner's call. (222 then made that rule within a filing: Zura's 2026-06-30 total is read
+  from the filing's other tag, 205,134,000, and only the pair a scale apart stays an error.)
+
+Rules version 194, check version 194; the gold, known and check catch-ups stay paused for the one
+rebuild the owner starts (nothing measurable added). Backout `backout/cash_194.sql` (193's
+`usable_facts`). Test: `tests/golden/test_cash_restricted.py` on the two companies' payloads.
+
+### 195_eps_scale.sql
+
+Gold keeps EPS as filed, and some filings print it a thousand times too large: BridgeBio Oncology's
+Q2 2026 10-Q prints a loss per share of 705.20 on a net loss of 56,454 thousand and 80,054 thousand
+weighted shares (net loss in dollars over shares in thousands); its Q1 10-Q prints 526.11 and tags
+the count in thousands without its scale, so EPS times the count is net income and only the shares
+outstanding show it; MIND Technology's 120 and Lycia Therapeutics' 3,740 the same. Every quarter of
+such a filing is off alike, so 191's scale dip saw none of them (found by the final survey,
+2026-12-03).
+
+`impossible_value`, rule `scale`, an error: EPS times the quarter's weighted count, or times the
+shares outstanding its own filing gives for the date, is 1,000 or 1,000,000 times net income (to
+within 10%). One of the three is a slip, sometimes the count (Capital Southwest's 2025-09-30 shares
+outstanding of 56,967,000,000 beside EPS of 0.46), so the finding names the three and gold serves
+each as filed. Shares outstanding only from EPS's own filing: a later filing's EPS restated for a
+reverse split beside the count first filed is no slip. On hermes before the rebuild: by the weighted
+count 566 basic and 527 diluted quarters at 208 companies (27 basic since 2025-07), where 176 reads
+some counts at their scale once rebuilt; by the same filing's shares outstanding 54 and 60 at 48.
+
+Check version 195 (gold's rules unchanged: no rebuild); the check catch-up stays paused for the
+owner's one re-check. No backout (a check): 194's body and version undo it. Test:
+`tests/golden/test_check_rules.py` (BridgeBio Oncology's payload).
+
+### 196_series_gap.sql
+
+`series_gap` says why a quarter is blank ("No quarterly revenue is reported or derivable from ...;
+TTM, growth and charts that need it are left blank rather than guessed"), but it fired only after
+four contiguous quarters (014), and 041's repeated form only for the same quarter missing three or
+more years. A hole after two or three quarters went unexplained: Geron's 10-Ks tag the year's
+revenue only by product and royalty, so it has no fourth quarter of 2024 or 2025, and the 2025 hole
+follows a first quarter that followed the 2024 one; Enviri's new registrant has no Q4 2025, its first
+10-Qs giving 2025's quarters as comparatives. On hermes (2026-12-03): 12,743 such holes at 3,615
+companies (5,667 of one quarter; 808 of revenue, 172 since 2025-07); 20,046 findings are stored.
+
+The rule now also fires where the quarter before the hole followed its own predecessor (two
+contiguous quarters before it), except a hole repeated_gap reports once. Same detail and tier
+(info, coverage): no confidence or error count moves. Check version 196, no rebuild; no backout
+(195's body and version undo it). Test: `tests/golden/test_check_rules.py` (Geron's payload).
+
+### 197_listed_tickers.sql
+
+A company's tickers and exchanges (013, 175) were the submissions JSON's, which the SEC rewrites
+only when the company files again. A company that delists (Form 25) and deregisters (15-12B/G)
+files nothing more, so it kept its last ticker and exchange for good, although the SEC's daily
+company_tickers.json, which company-loader reads into `silver.company_aliases` (source
+`sec_tickers`), had dropped the ticker. On hermes (2026-12-03): 23 of the 6,065 companies with an
+NYSE, Nasdaq, Cboe or TXSE exchange had no open ticker (Kenvue `{KVUE}` `{NYSE}`, its ticker closed
+2026-11-14 after its 25-NSE and 15-12G; Arcosa, Roku, CBIZ), and 5 kept a listed exchange only
+through a ticker the snapshot had dropped (Children's Place, Karyopharm and Mercer trade as OTC "Q"
+tickers after bankruptcy). Coverage counted them in its listed universe (the README's and the
+status page's "exchange-listed" count); the screener and the profile showed them trading. The
+other way, 60 companies held an open ticker their submissions lacked (PBT Land & Minerals after
+its 8-K12B), so the screener's ticker search missed them.
+
+`silver.trading_tickers(company, payload)` keeps the SEC's tickers the company holds open in the
+snapshot, each with the exchange the SEC pairs it with (the arrays are always paired), then adds
+its other open tickers (no exchange: the snapshot names none); before any snapshot is loaded (a
+new database) it keeps the SEC's. `silver.refresh_company_metadata` reads it on every companies
+load (after the snapshot's tickers open and close) and submissions load. Applied at once: 244
+companies change (134 lose every ticker, 60 gain one, 50 some), and the listed universe goes from
+6,065 to 6,037. A successor whose submissions name no exchange yet stays outside the listed
+universe until they do. No version, no rebuild, no backout (175's function body undoes it). Test:
+company-loader `test_bulk_db.py` (Kenvue's, Karyopharm's and PBT Land's stored payloads).
+
+### 198_foreign_figures.sql
+
+`gold.best_facts` reads each tag's figure for a period from the latest filing to give it. Three
+kinds of filing give a period a figure that is not the company's own report of it:
+
+- **Equity from an equity statement.** A 10-Q's or 10-K's statement of equity gives balances for
+  days its balance sheet doesn't: an opening balance after a new standard (Strategy's 2026 10-Qs
+  give 2024-12-31's equity after ASU 2023-08 as 30,976M, beside its 10-K's total assets of 25,844M
+  and liabilities of 7,614M), the accounting acquirer's after a reverse merger (Mechanics Bancorp),
+  or a mis-dated one (H&R Block). Gold served equity that no balance sheet of the day gives, and
+  debt to equity and ROE read it. Equity from a filing with no total assets for the day now ranks
+  after one with. On hermes (2026-12-03), 8,495 equity values at 2,398 companies change (676 at
+  366 since 2025); against gold's assets less liabilities that day, 6,240 come closer and 993 move
+  away, 1,797 start to balance within 2% of assets and 250 stop (where the balance sheet's own
+  equity is the slip, as Guided Therapeutics' -5,028 beside -5,028,000).
+- **An 8-K with another company's statements.** A merger 8-K or an 8-K/A under Item 9.01
+  presents the partner's or the acquired business's statements tagged under the filer's CIK.
+  Essential Utilities' 8-K of 2026-03-25 (American Water's) made its latest TTM net income 1,061M
+  (about 567M from its own filings): gold derived fiscal Q4s from American Water's years. An 8-K
+  whose total assets for some day are more than 5% outside every value the company's own reports
+  give that day is read for no day the company's own reports give a figure for (177's rule for a
+  merger statement's contradicted days), and after every other filing for any other day. 69 8-Ks at
+  57 companies (Amcor's of Berry, Neuronetics' of Greenbrook TMS, Pinnacle's, Akari's); de-SPAC
+  super 8-Ks and recasts are among them, and for a day the company reported its own figures are
+  read, as filed then, unless a later report gives the day the target's or the recast figure.
+- **A 10-Q's quarter under another date.** H&R Block's 10-Q for the quarter to 2026-09-30 tags its
+  Jul-Sep losses of 2026 and 2025 as Jan-Mar, and gold read them over the Jan-Mar quarters' own
+  10-Qs: its TTM net income read -325.4M instead of 710.9M. A 10-Q's figure for a quarter neither
+  its own nor a year before, equal to its own (or the year before's) figure of the tag, unit and
+  value, ranks after the quarter's own filing (172 (2)'s rank for a 10-Q's year). Since 2024, 40
+  gold quarter rows at 24 companies.
+
+A fourth, from the second re-survey: net_income read NetIncomeLoss, then us-gaap ProfitLoss
+(priority 2), then the common holders' share (NetIncomeLossAvailableToCommonStockholdersBasic, 5),
+so a filer that never tags NetIncomeLoss had its consolidated profit, noncontrolling interests
+included, served as net income. Interactive Brokers' Q3 2026 read 1,348M where its own share is
+314M (its EPS, 0.69 on 454M diluted shares, is the share's): a TTM of 5,058M for 1,177M and ROE of
+89% on its own 6,215M of equity. Where total equity with noncontrolling interests is more than 15%
+above the parent's at the period's end, and the period has the common holders' share, ProfitLoss
+now ranks after that share (5.5), ahead of 077's ProfitLoss-years rule. Preferred dividends alone
+don't move it: Occidental's ProfitLoss stands (noncontrolling interests 1.5% of equity), where the
+common share would be lower by Berkshire's preferred dividends. On hermes' facts 737 quarters at 64
+companies change, 443 by more than 20%, 183 since 2024; 155 more quarters of those companies keep
+ProfitLoss because no common share is tagged for them.
+
+Rules version 198, in the one rebuild the owner starts for 172 to 198 (no measurable cost: two more
+windows over best_facts' sort, 4.5-5.2 s for 8 companies inline either way; the fourth rule reads
+two small materialized sets). Backout: `db/backout/balance_sheet_198.sql`. Test:
+`tests/golden/test_foreign_figures.py` (the four companies' stored companyfacts).
+
+### 199_listed_items.sql
+
+Parser rules 3 and 19 (version 10, 185) were found by reading 8-Ks whose sections began at a
+sentence: rule 3 took a repeated item number for the end of a table of contents and left every item
+before it in no section. No check said so: `invalid_key` and `missing_core_item` look at keys, and
+an 8-K has no core items. EDGAR's index lists each 8-K's items (`bronze.submission_filings.items`,
+from the submissions JSON), so `ops.check_sections` (182's body, the edits marked 199) adds
+`missing_listed_item` (warning): an 8-K with sections of its own whose index lists an item, 9.01
+aside, that no section is keyed by and no section's title names (a combined heading, "Item 2.02
+Results ... and Item 7.01 Regulation FD Disclosure", is one section keyed by its first item).
+Detail: the missing items and the index's list. Since June 2026 315 of 26,955 8-Ks with both
+lacked a listed item; of 40 sampled after version 10, 20 have every item, 11 list an item their
+document never names (the filer's index disagrees with its 8-K; nothing to read) and 9 head an item
+in a way no rule reads ("Item1.01" beside "Item 2.03", a bare "1.01 Entry"). On hermes it fires on
+5,313 of 459,441 stored 8-Ks with sections (283 filed since June 2026), 10.5 s over all of them.
+
+`ops.check_sections_version()` stays 95: re-checking every stored document is about 90 hours for a
+check on 8-Ks alone. 185's scope (g) holds every 8-K it fires on, so the re-parse re-checks those
+whose sections change; the owner checks the stored ones once after the deploy (one statement over
+the 6,135 8-Ks without a section for a listed item: 18.7 s of reads on hermes, about 5,700 finding
+rows and 6,135 `ops.section_checks` rows written).
+
+`text_between` (warning; the second re-survey): a 10-K's or 10-Q's core item (1, 1A, 7, 8; I-1,
+I-2) followed by text in no section, over 5,000 characters and over 3 times the item's own, on the
+served parser's rows. A Part line ended it: ServiceNow's "Part I" page header ended Item 1 after
+2,336 characters and 48,525 were in no section, search or peers (parser rules 4 and 20, 185). No
+check looked between sections: `missing_core_item` sees the key, and a cut item still has one.
+Detail: the items and the characters, never text. On hermes it fires on 599 stored documents (254
+10-Ks, 345 10-Qs; 60 filed in 2026) under the parser they were stored with, every one in 185's scope
+(i). A re-parse that changes nothing keeps `parsed_at` and is not re-checked, so after the re-parse
+the owner checks those still cut once, as for `missing_listed_item` (599 documents today; the
+selection over the 10-K and 10-Q sections takes 6 s on hermes).
+
+### 200_segment_year.sql
+
+The re-survey found 338 negative derived revenue quarters at 211 companies since 2023, members whose
+every reported quarter is positive (Comfort Systems' Mechanical -3,449M, Zoetis' Dogs and Cats
+-4,231M, Honeywell's Energy and Sustainability Solutions -2,048M), 134 with no finding of any kind.
+Each is a year from one filing less nine months from another on a different basis. Three causes:
+
+- A 10-Q's figure dated as a whole year (Comfort Systems' Q1 2026 10-Q tags Q1 2025 with 2025's
+  context), read over the 10-K's because it was filed later. Gold financials rank it last since
+  172 (2); `gold.refresh_segment_financials` now does too. Inline on hermes over the 201 companies
+  with such a figure: 85 quarters change at 23 companies, 47 negative ones are no longer, and of
+  the revenue quarters with reported ones on either side 24 move toward them, none away.
+- A recast on one side only: a 10-K recasts the year before (a spin-off's discontinued operations,
+  Honeywell's FY2025 10-K for Solstice) and no later 10-Q recasts the nine months; or a 10-Q recasts
+  the nine months after the year (IFF's shape in gold).
+- A filer's mistagging: Zoetis' FY2025 10-K tags its Dogs and Cats row with HorsesMember contexts.
+
+Two date rules for the second cause were run inline beside 062's body on 411 companies (the 211
+and 200 others) and scored against each member's reported quarters on either side: pairing the nine
+months as filed by the year's day (172's rule 1 in gold) moved 120 quarters closer and 35 farther;
+pairing a restated year as known when unrestated nine months were filed moved 184 closer and 95
+farther (a 1.1M quarter became 2,161M). Filers change what a member holds without a date to read it
+by, so neither ships: `ops.check_segments` names such quarters instead. `segment_negative_quarter`
+(warning): a derived quarter of revenue, capex or depreciation (never below zero) below zero by
+more than a tenth of the member's largest reported quarter, its reported quarters (two at least) all
+above zero. The detail cites the year's filing (`annual_accession`) and the nine months'
+(`quarter_accessions`), so the note links both; members as QNames and a ratio, never a value. One
+finding per company, metric and quarter (the table's key). 868 findings at 575 companies on
+hermes, 183 since 2025. Its version, 200, re-checks every company through the unpaused catch-up
+(41 s of reads for 3,848 companies). The rule change reaches stored segment gold only as companies
+refresh; the owner's one statement refreshes the 201 it can change (the 200 header).
+
+### 201_coverage_own_documents.sql
+
+EDGAR lists a combined filing under every co-registrant's CIK. doc-fetcher keeps the first event's
+filer and the crawl's plan the lowest CIK (the older subsidiary), so the filing is stored once, under
+one CIK, and every reader of documents (sections, search, What changed, business profiles) keys on
+that CIK's company. Corteva's 10-Ks sit under EIDP's CIK, Entergy's, Eversource's and Edison
+International's under their utilities'; PNM's 2025 10-K is diffed against its 2020 one because its
+2021-2024 10-Ks sit under TXNM's. Gold reads such a filing as the company its XBRL names (050);
+documents don't.
+
+Coverage didn't say so: 180's `documents_missing` asked only whether a document with the accession
+was stored. Now a filing counts as stored for a company only under one of its own CIKs, and the
+detail's `elsewhere` counts those stored under another company's (the company page says why). On
+hermes the listed companies with a `documents_missing` row go from 20 to 32; 451 filings at 13
+listed companies are stored under another company's CIK. Serving a combined filing to each filer
+(one document, several companies: the readers' joins, `ops.section_index`, `gold.section_search`,
+the diffs and profiles keyed by company, and their re-derivation for the companies involved) is the
+owner's design call; the write-up has its measured scope.
+
+The same migration files a listed successor issuer with no figures of its own (an 8-K12B or
+8-K12G3 in the last 18 months, no report since) as a `successor` gap, fixable, where `no_figures`
+read "no reports yet" or "no SEC reports", outside the SEC's data: the business's reports are in
+the SEC's data under the registration it succeeded, which isn't linked. 6 on hermes (Brookfield
+Infrastructure Partners Inc., Versa Bancorp, Cadeler plc, WISeQey, CBAK Energy Technology Ltd,
+Goldgroup Mining). Linking each is a re_registrations.csv row with evidence, the owner's call.
+
+### 202_roe_year_ago.sql
+
+`gold.derived_rows` divides a TTM's net income by the average of the latest equity and the equity a
+year earlier wherever their sum is above zero; `gold.not_meaningful` read ROE as not meaningful only
+when the latest equity was zero or less or ROE over ten times. With the year-ago end negative the
+average is smaller than either balance by an arbitrary amount: Seagate's TTM to 2026-10-02 read 259%
+((3,453M - 63M) / 2; 127% on the ending equity), Boeing's 174%, Navan's -649%, and the screener
+sorted them as returns. 161 of the 5,906 latest TTM ROE figures on hermes (2026-12-03) were so.
+Now ROE whose inputs' year-ago equity is zero or less reads not meaningful, with the reason; the
+figure stays in gold (CSV and charts show it as computed). Read time only.
+
+### 203_check_rules_2.sql
+
+Three checks gold's figures lacked, from the second re-survey (hermes, 2026-12-03):
+
+- **The newest quarter.** 041's outlier test and 191's scale dip compare a quarter with the ones on
+  each side, so the newest quarter, the one the Overview, TTM and screener read, was never checked
+  until the next was filed. The statement callouts (query_api/notes.py `edge`) already tested it
+  at read time; the stored check, the data notes, the confidence mark and the status page didn't.
+  40 series end on a quarter 1,000 or 1,000,000 times off the two before it (those two within 2x
+  of each other), 33 in 2026, none with a finding: Guided Therapeutics' shares outstanding at
+  2026-09-30 98,188 after 96,537,000, Artelo's cash 4,198 after 4,198,000. Now `outlier` rule
+  `scale`, side `before`. Only the scale, not 041's 10x: a newest quarter ten times the last two is
+  as often a real step (NVIDIA's dividends). Up, the two before may be the slip (Geron's weighted
+  shares 670,696 then 672,293,000); the words say one side slipped.
+- **The EPS pair.** best_facts picks each metric's latest filing, so a filing that restates a
+  quarter and tags only one of basic and diluted EPS leaves the two on different share bases:
+  PAVmed's Q3 2025 basic -8.81 (the Q3 2026 10-Q, after its reverse split) beside diluted -0.29
+  (the quarter's own 10-Q). Rule `basis`, a warning on the earlier filing's figure, where the two
+  are from two filings 1.5x or more apart (one sign, 10 cents or more; under that rounding to the
+  cent moves the ratio that far). Otherwise diluted above basic by over 1.5 cents is rule
+  `eps_diluted > eps_basic`: a warning from two filings (Optimum's Q1 2026, basic from the 10-Q,
+  diluted from its 10-Q/A), info where one filing prints both (Etsy's Q2 2026 10-Q: -0.49 and
+  -0.36, which its statement prints and the gate agrees with). That one is the filing's own
+  figures and may be the control-number exception (continuing operations a profit, net income a
+  loss), so it is info, not a finding against Tributary's pick.
+- **Gross profit.** Nothing compared gross profit with revenue less cost of revenue (014 only
+  caught gross profit above revenue). Under ASU 2023-07 a single-segment company's segment profit,
+  tagged GrossProfit without an axis, reads as gross profit: LendingTree's 96M beside revenue 344M
+  and cost of revenue 12M from one 10-Q, a served gross margin of 28% for 97%, and the gate agrees
+  because the number is printed (in the segment note). Rule `gross_identity` where all three come
+  from one filing more than 5% of revenue apart: a warning over 20% (698 quarters), info under (a
+  cost of revenue before depreciation, or one of its parts; 439). 1,137 quarters at about 300
+  companies of 111,111 with gross profit. Gold's pick doesn't change: preferring revenue less cost,
+  or refusing a GrossProfit the statement doesn't print, is a gold rule with a rebuild (the owner's).
+
+The notes API cites both filings of a pair (`other_accession_no`, and 194's `cash_accession_no`,
+which it didn't). No rebuild: the check_financials catch-up re-checks every company (paused for the
+owner, as 196's).
+
+### 204_transition_reports.sql
+
+A 10-KT is a company's annual report for the period between two fiscal years, with a 10-K's items;
+after a fiscal-year change it is the latest annual report (Ferguson's five months to 2025-12-31,
+Greif's, AnaptysBio's, Starz's). doc-fetcher's live forms and the crawl's plan listed 10-K and 10-Q
+only, so none was ever stored, while gold cites them for 5,057 figures at about 150 companies;
+the reader, search and the gate had no latest annual report, and What changed compared the next
+10-K with the one before the gap (92 of its 10-K diffs skip a 10-KT). The parser already reads them
+(forms starting "10-K"/"10-Q").
+
+- doc-fetcher takes 10-KT and 10-QT from the live feed (about a dozen a year), with a 10-KT's EX-13
+  as a 10-K's.
+- The crawl's backfill (125 10-KT, 16 10-KT/A, 25 10-QT, 1 10-QT/A in its 11 years on hermes; about
+  37 MB of gzip documents and 48 MB of section text, minutes of requests and parsing) waits for the
+  owner: `ops.doc_crawl_control.transition_reports`, false until set.
+- What changed pairs within a form family (`ops.section_index_priors`, `section_index_pending`,
+  index.py `DIFF_SECTIONS[form[:4]]`): once a 10-KT is stored the next 10-K's prior changes and the
+  hourly job re-diffs it. Nothing moves at the deploy (no transition report is stored).
+- Coverage (201) counts a transition report as the report it stands for and says when a listed
+  company's latest annual report has no document (`latest_annual`).
+- Not done: the statement reader (`silver.statement_reads`, the statement check) and peers by
+  business still read 10-K and 10-Q only; a transition period's statements have no gold period to
+  compare with, and peers' business text comes from the 10-K before.
+
+### 205_report_period.sql
+
+statements.py rule 3 takes as current the columns dated within 7 days of the filing's period of
+report, as bronze.filing_documents holds it (the index page's "Period of Report", or the crawl
+plan's report_date). For some filings the SEC gives the filing date there: Sonic Automotive's Q1
+and Q3 2026 10-Qs (0001628280-26-028847, 0001628280-26-068200) say 2026-04-30 and 2026-10-29 for
+the quarters to March and September. Both read 0 lines, so `statement_mismatch` and the confidence
+mark compared nothing, and their index rows paired What changed by the filing date.
+
+`silver.report_period(accession, form, period, filed)`: a periodic report's (10-K, 10-Q, 20-F,
+40-F, 10-KT, 10-QT and amendments) period within 10 days of filing is the latest end of the
+filing's own duration facts 20 to 190 days before it, else the period as given. Durations only: a
+cover page's share count is an instant near the filing date. 8-Ks and 6-Ks keep theirs. parser-index
+reads both the statement period and the index row's period through it.
+
+Measured on hermes 2026-12-03: of 91 10-K/10-Q statement reads within 10 days of filing, 82 are
+corrected (62 had no lines; Sonic's Q3 now reads 59, revenue 3,988.8M as its XBRL); 95 periodic
+index rows (10-K 11, 10-Q 68, 40-F 7, 20-F 5, amendments 4) move, 81 of them a later filing's
+prior. The stored history is the owner's call, two statements (minutes of the hourly
+section-index job: 82 re-reads, then at most a few hundred re-diffs):
+
+    DELETE FROM silver.statement_reads r USING bronze.filing_documents d
+    WHERE d.accession_no = r.accession_no
+      AND r.period <> silver.report_period(d.accession_no, d.form, d.period_of_report, d.filed);
+    UPDATE ops.section_index i SET period = silver.report_period(i.accession_no, i.form,
+                                                                 i.period, i.filed)
+    WHERE i.period <> silver.report_period(i.accession_no, i.form, i.period, i.filed);
+
+The first makes the 82 due for the statements catch-up (`ops.statement_backlog`); the second makes
+`ops.section_index_pending` re-pair and re-diff what moves. Re-parsed filings take it by
+themselves (the parser catch-up re-indexes them).
+
+### 206_stopped_reporting.sql
+
+The calendar's estimates (`gold.expected_filings`, 017, and `gold.expected_filings_recent`, 032,
+the home page's) project a company's next two periods whenever its last 10-K or 10-Q was filed
+within 400 days. A company that files a Form 15 (15-12B, 15-12G, 15-15D; a foreign issuer's 15F;
+or an amendment) has ended or suspended its duty to file them, so its estimates went on falling
+due: Encision's 10-Q and 10-K "overdue" ten months after its 15-12G of 2026-01-29, Stratus
+Properties', Sleep Number's and Qwest's after theirs. On hermes (2026-12-03, every company as of
+that day) the overdue estimates go from 281 at 191 companies to 185 at 128, the due from 475 to
+470 and the upcoming from 9,876 to 9,815; the body over every company took 8.9 s against 8.2 s.
+Now a Form 15 filed on or after the day of the last report ends the estimates; a company that
+reports again after its Form 15 is estimated again. The Form 15s are read through `silver.filings`
+by form (the submissions index's form index; about 45,000 rows). Read time.
+
+### 207_age_before_currency.sql
+
+`gold.reading` (078's split of 069's CASEs; last 155's body) tested "an amount in another currency"
+right after "not applicable", before every rule of age, so a figure in euros or yen read
+`other_currency` however old it was, and a stale company's figures never read `stale`. The readers
+then showed it as the company's figure in its currency, undated (the web dates `other_currency` only
+for an annual form), beside current ones: Fresenius Medical Care's TTM free cash flow to 2020-09-30,
+EUR 3,337M from a 6-K, in December 2026. On hermes (2026-12-03, `gold.screen_figures` against
+`gold.screen_companies`) 1,614 quarter figures at 320 companies and 1,274 TTM at 403 are old, and
+464 and 932 at 37 companies stale; 5,050 and 9,836 are current and 1,999 and 3,691 behind, which stay
+`other_currency`.
+
+Now `other_currency` needs the figure to be neither old (`gold.period_status`) nor its company stale
+(`gold.is_stale`, with the probe the readers already pass), so those fall through to the same rules
+in the same order as a dollar figure's. The screener gives every reading the figure's `unit`, and
+the web's `readFigure` shows an old or stale amount in its currency ("Reported in EUR."). Sheets
+already gated currency for every status but n/a and not computed; models read `stale` as usable, as
+they read a current amount in their own currency (gold keeps one currency per company, 056). Read
+time: nothing stored or rebuilt. Backout: `db/backout/reading_207.sql`.
+
+### 208_insider_numbers.sql
+
+`silver.xml_number` (054) read a Form 3/4/5 number only as `^-?[0-9]+(\.[0-9]+)?$`, so an
+xs:decimal written without a leading zero ('.0959') or with a bare point ('0.') was NULL. On hermes
+(2026-12-03) 77 of 41,548 stored ownership documents hold such values: 83 prices, 8 exercise prices,
+4 share counts and 4 holdings after the transaction, nearly all sub-dollar open-market purchases at
+small companies (Stereotaxis' 47,750 shares at $.0959, 0001493152-26-054896; Muncy Columbia's sale of
+.885 shares; DynaResource's warrants at .51). Every other value of those five fields reads under the
+new rule (an optional sign, digits with an optional point and fraction, or a point and digits).
+Nothing recorded the loss: `silver.refresh_insider_filings` now adds a `bad_number` finding, its
+detail the line, the element and the value, for any of the five it can't read (none on hermes today).
+
+New filings read by themselves. The 77 stored documents keep their NULLs until refreshed (the owner,
+seconds; the function replaces each filing's silver rows and findings):
+
+    SELECT silver.refresh_insider_filings(ARRAY(
+        SELECT accession_no FROM bronze.ownership_documents
+        WHERE xml ~ '<(transactionShares|transactionPricePerShare|sharesOwnedFollowingTransaction|conversionOrExercisePrice|underlyingSecurityShares)>\s*<value>\s*[+-]?\.'
+           OR xml ~ '<(transactionShares|transactionPricePerShare|sharesOwnedFollowingTransaction|conversionOrExercisePrice|underlyingSecurityShares)>\s*<value>\s*[+-]?[0-9]+\.\s*<'));
+
+Backout: `db/backout/insider_numbers_208.sql` (before `insider_queue_059.sql`, never after).
+
+### 209_share_classes.sql
+
+`silver.metric_tags` reads `shares_outstanding` from the undimensioned `CommonStockSharesOutstanding`
+(012), and companyfacts drops the class dimension. A filer that tags its real share classes by class
+and leaves one empty class undimensioned gives gold a count of 0, which the filing prints ("none
+issued and outstanding"), so the gate agrees, 184 keeps it (no filing gives the tag and day a
+count) and the check's scale and outlier rules skip it. Community West Bancshares' 10-Qs since 2026
+tag its non-voting stock so (its common shares, 27,083,107 weighted over Q3 2026, by class);
+Ethos Technologies, ARKO Petroleum, Standard Nuclear, BOXABL and VIDA Global's latest counts read 0
+the same way, Morgan Stanley's in 2015, Kraft Heinz's in 2019, Robinhood's in 2021, and SPACs'
+before their listing (the founders' class weighted, the public class "0 issued"). The readers served
+0 shares outstanding and "market cap unknown".
+
+`gold.best_facts` now leaves out a `shares_outstanding` version of 0 for a day where a filing (not a
+merger statement) gives a weighted share count above 0, basic or diluted, for a period ending that
+day: the filings themselves say the company had shares. The day reads the next tag
+(`NumberOfSharesOutstanding`) or no count, "not reported", never 0. A 0 with nothing weighted to its
+day stays (a trust or holding company before its first shares: Canary HBAR ETF at 2025-09-30). As
+of a day, only the facts filed by then. On hermes' gold (2026-12-03) 141 of the 458 zero counts (90
+of 300 companies, 30 since 2024) have gold's own weighted count for the day, so at least those go;
+the six companies above read 0 as their latest count. The window shares 198's partition by company and day: 1.9-2.1 s for 8
+companies inline, 198's body 2.1-2.2 s.
+
+Rules version 209, in the one rebuild the owner starts for 172 to 209. Backout:
+`db/backout/share_classes_209.sql`. Test: `tests/golden/test_share_counts.py` (Community West's and
+Canary's stored companyfacts beside 184's two).
+
+### 210_figures_outside.sql
+
+`figures_outside` (warning; the third re-survey): a 10-K or 10-Q (amendments too) with sections of
+its own whose printed facts (166), at least 50 and dei's aside, lie more than half outside them, on
+the served parser's rows. No stored section shows text a split left out, and `text_between` (199)
+measures only the gap after a core item: text before the first section, after the last, or after
+another item went unmeasured. The printed facts are the ruler. Found so: Expedia's contents lines
+read as its sections ("Part I. Item 1." headings, parser rule 21 in 185), AT&T's and Mastercard's
+10-Q statements before a section a running header began, and reports laid out by a cross-reference
+index at their end (Cardinal Health, Intel, Freddie Mac). Detail: the counts, and how many lie
+before the first section and after the last, never values. On hermes it fires on 4,768 stored
+documents (261 10-Ks; 2,268 filed since 2024; 190 filed 2026-10-15 to 11-20, 47 of those with no
+finding of any kind); 1.59M of their facts lie before the first section, 58,000 after the last and
+90,000 between. `invariants.figures_outside` is its twin. The check version stays 95 (as in 199):
+185's re-parse re-checks the documents whose sections change (Expedia's, scope (k)), and the owner
+checks the stored ones once after the deploy (write-up: one statement over the 4,768, 23.5 s of
+reads on hermes, about 8,900 finding rows and 4,768 `ops.section_checks` rows written).
+
+### 211_cover_only.sql
+
+`cover_only` (warning; the third re-survey): a 40-F (not an amendment, which may carry one consent)
+with sections of its own whose sections, its exhibits' included, hold under 50,000 characters on
+the served parser's rows. A 40-F's own document is a cover (095); its annual information form, MD&A
+and statements are exhibits, numbered as the filer likes, and doc-fetcher kept only EX-99.x until
+2026-12-03: Royal Bank of Canada types them EX-1 and EX-2, FirstService EX-1 to EX-3, Pan American
+Silver EX-1.1 to 1.3, TransCanada PipeLines EX-13.1 to 13.3 (`index.FORTY_F` now keeps every
+exhibit typed like a section key but consents, certifications and clawback policies, and reads a
+Type cell's first word: CAE's "EX-99.1 AIF"). Nothing reported it: 095's 40-F core-key rule is met
+by the cover alone. On hermes it fires on 121 of 1,199 stored 40-Fs (22 filers, 96 with no exhibit,
+12 filed since 2025), all under 35,000 characters; the next stored 40-F holds 96,835. Of the 22
+filers' latest such indexes (read 2026-12-03) 21 list exhibits doc-fetcher now keeps. Left: CIBC's
+"EX-99.B3(A)" types are no section key (the agent, MCP and report tools' key patterns too: the
+owner's call); five filers (Precision Drilling, Descartes, Baytex, Quarterhill, Flutter) type
+several exhibits plain "EX-99", of which only the first is stored, `bronze.filing_exhibits` being
+keyed by type; Orion Digital's and BriaCell's 2021 40-Fs hold only certifications and consents,
+their annual report incorporated from earlier 6-Ks, so they stay findings, as the filings say.
+`invariants.cover_only` is its twin. The check version stays 95: the owner checks the stored 40-Fs
+once (1,335 with the amendments, 2.2 s of reads on hermes, 129 finding rows) and runs
+`doc-fetcher-exhibits --form 40-F --cover-only` (121 index requests and about 600 exhibits; at
+0.35 MB stored and 0.63 MB of parsed text a 40-F's exhibits, about 0.2 GB); each 40-F that gains
+exhibits is re-parsed and re-checked.
+
+211 also has 210's `figures_outside` read 20-Fs (the fourth re-survey): a 20-F laid out as the
+annual report with a cross-reference index to the form's items (Stellantis, Unilever, HSBC, ING,
+BP, ASML, Ecopetrol) has its items read from the index, its text and every printed figure in no
+section, and 095's missing_core_item spares that layout. On hermes 92 stored 20-Fs (31 filers) and
+4 20-F/As (3) fire, 18 filed since 2025-06, 30 with no finding of any kind: in each at least 99.9% of
+its printed facts (339 or more) lie outside its sections, in every other 20-F with 50 or more at most
+3.3% (4,860; reads 3.5 s). The owner's once-over check of 210 takes them in (96 documents more).
+
+### 212_currency_change.sql
+
+A company that changed its reporting currency lost every period before the change, and coverage
+said nothing. gold reads one currency per company, the one most of its latest report's amounts are
+in (056, `gold.usable_facts`' report and currency CTEs): one series never mixes currencies, and
+Tributary never converts. So a company's earlier reports in another currency are left out with their
+periods: EDAP TMS filed 20-Fs in euros from 2009 and its first 10-K in dollars on 2026-03-25, and
+its figures start at 2024-12-31. `gold.financials_known` keeps the earlier ones as closed versions
+(EDAP's 737 euro rows), so as of a past day the history is there. `ops.coverage` had no row:
+history_short ran only for 10-K and 10-Q filers and measured a late start against their first
+10-K or 10-Q.
+
+`ops.coverage_found` now gives such a company a history_short gap, cause `currency_change`, reason
+fixable (the reports are in the SEC's data; gold's rule leaves them out), ranked after trust and
+re_registration. A report's own currency is 056's rule, most of its amounts, so a 20-F's
+convenience translation of a year into dollars (Toyota's, TSMC's) is no change. The company's
+currency is its latest flow's in gold; a change is a report in another currency with revenue, net
+income or total assets for a period over 400 days before gold's first flow, quarter or TTM (more
+than the comparatives the first report in the new currency restates). Detail: `currency`,
+`currency_from`, `earlier_currency`, `earlier_from`, `earlier_reports`; the web words it (company
+`coverage.ts`). On hermes (2026-12-03) 43 listed companies: 42 with this cause (Mercer
+International's companyfacts_gold and three revenue_tag rows among them) and Nova Minerals under
+re_registration; 1,093 coverage rows become 1,132, and the function reads in 54 s inline (201's
+39-49 s). Measured first over every company's other-currency facts, the rule found 79; reading
+each report's own currency took out the convenience translations (Toyota, TSMC, JD.com, VNET,
+America Movil), and counting TTM rows as figures the 20-F filers whose quarters start late.
+
+Keeping each period in the currency it was filed in, never two in one comparison (a TTM, a growth
+rate, a derived fiscal Q4 across the change), is a gold rule change and a rebuild of those
+companies: the owner's call, with its scope in the write-up.
+
+### 213_re_registrations.sql
+
+A `re_registration` gap tells a reader that a company's figures start at its 8-K12B or 8-K12G3
+because its earlier reports are under the registration it succeeded, which isn't linked here
+(`re_registrations.csv` links them with evidence). 076 to 212 read one from any 8-K12 the company's
+CIKs filed after mid-2009 whose company's first quarter came no earlier than 400 days before it. On
+hermes 24 of its 49 rows were not that. In 20 the CIK that moved had filed its own 10-Ks, 10-Qs,
+20-Fs or 40-Fs before: HCA, Seagate, TE Connectivity, Willis and OSI, whose figures start with
+XBRL; SPACs (DraftKings, PLAYSTUDIOS, Firy, Inflection Point), whose earlier reports are the SPAC's;
+Diversified Energy, Nova Minerals and Etoiles, 20-F filers that moved to 10-Ks under the same CIK.
+In the rest the figures start years after the move (Obsidian Energy's 2011 move, figures from 2016:
+a 40-F filer's quarters). And it missed real ones: a successor's first annual report gives two or
+three years of comparatives, more than 400 days, and a 20-F or 40-F filer has no quarters at all,
+so Bunge (Bunge Ltd's 8-K12G3, 2023), Restaurant Brands (Burger King Worldwide, 2014), Ovintiv
+(Encana, 2020), Hess Midstream, Evergy, LivaNova, Anheuser-Busch InBev and AngloGold Ashanti had
+no row.
+
+Now the figures, quarter or TTM (`figs.first_flow`, 212), start between 1,100 days before the move
+and 400 days after it (the successor's own first reports and their comparatives), and the CIK
+that moved filed no 10-K, 10-Q, 20-F or 40-F before it; `figures_from` is that first flow. On
+hermes 49 rows become 47: 24 go, 22 come.
+
+A predecessor that moved without an 8-K12 had no row at all: Texas Pacific Land Trust became Texas
+Pacific Land Corp in 2021 with a 25-NSE and a Form 15, STERIS Ltd became STERIS plc in 2019,
+Alkermes Inc. became Alkermes plc in 2011; their earlier reports are in silver, under CIKs that are
+no company here, and the companies' figures start years later. Cause `predecessor` finds them by
+their figures, the evidence `re_registrations.csv` asks for: a registration that is no company
+here whose revenue, net income, total assets or equity equal the company's gold figures from its
+own reports (10-K, 10-Q, 20-F, 40-F), each read as one filed fact (a derived fiscal Q4 or a bank's
+net interest plus noninterest income equals no fact), in its first three years (75% of the periods
+both give, at least four), that reported over 400 days
+before the company's first figures, stopped within 400 days of the company's own first report and
+has filed none for a year (a subsidiary still reporting, Northwest Natural Gas under its holding
+company, is no predecessor). Matching on equal values first and probing silver's (cik, metric,
+period_end) index for the shared periods keeps it to about 14 s on hermes. 25 listed companies:
+Texas Pacific Land, STERIS, DXC (CSC), Viatris (Mylan), Alkermes, Antero Resources, Hillman,
+Telesat, Sibanye Stillwater, JBS N.V. (JBS S.A.'s 2025 reorganisation), seven savings banks'
+second-step conversions (Kearny, Capitol Federal, Waterstone, Lake Shore, Pathfinder, Ponce, Sound
+Financial: the mid-tier holding company files a Form 15 as the new one lists) and eight smaller; a
+company with an 8-K12 row keeps that. A first sweep without the stop rules matched 151 pairs, mostly parents and
+subsidiaries and SPAC trust balances that coincide. Gold's figures from an 8-K don't count: Kraft
+Heinz's 2013-2014 quarters are Kraft Foods Group's statements from its 8-K of 2015-08-10 (214), and
+read as figures they matched Kraft Foods Group, which is no predecessor (Heinz is). With both
+causes coverage holds 1,155 rows (212: 1,132) and the function reads in 63-73 s (212's 54 s).
+
+ContextLogic Holdings (OTC, so outside coverage) succeeded ContextLogic Inc. by 8-K12G3 on
+2025-08-07 with 26 of 30 shared facts equal: it is linked in `re_registrations.csv`. The no-8-K12
+predecessors are the owner's to link (the file's rule names an 8-K12): the write-up has their rows.
+
+### 214_acquired_statements.sql
+
+198 (2) reads an 8-K as another company's statements when its total assets for a day lie more than
+5% outside every value the company's own reports (10-K, 10-Q, 20-F, 40-F) give that very day, and
+then leaves out its figures for the days those reports give. Two gaps, found on hermes on
+2026-12-03 by matching gold's 8-K figures against other registrants' own reports:
+
+- A 52-53-week year ends on another day than the company's own. Kraft Heinz's 8-K of 2015-08-10
+  (0001637459-15-000025) carries Kraft Foods Group's statements: total assets 22,947M at
+  2014-12-27 beside Kraft Heinz's own 36,535M at 2014-12-28. No day is the same, so gold read Kraft
+  Foods' quarters as Kraft Heinz's history: revenue 4,513M to 4,362M a quarter from 2013 to Q1
+  2014, then Heinz's 2,729M. (213's predecessor match then read Kraft Foods Group as Kraft Heinz's
+  predecessor; 213 reads only the company's own reports' figures.)
+- The 8-K's other days stay. Six Flags' 8-K of 2024 (0001999001-24-000014) carries Former Six
+  Flags' statements; 198 left out its figures for the company's own days, and its quarters to
+  2023-04-02 and 2023-07-02 (revenue 443.7M) sat beside Cedar Fair's to 2023-03-26 and 2023-06-25.
+
+Of gold's 6,079 quarterly rows from 480 8-Ks at 366 companies, 15 8-Ks lie outside the own reports'
+total assets within 7 days of some day and agree within 7 days of none (Kraft Foods', American
+Water's, Rowan's, Greenbrook's, Peak Bio's, Colonial's statements). After 198, which the owner's
+rebuild applies, 92 rows of theirs remain: Kraft Heinz 58, Six Flags 20, SurgePays 14 (one of the
+two businesses it bought in 2015: total assets 319,996 at 2014-12-31 beside its own 1,463,313).
+`gold.best_facts` now reads none of such an 8-K's figures, whatever the day. 53 8-Ks that lie
+outside on one day and agree on another keep 198's rule: a drop-down's recast (Enterprise Products,
+MPLX, Clearway), a reverse merger's or de-SPAC's history (Summit Therapeutics, SoundHound, Energy
+Vault), the company's own. The comparison is a window over each company's total assets ordered by
+day (`RANGE` 7 days each side): 3.7 s for 8 companies inline on hermes, 209's body 3.8-4.2 s.
+
+Not caught: Amcor's 8-K of Berry Global's statements (0001104659-25-041417). The two companies'
+total assets lie within 1% (Berry 16,587M at 2023-09-30, Amcor 16,683M), so no total-assets rule
+tells them apart, and gold reads Berry's balance sheet for 2023-09-30 (filed after Amcor's 10-Q) and
+2024-09-28: 18 rows. Telling them apart takes the acquiree's own reports, equal values filed by
+another registrant, a lookup silver has no index for (an index on its 32.8 million facts: the
+owner's call).
+
+Rules version 214, in the one rebuild the owner starts for 172 to 214. Backout:
+`db/backout/acquired_statements_214.sql`. Test: `tests/golden/test_acquired_statements.py` (Kraft
+Heinz's, Six Flags' and Energy Vault's stored companyfacts).
+
+### 215_shells.sql
+
+Four ways gold read a figure the company's own reports contradict, found on hermes on 2026-12-03
+(the fourth re-survey) and measured against that day's gold:
+
+- **A shell's balance sheet.** A newly formed registrant files its own balance sheet before the
+  business is combined into it: an IPO's holding company (Jersey Mike's Subs Inc.'s $1, HMH's $10),
+  a conversion's new corporation (Calumet, Inc.'s $100 at 2024-06-30 beside the partnership's
+  2,731.6M), a SPAC before its IPO, a reverse merger's shell. Gold read it as the business's, and
+  198 (1) made it worse: it ranks equity from a filing without a balance sheet that day after a
+  balance sheet's, and the shell's is one, so 214 served HMH's equity at 2026-03-31 as 10 (709.9M
+  today), Calumet's at 2024-06-30 as 100 (-566.4M) and Opendoor's at 2019-12-31 as its SPAC's
+  -21,631 (-733M). A filing's total assets for a day under a thousandth of the company's own
+  reports' (10-K, 10-Q, 20-F, 40-F) within 7 days of the day, or of theirs both within 200 days
+  before and within 200 days after, now mark the day a shell's, and none of the filing's figures for
+  it is read; when the day is the filing's own latest balance sheet, none of its figures is. Two
+  figures 900-1,100 or 900,000-1,100,000 times apart are one in two scales, and a filing with any
+  day's total assets a thousandth or a millionth of another filing's (within 0.5%) is a scale
+  question, never a shell: Golden Sun's 2025 6-K (12,349,215 at 2024-03-31, the right scale) sits
+  beside its own earlier 6-K and 20-F at 1,000 times. Without that exemption the slips of Soluna
+  (2014) and Vivani (2015) filings, wholly in thousands, read as shells too. Across silver: 460
+  filings at 201 companies, 251 of them a shell's own report; 4,712 rows of gold at 190 companies
+  (1,641 at listed companies, 362 for days since 2025). A day no other filing gives is a gap
+  (Calumet's 2024-06-30 total assets). Cipher's first balance sheet ($173,087 beside its SPAC's
+  trust of 171.6M, 991 times) stays: the band reads it as one figure in two scales, and it is the
+  business's own.
+
+  Not caught: a SPAC's balance sheets after its IPO hold its trust (Opendoor's 415M at 2020-06-30),
+  and no size tells them from the business's. The registrant's 8-K with item 5.06 ("change in shell
+  company status") dates the combination, but leaving out every report filed before it is a
+  product decision, not a rule: 658 companies filed one, 478 have gold rows from earlier reports
+  (84,513 rows from 4,923 reports, 644 of them with revenue, often an old operating history the
+  registrant keeps as its own). The owner's call (finding 109).
+- **A year under a quarter's dates.** An annual report's quarterly data tagged with the wrong
+  context: LabCorp's 10-K of 2016 gives 2014's revenue (6,011.6M) as Q1 2014's (its 10-Q:
+  1,430.7M), its 10-K of 2017 2014's net income (511.2M) as Q1's (113.1M); Henry Schein's Q3 2019
+  revenue 9,985.8M (2,508.8M), AMD's Q1 2017 net income -33M (-73M). A 10-K's, 20-F's or 40-F's
+  figure of a flow or EPS for a quarter inside a year that some report gives the tag, unit and value,
+  not ending on the year's last day, ranks after the tag's other filings (172 (2)'s flag) unless a
+  10-Q gives the quarter the same value: EPS rounded to the cent often equals the year's (Titan's
+  restated Q2 2018 EPS of 0.06, its year's too). 50 rows of gold, 38 of which another filing gives
+  another value; 227 that equal a year and a 10-Q stay.
+- **A part of revenue tagged as the whole.** GE's 10-K of 2017 gives GE Capital's revenues under
+  Revenues for each quarter of 2015 (2,585M for Q4) beside sales of goods and services under
+  SalesRevenueNet (30,614M); AAR's Q3 FY2020 9.8M. A whole revenue tag's figure (Revenues,
+  SalesRevenueNet, the contract tags, Revenue, RevenueFromContractsWithCustomers,
+  RegulatedAndUnregulatedOperatingRevenue) under a fifth of another's for the period in the same
+  filing ranks after the tag's other filings and, where none gives the period, after the period's
+  other tags (064's group): 107 rows at 20 companies. At a financial company (SIC 60-67) one under a
+  fifth of the filing's net interest income for the period is fee income and isn't read:
+  FVCBankcorp's 458K beside 17,404K (15 rows), Banner's (1). FVCB tags no noninterest income after
+  2022, so its revenue is then a gap, not its fees. A quarter's own small revenue has no larger
+  whole beside it and stays: Accel's Q2 2020 379K (its gaming halls closed), Clean Energy's Q2 2021
+  480K (after an 83M warrant charge), Northern Oil and Gas's Q1 2026 5.0M (derivative losses).
+  Regulated and investment-banking revenue tags stay unmapped: 080's bar measured on hermes (Moelis'
+  InvestmentBankingRevenue is a part in 1,055 of 1,057 periods; RegulatedOperatingRevenue equal in
+  197, a part in 318, above in 32).
+- **A figure dated after its filing.** A filer's typo (Bravo Multinational's 10-Q filed 2023-07-28
+  dates its balance sheet 2023-07-30) or the release reader's (BrasilAgro's release of 2020-05-07
+  read as Jul-Sep 2020; 216 corrects the reader): 11 rows at 3 companies. No figure for a period
+  ending after its filing's day is read. `gold.usable_facts` drops over 7 days and the check named
+  only those, so 1-7 days were read unreported; 203's `period_after_filing` rule now names any day
+  after: 20 silver facts at 9 companies on hermes, each a later event's figure (Lockheed's July
+  buybacks in its 10-Q of 2010-07-29, Associated Banc-Corp's notes payable on Aug 15 in one of Aug
+  8) or a misdated period.
+
+Inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp, Kraft Heinz, Six
+Flags): 4.6-4.7 s, 214's body 3.6 s, about 17 minutes more over the rebuild's 8,136 companies. For
+Apple, NVIDIA, JPMorgan, Microsoft and Southwest Gas the output equals 214's; Banner loses its fee
+lines. Rules version 215, in the one rebuild the owner starts for 172 to 215. Backout:
+`db/backout/shells_215.sql`. Test: `tests/golden/test_shells.py` (stored companyfacts of HMH,
+Calumet and its partnership, Opendoor, Golden Sun, LabCorp, Titan, GE, FVCBankcorp and Bravo).
+
+### 216_release_dates.sql
+
+The release reader (releases.py rule 3, migration 165) reads a 6-K as of its period of report, the
+index page's "Period of Report". 164 stored 6-Ks at 35 filers give one after their filing date, 1
+to 3,628 days later (Santander Brasil's of 2018-07-25 says 2028-06-30), and 107 were read as of a
+day that hadn't come. Most then read nothing; BrasilAgro's labelled a quarter that hadn't ended: its
+release of 2020-05-07 reports "3Q20" of a June year (Jan-Mar 2020, its balance sheet's column says
+03/31/2020), read as calendar Jul-Sep 2020 (revenue 119.9M BRL, net income 24.6M). 11 figures of
+4 releases, gold's quarters to 2018-12-31 and 2020-09-30 among them, which 215 (4) keeps out of
+gold meanwhile (a figure for a period ending after its filing).
+
+A release can't report a period that hasn't ended, so a period of report after the filing date
+reads as the filing date (`releases.reading_day`), and rule 3's 135-day look-back finds the quarter
+the tables state. Re-read locally from the 164's stored tables, exported from hermes: 152 read as
+before, 12 change. BrasilAgro's 4 move to their own quarters and gain their balance sheets; 8 that
+read nothing gain 20 figures: Azul's and Telefonica Brasil's Q4 2017, Cresud's and IRSA's 2015
+balance sheets (both jump in October 2015, when they began to consolidate IDBD), BrasilAgro's
+2017-12-31, and two misreads gold's checks keep out: Pampa's note on foreign-currency assets
+("Total 12.30.2021", one day from the 20-F's year end, where gold reads no release) and Santander
+Brasil's derivatives total (no scale named, far from its 20-F's size).
+
+The reader is `releases-2`. Every other `releases-1` read is relabelled: both readers read the same
+tables to the same figures when the period of report is no later than the filing date, so the
+catch-up kind `releases` re-reads only the 164 (about 10 seconds: on 2026-11-26 it read 16,182 in
+949 s of four hourly runs). It ships paused for the owner. Tests: `services/parser/tests/test_releases.py` and
+`test_releases_db.py` (BrasilAgro's release as stored, `fixtures/releases`).
+
+### 217_industry_revenue.sql
+
+Nine companies' revenue was never read: each tags its whole revenue, its income statement's top
+line, only under a tag gold doesn't map.
+
+- ONE Gas prints "Total revenues" (Q3 2026: 391,313 thousand) and tags them
+  RegulatedOperatingRevenue since 2018, equal to its 10-Ks' Revenues (which it gave for the years
+  2016-2022 only: gold has those seven years and no quarter), and RegulatedOperatingRevenueGas for
+  2012-2017, when gas sales were the whole (equal to Revenues for 2016 and 2017; since 2018 the gas
+  line, about 99% of the total).
+- Moelis prints "Revenues" (Q3 2026: 425,577 thousand) and tags them only InvestmentBankingRevenue,
+  2012 to 2026.
+- Werewolf Therapeutics (collaboration revenue), Aprea (grant revenue, under
+  RevenueNotFromContractWithCustomer), and five 20-F filers: Volaris (transport services, the total
+  of its passenger, non-passenger and cargo lines), StoneCo (RevenueAndOperatingIncome, "total
+  revenue and income"), Nyxoah (sales of goods), Vinci Compass (services) and Telefonica Brasil
+  (telecommunication services). Each was checked against the lines under it (Nyxoah's and
+  Telefonica Brasil's less cost of sales are their gross profit).
+
+They came from two sweeps on hermes (2026-12-03). The statement reader's revenue lines against
+gold found 23 companies with none in gold: these two, 14 pre-revenue and 7 BDCs and mortgage
+REITs (investment income, no revenue in gold). The printed facts of the latest 10-K, 10-Q, 20-F or
+40-F of every listed company with figures and no revenue in gold found 29 printing a revenue line
+under a tag gold doesn't read: Moelis, the seven above, and 21 that wait on the owner with
+`ops.coverage` rows (218): Novartis and Sanofi (net sales plus other revenues, a sum
+`silver.metric_sums` can't scope to a company), 12 IFRS banks (no bank revenue sum in IFRS tags),
+Telkom Indonesia (the telecommunication tag is Telefonica Brasil's: a tag is keyed once), Abivax
+and Oculis (income with grants), Samfine, BW LPG (its total is its own tag), Safe Bulkers and
+Immatics (own tags only).
+
+080's bar keeps every one of the tags out of the general mapping, measured on the latest annual
+reports' printed facts against a mapped total of the same period (equal / a part / above):
+InvestmentBankingRevenue 0 / 1,055 / 2 (2012-2026 documents), RegulatedOperatingRevenue 197 / 318
+/ 32, collaboration revenue 1 / 19 / 0, RevenueNotFromContractWithCustomer 7 / 260 / 9, transport
+services 0 / 5 / 0, RevenueAndOperatingIncome 20 / 22 / 41, sales of goods 25 / 86 / 10, services
+8 / 101 / 0, telecommunication services 0 / 12 / 0. So each is mapped for its company only, through
+`silver.metric_tags.company_id` as 084's net sales rows are, after every other revenue tag (ONE
+Gas's total before its gas line).
+
+A tag mapped for one company was read only from the company's stored filings' own XBRL
+(facts-fetcher-filings' extras, 073), never from companyfacts: `silver.refresh_financial_facts`
+took `company_id IS NULL` rows alone (063), and the five 20-F filers have no stored XBRL filings.
+217 reads each from its own company's companyfacts too, unless the tag is mapped for every company
+(Walmart's net sales are its revenue tag's facts, 084: silver keeps a fact once). No other
+company-scoped row on hermes is in companyfacts (NVIDIA's own-taxonomy capex tag, the member
+picks), so only these nine companies' silver changes: 735 facts (about 330 KB). Rules version 217:
+the catch-up re-projects the stored companyfacts, in the one rebuild the owner starts for 172 to
+217. Before it, a company takes 217 when its own refresh runs: a new companyfacts payload, or
+facts-fetcher-filings' extras, which read the four US filers' 107 stored 10-K and 10-Qs (they have
+their own tags now) and rebuild those four companies' gold in its next daily run. Backout
+`industry_revenue_217.sql` (063's function, the rows and their facts deleted). Test:
+`tests/golden/test_industry_revenue.py` (nine companies' stored companyfacts; `trim_facts.py` now
+keeps mapped ifrs-full tags too).
+
+### 218_revenue_coverage.sql
+
+The `metric_missing` gap (076) needs four quarters of a metric before it goes quiet, so a company
+whose revenue gold never read, or read only as years, never had one, though its reports print the
+revenue every period: ONE Gas (years to 2022, no quarter), Moelis, the IFRS banks. 218 adds a
+branch to `ops.coverage_found`: revenue gold never read, or not for over 400 days before the
+company's latest figures, with under four quarters of it, at a company with net income in gold.
+When the latest 10-K, 10-Q, 20-F or 40-F the parser has read (its `silver.printed_facts`) prints a
+positive amount for a quarter to a year ending after gold's last revenue:
+
+- under an industry or IFRS revenue line gold maps for no company, the cause is `revenue_tag`: the
+  industry totals 080 measured and left unmapped (regulated, collaboration and grant revenue,
+  royalties, ...; not lease income, a REIT's part), IFRS sales of goods, services, telecommunication
+  and transport services and "revenue and operating income", investment banking revenue at SIC 62,
+  and an IFRS bank's interest income at SIC 60 (the top of its income statement). Each fails 080's
+  bar as the general mapping (217 measured them) and is read only where 217 maps it for a company;
+- under only the company's own revenue tag (`sb:NetRevenues`), `own_tag`.
+
+Both are `fixable`. The detail adds the printed names (`concepts`) and the report (`accession_no`),
+never values. A report that also prints a line gold reads at every company has a gap of another
+cause and no row, as before (Antelope Enterprise: its 20-F is a nine-month transition period). The
+gap merges with 076's: one `metric_missing` row a company, revenue among its metrics, the cause
+after `trust`, `gold_dropped` and `partners_capital`.
+
+On hermes (2026-12-03, the body run as a query): 39 new rows and the other 1,155 unchanged.
+`revenue_tag` 35: 18 IFRS banks' interest income (BBVA, HSBC, UBS, SMFG, KB Financial, Bradesco,
+...), Novartis and Sanofi (sales of goods: their revenue adds other revenues), Telkom and
+Telefonica Brasil, Volaris and BW LPG, StoneCo, argenx, Oculis, Abivax, Vinci Compass, Nyxoah,
+Samfine, Aprea, Werewolf, ONE Gas, Moelis. `own_tag` 4: Aegon, Safe Bulkers, EuroDry, Immatics. 29
+never read, 10 not since 2010-2023. 217's nine companies' rows close once their gold is rebuilt; the
+other 30 wait on the owner. The other 619 companies the branch looks at print neither (blank checks,
+BDCs and holding companies, pre-revenue biotechs); 5 print a line gold reads, for a comparative year
+only. The function reads in 68-88 s (213's 76 s the same hour). Backout `coverage_218.sql`; test
+`services/facts-fetcher/tests/test_coverage_db.py::test_revenue_under_a_name_gold_does_not_read`.
+
+### 219_filing_role.sql
+
+EDGAR lists a Schedule 13G, a Form 4 or a 425 under each company it names: the filer ("Filed by",
+"Reporting") and the company the filing is about ("Subject", "Issuer"). The filing index
+(`query_api/store.py` `filing_index`) keeps one row per accession and broke the tie on the lowest
+CIK, so with both companies in scope (the catalog-wide index, or a list naming both) BlackRock's 13G
+on Navient Holdings was listed as BlackRock's, Blackstone's Form 4 on Medline as Blackstone's,
+GameStop's 425 on eBay as GameStop's. The live feed gives each row's role (`bronze.filings` payload
+`role`); `silver.filings` had no column for it. 219 appends `role` to the view (170's body
+otherwise) and the index prefers the Issuer or Subject row, then the old order. Measured on hermes
+(2026-12-03, read-only): of November 2026's accessions with two or more company rows, 569 change
+company (SCHEDULE 13G 258, 13G/A 175, 425 61, Form 4 32, 13D/A 28, F-6EF 6, 13D 3, DFAN14A 3, Form
+3 2, F-6 POS 1), each from the filer to the company the filing is about; 10-Ks, 10-Qs and 8-Ks
+(each co-registrant a Filer) none. Daily-index rows (role `Unknown`) and rows only the submissions
+data has (NULL) keep the old pick: neither source names the subject.
+
+### 220_facts_behind.sql
+
+The `companyfacts_behind` data note ("Newer filings aren't in the figures yet: EDGAR has a 10-Q
+... that the SEC's XBRL data (companyfacts) doesn't include yet") and `ops.companyfacts_lag` (the
+`CompanyFactsBehindEdgar` alert's view) count a 10-K or 10-Q as behind when it is newer than the
+company's latest figures and has no fact in silver. silver keeps only mapped tags' facts, so a
+filing whose XBRL holds none (a commodity fund's, a BDC's) stayed "behind" for the note's 120
+days while companyfacts carries it: United States Commodity Index Funds Trust's 10-Q of
+2026-08-07 (TrusteeFees and one more tag) read "waiting 119 days". facts-fetcher-filings reads a
+filing companyfacts lacks from its own XBRL after 3 days and records it in `bronze.filing_facts`
+(here with no fact). 220 adds `silver.filings_read_from_xbrl` (accession numbers, granted to
+query_api, which reads no bronze table) and leaves those filings out of both. Measured on hermes
+(2026-12-04, read-only): 37 filings at 32 companies had the note; of the 9 older than 3 days, 8
+were read so (United States Commodity Index Funds Trust, MAN AHL Diversified I, Equus Total Return,
+VS Trust); the ninth (Mount Logan's 10-Q) has no inline XBRL. The view's 22 rows (tracked
+companies) are unchanged, compared column by column with EXCEPT ALL both ways (0 and 0).
+
+### 221_q4_basis.sql
+
+Two ways gold's quarters came out of a year on another basis, found on hermes on 2026-12-04 (the
+fifth re-survey) and measured with the new bodies inline beside 215's and 172's:
+
+- **A fiscal Q4 from a year changed after its nine months.** Gold derives a fiscal Q4 as the year
+  less the nine months. 172 put the nine months on the year's basis where a later filing recast
+  them. Where a later filing changed the year instead (a later annual report's comparative on a
+  new presentation, a restatement, an 8-K recast) and no filing recast the nine months, Q4 absorbed
+  the whole change: Becton Dickinson's FY2024 revenue is 20,178M in its FY2024 and FY2025 10-Ks and
+  16,820M in its FY2026 10-K, the nine months 14,741M in two 10-Qs, so Q4 read 2,079M (its release:
+  5,437M); Ball's Q4 2022 revenue read 1,571M (3,548M), Dover's 1,475M (2,139M), AIG's Q4 2009 net
+  income -6,286M (-8,873M), Cresud's (IAS 29, each later 20-F restating in later pesos) three times
+  its own. `gold.best_facts` now carries, where a later filing changed the period's figure, a
+  year-to-date figure's `original_value` (as first filed) and a year's `year_versions` (each
+  version with the first day any of the metric's tags gave its value: a figure re-tagged is the same
+  figure). `gold.quarterly_rows` derives Q4, where the nine months never changed, from the year as
+  filed by the last day a periodic report gave the nine months, or, when none was by then, as its
+  first annual report gave it, and cites that year's own report. So a 10-K/A whose year a later
+  10-Q's nine months confirm stands (Sports Entertainment Gaming's 2021 revenue: the 10-K/A of
+  2023-05-10, the nine months filed on 2023-05-24), and one they were given after doesn't win over
+  what they were given beside (its 2020 net income: -2,548,083 on the 10-K/A's year, not -5,194,199
+  on its 2021 10-K's). Nine months a filing changed keep 172's rule. A year filed as zero or as
+  the latest figure with the other sign is no basis (one of the filings slipped), nor one that
+  leaves a quarter that can't be negative negative where the latest year doesn't (Omnicom's 2008
+  capex: -212.2M in its 10-K of 2010, 212.2M in its 10-K/A; FormFactor's 2010 D&A).
+
+  On 400 random companies: 1,762 quarters change at 213 (832 by over 10%, at 184; 290 of revenue,
+  net income or operating income at 121; 443 since 2021), 97 appear at 44 (a negative quarter
+  left out before), one goes (a gross margin outside the company's usual band once its other
+  quarters moved), and 187 companies are unchanged. Of the changed quarters checked against the
+  companies' own Q4 earnings releases (their 8-Ks' EX-99), 19 had a release printing one of the
+  two figures, all 19 the new one.
+
+  The year itself stays the latest filing's figure, and so does the TTM at its end (below).
+- **The TTM at a fiscal year end, the year as stated.** 172 let the stated year replace a TTM sum
+  at a year end its quarters miss by more than 1% only where a quarter was filed after the year; a
+  year restated after its quarters went into Q4 and so into the sum. With Q4 on the nine months'
+  basis such a sum stays the year as first filed: CrowdStrike's FY2025 net income would read
+  -19,271,000 (its FY2026 10-K revised it to -15,241,000; the quarters unrevised, "not individually
+  material to any quarterly period"), Becton Dickinson's FY2024 revenue 20,178M (16,820M).
+  `gold.derived_rows` now takes the stated year whichever was filed later: the year
+  `gold.best_facts` believes. The quarters stay as filed, and `ops.check_financials`' `annual_sum`
+  names the difference as `info`, `restated: year` (072's rule, unchanged).
+
+  On the same 400 companies 1,589 TTMs at year ends change at 234 (786 by over 10%) against the
+  new quarters with 172's rule: 677 at 176 back to production's figure (the restated years the new
+  Q4 took out of the sum), 816 at 190 from a sum production serves to the year as the latest report
+  states it (a Q4 an annual report gave, or quarters a later filing gave anew, kept the sum off it:
+  KVH's 2013 net income is its three 10-Ks' 4,533,000, not -1,282,000 with three quarters its 10-K
+  of 2016 gives under 2013's dates; XPO's 2016 69.0M, not 71.3M; Mueller Water's FY2010 operating
+  income 69.7M as its FY2012 10-K restated it for a sold business, not the first 4.0M), 95 at 54 to
+  a figure production gives neither. The reference set compares the latest 10-K's printed years,
+  which is this rule.
+
+  Refined after CI (2026-12-04; its Becton Dickinson pin and interleaved-calendars test failed): a
+  year that can't hold its quarters is a part (029's metrics, Clover Health's revenue tag) only
+  where it couldn't as first filed either, so a year a later filing recast down is the year as
+  stated for those metrics as for the others (Becton Dickinson's FY2024 revenue 16,820M; XPO's
+  2019 capex 379M after GXO's spin-off, 601M first); and a sum is held against the year of its own
+  start (the start nearest the sum's), not one year per end, so a later 10-K's year on another
+  calendar isn't the series' year. Against the body first written this changes 440 year-end TTMs
+  at 117 of the 400: of the 429 traced to their facts 414 are the year as its latest filing gives
+  it (11 by an 8-K recast, Hilton's 2014 after its spin-offs; 167 back to production's figure; 35
+  where none was given), and 15 at five companies stay the quarters' sum where a later 10-K gave
+  the year a start a day off (Edison International's and Transocean's 2010, as first filed).
+- **A year in thousands under a quarter's dates.** Spectral Capital's S-1 and S-1/A of 2026 give
+  Oct-Dec 2025 revenue of 21,839,868,000, its 2025 10-K's year (21,839,868) times 1,000, and every
+  figure of that quarter and of Oct-Dec 2024 the same way; gold read them (TTM revenue 22.7B, 250th
+  by revenue in the screener). A filing that isn't an annual report giving a flow for a quarter
+  ending on a year's last day at 1,000 or 1,000,000 times the figure the company's annual reports
+  give the tag and unit for that year now gives none of its figures for that quarter (its EPS and
+  share counts equal the year's). Across silver: the 26 facts of those two filings, at no other
+  company. Annual reports' own quarters at 1,000 times a year are share counts (3 companies) and
+  stay.
+
+Inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp, Kraft Heinz, Six
+Flags): quarterly_rows with its best_facts 5.4-5.5 s against 5.0-5.1 s for 172's and 215's
+bodies, about 7 minutes more over the rebuild's 8,136 companies. Rules version 221, in the one
+rebuild the owner starts for 172 to 221. Backout: `db/backout/q4_basis_221.sql` (215's, 172's and
+176's bodies). Tests: `tests/golden/test_q4_basis.py` (stored companyfacts of Becton Dickinson,
+Sports Entertainment Gaming, FormFactor and Spectral Capital); `test_point_in_time.py`
+(CrowdStrike's FY2025 net income as filed, then as revised, its Q4 unchanged).
+
+### 222_scale_pairs.sql
+
+One figure a filing gives in two scales, found on hermes on 2026-12-04 (the fifth re-survey) and
+measured with the new body inline beside 221's. A filing that tags a money line under two tags, one
+1,000 or 1,000,000 times the other (the filer's scale slip on one of them), gave gold whichever tag
+ranks first: First Northern Community Bancorp's 10-K of 2026 gives D&A as 1,057,000,000 for 2024
+and 996,000,000 for 2025 under `DepreciationDepletionAndAmortization` beside 1,057,000 and 996,000
+under `DepreciationAmortizationAndAccretionNet`, and gold served the bank's Q4 2025 D&A as 995.2M;
+InspireMD's 10-Ks give D&A of 476,000,000 for 2025 beside depreciation of 476,000 (nine months:
+333,000); Origin Investment Corp I's 10-Qs give cash of 834,106,000 beside 834,106 on total assets
+of 72.6M. `ops.check_financials` names each pair (`tag_disagreement`, rule scale, a warning) and
+064 resolves revenue's in `best_facts`; nothing resolved the others.
+
+`gold.best_facts` now leaves out the slip of such a pair (two tags of a money metric but revenue,
+one filing and period, within 0.5% of 1,000 or 1,000,000 times), chosen by the first vote that
+decides:
+
+1. For a part of the balance sheet (cash, receivables, inventory, current assets, loans; payables,
+   contract liabilities, deposits, current liabilities, debt), the one above every total assets (a
+   liability: total liabilities or assets) the company gives within 200 days while the other isn't.
+   Within 200 days, not on the day alone: a filing in thousands tagged as dollars gives its own
+   total in the same scale.
+2. The one fewer of the company's facts give, counted across every filing, tag and metric (the
+   year again in a later report, the quarter in a 10-Q, cash again as cash and restricted cash):
+   Nordicus Partners' 2019 filings, in thousands tagged as dollars, give March 2019 cash as 172 four
+   times; its later filings give 172,000 nine times, six of them as cash and restricted cash.
+3. For a flow that can't be negative, the one its shorter periods from the same start all disagree
+   with (all under the two's geometric mean, or all over): InspireMD's 2025 D&A.
+4. The tag the same filing slipped that way in another period: First Northern's 2025, by its 2024.
+
+Neither where no vote decides; the check still names every pair. Share counts stay 176's (a filer
+in thousands on one tag in every filing outvotes the units), revenue 064's.
+
+Measured on hermes (2026-12-04, read-only, the body inline beside 221's): the check names 589
+such pairs at 217 companies. With this body gold serves 77 figures differently at 27 of them (19
+balance-sheet days, 11 years, 45 quarters changed; Universal Display's Q4 2021 dividends of
+9,431,000 gained; RenovoRx's Q4 2025 D&A of 0 left out), each checked against the company's other
+filings, totals or printed line; at 60 other companies sampled, one: Keysight's contract
+liabilities of April and July 2019 (483 and 501 for 483M and 501M). CERO Therapeutics' June 2026
+cash goes back to its own cash and equivalents (862,756): 177's part rule had ranked it after the
+restricted total because the filing's `Cash` slipped to 937,512,000,000. A quarter a filing gives
+under the slipped tag alone has no pair and stays (RenovoRx's Q2 and Q3 2025 D&A of 1,000,000;
+its 10-K's note gives "$2,000 of depreciation" for the year, tagged as 2,000,000, and its cash flow
+statement, in thousands, prints "Depreciation 2"): the check names the 10-Q's half-year pair.
+
+`gold.quarterly_rows` with this `best_facts` for 8 companies, inline on hermes: 5.9 s against
+5.2-5.3 s with 221's (about 11 minutes more for the rebuild). Rules version 222, in the owner's one
+rebuild for 172 to 222. Backout: `db/backout/scale_pairs_222.sql` (221's body). Test:
+`tests/golden/test_scale_pairs.py` (stored companyfacts of First Northern, InspireMD, Origin
+Investment Corp I and Nordicus Partners).
+
+### 223_fiscal_year_changed.sql
+
+gold.financials (014) names every period's `fiscal_year` and `fiscal_quarter` from one year end,
+the company's latest annual report's (175). After a company changes its year end, the years
+before the change are cut at the new end: the web's annual table shows L3Harris' "FY2016" as the
+four quarters to 2016-12-30 (5,952M) while Harris' 10-K for its fiscal year ended 2016-07-01
+reports 7,467M (Harris' years ended on the Friday nearest June 30 until its 10-KT for
+2019-06-29 to 2020-01-03). Relabelling history is the owner's call (a transition period makes
+two "FY2019 Q4"s), so 223 changes no label: `gold.fiscal_year_changes(company ids)` finds the
+changes and the Query API's `fiscal_year_changed` data note tells the reader.
+
+**The rule** (the migration's header has it in full). Annual reports (10-K, 10-K405, 10-KT, 20-F,
+40-F; one per period end, every CIK of the lineage; none filed within 14 days of its period end,
+as 175) form runs, each report within 7 days of an anniversary of the one before (175's test, so
+52/53-week years stay in one run). A change is the step from one run to the next. Left out:
+
+- a one-off: a report off the year end of the reports either side, which share one, none of them a
+  10-KT. A mis-dated period of report: Unum's 10-K "for" 2010-11-19, Robert Half's 2012-12-13,
+  Ameren's 2011-11-23, Micron's 2008-10-08 and 2000-07-31, Encompass Health's 2010-01-20; 33
+  changes on hermes. Never across a 10-KT (InspireMD's real changes stay);
+- a 10-KT the next report isn't a year after: it was the transition between two ends, not an end
+  of its own (Concrete Pumping's 10-KT to 2018-12-05, between its SPAC's December and its October
+  years, was two changes and is one; two companies whose first annual report was such a 10-KT
+  have none);
+- a change today's labels already name right: the old end's last year end is a fiscal Q4 of the
+  same year under today's end (Goldman Sachs' and Morgan Stanley's November years: 22 changes);
+- a change gold holds no quarter of the old years of (under the caller's RLS): 130;
+- a shell's years: an 8-K or 8-K/A with item 5.06 (change in shell company status) filed after the
+  old end's last report and by the new end's first (77 changes). A reverse merger or de-SPAC files
+  the business's own history on the new end; the shell's years before it aren't the company's
+  (22nd Century's 2010 quarters are its Decembers; MARA's October years were the shell's).
+
+Each row names the old end (its run's first and last report and their count), the new end's first
+report, the transition report (the 10-KT, else the 10-QT, ending after the old end and by the new
+end's first report), how many gold quarter ends fall in the old years, and the last of them the
+labels make a fiscal Q4 with revenue or net income in it, with the year the label gives it (the
+reader's example). The OFFSET 0 in each LATERAL keeps the CIK a parameter into both branches of
+silver.filings (cik indexes); pulled up into a join the plan read every company's 10-Ks or 8-Ks
+by form (L3Harris: its reports 635 ms, its shell check 146 ms; fenced, the whole function 6 ms).
+
+**Measured on hermes** (2026-12-04, read-only; hermes runs 169, so the measurement computes 175's
+year end as 175 will set it and inlines 175's 7-day test): 248 changes at 233 of the 6,668
+companies with gold quarters (8,142 companies), in about 15 s; one company under 10 ms. 122 first
+reports on the new end are a 10-KT; 143 changes have a transition report (123 a 10-KT, 20 a
+10-QT); of the 105 without, 33 are foreign filers' (20-F and 40-F have no transition form), 66 have
+an 8-K with item 5.03 (amendments to articles or bylaws; change in fiscal year) between, and the 6
+left were each read: real changes, three across years without filings (Atrinsic/Protagenic
+2011-2013, United KSK 2014-2020, Techlott 2020-2021). 159 changes have an example year; 30 old runs
+are a single report. Checked against EDGAR's filings: L3Harris
+(June to January, 10-KT 0000202058-20-000011; its 2020 10-K says "Through fiscal 2019, our fiscal
+years ended on the Friday nearest June 30"), ADM (June to December, 10-KT 0000007084-13-000014),
+H&R Block (April to June, 10-QT 0001838862-21-000036; its 10-K for 2022 recasts the "Two months
+ended June 30, 2021 (Transition Period)"), Greif (October to September, 10-KT
+0001628280-25-053146, "the transition period from November 1, 2024 to September 30, 2025"),
+Jefferies (December to November, 10-KT 0000096223-19-000009, "the eleven month transition
+period"), VF (December to March, 10-QT 0000103379-18-000006), Oshkosh (September to December,
+10-QT 0000950123-22-000535), Best Buy (around Mar 3 to around Feb 2, 10-KT 0000764478-13-000014),
+Take-Two (October to March, 10-KT 0001047469-10-010503), Deckers (December to March, 10-QT
+0000910521-14-000013). A false one found: Antelope Enterprise's 20-F "for" 2009-11-20, filed 18
+days later (a shell company report after its SPAC merger, which 175's 14 days don't catch), reads
+as November years to 2009 (one quarter before). Foreign filers' transition 20-Fs are runs of one
+report (Grown Rogue's to 2018-11-15 reads as a year end of its own).
+
+Served years the note doesn't cover: of the last 10 fiscal Q4s per company under 175's year ends
+(36,746), 1,314 at 969 companies lie more than 7 days from every annual report filed; 371 at 96
+companies are in a noted change's old years, 37 elsewhere at noted companies, 787 before the
+company's first annual report on file, 4 after its last, and 115 at 84 companies between annual
+reports. Those 84 (classified with the body before the 10-KT rule, 251 changes; a company can be
+in two): a shell's change (25), a one-off (6), labels right (2), or no change at all: no annual
+report for that year (34 filed none, 10 only an NT 10-K, a late one or an amendment; 8 gave the
+filing date as the period of report, which 175's 14 days drop).
+
+Read time only: no stored rows, no rules version, no catch-up. The Query API reads it for one
+company's notes (`Store.fiscal_year_changes`, `[]` before 223); the web words it
+(`company/notes.ts`). Tests: services/query-api/tests/test_fiscal_year_changes_db.py (made-up
+filings on L3Harris' report dates, and each rule), test_notes_api.py (rows recorded on hermes).
+
+### 224_wrong_scale.sql
+
+A report in the wrong scale, found on hermes on 2026-12-04 (the sixth re-survey) and measured with
+the new body inline beside 222's. Some reports tag every money figure a thousand times too large or
+too small: Dyadic's 10-Q for Q1 2022 gives total assets of 18,530,241,000 (its other reports: 21.3M
+at the year end before, 17.2M after) and its Q1 2021 comparatives the same way, so gold's Q1 2021
+operating cash flow read -1,906,513,000 and its derived Q2 2021 1,902M; Great Southern Bancorp's
+10-Q for Q3 2020 gives total assets of 5,443,010 for a $5.4B bank (thousands tagged as dollars), and
+its 2019 comparatives replaced the 2019 10-Q's (Q4 2019 revenue read 211,190,288 for 52,637,000);
+BankUnited's March 2012 and Groupon's 2011 10-K the same way, StoneX's of December 2018 in millions.
+222 resolves one figure in two scales inside one filing; a report whose figures all slipped has no
+second tag, only other reports. `ops.check_financials` named the quarters (`restatement` as info,
+`statement_mismatch` rule scale) and gold served them.
+
+`gold.best_facts` now reads none of a report's money figures where the report is in the wrong
+scale. Two kinds of evidence, both required:
+
+1. Other reports: at least three of its money figures are 1,000 or 1,000,000 times (within 0.5%)
+   what two or more of the company's other own reports (10-K, 10-Q, 20-F, 40-F) give the tag,
+   unit and period, more than agree or go the other way.
+2. Its own per-share figures: its basic EPS times its weighted share count (else its count on
+   the period's last day) over its net income is a thousandth or a millionth where its figures
+   are the larger (1,000 or 1,000,000 times where they are the smaller) for a period, and for no
+   period does that EPS times that count, or a count on a day the company's own reports give
+   within 200 days, make the figure within a factor of 2.
+
+Counting reports alone decides wrongly: New Concept Energy's 10-Q/A for Q2 2011 is in dollars
+between 10-Ks in thousands tagged as dollars, so its figures are 1,000 times theirs. Its weighted
+shares are in thousands too (1,947), so its own EPS says the same; its 10-Ks' count of 1,946,935
+shares makes its net income of 66,000 at 0.03 a share, and it stays. Weighted counts can't excuse
+a report: Great Southern's correct 10-Qs of 2020 give them in thousands (14,084), which would
+make the slipped 10-Q's net income of 13,454. The decision runs per report in its own CTEs after
+`versions_raw` (`scale_reports`, then `scale_counts`, `scale_eps` and `wrong_scale` for the few
+candidates). Its EPS and share counts stay; the period's figures come from the company's other
+reports where they give it (a later 10-Q's comparative quarter), else gold has none for it.
+
+Measured on hermes (2026-12-04, read-only, the body inline beside 222's). A first pass over silver
+found every report with three or more money figures 1,000 or 1,000,000 times what two other reports
+give (the reports the rule can touch at all): 427 reports at 126 companies. The rule leaves out 31
+reports at 19 of them, and gold serves 17 differently: 341 quarterly figures take another report's
+value, 288 become gaps (155 balance-sheet), 28 appear (a fiscal Q4 or a comparative quarter the
+slipped report hid), 60 annual figures change and 47 become gaps. Every report left out is visibly
+off by the factor (BK Technologies' 10-Q for Q2 2011: total assets of 33,018 between 34,792,000 and
+33,193,000; PMGC's 10-Q for Q3 2023: its 2022 year end 1,892,183,000 for its 10-K's 1,892,183;
+Southern Missouri Bancorp's 10-Q for March 2019: 2,176,447 for a $2.2B bank). The first version
+required ten times as many contradicting figures as agreeing ones; reports that slipped alike in a
+row then vouched for each other and stayed (Transcontinental Realty's, Southern Missouri's,
+American Realty Investors', Income Opportunity Realty's, Rave Restaurant Group's, IES Holdings',
+Neonode's, Soluna's: 20 reports at 8 companies), so the rule counts more contradicting than
+agreeing. A report whose figures agree with its run as often as they contradict the rest still
+stays (Transcontinental's 10-Q for Q1 2013, Big Digital Energy's reports of 2013-2016): the check
+names those quarters.
+`quarterly_rows` over 8 large companies took 7.1 s against 222's 6.2-6.7 s. Rules version 224, in
+the owner's one rebuild for 172 to 224. Backout: `db/backout/wrong_scale_224.sql` (222's body).
+Test: `tests/golden/test_wrong_scale.py` (stored companyfacts of Dyadic, Great Southern and New
+Concept Energy).
+
+### 225_sign_twins.sql
+
+A line that can't be negative read negative where another filing gives the same figure positive,
+found on hermes on 2026-12-04 (the sixth re-survey) and measured with the new bodies inline beside
+224's `best_facts` and 221's `quarterly_rows`. Some filings give a cost or an outflow with its
+sign slipped, and gold read the latest filing's: Carver Bancorp's 10-K of 2013 gives its fiscal
+2012 quarters' noninterest expense negative (-7,294,000 for Apr-Jun 2011) where its 10-Qs give
+them positive; Cinemark's 10-Qs of 2024 and 2025 give their comparative quarters' stock-based
+compensation negative. A year given both ways derived a Q4 from the wrong one (National Rural
+Utilities' fiscal 2011 noninterest expense Q4 read 137.5M), and a Q4 from a year and nine months
+of opposite signs was their sum: Southwest's 2009 capex, the year 585M and the nine months
+-471M, read 1,056M. 039 dropped a derived quarter below zero; nothing dropped one inflated so.
+
+`gold.best_facts` doesn't read a figure of cost of revenue, R&D, SG&A, capex, D&A, stock-based
+compensation, buybacks, dividends, interest expense or noninterest expense below zero where a
+filing gives the metric, unit and period the same figure positive (a twin), nor from a filing
+that gives any of that metric's figures negative beside a positive twin: its column slipped
+(Carver's 10-K for its Q4, which no 10-Q gives; Kartoon Studios' 10-Q for Q2 2026, -193,000 after
+Q1's 191,000). D&A under `DepreciationAmortizationAndAccretionNet` keeps its sign (a bank's
+accretion can exceed its depreciation). `gold.quarterly_rows` derives no quarter of those lines
+or revenue from a year and a shorter period, or a year and three quarters, of opposite signs;
+noninterest expense joins 039's lines that can't be negative. Nothing is flipped (gold keeps
+signs as filed): the figure comes from the twin's filing, else gold has none for the period.
+
+Stock-based compensation can be a benefit (050), so two choices were measured. The filing rule
+covers it: filings that slipped another of its figures give 276 negative figures at 62
+companies with no twin of their own, 180 of them 0.5-2 times the company's usual expense (Gen
+Digital's fiscal 2008 -164M; Lilly's Q1 2009 -66.1M, which made its Q2 226.5M for the 94.3M its
+10-Q/A gives); a benefit a filing gives without such a slip stays (Aurinia's). The
+opposite-signs rule spares it: on 124 of the 513 companies with year-to-date figures of opposite
+signs, covering it would gap 67 derived quarters, 31 near the company's typical quarter
+(Coca-Cola's Q2 2020, Emerson's Q2 fiscal 2019, SUNation's Q3 2013 58,465), 11 above twice it.
+Left as it is: Scienjoy's 6-Ks give the column negative where its 20-Fs give it positive, so its
+Q2 2022 reads 11,163,000 (the six months less Q1's -3,726,000).
+
+Measured on hermes (2026-12-04, read-only) over every company whose gold serves such a quarter
+below zero that another filing gives positive (110): 107 change; 217 negative quarters read the
+twin's figure, 12 another positive one, 40 become gaps; 74 positive quarters derived across
+opposite signs become gaps, 102 change value and 67 appear; 24 change and stay below zero (226
+names them). Annual: 51 read the twin's figure, 26 become gaps. Of 100 other companies drawn at
+random, 4 change; of the reference set's 57 companies with capex checks, 4 change, none at a
+reference period. `quarterly_rows` over 8 large companies 10.6-10.8 s, as 224's and 221's.
+Rules version 225, in the owner's one rebuild for 172 to 225. Backout
+`db/backout/sign_twins_225.sql` (224's `best_facts`, 221's `quarterly_rows`). Tests:
+`tests/golden/test_sign_twins.py` (stored companyfacts of Carver, Timberland, Southwest, Gen
+Digital and Kartoon Studios) and `test_gold_selection.py` (each rule on made-up rows).
+
+### 226_negative_lines.sql
+
+A line that can't be negative, served negative, went unnamed unless it sat between two quarters of
+the other sign (the sixth re-survey, hermes, 2026-12-04). 050's `sign_flip` names a quarter whose
+sign differs from both its neighbours'. A company whose filings give a line negative quarter
+after quarter (Southwest's 10-Qs of 2008-2010: capex, dividends and buybacks), or one negative
+quarter beside quarters of zero (its Q1 2008 buybacks, -54M), had no finding for any of them, and
+noninterest expense wasn't checked at all. Production gold serves 837 negative quarters of cost of
+revenue, R&D, SG&A, interest expense, capex, D&A, dividends, buybacks and noninterest expense at
+363 companies; 542 of them, at 211 companies (12 since 2024), had no finding.
+
+`sign_flip` now names every quarter of those lines below zero, rule `negative`, a warning (a
+quarter between two of the other sign keeps 050's finding without a rule); noninterest expense is
+checked too. Stock-based compensation keeps 050's rules (a negative quarter can be a benefit as
+filed), and D&A under `DepreciationAmortizationAndAccretionNet` (261 negative quarters at 53
+companies: banks whose accretion exceeds their depreciation) is named only between two of the other
+sign. 225 reads such a line positive where another filing gives the same figure so; what this check
+names is as filed. The web words the rule ("below zero as filed": `company/notes.ts`, the
+screener's and the status page's labels). Check version 226, in the owner's one re-check (no
+backout: 203's body and version undo it; the guards expect this body). Tests:
+`test_gold_selection.py` (a run of negative capex quarters, accretion-net D&A unnamed) and
+`tests/golden/test_sign_twins.py` (Southwest's Q1 2008 buybacks).
+
+### 227_insider_prices.sql
+
+An insider line whose price is the trade's total, found on hermes on 2026-12-04 (the sixth
+re-survey). Some filers type the aggregate amount into a Form 4's price: SL Science's Form 4
+0001104659-26-112844 buys 4,545,306 shares "at" 2,272,653 (its footnote: "aggregate purchase price
+of US$2,272,653"); InnSuites' eight Forms 4 of 2026 sell at 17,372 to 52,317 a share for a trust
+with 13.7M of assets; LeonaBio's 3,149,470 shares at 3,149.47. The Query API multiplied as filed
+and served a $10.3 trillion purchase in the filing index, the API and the MCP tool; nothing
+checked insider prices.
+
+`gold.insider_total_as_price(company, accessions)`, read time under the caller's RLS: the lines of
+these filings that are non-derivative transactions whose shares x price is above $50M and more than
+twice the company's latest total assets in dollars that gold holds. The Query API serves such a
+line's value as null with `value_note` "price_looks_like_total" and its kind's summary value as
+null; the price stays as filed, and the web words it "price looks like the total". A company whose
+financials the caller can't read, or with no total assets in dollars (a foreign filer's), has no
+lines named: values as filed.
+
+Measured on hermes (2026-12-04, read-only, over the 54,138 priced non-derivative transactions):
+16 lines in 15 filings at 7 companies (SL Science, Loop, LeonaBio, InnSuites, DeFi Capital Markets,
+Advanced Biomed, Securetech), each wrong in its filing. A price against the company's other prices
+(over 20 times their median within a year) named 49 lines, most of them right (First Citizens'
+class A at 2,168, prices after a reverse split, option prices) and missed InnSuites, whose prices
+are all wrong. One page of 100 filings reads in 3 ms. Function only (catalog). Test:
+`services/query-api/tests/test_rls.py` (the Store and route under RLS) and `test_insiders.py`.
+
+### 230_segment_entity.sql
+
+Three faults in `gold.refresh_segment_financials`, found by the segments survey and re-measured on
+hermes on 2026-12-04 with the new body inline beside 200's, over every company with segment facts
+(3,927): 34 change, the rest are identical.
+
+- The filer, not the company. A combined 10-K or 10-Q stored under a subsidiary's CIK put the
+  parent's segments on the subsidiary: Entergy Arkansas served Entergy Corp's Utility revenue
+  (4,352,903,000 for Q3 2026, 0000065984-26-000325), NSTAR Electric Eversource's, EIDP Corteva's,
+  and the parents had none. Segments now read a filing as the company its XBRL names, with
+  `gold.usable_facts`' rule (050: `lent` and `borrowed`, the entity one of the filing's filers by
+  `gold.filed_by`); silver keeps the SEC's CIK, so `filer_cik` still links the filing. 7
+  subsidiaries lose 1,860 quarter and 1,575 TTM rows; Entergy, Eversource, Corteva, Ameren, CMS,
+  TXNM and PG&E Corp gain 1,780 and 1,555 (the rest their own filings already give). The segments
+  job refreshes the company the XBRL names as well as the filer's (`segments.filing_ciks`).
+- A year under Q4's dates. An annual report that tags a member's year with Q4's context too
+  (L3Harris' FY2025 10-K: Communication Systems 5,673M as the year and as Q4) made Q4 the year,
+  marked reported: the segment twin of gold's 172/215 rule. Such a figure, equal within 0.1% to a
+  year of the member ending within 7 days or to the year the same filing gives the company, now
+  ranks after the derived quarter: 1,483M. Where there is no nine months to derive from it stays (a
+  member with revenue only in Q4), unless the member has a figure above zero earlier that year of a
+  metric never below zero: then it can't be Q4. If it equals the company's year and the member has
+  no year of its own, it is read as the member's year (Tractor Supply's FY2025 10-K gives its one
+  segment's year only under Q4's dates: Q4 2025 reads 3,898,320,000 derived, not 15,524,046,000;
+  no other figure on hermes is so); else it isn't read. 24 companies reached, 73 quarters change
+  value at 15; against the member's 10-Q quarters on either side, 69 move closer and 4 farther.
+  Left: 16 quarters at 6 companies whose only other figures that year are annual (Oracle's FY2021
+  country revenue in its FY2022 10-K): a member with revenue only in Q4 looks the same.
+- One label, two lines. Labels are the QName's words with "Member", "Domain" and "Segment" dropped,
+  so CarMax's kmx:OtherDomain (10.3M for six months) and kmx:OtherMember (403M) were one member
+  keeping the first QName's figures. Two QNames are now two members when every filing that gives
+  both for one period and tag gives values more than half apart (3 companies: CarMax, Dragonfly,
+  BWXT). Splitting at any difference above 0.1% reached 16 companies and made quarters worse where
+  a filer splits one line across two QNames in one filing (B. Riley) or segment and external
+  revenue share a label (Martin Midstream): derived quarters below zero went from 6 to 12. Closer
+  values stay one member, the first QName in the filing as before.
+
+Considered for #79's positive side (derived quarters far above a member's reported ones) and not
+shipped: 053's pairing the other way, taking nine months a later 10-Q restated as filed by the
+year's day. It fixes Pentair's Flow Q4 2025 (818.7M, the old-basis year less the recast nine
+months; 394.4M) but over all companies it changes 2,146 quarters at over 700, and of the 1,423
+revenue ones with reported quarters on either side 879 move closer and 544 farther: a 10-K that
+already recast the year (DuPont after Qnity's spin-off: Asia Pacific Q4 2025 419M became -2,380M)
+reads the same as one that didn't. As 200 found, the date doesn't say which basis a figure is on;
+231's check names those quarters instead.
+
+Reads take 15-35% longer per company (Rayonier, the most facts: 149-192 ms against 133-140 ms).
+Stored gold changes as companies refresh; the owner's statement in the header refreshes the 34 (6.1
+s of reads, their 14,024 rows rewritten in place). Backout: `db/backout/segments_entity_230.sql`
+(200's body). Tests: `services/facts-fetcher/tests/test_segments_db.py` (Entergy's, L3Harris',
+Tractor Supply's and CarMax's extracts as stored on hermes).
+
+### 231_segment_checks.sql
+
+Two holes in `ops.check_segments`, found by the segments survey and counted on hermes on
+2026-12-04 on today's segment gold.
+
+- A member above the whole. The cover rule (070, 072) passes a group of members when some set of
+  them makes the quarter's revenue, so nothing limited one member: Kopin's Q1 2026 10-Q gives Q1
+  2025's Medical revenue as 358,920,000 (its table prints 358,920 in a whole-dollar table) against
+  revenue of 10,538,492, and its "ASC 606 revenues" line alone made revenue. `segment_over_revenue`
+  (warning): a member of revenue on the business segment, geography or product axis above three
+  times the quarter's revenue (same unit). By factor, one finding per company and quarter: 1.5 times
+  831 at 388 companies, 2 times 580 at 288, 3 times 355 at 191, 5 times 204 at 108, 10 times 135 at
+  71. Below three most are another basis rather than a fault (banks' segment revenue before
+  interest expense against net revenue, Bristol Myers' gross sales line at 1.8). At three, 151 of
+  the 355 are at quarters with no segment finding today; 78 at 31 financial companies, whose
+  revenue nets losses or leaves out investees, which a reader comparing a segment with the total
+  needs to know as much. The detail names the members, the largest ratio, the member's filing
+  (`accession_no`) and the total's (`total_accession`).
+- A derived quarter far above. 200 named a derived segment quarter below zero; one far above the
+  member's reported quarters went unnamed (finding #79's other side). The big ones are the filers':
+  Tigo's FY2025 10-K gives EMEA 69,478M for the year beside 10-Q quarters of 12M to 22M,
+  Medtronic's Q2 FY2027 10-Q gives Diabetes the half year's total revenue (17,620M), Broadridge's
+  2026 10-Qs tag single items of Global Technology and Operations. The middle ones are often a
+  recast on one side (230 measured a gold rule for it and didn't ship it). `segment_high_quarter`
+  (warning), 200's rule above zero: a derived quarter of revenue, capex or depreciation above five
+  times the member's largest quarter reported within 400 days, three at least, all above zero; the
+  detail as 200's (`annual_accession`, `quarter_accessions`, members, ratio). By factor (revenue,
+  capex, depreciation): 2.5 times 581, 61, 53; 3 times 433, 39, 39; 5 times 204, 12, 25; 10 times
+  104, 6, 13. Under five many are seasonal or lumpy lines (eHealth's open-enrollment commissions at
+  3.4, Invesco's performance fees at 2.6). At five: 241 findings at 175 companies, 114 at quarters
+  with no segment finding today.
+
+`ops.quality_tiers` lists both (warning tier, by severity). Check version 231: the unpaused catch-up
+re-checks every company (41 s of reads for 3,848 companies, 4.3 s more for the two findings). No
+backout file, as for 200: undo by hand with 200's bodies. Tests:
+`services/facts-fetcher/tests/test_segments_db.py` (Kopin's and Zoetis' extracts as stored).
+
+### 232_segment_recheck.sql
+
+`ops.check_segments` compares each member with gold's quarter, but it ran only inside
+`gold.refresh_segments`, when the segments job wrote a company's segments, and again only when its
+version changed. The financials job lands a quarter's revenue later, so a company's newest quarter
+was often checked before its total existed: the survey found 413 of 3,702 companies so, and the
+check re-run on today's gold made 113 findings production lacks (78 companies) and dropped 31 it
+still shows (20): La-Z-Boy's quarter to 2026-10-24 (Wholesale 362,192,000 and Retail 252,487,000
+against revenue of 526,057,000) had none.
+
+`ops.company_backlog('check_segments')` now also lists a company whose gold financials were built
+(`ops.company_builds` 'gold') after its segment check, if it has segment gold; the hourly segments
+job's catch-up re-checks it with `ops.recheck`. The gold build writes nothing more (no lock taken
+on another kind's stamp, nothing for the financials job to wait on). On hermes: 3,835 of 3,848 are
+due today (checks of 2026-11-16, gold of the 2026-11-20/21 rebuild), which 231's version bump
+re-checks anyway; since, 19 to 99 gold builds a day of companies with segment gold, about a second
+of checks (41 s for all). The backlog reads in 76 ms. Stamps carry their transaction's start, so a
+gold build that started before a check and committed after the check read gold waits for the
+company's next build. Test: `services/facts-fetcher/tests/test_catchup_db.py`. No backout file (no
+gold); the backouts' guards expect this body, and `release_figures_165.sql` puts back 086's.

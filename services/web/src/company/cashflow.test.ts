@@ -111,6 +111,9 @@ describe("callouts (F5, #106, #112)", () => {
     const seasonal = { ...DIVIDENDS, edge: false, seasonal: true, factor: 6.4 };
     expect(calloutText(seasonal, "Operating cash flow", "FY2026 Q3")).toContain("6.4 times the quarters either side");
     expect(calloutText(seasonal, "Operating cash flow", "FY2026 Q3")).toContain("it's the company's pattern");
+    // 191's scale dip: a factor under 1 is a thousandth of the smaller quarter beside it
+    const dip = { ...DIVIDENDS, edge: false, value: 243e3, factor: 0.001 };
+    expect(calloutText(dip, "Dividends paid", "FY2026 Q3")).toContain("about a thousandth of the quarters either side");
     const lines = calloutLines(table(cashflow(), [DIVIDENDS]));
     expect(lines).toHaveLength(1);
     // the list writes a negative as the table does (Riley, test 10, finding 81); the hover keeps the sign

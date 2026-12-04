@@ -1,0 +1,320 @@
+# promtool test rules (CI renders the chart first: extract_rules.py). Replays of real failures.
+# The test clock starts at 0 = 1970-01-01 00:00 UTC, a Thursday, standing for a weekday's
+# midnight UTC; minutes below are UTC.
+rule_files:
+  - rules.rendered.yaml
+evaluation_interval: 1m
+
+tests:
+  # Hermes, 2026-12-02: ops.pipeline_outputs (migration 171) read at 22:02 New York showed the
+  # trust count never run and the filings recheck last recorded at 14:05 UTC (it died at the end
+  # of EDGAR's feed), so stale from 17:05 UTC. Doc-crawler and ops-exporter both report it.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_pipeline_output_stale{output="filings recheck", cronjob="filings-recheck", instance="doc-crawler"}'
+        values: '0x1024 1x75'
+      - series: 'tributary_pipeline_output_stale{output="filings recheck", cronjob="filings-recheck", instance="ops-exporter"}'
+        values: '0x1024 1x75'
+      - series: 'tributary_pipeline_output_stale{output="trust count", cronjob="financials-bulk", instance="doc-crawler"}'
+        values: '1x1100'
+      - series: 'tributary_pipeline_output_stale{output="coverage", cronjob="financials-bulk", instance="doc-crawler"}'
+        values: '0x1100'
+    alert_rule_test:
+      - eval_time: 17h30m  # stale for 25 minutes: pending
+        alertname: PipelineOutputStale
+        exp_alerts:
+          - exp_labels: {severity: warning, output: trust count, cronjob: financials-bulk}
+            exp_annotations:
+              summary: "trust count is overdue: the financials-bulk job hasn't recorded a run in time (ops.pipeline_outputs)"
+      - eval_time: 17h40m  # one alert per output, whichever pod reports it
+        alertname: PipelineOutputStale
+        exp_alerts:
+          - exp_labels: {severity: warning, output: filings recheck, cronjob: filings-recheck}
+            exp_annotations:
+              summary: "filings recheck is overdue: the filings-recheck job hasn't recorded a run in time (ops.pipeline_outputs)"
+          - exp_labels: {severity: warning, output: trust count, cronjob: financials-bulk}
+            exp_annotations:
+              summary: "trust count is overdue: the financials-bulk job hasn't recorded a run in time (ops.pipeline_outputs)"
+
+  # The same day through the CronJob's own status (kube-state-metrics): successes recorded at
+  # 11:05 and 14:05 UTC, the one before on 2026-11-30 at 20:05 UTC.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="filings-recheck"}'
+        values: '-100500x664 39900x179 50700x255'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="filings-recheck"}'
+        values: '0x1100'
+    alert_rule_test:
+      - eval_time: 12h  # 54 hours since a success, but before 13:00 UTC: the first runs' hours
+        alertname: FilingRecheckNotSucceeding
+        exp_alerts: []
+      - eval_time: 17h15m
+        alertname: FilingRecheckNotSucceeding
+        exp_alerts: []
+      - eval_time: 17h25m
+        alertname: FilingRecheckNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The hourly filings recheck hasn't finished a run in 3h 20m 0s"
+
+  # Doc-crawler's read of the view starts failing at 30 minutes (its read time stays there):
+  # nobody would see an overdue job.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_pipeline_outputs_read_timestamp_seconds{instance="doc-crawler"}'
+        values: '0+60x30 1800x100'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PipelineOutputsUnread
+        exp_alerts: []
+      - eval_time: 95m  # an hour since the last read from 90 minutes, then 15 minutes pending
+        alertname: PipelineOutputsUnread
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: PipelineOutputsUnread
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Nothing has read ops.pipeline_outputs in an hour: overdue jobs would go unseen"
+  - interval: 1m
+    input_series:
+      - series: 'up{job="doc-crawler"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 20m  # never reported at all
+        alertname: PipelineOutputsUnread
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Nothing has read ops.pipeline_outputs in an hour: overdue jobs would go unseen"
+
+  # Hermes, 2026-11-23 from 4 pm ET (minute 60 here): doc-fetcher's live fetch failed for 67 of
+  # about 110 filings in an hour (the crawl stored them 1-6 hours later). Fetched one a minute
+  # throughout, passed none; the failures one a minute for 67 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_documents_live_failed_total{form="8-K", reason="sec"}'
+        values: '0x60 1+1x66 67x60'
+      - series: 'tributary_documents_fetched_total{form="8-K"}'
+        values: '0+1x190'
+    alert_rule_test:
+      - eval_time: 75m  # 15 failed, 60 fetched: a fifth
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts: []
+      - eval_time: 100m  # over a quarter from about minute 81, then 10 minutes pending
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
+      - eval_time: 185m  # an hour after the last failure: quiet again
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts: []
+
+  # A normal day's worst hour (2026-11-13): 11 failed of about 200. And after a restart in which
+  # every fetch fails, no fetched or passed series exists: it still fires.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_documents_live_failed_total{form="10-Q", reason="invalid"}'
+        values: '0x30 1+1x10 11x80'
+      - series: 'tributary_documents_fetched_total{form="8-K"}'
+        values: '0+3x120'
+      - series: 'tributary_documents_passed_total{form="8-K"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'tributary_documents_live_failed_total{form="10-K", reason="sec"}'
+        values: '0x5 1+1x40'
+    alert_rule_test:
+      - eval_time: 30m  # 10 by minute 15, then 10 minutes pending: none fetched, so all failed
+        alertname: LiveDocumentFetchesFailing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
+
+  # The poller succeeds every minute here (every 30 s on hermes) until minute 60, then every poll
+  # fails: 10 minutes later the gauge is stale, 5 minutes after that it fires. On a Saturday
+  # (day 2 from this Thursday) it stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_poller_last_success_timestamp_seconds{instance="poller"}'
+        values: '0+60x60 3600x3000'
+    alert_rule_test:
+      - eval_time: 70m  # 10 minutes since the last success: pending at most
+        alertname: PollerNotSucceeding
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: PollerNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
+      - eval_time: 49h
+        alertname: PollerNotSucceeding
+        exp_alerts: []
+  # No poller reports the gauge at all.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="doc-crawler"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PollerNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
+
+
+  # Thanksgiving, 2026-11-26 (a Thursday, as the test clock's day 0): EDGAR listed nothing all
+  # day, so the poller's newest listing stayed at the evening before (21:30 UTC) and filings.raw
+  # took nothing. Every poll succeeded: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'kafka_topic_partition_current_offset{topic="filings.raw", partition="0"}'
+        values: '5000x1200'
+      - series: 'tributary_poller_feed_newest_seconds{instance="poller"}'
+        values: '-9000x1200'
+    alert_rule_test:
+      - eval_time: 16h
+        alertname: FilingsNotArriving
+        exp_alerts: []
+      - eval_time: 19h
+        alertname: FilingsNotArriving
+        exp_alerts: []
+  # A weekday: EDGAR keeps listing (its newest entry 5 minutes old), and nothing reaches
+  # filings.raw from 14:00 UTC (offsets flat from minute 840).
+  - interval: 1m
+    input_series:
+      - series: 'kafka_topic_partition_current_offset{topic="filings.raw", partition="0"}'
+        values: '0+10x840 8400x600'
+      - series: 'tributary_poller_feed_newest_seconds{instance="poller"}'
+        values: '-300+60x1440'
+    alert_rule_test:
+      - eval_time: 15h
+        alertname: FilingsNotArriving
+        exp_alerts: []
+      - eval_time: 16h20m
+        alertname: FilingsNotArriving
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: No new filings published to filings.raw in 2 hours
+
+  # doc-crawler's hourly read (188): a tracked company's 10-Q accepted 4 days ago that its facts
+  # don't hold. Before, only ops-exporter (not on hermes) reported the series: no data, no alert.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_companyfacts_behind_seconds{company_id="0000320193", company="Apple Inc.", instance="doc-crawler"}'
+        values: '345600x90'
+      - series: 'tributary_companyfacts_behind_seconds{company_id="0001045810", company="NVIDIA CORP", instance="doc-crawler"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CompanyFactsBehindEdgar
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: CompanyFactsBehindEdgar
+        exp_alerts:
+          - exp_labels: {severity: warning, company: Apple Inc.}
+            exp_annotations:
+              summary: "Apple Inc. has a 10-K/10-Q on EDGAR from 4d 0h 0m 0s ago that the SEC companyfacts API doesn't reflect"
+
+  # authz-sync's catalog reads stop (hermes 2026-12-03: a dead connection after Postgres
+  # restarted): the last read's time stands still while time goes on.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_authz_catalog_loaded_timestamp_seconds{instance="authz-sync"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: AuthzCatalogNotLoaded
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: AuthzCatalogNotLoaded
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "authz-sync hasn't read the catalog in 30 minutes: companies that got their first data stay unreadable"
+
+  # Reads every 10 minutes: never fires.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_authz_catalog_loaded_timestamp_seconds{instance="authz-sync"}'
+        values: '0x9 600x9 1200x9 1800x9 2400x9 3000x9'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: AuthzCatalogNotLoaded
+        exp_alerts: []
+
+  # CronJobNotSucceeding: the alerts job's last success stands still (1 hour allowed); the
+  # financials job's is 2 hours old (30 allowed); filing-facts stopped but is suspended.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="alerts"}'
+        values: '0x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="alerts"}'
+        values: '0x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="financials"}'
+        values: '-7200x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="financials"}'
+        values: '0x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="filing-facts"}'
+        values: '-200000x120'
+      - series: 'kube_cronjob_spec_suspend{namespace="tributary", cronjob="filing-facts"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CronJobNotSucceeding
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: CronJobNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: tributary, cronjob: alerts}
+            exp_annotations:
+              summary: "The alerts CronJob hasn't finished a run in 1h 20m 0s"
+
+  # InsiderFilingsOverdue: ops.insider_gaps as read on hermes on 2026-12-03 (1,123 overdue), until
+  # a 90-day catch-up run takes them at hour 30 (scraped every minute: the gauge holds its hourly
+  # read).
+  - interval: 1m
+    input_series:
+      - series: 'tributary_insider_filings_missing{state="overdue", instance="doc-crawler"}'
+        values: '1123x1800 0x600'
+      - series: 'tributary_insider_filings_missing{state="all", instance="doc-crawler"}'
+        values: '1150x1800 27x600'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: InsiderFilingsOverdue
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: InsiderFilingsOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "1123 insider filings of the last 90 days are not stored a day after the catch-up should have taken them (ops.insider_gaps)"
+      - eval_time: 32h
+        alertname: InsiderFilingsOverdue
+        exp_alerts: []
+
+  # KafkaDeliveryFailing: the poller's producer gives up on one message at minute 10.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_messages_delivery_failed_total{topic="filings.raw", instance="poller"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: KafkaDeliveryFailing
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: KafkaDeliveryFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, topic: filings.raw}
+            exp_annotations:
+              summary: "Messages to filings.raw are failing to reach Kafka"

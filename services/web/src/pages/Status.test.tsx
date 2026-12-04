@@ -98,8 +98,8 @@ describe("Status", () => {
     const t = text();
     expect(container.querySelector("h1")?.textContent).toBe("Data status");
     for (const s of ["3 min ago", "2 min ago", "43 s", "95% within 1.8 min", "39,000 live-feed filings, last 7 days",
-      "97.5%", "39,000 of 40,000 filings", "6,025", "265,625", "1,780,000", "43,012", "21 days checked",
-      "all on 1 of those days", "6,024 companies checked, 13,790,000 figures", "Access: 59 prompt attacks on the assistant, 0 leaked data", "4 of 4 ordinary",
+      "97.5%", "39,000 of 40,000 filings", "6,025", "265,625", "10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, amendments included", "1,780,000", "43,012", "21 days checked",
+      "found on 1 of those days", "6,024 companies checked, 13,790,000 figures", "Access: 59 prompt attacks on the assistant, 0 leaked data", "4 of 4 ordinary",
       "Citations: 128 of 128 figures traced", "30 of 30 answers using data", "Figures against the filings: 149 numbers printed in 5 10-Ks",
       "2 known gaps asserted and explained", "21 of the figures", "last recorded results, not live"]) {
       expect(t).toContain(s);
@@ -168,6 +168,18 @@ describe("Status", () => {
     expect(text()).not.toContain("Missing at a check");
   });
 
+  it("times filings within EDGAR's listing hours, and says the week's p95 is EDGAR's hold (186)", async () => {
+    const hours = status({
+      ingest: { ...status().ingest, p50_seconds: 52, p95_seconds: 20959, in_hours: 12189, in_hours_p50_seconds: 51,
+        in_hours_p95_seconds: 78 },
+    });
+    await mount(<Status load={async () => hours} now={() => NOW} />);
+    const t = text();
+    expect(t).toContain("51 s");
+    expect(t).toContain("95% within 78 s for the 12,189 accepted weekdays 6 am-5:30 pm ET");
+    expect(t).toContain("5.8 h over all hours, as EDGAR holds many later filings until the next business morning");
+  });
+
   it("shows dashes, not zeros, when the feed caught nothing", async () => {
     const quiet = status({
       ingest: { window_days: 7, window_start: null, filings: 0, via_feed: 0, live_pct: null, p50_seconds: null, p95_seconds: null },
@@ -188,7 +200,7 @@ describe("Status", () => {
     await mount(<Status load={async () => split} now={() => NOW} />);
     expect(text()).toContain(
       "39,000 of 40,000 filings as EDGAR listed them; 800 later the same hour or day, by the hourly check " +
-        "(typically 25.0 min after EDGAR); 200 only the next day, from EDGAR's daily index");
+        "(typically 25.0 min after EDGAR); 200 a day or more later, from EDGAR's daily index");
     // a database before the recheck (nulls) or an older API (absent): the old words
     expect(caughtNote(status().ingest)).toBe("39,000 of 40,000 filings; the rest came from EDGAR's daily index");
     expect(caughtNote({ ...status().ingest, via_recheck: null, via_index: null }))
@@ -335,7 +347,9 @@ it("a signed-in reader can follow a check to the screener; signed out, the page 
   await act(async () => root.render(<Status load={async () => status()} now={() => NOW} />));
   for (let i = 0; i < 2; i++) await act(async () => {});
   const row = [...container.querySelectorAll("tr")].find((r) => r.textContent?.includes("Negative revenue"))!;
-  expect(row.querySelector("a")?.getAttribute("href")).toBe("#/companies?issue=impossible_value");
+  // the row counts one severity's companies, and the screener lists that severity's (hermes,
+  // 2026-12-03: outlier warnings read 2,703 here while the link listed both severities' 3,983)
+  expect(row.querySelector("a")?.getAttribute("href")).toBe("#/companies?issue=impossible_value&severity=error");
   await act(async () => root.render(<Status load={async () => status()} now={() => NOW} signedOut />));
   for (let i = 0; i < 2; i++) await act(async () => {});
   expect(container.querySelector('a[href^="#/companies"]')).toBeNull();

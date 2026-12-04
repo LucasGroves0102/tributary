@@ -301,9 +301,13 @@ export function epsStat(rows: FinancialRow[] | null | undefined, quarter: KeySta
   const parts = ttm
     ? r.derivation!.inputs.map((i) => `${i.role} ${fmt("eps", Number(i.value), currency)}${i.derived ? " (derived)" : ""}`).join(", ")
     : null;
+  // twelve months ending before the company's latest quarter aren't its current twelve months: Exxon's
+  // newest TTM was Sep 30, 2014 (no Q4 could be derived after it), shown as current until 2026-12-02
+  const behind = ttm && !!quarter.periodEnd && r.period_end < quarter.periodEnd;
   return {
-    ...base, value: v, source, periodEnd: r.period_end, text: fmt("eps", v, currency),
-    period: ttm ? `TTM to ${day(r.period_end, true)}` : `year to ${day(r.period_end, true)}`,
+    ...base, value: v, source, periodEnd: r.period_end, text: fmt("eps", v, currency), old: behind,
+    period: behind ? `not reported since ${day(r.period_end, true)}`
+      : ttm ? `TTM to ${day(r.period_end, true)}` : `year to ${day(r.period_end, true)}`,
     title: `EPS (diluted), ${ttm ? "the twelve months" : "the year"} to ${day(r.period_end, true)}. ` +
       (parts ? `Its quarters: ${parts}. ` : "") +
       `Source: ${r.citation.form} filed ${day(r.citation.filed, true)}, ${r.citation.accession_no}.`,
@@ -690,7 +694,8 @@ export interface MetricTable {
   /** the amounts' currency (migration 056: a 20-F filer's own); absent = USD */
   currency?: string;
   /** `blanks[i]` is what `cells[i]` reads when it's null */
-  rows: { metric: string; label: string; cells: (TableCell | null)[]; blanks: BlankCell[]; opts?: LineOpts }[];
+  /** `kind`: how the row's figures read (absent: amounts, "usd"), for words about them (callouts.ts) */
+  rows: { metric: string; label: string; kind?: Fmt; cells: (TableCell | null)[]; blanks: BlankCell[]; opts?: LineOpts }[];
 }
 
 /** Per-share figures come from the Query API's one per-share pipeline (`/per-share`, query_api/per_share.py:
@@ -887,6 +892,7 @@ export function metricTable(
         return {
           metric,
           label: name,
+          ...(kind !== "usd" ? { kind } : {}),
           ...(opts ? { opts } : {}),
           blanks: ends.map((_, i) => blankCell(metric, name, period, columns[i]!.label, notApplicable, notComputed)),
           cells: ends.map((end, i): TableCell | null => {

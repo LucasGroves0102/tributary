@@ -41,7 +41,7 @@ EMBED = re.compile(r"^\[\[embed:(item-[1-9])\]\]$", re.MULTILINE)
 REF = r"^item-[1-9]$"
 UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 ACCESSION = r"^\d{10}-\d{2}-\d{6}$"
-SECTION_KEY = r"^(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?$|^EX-99\.[0-9]{1,2}$"
+SECTION_KEY = r"^(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?$|^EX-99(?:\.[0-9]{1,2})?$"
 TIMESTAMP = r"^\d{4}-\d{2}-\d{2}[T ][0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?$"
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 

@@ -10,7 +10,9 @@ a new filing:
    documents.fetched (the live parser) never sees them. Only while the crawl has under CRAWL_BUSY
    targets of its own pending, the outbox holds under OUTBOX events and under IN_FLIGHT of the last
    day's requests wait for parser-backfill. A document is re-queued once per version: a crawl
-   target published since the catch-up first saw the version counts as requested.
+   target published since the catch-up first saw the version counts as requested. Paused, it
+   measures again only PAUSED_MEASURE_HOURS after its last measurement and keeps that count between
+   (the selection is the catch-up's dearest query: 48-91 s at version 10's scope).
 2. check_sections: ops.check_sections (migration 072, the parser-output checks) on every stored
    document no check of ops.check_sections_version() has seen, oldest filing first, SECTIONS_BATCH
    documents a transaction, for up to SECTIONS_SECONDS of the budget. section-index itself checks
@@ -74,6 +76,9 @@ RELEASES_BATCH = 100      # ... a transaction
 GATE_SECONDS = 300        # filings gated per run, in seconds, out of SECONDS (167)
 GATE_BATCH = 200          # ... a transaction
 JOB_SECONDS = 3000  # ... within 50 minutes of the job's start: the next hourly run is never skipped
+PAUSED_MEASURE_HOURS = 23  # a paused parser kind re-measures about daily: its selection read
+#   7-9 s an hourly run on hermes at version 9, 48-91 s at version 10's scope (185's header)
+PAUSED_NOTE = "paused: last count kept"
 
 
 def budget(seconds: float, elapsed: float) -> float:
@@ -165,7 +170,7 @@ def measure_gates(conn: psycopg.Connection, r: Result) -> Result:
 def measure_diffs(conn: psycopg.Connection, r: Result) -> Result:
     r.behind, r.oldest = conn.execute(  # type: ignore[misc]
         "SELECT count(*), min(filed) FROM ops.section_index"
-        " WHERE form IN ('10-K', '10-Q') AND algorithm IS DISTINCT FROM %s",
+        " WHERE form IN ('10-K', '10-Q', '10-KT', '10-QT') AND algorithm IS DISTINCT FROM %s",
         (ALGORITHM,)).fetchone()
     return r
 
@@ -180,6 +185,13 @@ def measure_parser(conn: psycopg.Connection, r: Result) -> Result:
     return r
 
 
+def measured_within(conn: psycopg.Connection, kind: str, version: str, hours: float) -> bool:
+    """A run of this kind measured this version within `hours` (a kept count is no measurement)."""
+    return conn.execute("SELECT 1 FROM ops.catchup_runs WHERE kind = %s AND version = %s"
+                        " AND note IS NULL AND run_at > now() - make_interval(secs => %s)"
+                        " LIMIT 1", (kind, version, hours * 3600)).fetchone() is not None
+
+
 def parser(conn: psycopg.Connection, per_run: int = PER_RUN, *, version: int | None = None,
            outbox: int = OUTBOX, in_flight: int = IN_FLIGHT,
            crawl_busy: int = CRAWL_BUSY) -> Result:
@@ -187,6 +199,16 @@ def parser(conn: psycopg.Connection, per_run: int = PER_RUN, *, version: int | N
     started = time.monotonic()
     with conn.transaction():
         paused, since = begin(conn, "parser", str(v))
+        if paused and measured_within(conn, "parser", str(v), PAUSED_MEASURE_HOURS):
+            # the selection is the catch-up's dearest query: paused, the last count stands
+            last = conn.execute("SELECT behind, in_flight, failed, oldest FROM ops.catchup_runs"
+                                " WHERE kind = 'parser' ORDER BY run_at DESC LIMIT 1").fetchone()
+            assert last is not None
+            conn.execute("SELECT ops.catchup_skipped('parser', %s, %s)", (str(v), PAUSED_NOTE))
+            log.info("catch-up parser %s: paused, measured within %d hours: the last count kept",
+                     v, PAUSED_MEASURE_HOURS)
+            return Result("parser", str(v), behind=last[0], in_flight=last[1], failed=last[2],
+                          oldest=last[3], paused=True)
         row = conn.execute("SELECT * FROM ops.parser_catchup(%s, %s, %s, %s, %s, %s)",
                            (v, since, 0 if paused else per_run, outbox, in_flight,
                             crawl_busy)).fetchone()

@@ -88,6 +88,9 @@ def _seed(conn):
 @pytest.fixture
 def world():
     with psycopg.connect(DSN) as conn, conn.transaction(force_rollback=True):
+        # "today" for the readings (gold.is_stale reads tributary.today, else current_date): the
+        # fixtures' 2026-06-30 periods would read stale from 2027-03-28
+        conn.execute("SET tributary.today = '2026-11-15'")
         _seed(conn)
         if APP_DSN:
             with psycopg.connect(APP_DSN) as app_conn, \

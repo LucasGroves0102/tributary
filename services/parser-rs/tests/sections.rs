@@ -33,6 +33,10 @@ fn chars(text: &str, start: usize, end: usize) -> String {
     text.chars().skip(start).take(end - start).collect()
 }
 
+fn char_len(s: &Section) -> usize {
+    s.text.chars().count()
+}
+
 #[test]
 fn ten_k() {
     let raw = fixture("10-K");
@@ -114,6 +118,1233 @@ fn a_decimal_item_run_into_its_title_keeps_its_number() {
     );
     let text = ["Item 7.012 Other", &body].join("\n");
     assert_eq!(keys(&find_sections(&text, "8-K").unwrap()), ["7"]);
+}
+
+fn items(name: &str) -> Option<Vec<Section>> {
+    parse(&named_fixture(&format!("items/{name}")), "8-K").ok()
+}
+
+/// Rule 16: stored 8-Ks that had no sections until version 10 (recorded from hermes 2026-12-03):
+/// Red River's "Item. 2.02", Cullinan's "Item2.02", Valvoline's "Items 5.02", Hawkins' bare
+/// "5.02." with its title on the next line. (sections.py's
+/// test_8k_item_headings_written_otherwise.)
+#[test]
+fn eight_k_item_headings_written_otherwise() {
+    let results = "Results of Operations and Financial Condition";
+    let departure = "Departure of Directors or Certain Officers; Election of Directors; \
+                     Appointment of Certain Officers; Compensatory Arrangements of Certain \
+                     Officers.";
+    let s = items("rrbi-8-K-item-dot").unwrap();
+    assert_eq!(keys(&s), ["2.02", "9.01"]);
+    assert_eq!(s[0].title, format!("{results}."));
+    let s = items("cgem-8-K-no-space").unwrap();
+    assert_eq!(keys(&s), ["2.02", "9.01"]);
+    assert_eq!(s[0].title, results);
+    let s = items("vvv-8-K-items").unwrap();
+    assert_eq!(keys(&s), ["5.02"]);
+    assert_eq!(s[0].title, departure);
+    let s = items("hwkn-8-K-bare").unwrap();
+    assert_eq!(keys(&s), ["5.02"]);
+    assert_eq!(s[0].title, departure);
+}
+
+/// Murphy Oil's release prints "9.01" above "8.02" in a table; Mega Matrix's 8-K wraps a sentence
+/// onto "1.05x as required by Section 6.15.3": neither is an item heading.
+#[test]
+fn a_bare_number_that_is_no_heading_stays_none() {
+    assert!(items("mur-8-K-table").is_none());
+    assert!(items("mpu-8-K-sentence").is_none());
+}
+
+/// Rule 19 (recorded from hermes 2026-12-03): ESCO's 8-K wraps "... Item 2.02 and" / "Item 7.01,
+/// including Exhibit 99.1, shall not be deemed ..." and ABVC's the same; S&P Global's "Item 2.02
+/// and 7.01. Results", Virtu's "Item 2.02 results of operations" and TOP Financial's "Item 3.02,
+/// Unregistered Sales" are headings. (sections.py's test_an_8k_cross_reference_is_no_heading.)
+#[test]
+fn an_8k_cross_reference_is_no_heading() {
+    let cases: [(&str, &[&str]); 5] = [
+        ("esco-8-K-xref", &["2.02", "5.02", "7.01", "9.01"]),
+        (
+            "abvc-8-K-xref",
+            &["1.01", "1.02", "2.03", "3.02", "5.07", "7.01", "9.01"],
+        ),
+        ("spgi-8-K-combined", &["2.02", "9.01"]),
+        ("virt-8-K-lower-title", &["2.02", "8.01", "9.01"]),
+        ("top-8-K-comma-title", &["3.02", "7.01", "9.01"]),
+    ];
+    for (name, want) in cases {
+        let s = items(name).unwrap();
+        assert_eq!(keys(&s), want, "{name}");
+        for x in &s {
+            assert!(!x.text.starts_with("Item 7.01,"), "{name}");
+            assert!(!x.text.starts_with("Item 7.01 of"), "{name}");
+        }
+    }
+}
+
+/// Rules 3 and 19 (recorded from hermes 2026-12-03): each 8-K's items as EDGAR lists them. Rule 3
+/// cut Oncotelic's at "See" / "Item 1.01. The issuance", Transglobal's at a repeated item,
+/// Katapult's at "Item 9.01(a) will be filed" and Kenvue's at ", Item 3.01, Item 5.01 and Item
+/// 5.03 of this Current Report". (sections.py's test_an_8k_has_no_table_of_contents.)
+#[test]
+fn an_8k_has_no_table_of_contents() {
+    let kvue = [
+        "1.02", "2.01", "3.01", "3.03", "5.01", "5.02", "5.03", "8.01", "9.01",
+    ];
+    let cases: [(&str, &[&str]); 4] = [
+        ("onct-8-K-see-item", &["1.01", "2.03", "3.02", "9.01"]),
+        (
+            "tmgi-8-K-repeat",
+            &["1.01", "3.02", "3.03", "5.01", "5.02", "5.03", "9.01"],
+        ),
+        (
+            "kplt-8-K-label",
+            &[
+                "1.01", "2.01", "2.03", "3.02", "5.01", "5.02", "8.01", "9.01",
+            ],
+        ),
+        ("kvue-8-K-item-list", &kvue),
+    ];
+    for (name, want) in cases {
+        assert_eq!(keys(&items(name).unwrap()), want, "{name}");
+    }
+}
+
+/// Peoples Bancorp's 8-K has an INDEX: rule 5 keeps the body's headings, as rule 3 did.
+/// (sections.py's test_an_8k_index_is_left_out_by_rule_5.)
+#[test]
+fn an_8k_index_is_left_out_by_rule_5() {
+    let s = items("pebk-8-K-index").unwrap();
+    assert_eq!(keys(&s), ["2.02", "9.01"]);
+    assert!(s[0].text.starts_with("Item 2.02. Results of Operations"));
+}
+
+/// An 8-K of these lines, each followed by a paragraph: its section keys.
+fn eight_k_keys(lines: &[&str]) -> Vec<String> {
+    let body = "Text. ".repeat(20);
+    let text: Vec<&str> = lines.iter().flat_map(|l| [*l, body.as_str()]).collect();
+    let s = find_sections(&text.join("\n"), "8-K").unwrap();
+    s.into_iter().map(|x| x.key).collect()
+}
+
+/// sections.py's test_rule_19_cases.
+#[test]
+fn rule_19_cases() {
+    let lines = [
+        "Item 2.02 Results of Operations",
+        "Item 2.02 of this Current Report is",
+        "Item 9.01 Financial Statements",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["2.02", "9.01"]);
+    let lines = [
+        "Item 7.01, including Exhibit 99.1, shall not",
+        "Item 8.01 Other Events",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["8.01"]);
+    let lines = [
+        "Item 2.02 and Item 7.01 of this report",
+        "Item 8.01 other events",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["8.01"]);
+    let lines = [
+        "Item 5.05 amendment to the code",
+        "Item 1A of our Annual Report",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["5.05"]);
+    // none left: rule 16 reads the bare number
+    let lines = [
+        "Item 1.01 above is incorporated",
+        "2.03 Creation of a Direct Obligation",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["2.03"]);
+    // a list of items, a label, a parenthesis
+    let lines = [
+        "Item 2.01 Completion of Acquisition",
+        "Item 2.01, Item 3.01, Item 5.01 and Item 5.03 of this Current Report",
+        "Item 9.01(a) will be filed",
+        "Item 7.01 (including Exhibit 99.1), shall not",
+        "Item 9.01(d) Exhibits",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["2.01", "9.01"]);
+    let lines = [
+        "Item 2.02 and Item 7.01. Results",
+        "Item 8.01; 9.01 other events",
+    ];
+    assert_eq!(eight_k_keys(&lines), ["2.02", "8.01"]);
+}
+
+#[test]
+fn rule_16_only_without_an_item_heading() {
+    let text = [
+        "Item 2.02 Results of Operations",
+        &"Revenue grew. ".repeat(5),
+        "5.02 Departure of Directors",
+        &"A director left. ".repeat(5),
+    ]
+    .join("\n");
+    assert_eq!(keys(&find_sections(&text, "8-K").unwrap()), ["2.02"]);
+    let bare = text.strip_prefix("Item ").unwrap();
+    let s = find_sections(bare, "8-K").unwrap();
+    assert_eq!(keys(&s), ["2.02", "5.02"]);
+    let text = "2.02 Results\nRevenue.\n5.02x\nNo.";
+    assert_eq!(keys(&find_sections(text, "8-K").unwrap()), ["2.02"]);
+}
+
+/// Rule 4: Stereotaxis' Q3 2026 10-Q (0001493152-26-052157). Its Part II Item 1 ends "...
+/// included in" and the next line begins "Part I, Item 1 of this report", which set Part I until
+/// version 10. (sections.py's test_a_cross_reference_to_part_i_inside_part_ii_keeps_part_ii.)
+#[test]
+fn a_cross_reference_to_part_i_inside_part_ii_keeps_part_ii() {
+    let sections = parse(&named_fixture("stxs-10-Q"), "10-Q").unwrap();
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let legal = section(&sections, "II-1").text.replace('\n', " ");
+    assert!(legal.contains("Part I, Item 1 of this"));
+    let risk = &section(&sections, "II-1A").text;
+    assert!(risk.starts_with("ITEM\n1A. RISK FACTORS\nExcept"));
+}
+
+#[test]
+fn a_backward_part_heading_that_is_no_cross_reference_still_counts() {
+    let text = [
+        "PART I",
+        "Item 2. MD&A",
+        &"Revenue grew. ".repeat(20),
+        "PART II",
+        "Item 1A. Risk Factors",
+        &"Risky. ".repeat(20),
+        "Part I, Item 1A of our Annual Report lists them.", // a cross-reference: skipped
+        "Item 6. Exhibits",
+        "31.1 Certification",
+        "PART I", // a Part heading: kept
+        "Item 4. Controls",
+        &"Effective. ".repeat(20),
+    ]
+    .join("\n");
+    assert_eq!(
+        keys(&find_sections(&text, "10-Q").unwrap()),
+        ["I-2", "II-1A", "II-6", "I-4"]
+    );
+}
+
+/// Rules 3 and 17 on recorded filings (sections.py's test_an_items_own_next_heading_is_no_repeat,
+/// test_a_10q_contents_before_any_part_heading_are_part_i and
+/// test_a_10k_statements_headed_item_1_stay_in_item_8).
+fn contents(name: &str, form: &str) -> Vec<Section> {
+    let raw = named_fixture(&format!("contents/{name}"));
+    parse(&raw, form).unwrap()
+}
+
+#[test]
+fn an_items_own_next_heading_is_no_repeat() {
+    let sections = contents("car-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let business = &section(&sections, "1").text;
+    let start = "ITEM 1. BUSINESS\nExcept as expressly indicated";
+    assert!(business.starts_with(start));
+    assert_eq!(business.chars().count(), 42235);
+}
+
+#[test]
+fn an_item_repeated_after_another_still_ends_the_contents() {
+    let text = [
+        "Item 1. Business",
+        "Item 1A. Risk Factors",
+        "Item 7. MD&A",
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "Item 1A. Risk Factors",
+        &"Risky. ".repeat(20),
+        "Item 7. MD&A",
+        "Item 7. Results of Operations",
+        &"Revenue grew. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    assert_eq!(keys(&sections), ["1", "1A", "7"]);
+}
+
+/// Rule 3 (sections.py's
+/// test_the_first_items_own_next_heading_starts_the_body_when_its_key_repeats_later): Lifetime
+/// Brands' 10-K/A and Caesars' 10-K/A start their bodies at the first item's own next heading.
+#[test]
+fn the_first_items_own_next_heading_starts_the_body_when_its_key_repeats_later() {
+    let sections = contents("lcut-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("8", 23259, 123151), ("15", 123151, 124646)]);
+    let start = "Item 8 \u{2013} Financial Statements and Supplementary Data.";
+    assert!(sections[0].text.starts_with(start));
+    let sections = contents("czr-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("9A", 4516, 14300), ("15", 14300, 16209)]);
+    let start = "Item 9A. Controls and Procedures.\nEvaluation";
+    assert!(sections[0].text.starts_with(start));
+    // an own next heading whose key doesn't repeat later is still no repeat: no contents
+    let text = [
+        "Item 9A. Controls and Procedures",
+        &"Effective. ".repeat(20),
+        "Item 9A. Controls and Procedures (continued)",
+        &"Still effective. ".repeat(20),
+        "Item 15. Exhibits",
+        &"Exhibit list. ".repeat(20),
+    ]
+    .join("\n");
+    let found: Vec<(String, usize)> = find_sections(&text, "10-K/A")
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.key, s.char_start))
+        .collect();
+    assert_eq!(found, [("9A".to_string(), 0), ("15".to_string(), 640)]);
+}
+
+/// Rule 3 (sections.py's test_an_items_own_next_heading_after_another_parts_heading_is_a_repeat):
+/// Cyanotech's 10-K/A lists "Item 8." and "PART IV 15." over its body's "Item 8.".
+#[test]
+fn an_items_own_next_heading_after_another_parts_heading_is_a_repeat() {
+    let sections = contents("cyan-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("8", 5467, 76359), ("15", 76367, 80367)]);
+    let text = [
+        "Item 8. Financial Statements",
+        "PART IV",
+        "Item 15. Exhibits",
+        "Item 8. Financial Statements",
+        &"Revenue. ".repeat(20),
+        "PART IV",
+        "Item 15. Exhibits",
+        &"Exhibit list. ".repeat(20),
+    ]
+    .join("\n");
+    let found: Vec<(String, usize)> = find_sections(&text, "10-K/A")
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.key, s.char_start))
+        .collect();
+    assert_eq!(found, [("8".to_string(), 55), ("15".to_string(), 273)]);
+    // a page header naming the item's own Part changes nothing (ResMed's "Part I")
+    let text = [
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "PART I",
+        "Item 1. Business",
+        &"More. ".repeat(20),
+        "Item 7. MD&A",
+        &"We grew. ".repeat(20),
+    ]
+    .join("\n");
+    let found: Vec<(String, usize, usize)> = find_sections(&text, "10-K")
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.key, s.char_start, s.char_end))
+        .collect();
+    assert_eq!(
+        found,
+        [("1".to_string(), 0, 343), ("7".to_string(), 343, 536)]
+    );
+}
+
+#[test]
+fn a_10q_contents_before_any_part_heading_are_part_i() {
+    let sections = contents("elan-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let mdna = section(&sections, "I-2");
+    let start = "ITEM 2. MANAGEMENT\u{2019}S DISCUSSION AND ANALYSIS";
+    assert!(mdna.text.starts_with(start));
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (61055, 32014));
+}
+
+/// Rule 4 (sections.py's test_a_page_header_naming_the_items_part_ends_no_item).
+#[test]
+fn a_page_header_naming_the_items_part_ends_no_item() {
+    let sections = contents("now-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, risks) = (&sections[0], &sections[1]);
+    let len = business.text.chars().count();
+    assert_eq!(
+        (business.char_start, len, risks.char_start),
+        (7431, 50860, 58292)
+    );
+    let header = "2025 Annual Report 1\nTable of Contents\nPart I\nimplementing AI-enabled";
+    assert!(business.text.contains(header));
+    let sections = contents("dgica-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let len = statements.text.chars().count();
+    assert_eq!(
+        (statements.char_start, len, mdna.char_start),
+        (3605, 66845, 70451)
+    );
+    assert!(
+        statements
+            .text
+            .starts_with("Item 1.\nFinancial Statements\nPART I. FINANCIAL")
+    );
+}
+
+/// Rule 21 (sections.py's test_an_item_after_a_part_headings_numeral_is_read).
+#[test]
+fn an_item_after_a_part_headings_numeral_is_read() {
+    let sections = contents("expe-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let measured = (
+        statements.char_start,
+        statements.text.chars().count(),
+        mdna.char_start,
+        mdna.text.chars().count(),
+    );
+    assert_eq!(measured, (3961, 66614, 70576, 54438));
+    let start = "Item 1. Consolidated Financial Statements\nEXPEDIA GROUP";
+    assert!(statements.text.starts_with(start));
+    let text = [
+        "PART I - FINANCIAL INFORMATION",
+        "Item 1. Financial Statements",
+        "Item 2. MD&A",
+        "PART II - OTHER INFORMATION",
+        "Item 1A. Risk Factors",
+        "PART I - ITEM 1. FINANCIAL STATEMENTS",
+        &"Revenue. ".repeat(20),
+        &"Part I, Item 1A of our Annual Report describes risks. ".repeat(3),
+        "Part I. Item 2. Management's Discussion",
+        &"We grew. ".repeat(20),
+        "PART II - ITEM 1A. RISK FACTORS",
+        &"Risks. ".repeat(20),
+        "Part II. Item 1.01 Entry into an agreement",
+        &"More. ".repeat(5),
+    ]
+    .join("\n");
+    let synthetic = find_sections(&text, "10-Q").unwrap();
+    let found: Vec<(&str, &str)> = synthetic
+        .iter()
+        .map(|s| (s.key.as_str(), s.title.as_str()))
+        .collect();
+    let want = [
+        ("I-1", "FINANCIAL STATEMENTS"),
+        ("I-2", "Management's Discussion"),
+        ("II-1A", "RISK FACTORS"),
+    ];
+    assert_eq!(found, want);
+    // with a table of contents found nothing changes
+    let text = [
+        "Part I - Item 1. Financial Statements",
+        "Part II - Item 6. Exhibits",
+        "Item 1. Financial Statements",
+        "Item 6. Exhibits",
+        "Item 1. Financial Statements",
+        &"Revenue. ".repeat(20),
+        "Item 6. Exhibits",
+        &"Exhibit. ".repeat(20),
+    ]
+    .join("\n");
+    let amended = find_sections(&text, "10-Q/A").unwrap();
+    let found: Vec<(&str, usize)> = amended
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start))
+        .collect();
+    assert_eq!(found, [("I-1", 111), ("I-6", 321)]);
+    // nor without a capital: an index entry or a page header
+    let text = [
+        "PART I - ITEM 1. FINANCIAL STATEMENTS",
+        &"Revenue. ".repeat(20),
+        "Part I Item 1A and 1B",
+        &"More revenue. ".repeat(20),
+        "Part II Item 5",
+        "EXHIBITS",
+        &"Text. ".repeat(20),
+        "Part II. Item 7. 1",
+        &"Page. ".repeat(20),
+    ]
+    .join("\n");
+    let untitled = find_sections(&text, "10-Q").unwrap();
+    let found: Vec<(&str, usize, usize)> = untitled
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("I-1", 9, 522)]);
+    let statements = &untitled[0].text;
+    assert!(statements.contains("Part I Item 1A and 1B\nMore revenue."));
+}
+
+/// Rule 21 then 23 (sections.py's test_rule_21s_items_are_read_by_rule_23): AVITA Medical's
+/// 10-K/A lists "Part II: Item 9.A – CONTROLS AND PROCEDURES".
+#[test]
+fn rule_21s_items_are_read_by_rule_23() {
+    let sections = contents("rcel-10-KA", "10-K/A");
+    let found: Vec<(&str, usize, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start, s.char_end))
+        .collect();
+    assert_eq!(found, [("9A", 5421, 9776), ("15", 9784, 11203)]);
+    let start = "Item 9A. CONTROLS AND PROCEDURES\nEvaluation";
+    assert!(sections[0].text.starts_with(start));
+}
+
+/// Rule 20 (sections.py's test_a_part_line_that_reads_as_a_sentence_is_no_heading).
+#[test]
+fn a_part_line_that_reads_as_a_sentence_is_no_heading() {
+    let sections = contents("cpmv-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let mdna = &sections[1];
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (46132, 16369));
+    assert!(
+        mdna.text
+            .contains("Please see\nPart II, Item 1A. Risk Factors for a discussion")
+    );
+    assert!(
+        sections[2]
+            .text
+            .starts_with("Item 3.\nQuantitative and Qualitative Disclosures")
+    );
+    let text = [
+        "PART I, FINANCIAL INFORMATION",
+        "Item 2. MD&A",
+        &"We grew. ".repeat(20),
+        "Part II of the SERENITY III study was designed to test the dose.",
+        "part Ii other information",
+        "Item 1. Legal Proceedings",
+        &"None. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    assert_eq!(keys(&sections), ["I-2", "II-1"]);
+    assert!(sections[0].text.contains("SERENITY"));
+}
+
+#[test]
+fn a_later_part_heading_still_ends_the_items_before_any_part() {
+    let text = [
+        "Item 1. Business",
+        "Item 7. MD&A",
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "PART I",
+        &"More selling. ".repeat(20),
+        "PART II",
+        "Item 7. MD&A",
+        &"Revenue grew. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let got: Vec<(&str, Option<&str>)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.part.as_deref()))
+        .collect();
+    assert_eq!(got, [("1", None), ("7", Some("II"))]);
+    assert!(sections[0].text.contains("More selling.") && !sections[0].text.contains("PART II"));
+}
+
+#[test]
+fn a_10k_statements_headed_item_1_stay_in_item_8() {
+    let sections = contents("blue-line-10-K", "10-K");
+    assert_eq!(keys(&sections)[..2], ["1", "1A"]);
+    let business = &section(&sections, "1").text;
+    let start = "ITEM 1.\nBUSINESS\nCorporate\nHistory";
+    assert!(business.starts_with(start));
+    let statements = section(&sections, "8");
+    let len = statements.text.chars().count();
+    assert_eq!((statements.char_start, len), (34169, 26227));
+    let dropped = "F-1\nPART\nI FINANCIAL INFORMATION\nItem\n1. Financial Statements\nBlue";
+    assert!(statements.text.contains(dropped));
+}
+
+#[test]
+fn a_10k_statements_after_part_iv_lose_their_part_i_heading_too() {
+    let sections = contents("adtx-10-K", "10-K");
+    assert_eq!(keys(&sections)[..2], ["1", "1A"]);
+    let start = "Item 1. Business.\nOverview and Mission";
+    assert!(sections[0].text.starts_with(start));
+    let last = sections.last().unwrap();
+    let found = (last.key.as_str(), last.char_start, last.char_end);
+    assert_eq!(found, ("15", 303873, 585408));
+    let part_i = "F-1\nPART I - FINANCIAL INFORMATION\nREPORT OF";
+    assert!(last.text.contains(part_i));
+    let item_1 = "F-2\nItem 1. Financial Statements\nADITXT, INC.";
+    assert!(last.text.contains(item_1));
+    for (part, end) in [("PART IV", 1338), ("PART III", 673)] {
+        // only after Part IV
+        let business = "We sell. ".repeat(40);
+        let exhibits = "3.1 Charter. ".repeat(20);
+        let report = "Report of Independent Registered Public Accounting Firm. ".repeat(5);
+        let statements = "Balance sheets. ".repeat(20);
+        let text = [
+            "PART I",
+            "Item 1. Business",
+            &business,
+            part,
+            "Item 15. Exhibits",
+            &exhibits,
+            "PART I - FINANCIAL INFORMATION",
+            &report,
+            "Item 1. Financial Statements",
+            &statements,
+        ]
+        .join("\n");
+        let sections = find_sections(&text, "10-K").unwrap();
+        let found: Vec<(&str, usize)> = sections
+            .iter()
+            .map(|s| (s.key.as_str(), s.char_end))
+            .collect();
+        assert_eq!(found, [("1", 385), ("15", end)]);
+    }
+}
+
+#[test]
+fn rule_17_titles() {
+    for (title, statements) in [
+        ("Financial Statements.", true),
+        ("FINANCIAL STATEMENTS (CONT\u{2019}D)", true),
+        ("Consolidated Financial Statements", true),
+        ("- condensed consolidated financial statements", true),
+        ("Interim Condensed Financial Statements", true),
+        ("Business", false),
+        ("Financial Statement Schedules", false),
+        ("Notes to Financial Statements", false),
+        ("Consolidated  Financial Statements", false),
+        ("Financial statements\u{130}", true),
+    ] {
+        let text = [
+            "Item 1. Business",
+            &"We sell. ".repeat(20),
+            "Item 8. Financial Statements",
+            &"See below. ".repeat(20),
+            &format!("Item 1 {title}"),
+            &"Balance sheet. ".repeat(40),
+        ]
+        .join("\n");
+        // dropped, or a repeat of item 1 that ends rule 3's contents
+        let want: &[&str] = if statements { &["1", "8"] } else { &["1"] };
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(keys(&sections), want, "{title}");
+    }
+}
+
+#[test]
+fn item_headings_run_into_their_titles_are_read() {
+    let sections = contents("crc-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-5 II-6"
+    );
+    let mdna = section(&sections, "I-2");
+    let start = "Item 2Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (89157, 55683));
+    let title = "Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.title.starts_with(title));
+}
+
+#[test]
+fn combined_items_are_read_as_the_first() {
+    let sections = contents("emr-10-Q", "10-Q");
+    assert_eq!(keys(&sections), ["I-1", "I-2", "I-4", "II-2", "II-6"]);
+    let mdna = section(&sections, "I-2");
+    let start = "Items 2 and 3.\nManagement's Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let len = mdna.text.chars().count();
+    assert_eq!((mdna.char_start, len), (28692, 20711));
+    assert_eq!(section(&sections, "I-1").text.chars().count(), 25711);
+}
+
+/// Rule 12b and 10d on Tian'an Technology's hard-wrapped 20-F (0001493152-26-024881).
+#[test]
+fn hard_wrapped_20f_reads_its_risk_factors_and_whole_titles() {
+    let sections = contents("tian-an-20-F", "20-F");
+    assert_eq!(keys(&sections)[..6], ["1", "2", "3", "3.D", "4", "4A"]);
+    let item3 = section(&sections, "3");
+    assert_eq!(item3.text.chars().count(), 151);
+    assert_eq!(item3.title, "KEY INFORMATION");
+    let risk = section(&sections, "3.D");
+    assert_eq!(risk.title, "D. Risk Factors");
+    let len = risk.text.chars().count();
+    assert_eq!((risk.char_start, len), (15870, 91051));
+    let start = "D.\nRisk\nFactors\nAn\ninvestment in our capital stock";
+    assert!(risk.text.starts_with(start));
+    let titles: Vec<&str> = ["1", "5", "6"]
+        .iter()
+        .map(|k| section(&sections, k).title.as_str())
+        .collect();
+    let want = [
+        "IDENTITY OF DIRECTORS, SENIOR MANAGEMENT AND ADVISERS",
+        "OPERATING AND FINANCIAL REVIEW AND PROSPECTS",
+        "DIRECTORS, SENIOR MANAGEMENT AND EMPLOYEES",
+    ];
+    assert_eq!(titles, want);
+}
+
+/// Rule 12b: a 3.D heading split over up to four lines of at most 20 characters.
+#[test]
+fn rule_12b_reads_3d_headings_split_over_short_lines() {
+    let cases = [
+        ("D.\nRISK\nFACTORS", Some(("D. RISK FACTORS", "D.\n"))),
+        ("D. RISK\nFACTORS", Some(("D. RISK FACTORS", "D. "))),
+        ("3.D.\nRisk\nFactors", Some(("3.D. Risk Factors", "3.D."))),
+        (
+            "Item 3.D\nRisk\nFactors",
+            Some(("Item 3.D Risk Factors", "Item")),
+        ),
+        ("3.\nD.\nRisk\nFactors", Some(("3. D. Risk Factors", "3."))),
+        (
+            "Item\n3.\nD.\nRisk\nFactors",
+            Some(("3. D. Risk Factors", "3.")),
+        ),
+        (
+            "D.\nRISK\nFACTORS\n(continued)",
+            Some(("D. RISK FACTORS", "D.")),
+        ),
+        ("(D) RISK FACTORS", Some(("(D) RISK FACTORS", "(D)"))),
+        ("D.\nRisk Factors", Some(("Risk Factors", "Risk"))),
+        ("D.\nRisk\nFactors of ours", None),
+        ("D.\nRisk\nFFFFFFFFFFFFFFFFFFFFF", None),
+    ];
+    for (block, want) in cases {
+        let text = format!(
+            "PART I\nItem 3. Key Information\nA. Selected data\nNone.\n{block}\nOur risks.\n\
+             Item 4. Information on\nthe Company\nWe make chips.\nItem 5. OPERATING\n\
+             AND FINANCIAL REVIEW AND\nPROSPECTS\nRevenue."
+        );
+        let sections = find_sections(&text, "20-F").unwrap();
+        let risk = sections.iter().find(|s| s.key == "3.D");
+        match want {
+            Some((title, start)) => {
+                let risk = risk.unwrap();
+                assert_eq!(risk.title, title, "{block}");
+                assert!(risk.text.starts_with(start), "{block}");
+            }
+            None => assert!(risk.is_none(), "{block}"),
+        }
+        let titles: Vec<&str> = sections[sections.len() - 2..]
+            .iter()
+            .map(|s| s.title.as_str())
+            .collect();
+        let want = [
+            "Information on the Company",
+            "OPERATING AND FINANCIAL REVIEW AND PROSPECTS",
+        ];
+        assert_eq!(titles, want, "{block}");
+    }
+}
+
+#[test]
+fn rule_18_lines() {
+    for (line, key) in [
+        ("ITEM 9ACONTROLS AND PROCEDURES", Some("9A")),
+        ("ITEM 1BUSINESS", Some("1")),
+        ("ITEM 1BUSINESS. ", Some("1")),
+        ("ITEM 6RESERVED", Some("6")),
+        ("ITEM 6[RESERVED]", Some("6")),
+        ("ITEM 10DIRECTORS, EXECUTIVE", Some("10")),
+        ("ITEM 1ARISK FACTORS", Some("1A")),
+        ("Items 1 and 2. Business and Properties", Some("1")),
+        ("ITEMS 1 & 2", Some("1")),
+        ("Items 1, 2 Business", Some("1")),
+        ("ITEM 7QUARTERLY RESULTS", None),
+        ("ITEM 7XRISK", None),
+        ("Items 10, 11, 12, 13 and 14 of Part III", None),
+        ("Item 1Ax", None),
+        ("ITEM 4\u{212a}MINE", None),
+        ("ITEM 123BUSINESS", None),
+        ("Items 1. and 2. Business and Properties", Some("1")),
+        ("Items 1:& 2 Business", Some("1")),
+        ("Items 1.and 2 Business", Some("1")),
+        ("Items 7.01 and 9.01 Business", None),
+    ] {
+        let title = if line == "ITEMS 1 & 2" {
+            "BUSINESS AND PROPERTIES"
+        } else {
+            ""
+        };
+        let text = [
+            "Item 3. Legal Proceedings",
+            &"None. ".repeat(20),
+            line,
+            title,
+            &"Text. ".repeat(20),
+            "Item 15. Exhibits",
+            &"Exhibit list. ".repeat(20),
+        ]
+        .join("\n");
+        let sections = find_sections(&text, "10-K").unwrap();
+        let want: Vec<&str> = ["3"].into_iter().chain(key).chain(["15"]).collect();
+        assert_eq!(keys(&sections), want, "{line}");
+    }
+}
+
+#[test]
+fn rule_18_leaves_rule_2s_lines_and_other_forms_alone() {
+    let text = [
+        "Item 1A Risk Factors",
+        &"Risky. ".repeat(20),
+        "Item 7. MD&A",
+        &"Sales. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    assert_eq!(keys(&sections), ["1A", "7"]); // once, not twice
+    let eight_k = [
+        "Item 2.02 Results",
+        &"Results. ".repeat(20),
+        "Item 9Financial Statements",
+        &"Exhibits. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&eight_k, "8-K").unwrap();
+    assert_eq!(keys(&sections), ["2.02"]);
+}
+
+/// Rule 18b on Freeport-McMoRan's 10-K for 2025 (0000831259-26-000012): "Items 1. and 2.".
+#[test]
+fn combined_items_with_a_period_after_the_first_number() {
+    let sections = contents("fcx-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 3 4 5 6 7 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, mdna) = (&sections[0], &sections[8]);
+    let start = "Items 1. and 2. Business and Properties.\n";
+    assert!(business.text.starts_with(start));
+    let start = "Items 7. and 7A. Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let got = (business.char_start, char_len(business));
+    assert_eq!(got, (5477, 165116));
+    assert_eq!((mdna.char_start, char_len(mdna)), (332215, 149513));
+    assert_eq!(char_len(&sections[7]), 38); // Item 6, "Reserved."
+}
+
+/// Rules 22 and 23 on ICE's 10-K for 2025 (0001571949-26-000004): "ITEM 1(A).", "Item 5.02."
+/// inside Item 9B.
+#[test]
+fn lettered_items_and_8k_numbers_on_ices_10k() {
+    let sections = contents("ice-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, risks) = (&sections[0], &sections[1]);
+    assert_eq!((business.char_start, char_len(business)), (14532, 67135));
+    assert!(risks.text.starts_with("ITEM 1(A). RISK FACTORS\n"));
+    assert_eq!(risks.title, "RISK FACTORS");
+    assert_eq!((risks.char_start, char_len(risks)), (81668, 122439));
+    let other = section(&sections, "9B");
+    assert!(other.text.starts_with("ITEM 9 (B). OTHER INFORMATION"));
+    assert!(other.text.contains("Item 5.02"));
+}
+
+/// Rules 23 and 4 on Halliburton's 10-K for 2025 (0000045012-26-000015): "Item 1(a). Risk
+/// Factors." and "Item 1 | Business" atop its pages.
+#[test]
+fn lettered_items_and_running_headers_on_halliburtons_10k() {
+    let sections = contents("hal-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16"
+    );
+    let (business, risks) = (&sections[0], &sections[1]);
+    assert_eq!((business.char_start, char_len(business)), (5920, 28565));
+    assert!(business.text.starts_with("Item 1. Business.\n"));
+    assert!(business.text.contains("Item 1 | Business"));
+    assert!(risks.text.starts_with("Item 1(a). Risk Factors."));
+    assert_eq!(risks.title, "Risk Factors.");
+    let ownership = &section(&sections, "12").title;
+    assert!(ownership.starts_with("(a). Security Ownership"));
+}
+
+/// Rule 4 on AIG's Q3 2025 10-Q (0000005272-25-000160), "ITEM 1 | Notes to ..." atop its pages,
+/// and Delta's 10-K for 2025 (0000027904-26-000013), "Item 7. MD&A - Results of Operations".
+#[test]
+fn running_page_headers_on_aigs_10q_and_deltas_10k() {
+    let sections = contents("aig-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let got = (statements.char_start, char_len(statements));
+    assert_eq!(got, (4375, 182388));
+    assert_eq!((mdna.char_start, char_len(mdna)), (186764, 150829));
+    let start = "Item 1. | Financial Statements\n";
+    assert!(statements.text.starts_with(start));
+    let start = "ITEM 2 | Management\u{2019}s Discussion and Analysis";
+    assert!(mdna.text.starts_with(start));
+    let sections = contents("dal-10-K", "10-K");
+    assert_eq!(sections.len(), 23);
+    let (reserved, mdna) = (&sections[8], &sections[9]);
+    assert_eq!((reserved.key.as_str(), char_len(reserved)), ("6", 73));
+    let got = (mdna.key.as_str(), mdna.char_start, char_len(mdna));
+    assert_eq!(got, ("7", 135796, 61695));
+    let start = "ITEM 7. MANAGEMENT'S DISCUSSION AND ANALYSIS";
+    assert!(mdna.text.starts_with(start));
+    let header = "\nItem 7. MD&A - Critical Accounting Estimates\n";
+    assert!(mdna.text.contains(header));
+}
+
+#[test]
+fn rule_4_running_page_headers() {
+    let bar = "Item 7 | Management's Discussion and Analysis";
+    let slash = "ITEM 7 / MANAGEMENT'S DISCUSSION";
+    let plain = "Item 7. Management's Discussion and Analysis";
+    let mgmt = "Item 7. Management's Discussion";
+    let mdna = "Item 7. MD&A";
+    let summary = "Item 7 | Executive Summary";
+    for (first, header, skipped) in [
+        // a: under a same-line title starting "|" or "/", any not titled as the item
+        (bar, summary, true),
+        (slash, "Item 7 / Results", true),
+        (bar, mgmt, false),
+        // b: "|" or "/" first under a heading titled as the item
+        (plain, summary, true),
+        ("Item 7. Overview", summary, false),
+        // c: a kept same-line title, then " (", " - ", " – ", " — " and more, or a page number
+        (mdna, "Item 7. MD&A - Results of Operations", true),
+        (mdna, "ITEM 7. MD&A (Continued)", true),
+        (mdna, "Item 7. MD&A \u{2013} Liquidity", true),
+        (mdna, "Item 7. MD&A \u{2014} Liquidity", true),
+        (mdna, "Item 7. MD&A 34", true),
+        (mdna, "Item 7. MD&A -", false),
+        (mdna, "Item 7. MD&A 34a", false),
+        (mdna, "Item 7. MD&A-Results", false),
+        (mdna, "Item 7. MD&Accounting", false),
+        (mdna, "Item 7. MD&A \u{ff13}\u{ff14}", false), // page numbers are ASCII digits
+        (mgmt, "Item 7. MD&A - Results", false),
+    ] {
+        let text = [
+            "Item 1. Business",
+            &"We sell. ".repeat(20),
+            first,
+            &"Sales grew. ".repeat(20),
+            header,
+            &"Costs fell. ".repeat(40),
+            "Item 8. Financial Statements",
+            &"Numbers. ".repeat(20),
+        ]
+        .join("\n");
+        let at = |s: &str| text[..text.find(s).unwrap()].chars().count();
+        let want = if skipped { at(first) } else { at(header) };
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(section(&sections, "7").char_start, want, "{header}");
+        // 10-Ks and 10-Qs only: rule 5 still picks the longer span elsewhere
+        let twenty_f = text.replace("Item 8.", "Item 18.");
+        let sections = find_sections(&twenty_f, "20-F").unwrap();
+        assert_eq!(section(&sections, "7").char_start, at(header), "{header}");
+    }
+}
+
+/// The first same-key heading a cross-reference: the item's own heading still wins rule 5, and
+/// the headers under it are skipped.
+#[test]
+fn rule_4_running_headers_keep_a_line_leading_cross_reference_apart() {
+    let text = [
+        "Item 1. Business",
+        &"We sell. ".repeat(20),
+        "Item 7 of this report discusses our results.",
+        &"More business. ".repeat(30),
+        "Item 7. MD&A",
+        &"Sales grew. ".repeat(20),
+        "Item 7. MD&A - Results",
+        &"Costs fell. ".repeat(40),
+        "Item 8. Financial Statements",
+        &"Numbers. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let starts: Vec<(&str, usize)> = sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start))
+        .collect();
+    let mdna = text.find("Item 7. MD&A").unwrap(); // ASCII: bytes are characters
+    let statements = text.find("Item 8.").unwrap();
+    assert_eq!(starts, [("1", 0), ("7", mdna), ("8", statements)]);
+    assert!(sections[1].text.contains("Item 7. MD&A - Results"));
+}
+
+/// AIG's page header of Item 15, "Part IV", then Item 15's own heading: after a kept Part heading
+/// rule 4's running header tests don't apply, and rule 5 picks.
+#[test]
+fn rule_4_running_header_tests_stop_at_a_kept_part_heading() {
+    let text = [
+        "PART III",
+        "Item 14. Principal Accountant Fees and Services",
+        &"Fees. ".repeat(20),
+        "ITEM 15 | Exhibits,",
+        "Financial Statement Schedules | AIG",
+        "Part IV",
+        "ITEM 15 | Exhibits, Financial Statement Schedules",
+        &"Exhibits. ".repeat(40),
+    ]
+    .join("\n");
+    let at = |s: &str| text.find(s).unwrap(); // ASCII: bytes are characters
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("14", at("Item 14.")),
+        ("15", at("ITEM 15 | Exhibits, Financial")),
+    ];
+    assert_eq!(starts(&sections), want);
+    assert_eq!(sections[0].char_end, at("Part IV"));
+    let no_part = text.replace("Part IV\n", ""); // test a skips the second heading
+    let sections = find_sections(&no_part, "10-K").unwrap();
+    let start = no_part.find("ITEM 15 | Exhibits,").unwrap();
+    let got = (sections[1].char_start, sections[1].char_end);
+    assert_eq!(got, (start, no_part.len()));
+}
+
+/// Rule 4 on AIG's 2016 10-K/A (0001193125-17-143255): "ITEM 15 | Exhibits," atop the page, then
+/// "Part IV" and Item 15's own "ITEM 15 | Exhibits, Financial".
+#[test]
+fn rule_4_after_a_part_heading_on_aigs_10ka() {
+    let sections = contents("aig-10-KA", "10-K/A");
+    let want = [
+        ("10", 5781),
+        ("11", 40888),
+        ("12", 197577),
+        ("13", 207060),
+        ("14", 214071),
+        ("15", 217784),
+    ];
+    assert_eq!(starts(&sections), want);
+    let (fees, exhibits) = (&sections[4], &sections[5]);
+    assert_eq!(fees.char_end, 217776);
+    assert!(fees.text.ends_with("Financial Statement Schedules | AIG"));
+    assert_eq!((exhibits.char_end, char_len(exhibits)), (237783, 19999));
+    let start = "ITEM 15 | Exhibits, Financial\nStatement Schedules\n";
+    assert!(exhibits.text.starts_with(start));
+    assert_eq!(exhibits.title, "Exhibits, Financial Statement Schedules");
+}
+
+#[test]
+fn rule_23_lines() {
+    for (line, key) in [
+        ("ITEM 1 (A). RISK FACTORS", "1A"),
+        ("Item 1(a) | Risk Factors", "1A"),
+        ("Item 1.A. Risk Factors", "1A"),
+        ("Item 1.a Risk Factors", "1A"),
+        ("Item 7(a). Quantitative and Qualitative", "7A"),
+        ("Item 9 (B). OTHER INFORMATION", "9B"),
+        ("Item 9(c): Disclosure Regarding Foreign", "9C"),
+        ("Item 4.A. Executive Officers", "4A"),
+        ("Item 4(a) Information about our Executive", "4A"),
+        // not lettered: another title (Regulation S-K 101(b), a BDC's 1(c)), no mark, a mark
+        // run into its title, two spaces, a letter outside ASCII, an item without letters
+        ("Item 1(b) Financial Information About Segments", "1"),
+        ("Item 1(c). Description of Business", "1"),
+        ("Item 4(a) Submission of Matters", "4"),
+        ("Item 1.Business", "1"),
+        ("Item 1(a)Risk Factors", "1"),
+        ("Item 1  (a) Risk Factors", "1"),
+        ("Item 7(\u{130}) Market Risk", "7"),
+        ("Item 12(a). Security Ownership", "12"),
+        ("Item 2(a). Properties", "2"),
+    ] {
+        let text = [
+            "Item 3. Legal Proceedings",
+            &"None. ".repeat(20),
+            line,
+            &"Text. ".repeat(20),
+            "Item 15. Exhibits",
+            &"Exhibit list. ".repeat(20),
+        ]
+        .join("\n");
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(keys(&sections), ["3", key, "15"], "{line}");
+    }
+}
+
+#[test]
+fn rule_23_in_a_10q_and_rule_22() {
+    let text = [
+        "PART II",
+        "Item 1. Legal Proceedings",
+        &"None. ".repeat(20),
+        "Item 1(a). Risk Factors",
+        &"Risks. ".repeat(20),
+        "Item 2(a). Unregistered Sales",
+        &"Sales. ".repeat(20),
+        "Item 6. Exhibits",
+        &"Exhibit list. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    assert_eq!(keys(&sections), ["II-1", "II-1A", "II-2", "II-6"]);
+    // rule 22: an 8-K's item number inside a 10-K's item stays in its text
+    let text = [
+        "Item 9A. Controls and Procedures",
+        &"Controls. ".repeat(20),
+        "Item 9B. Other Information",
+        &"Other. ".repeat(10),
+        "Item 5.02. Departure of Directors",
+        &"Our CFO resigned. ".repeat(10),
+        "Item 10. Directors",
+        &"Board. ".repeat(20),
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    assert_eq!(keys(&sections), ["9A", "9B", "10"]);
+    assert!(sections[1].text.contains("Item 5.02. Departure"));
+    let sections = find_sections(&text, "8-K").unwrap();
+    assert_eq!(keys(&sections), ["9A", "9B", "5.02", "10"]);
+    // a 10-K/A that is an 8-K's report keeps its numbers
+    let amendment = ["Item 9.01 Exhibits", &"Exhibits. ".repeat(20)].join("\n");
+    let sections = find_sections(&amendment, "10-K/A").unwrap();
+    assert_eq!(keys(&sections), ["9.01"]);
+}
+
+fn starts(sections: &[Section]) -> Vec<(&str, usize)> {
+    sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.char_start))
+        .collect()
+}
+
+/// Rule 5 on Next Group Holdings' (then Pleasant Kids') 10-K for fiscal 2015
+/// (0001469709-16-000697): "ITEM 2. BUSINESS DESCRIPTION" then "Item 2.01." inside Item 1.
+#[test]
+fn rule_22_headings_still_end_an_untitled_headings_span_on_next_groups_10k() {
+    let sections = contents("nxgh-10-K", "10-K");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "1 1A 1B 2 3 4 5 6 7 7A 8 9 9A 9B 10 11 12 13 14 15"
+    );
+    let (business, unresolved, properties) = (&sections[0], &sections[2], &sections[3]);
+    assert_eq!((business.char_start, business.char_end), (6050, 21011));
+    let misnumbered = "\nITEM 2. BUSINESS DESCRIPTION\nItem 2.01. Business Description\n";
+    assert!(business.text.contains(misnumbered));
+    assert_eq!((unresolved.char_end, char_len(unresolved)), (59752, 41));
+    assert_eq!((properties.char_start, properties.char_end), (59752, 59985));
+    assert!(properties.text.starts_with("ITEM 2. PROPERTIES.\n"));
+    assert_eq!(properties.title, "PROPERTIES.");
+}
+
+/// Iron Mountain's exhibit index ("Exhibit" / "Item" over "2.1", read as Item 2 titled "1",
+/// and over "4.10" a page on): rule 5 cuts the heading's span at the dropped 4.10, in 10-Ks and
+/// 10-Qs only.
+#[test]
+fn rule_22_headings_end_an_exhibit_index_headings_span() {
+    let text = [
+        "Item 1B. Unresolved Staff Comments",
+        "Item 2. Properties",
+        "Item 3. Legal Proceedings",
+        "Item 15. Exhibits",
+        "Item 1B. Unresolved Staff Comments.",
+        "None.",
+        "Item 2. Properties.",
+        &"We lease offices. ".repeat(20),
+        "Item 3. Legal Proceedings.",
+        &"None. ".repeat(10),
+        "Item 15. Exhibits and Financial Statements.",
+        &"Statements. ".repeat(10),
+        "INDEX TO EXHIBITS",
+        "Exhibit",
+        "Item",
+        "2.1",
+        &"Scheme Implementation Deed. ".repeat(5),
+        "Exhibit",
+        "Item",
+        "4.10",
+        &"Senior Indenture. ".repeat(40),
+    ]
+    .join("\n");
+    let at = |s: &str| text.find(s).unwrap(); // ASCII: bytes are characters
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("1B", at("Item 1B. Unresolved Staff Comments.")),
+        ("2", at("Item 2. Properties.")),
+        ("3", at("Item 3. Legal Proceedings.")),
+        ("15", at("Item 15. Exhibits and")),
+    ];
+    assert_eq!(starts(&sections), want);
+    assert_eq!(sections[3].char_end, text.len());
+    assert!(sections[3].text.contains("\nItem\n4.10\n"));
+    let sections = find_sections(&text, "20-F").unwrap();
+    assert_eq!(section(&sections, "2").char_start, at("Item\n2.1"));
+}
+
+/// RBI's "Item 9B. Other Information" reports "Item 5.02." at once: titled as 9B, its span still
+/// runs to Item 10 and beats the cross-reference's ("Item 9B of this report").
+#[test]
+fn rule_22_headings_leave_a_titled_headings_span_alone() {
+    let text = [
+        "Item 9A. Controls and Procedures",
+        &"Controls. ".repeat(20),
+        "Item 9B of this report describes our director's departure.",
+        &"Controls. ".repeat(30),
+        "Item 9B. Other Information",
+        "Item 5.02. Departure of Directors",
+        &"Our director resigned. ".repeat(30),
+        "Item 10. Directors",
+        &"Board. ".repeat(20),
+    ]
+    .join("\n");
+    let at = |s: &str| text.find(s).unwrap(); // ASCII: bytes are characters
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("9A", 0),
+        ("9B", at("Item 9B. Other")),
+        ("10", at("Item 10.")),
+    ];
+    assert_eq!(starts(&sections), want);
+    assert!(sections[1].text.contains("Item 5.02. Departure"));
+    assert!(sections[0].text.contains("Item 9B of"));
+}
+
+#[test]
+fn rule_17_drops_a_part_i_heading_only_within_50_characters() {
+    let near: &[&str] = &["PART I", "Item 1 Financial Statements"];
+    let far: &[&str] = &[
+        "PART I",
+        "Balance sheets of the company and its subsidiaries follow.",
+        "Item 1 Financial Statements",
+    ];
+    let tail = "Balance sheet. ".repeat(40);
+    for (lines, is_near) in [(near, true), (far, false)] {
+        let head = [
+            "PART I",
+            "Item 1. Business",
+            &"We sell. ".repeat(20),
+            "PART II",
+            "Item 8. Financial Statements",
+            &"See below. ".repeat(20),
+        ]
+        .join("\n");
+        let text = format!("{head}\n{}\n{tail}", lines.join("\n"));
+        let sections = find_sections(&text, "10-K").unwrap();
+        assert_eq!(keys(&sections), ["1", "8"]);
+        // a Part I heading more than 50 characters before the dropped Item 1 stays, and ends Item 8
+        let statements = &section(&sections, "8").text;
+        assert_eq!(statements.contains("Balance sheet."), is_near);
+    }
+    // only in a 10-K: a 10-Q's Item 1 is its statements
+    let text = format!("PART I\nItem 1 Financial Statements\n{tail}");
+    assert_eq!(keys(&find_sections(&text, "10-Q").unwrap()), ["I-1"]);
 }
 
 #[test]
@@ -1199,4 +2430,129 @@ fn contents_items_on_jpmorgans_10q() {
             .starts_with("Consolidated statements of income (unaudited)")
     );
     assert!(statements.text.contains("Total net revenue"));
+}
+
+/// Rule 15 (sections.py's test_contents_place_items_by_the_part_i_heading_and_their_titles):
+/// Arrow Financial's 10-Q heads its statements "PART I - Financial Information" and its MD&A with
+/// its title only.
+#[test]
+fn contents_place_items_by_the_part_i_heading_and_their_titles() {
+    let sections = contents("arow-10-Q", "10-Q");
+    assert_eq!(
+        keys(&sections).join(" "),
+        "I-1 I-2 I-3 I-4 II-1 II-1A II-2 II-3 II-4 II-5 II-6"
+    );
+    let (statements, mdna) = (&sections[0], &sections[1]);
+    let found = (statements.char_start, mdna.char_start, mdna.char_end);
+    assert_eq!(found, (2800, 73319, 171133));
+    let start = "PART I - Financial Information\nARROW FINANCIAL";
+    assert!(statements.text.starts_with(start));
+    let start = "MANAGEMENT'S DISCUSSION AND ANALYSIS OF\nFINANCIAL CONDITION";
+    assert!(mdna.text.starts_with(start));
+    assert_eq!(statements.title, "Financial Statements");
+    assert!(mdna.title.starts_with("Management's Discussio"));
+    let body = body();
+    let mut lines: Vec<&str> = CONTENTS_SHORT.to_vec();
+    lines.extend([
+        "PART I - FINANCIAL INFORMATION",
+        "Balance sheets",
+        &body,
+        "Management's Discussion and Analysis",
+        &body,
+    ]);
+    lines.extend(items_3_4(&body));
+    let text = lines.join("\n");
+    let placed = first_two(&text);
+    let expected = [
+        ("I-1".to_string(), at(&text, "PART I - FIN")),
+        (
+            "I-2".to_string(),
+            at(&text, "Management's Discussion and Analysis\nWords"),
+        ),
+    ];
+    assert_eq!(placed, expected);
+}
+
+const CONTENTS_SHORT: [&str; 13] = [
+    "PART I",
+    "Item 1. Financial Statements",
+    "3",
+    "Item 2. Management's Discussion and Analysis",
+    "20",
+    "Item 3. Market Risk",
+    "30",
+    "Item 4. Controls",
+    "30",
+    "PART II",
+    "Item 6. Exhibits",
+    "46",
+    "Table of Contents",
+];
+
+fn items_3_4(body: &str) -> [&str; 4] {
+    ["ITEM 3. MARKET RISK", body, "ITEM 4. CONTROLS", body]
+}
+
+fn page_header(body: &str) -> [&str; 4] {
+    [
+        "Part I, Item 2. Management's Discussion and Analysis",
+        body,
+        "ITEM 2. MANAGEMENT'S DISCUSSION AND ANALYSIS",
+        body,
+    ]
+}
+
+/// The character offset where `needle` first starts in `text`.
+fn at(text: &str, needle: &str) -> usize {
+    text[..text.find(needle).unwrap()].chars().count()
+}
+
+/// The first two sections' keys and starts.
+fn first_two(text: &str) -> Vec<(String, usize)> {
+    find_sections(text, "10-Q")
+        .unwrap()
+        .into_iter()
+        .take(2)
+        .map(|s| (s.key, s.char_start))
+        .collect()
+}
+
+/// Rule 15 (sections.py's test_contents_gap_starts_after_the_last_item_heading): RTB Digital's
+/// 10-Q, its statements unheaded after "Item 6. Exhibits", MD&A's page headed "Part I, Item 2.".
+#[test]
+fn contents_gap_starts_after_the_last_item_heading() {
+    let body = body();
+    let mut lines: Vec<&str> = vec![
+        "PART I",
+        "Item 1.",
+        "Financial",
+        "Statements",
+        "Condensed",
+        "Consolidated Balance Sheets",
+        "3",
+    ];
+    lines.extend(&CONTENTS_SHORT[3..]);
+    lines.extend(["CONDENSED", "CONSOLIDATED BALANCE SHEETS", &body]);
+    lines.extend(page_header(&body));
+    lines.extend(items_3_4(&body));
+    let text = lines.join("\n");
+    let expected = [
+        ("I-1".to_string(), at(&text, "CONDENSED\n")),
+        ("I-2".to_string(), at(&text, "ITEM 2.")),
+    ];
+    assert_eq!(first_two(&text), expected);
+    // item 1 without entries: its title, never a cross-reference's Part heading
+    let mut lines: Vec<&str> = CONTENTS_SHORT.to_vec();
+    lines.extend(["Company Inc.", "FINANCIAL STATEMENTS", &body]);
+    lines.extend(page_header(&body));
+    lines.extend(items_3_4(&body));
+    let text = lines.join("\n");
+    let expected = [
+        ("I-1".to_string(), at(&text, "FINANCIAL STATEMENTS")),
+        ("I-2".to_string(), at(&text, "ITEM 2.")),
+    ];
+    assert_eq!(first_two(&text), expected);
+    let text = text.replace("FINANCIAL STATEMENTS", "Balance sheets");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    assert_eq!(keys(&sections), ["I-2", "I-3", "I-4"]);
 }

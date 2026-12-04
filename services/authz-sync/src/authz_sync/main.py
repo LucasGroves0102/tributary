@@ -41,6 +41,10 @@ CATALOG_PUBLIC = Gauge("tributary_authz_catalog_public",
                        "1 while the app database's public_catalogs says catalog:sec is public")
 CATALOG_REFUSED = Counter("tributary_authz_catalog_refused_total",
                           "Catalog loads refused for shrinking to under half the current set")
+CATALOG_FAILED = Counter("tributary_authz_catalog_load_failures_total",
+                         "Catalog loads that failed in the database")
+CATALOG_LOADED = Gauge("tributary_authz_catalog_loaded_timestamp_seconds",
+                       "Unix time of the last catalog load read and accepted")
 
 POLL_SECONDS = 0.5  # idle wake-up (stop checks); a message ends the wait at once
 LINGER_SECONDS = 0.05  # after the first message, for the rest of its transaction
@@ -81,7 +85,7 @@ def main() -> None:
     every = float(os.environ.get("CATALOG_REFRESH_SECONDS") or CATALOG_REFRESH_SECONDS)
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         reconciler = Reconciler(FgaClient.from_env(), conn)
-        catalog = Catalog(lambda: load_catalog(conn), every)
+        catalog = Catalog(lambda: load_catalog(conn), every, broken=lambda: conn.broken)
         catalog.refresh()
         caught_up = not pending
         CAUGHT_UP.set(int(caught_up))
@@ -128,11 +132,18 @@ def main() -> None:
 
 class Catalog:
     """The company ids in catalog:sec, re-read every `every` seconds. A failed load, or one that
-    state.accept_catalog refuses, keeps the current set."""
+    state.accept_catalog refuses, keeps the current set; a load that finds the connection gone
+    (`broken`: a Postgres restart) raises, so the process exits and Kubernetes restarts it with a
+    new connection and a fresh replay. Until 2026-12-03 it kept the set: after Postgres restarted
+    at 06:25 UTC every load failed and was logged, and companies that got their first data
+    stayed out of authz.public_access, unreadable to every user, while the process looked well."""
 
     def __init__(self, load: Callable[[], set[str]], every: float,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic,
+                 broken: Callable[[], bool] = lambda: False,
+                 wall: Callable[[], float] = time.time) -> None:
         self._load, self._every, self._clock = load, every, clock
+        self._broken, self._wall = broken, wall
         self.companies: frozenset[str] = frozenset()
         self._next = clock()
 
@@ -145,6 +156,10 @@ class Catalog:
         try:
             loaded = frozenset(self._load())
         except psycopg.Error as e:
+            CATALOG_FAILED.inc()
+            if self._broken():
+                log.error("catalog load failed, the database connection is gone: exiting: %s", e)
+                raise
             log.warning("catalog load failed, keeping %d companies: %s", len(self.companies), e)
             return False
         if not accept_catalog(self.companies, loaded):
@@ -158,6 +173,7 @@ class Catalog:
                      len(loaded) - len(self.companies))
         self.companies = loaded
         CATALOG_COMPANIES.set(len(loaded))
+        CATALOG_LOADED.set(self._wall())
         return changed
 
 

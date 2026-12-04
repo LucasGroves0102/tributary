@@ -12,8 +12,9 @@ import httpx
 import pytest
 
 from doc_fetcher import crawl_db, db
-from doc_fetcher.index import parse_items
-from doc_fetcher.main import MATERIAL_8K_ITEMS, Config, Coverage, handle, sweep
+from doc_fetcher.index import EXHIBITS, parse_items
+from doc_fetcher.main import MATERIAL_8K_ITEMS, Config, Coverage, fetch_live, handle, sweep
+from doc_fetcher.retry import Retries
 
 FIXTURES = Path(__file__).parent / "fixtures"
 INDEX_8K = (FIXTURES / "nvda-8-K-index.htm").read_bytes()
@@ -67,19 +68,28 @@ class FakeResult:
 
 class FakeConn:
     """Records each statement as "VERB table", and whether it ran inside a transaction; answers
-    ops.results_release (migration 095's 6-K rule, tested in test_crawl_db) with `results`."""
+    ops.results_release (migration 095's 6-K rule, tested in test_crawl_db) with `results` and
+    ops.results_cover (183's rule D, test_covers) with `cover`."""
 
-    def __init__(self, results: bool = False):
+    def __init__(self, results: bool = False, cover: bool = False):
         self.statements: list[str] = []
         self.in_tx: list[str] = []
         self.results = results
+        self.cover = cover
         self.asked: list[tuple] = []
+        self.covers: list[str] = []
+        self.failures: list[tuple] = []
         self._depth = 0
 
     def execute(self, sql, params=()):
+        if "ops.live_fetch_failures" in sql:
+            self.failures.append(params)
         if "ops.results_release" in sql:
             self.asked.append(params)
             return FakeResult((self.results,))
+        if "ops.results_cover" in sql:
+            self.covers.append(params[0])
+            return FakeResult((self.cover,))
         words = sql.split()
         statement = words[0] + " " + words[2]
         self.statements.append(statement)
@@ -170,6 +180,31 @@ def test_a_10k_is_stored_with_its_annual_report_exhibit():
                         "nvda-2026xex13.htm"]
     assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
                           "INSERT ops.document_outbox"]
+
+
+def test_an_8k_whose_index_page_has_no_table_is_stored_from_its_headers_page():
+    """The live path dropped Walmart's Q3 FY2027 earnings 8-K: its index page lists no documents
+    (EDGAR's, recorded); the headers page lists the 8-K and its two EX-99s."""
+    base = "https://www.sec.gov/Archives/edgar/data/104169/000010416926000168/"
+    pages = {"0000104169-26-000168-index.htm": FIXTURES / "wmt-8-K-index-no-table.htm",
+             "0000104169-26-000168-index-headers.html": FIXTURES / "wmt-8-K-index-headers.html"}
+    requests: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        requests.append(name)
+        if name in pages:
+            return httpx.Response(200, content=pages[name].read_bytes())
+        return httpx.Response(200, content=b"<html>release</html>")
+
+    conn, producer = FakeConn(), FakeProducer()
+    wmt = event(cik="0000104169", accession_no="0000104169-26-000168",
+                url=f"{base}0000104169-26-000168-index.htm")
+    assert handle(conn, httpx.Client(transport=httpx.MockTransport(respond)), producer, wmt,
+                  eight_k_items=frozenset(MATERIAL_8K_ITEMS)) is True
+    assert requests == [*pages, "wmt-20261119.htm", "earningsreleasefy27q3.htm",
+                        "earningspresentationfy27.htm"]
+    assert conn.statements.count("INSERT bronze.filing_exhibits") == 2
 
 
 def test_the_document_its_exhibits_and_the_owed_event_commit_together():
@@ -326,6 +361,17 @@ def test_scope_takes_foreign_forms_from_the_live_feed():
     assert cov.scope(event(cik=OTHER, form="6-K/A")) is None
 
 
+def test_scope_takes_transition_reports_from_the_live_feed():
+    """204: a 10-KT (Ferguson's for the five months to 2025-12-31) or 10-QT is the company's
+    annual or quarterly report for the period between two fiscal years; none was stored."""
+    cov = Coverage(tracked=frozenset({NVDA}), operating=frozenset({OTHER}))
+    for form in ("10-KT", "10-QT"):
+        assert cov.scope(event(cik=OTHER, form=form)) == "live"
+        assert cov.scope(event(cik=NVDA, form=form, source="daily-index")) == "all"
+    assert cov.scope(event(cik=OTHER, form="10-KT/A")) is None  # amendments: the crawl's
+    assert EXHIBITS["10-KT"].fullmatch("EX-13")  # its annual report exhibit, as a 10-K's
+
+
 def foreign_client(requests: list[str], index: bytes) -> httpx.Client:
     def respond(request: httpx.Request) -> httpx.Response:
         name = request.url.path.rsplit("/", 1)[-1]
@@ -352,13 +398,42 @@ def test_a_6k_results_release_is_stored_with_its_press_release():
     assert [e["form"] for e in producer.events] == ["6-K"]
 
 
-def test_a_6k_that_is_not_a_results_release_stops_at_the_index():
+def test_a_6k_that_is_not_a_results_release_stops_at_its_cover():
+    """Rules A-C say no, and its cover lists nothing (183's rule D): one more request."""
     requests: list[str] = []
     conn, producer = FakeConn(results=False), FakeProducer()
     assert handle(conn, foreign_client(requests, INDEX_6K), producer,
                   event(form_type="6-K")) is False
-    assert requests == ["0001045810-26-000073-index.htm"]
+    assert requests == ["0001045810-26-000073-index.htm", "nvda-20260826.htm"]
+    assert conn.covers == []  # "<html>results</html>" lists no material: not asked
     assert not any(s.startswith("INSERT") for s in conn.statements) and producer.events == []
+
+
+def test_alibabas_results_6k_is_taken_by_its_cover():
+    """Alibaba's September quarter 2026 6-K (0001104659-26-130115, recorded 2026-12-03): named
+    tm2630263d1_6k.htm, "FORM 6-K", dated its filing day, so rules A-C say no; its cover lists
+    "Announcement of the September Quarter 2026 Results". Stored with its release."""
+    covers = FIXTURES / "covers"
+    pages = {"0001104659-26-130115-index.htm": covers / "alibaba-results-index.htm",
+             "tm2630263d1_6k.htm": covers / "alibaba-results.htm"}
+    requests: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        requests.append(name)
+        if name in pages:
+            return httpx.Response(200, content=pages[name].read_bytes())
+        return httpx.Response(200, content=b"<html>release</html>")
+
+    conn, producer = FakeConn(results=False, cover=True), FakeProducer()
+    baba = event(cik="0001577552", form_type="6-K", accession_no="0001104659-26-130115",
+                 url="https://www.sec.gov/Archives/edgar/data/1577552/000110465926130115/"
+                     "0001104659-26-130115-index.htm")
+    assert handle(conn, httpx.Client(transport=httpx.MockTransport(respond)), producer, baba)
+    assert requests == [*pages, "tm2630263d1_ex99-1.htm"]  # the cover fetched once
+    assert len(conn.covers) == 1 and "September Quarter 2026 Results" in conn.covers[0]
+    assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
+                          "INSERT ops.document_outbox"]
 
 
 def test_a_20f_is_its_document_and_a_40f_has_its_exhibits():
@@ -376,3 +451,70 @@ def test_a_20f_is_its_document_and_a_40f_has_its_exhibits():
                   event(form_type="40-F"))
     assert requests[-2:] == ["q2fy27pr.htm", "q2fy27cfocommentary.htm"]
     assert conn.in_tx.count("INSERT bronze.filing_exhibits") == 2
+
+
+INDEX_NAME = "0001045810-26-000073-index.htm"
+
+
+def test_a_failed_live_fetch_is_recorded_and_retried_until_stored():
+    """187: the index page failed at first. Before, the filing waited for the crawl's next plan
+    (a median 2.6 hours on hermes, 201 filings in 14 weekdays) and nothing recorded why. Now the
+    failure is recorded and the consumer itself tries again 2 minutes later."""
+    now = [0.0]
+    retries = Retries(clock=lambda: now[0])
+    conn, producer = FakeConn(), FakeProducer()
+    items = frozenset(MATERIAL_8K_ITEMS)
+    fetch_live(conn, client([], failing=INDEX_NAME), producer, event(), items, retries)
+    [(accession, attempt, cik, form, reason, error, retrying)] = conn.failures
+    assert (accession, attempt, cik, form, reason, retrying) == (
+        "0001045810-26-000073", 1, NVDA, "8-K", "sec", True)
+    assert error.startswith("HTTPStatusError: Server error '503 Service Unavailable'")
+    assert not any(s.startswith("INSERT bronze") for s in conn.statements)
+    assert producer.events == []
+    now[0] = 119.0
+    assert retries.due() == []
+    now[0] = 120.0
+    [failed] = retries.due()
+    requests: list[str] = []
+    fetch_live(conn, client(requests), producer, failed.event, failed.eight_k_items, retries,
+               attempt=failed.attempts + 1)
+    assert requests == [INDEX_NAME, "nvda-20260826.htm", "q2fy27pr.htm", "q2fy27cfocommentary.htm"]
+    assert conn.statements.count("INSERT bronze.filing_exhibits") == 2
+    assert [e["topic"] for e in producer.events] == ["documents.fetched"]
+    assert len(retries) == 0 and len(conn.failures) == 1
+
+
+def test_a_live_fetch_that_keeps_failing_is_left_to_the_crawl_after_four_retries():
+    now = [0.0]
+    retries = Retries(clock=lambda: now[0])
+    conn, producer = FakeConn(), FakeProducer()
+    failing = client([], failing=INDEX_NAME)
+    fetch_live(conn, failing, producer, event(), None, retries)
+    waits = []
+    while len(retries):
+        [failed] = retries.due() or [None]
+        if failed is None:
+            waits.append(min(f.due for f in retries._waiting.values()) - now[0])
+            now[0] += waits[-1]
+            continue
+        fetch_live(conn, failing, producer, failed.event, failed.eight_k_items, retries,
+                   attempt=failed.attempts + 1)
+    assert waits == [120.0, 600.0, 1800.0, 3600.0]
+    assert [(f[1], f[6]) for f in conn.failures] == [
+        (1, True), (2, True), (3, True), (4, True), (5, False)]
+    assert not any(s.startswith("INSERT bronze") for s in conn.statements)
+
+
+
+def test_live_failure_series_read_zero_before_any_failure():
+    # LiveDocumentFetchesFailing reads increase(): a series that first appears at 1 has none, so
+    # without these the first failure of each form and reason would not count
+    from prometheus_client import REGISTRY
+
+    from doc_fetcher.main import FORMS
+    for form in FORMS:
+        for reason in ("sec", "invalid", "db"):
+            assert REGISTRY.get_sample_value("tributary_documents_live_failed_total",
+                                             {"form": form, "reason": reason}) is not None
+    assert REGISTRY.get_sample_value("tributary_documents_live_retried_total",
+                                     {"outcome": "gave_up"}) is not None

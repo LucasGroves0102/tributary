@@ -5,7 +5,11 @@ checks.
 
 cvr-8-K is Chicago Rivet & Machine's 8-K of 2024-07-01 (0001193125-24-173280, from production's
 bronze): "Item 7.01Regulation FD Disclosure", the title run into the item number. Before rule 2's
-fix (PARSER_VERSION 6) both parsers keyed it "7"; that fails test_every_key_is_one_the_form_has."""
+fix (PARSER_VERSION 6) both parsers keyed it "7"; that fails test_every_key_is_one_the_form_has.
+
+stxs-10-Q is Stereotaxis' 10-Q of 2026-11 (0001493152-26-052157): a line in Part II beginning
+"Part I, Item 1 of this report" set Part I until rule 4's fix (PARSER_VERSION 10): Part II's items
+read I-1A, I-5 and I-6, which fails test_every_key_is_one_the_form_has."""
 
 import gzip
 import re
@@ -14,7 +18,8 @@ from pathlib import Path
 import pytest
 
 from filing_parser import invariants
-from filing_parser.sections import exhibit_section, parse
+from filing_parser import sections as rules
+from filing_parser.sections import PrintedFact, Section, exhibit_section, parse, parse_document
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MIGRATION = Path(__file__).parents[3] / "db" / "migrations" / "095_foreign_filers.sql"
@@ -59,6 +64,95 @@ def test_no_section_is_empty_or_repeated(name, form):
     found = sections(name, form)
     texts = [s.text for s in found]
     assert all(t.strip() for t in texts) and len(set(texts)) == len(texts)
+
+
+CONTENTS = sorted((p.name.removesuffix(".htm.gz"), p.name.split("-", 1)[1].removesuffix(".htm.gz"))
+                  for p in (FIXTURES / "contents").glob("*.htm.gz"))
+
+
+@pytest.mark.parametrize(("name", "form"), FILINGS + [(f"contents/{n}", f) for n, f in CONTENTS])
+def test_no_core_item_is_cut_short(name, form):
+    assert invariants.text_between(form, sections(name, form)) == []
+
+
+def test_text_between_finds_an_item_a_part_line_ended():
+    """ServiceNow's 10-K (0001373715-26-000007) as hermes' parser (version 9) split it: Item 1 from
+    7,431 to 9,767, ended by a "Part I" page header, and Item 1A from 58,292."""
+    def cut(key: str, start: int, end: int) -> Section:
+        return Section(key, None, key, "", "x", start, end)
+    assert invariants.text_between("10-K", [cut("1", 7431, 9767), cut("1A", 58292, 140751),
+                                            cut("1B", 140752, 140820)]) == ["1"]
+    assert invariants.text_between("10-K", [cut("1", 7431, 58291), cut("1A", 58292, 140751)]) == []
+    assert invariants.text_between("10-K/A", [cut("7", 0, 3000), cut("8", 9000, 9100)]) == []
+    assert invariants.text_between("10-K/A", [cut("7", 0, 1000), cut("8", 9000, 9100)]) == ["7"]
+    assert invariants.text_between("8-K", [cut("2.02", 0, 10), cut("9.01", 90000, 90100)]) == []
+
+
+@pytest.mark.parametrize(("name", "form"), FILINGS + [(f"contents/{n}", f) for n, f in CONTENTS])
+def test_most_figures_are_in_a_section(name, form):
+    raw = gzip.decompress((FIXTURES / f"{name}.htm.gz").read_bytes())
+    assert not invariants.figures_outside(form, parse_document(raw, form)[1])
+
+
+def test_figures_outside_finds_a_contents_read_as_the_body(monkeypatch):
+    """Expedia's 10-Q (0001324424-26-000062) as hermes' parser (version 9) split it, before rule
+    21: its contents lines were the sections and 474 of its 474 printed facts (dei aside) in
+    none."""
+    raw = gzip.decompress((FIXTURES / "contents" / "expe-10-Q.htm.gz").read_bytes())
+    monkeypatch.setattr(rules, "_part_line_items", lambda text, headings: [])
+    facts = parse_document(raw, "10-Q")[1]
+    assert sum(f.section is None for f in facts if not f.concept.startswith("dei:")) == 474
+    assert invariants.figures_outside("10-Q", facts)
+    assert invariants.figures_outside("10-Q/A", facts)
+    assert invariants.figures_outside("20-F", facts)  # 211: a cross-reference index layout
+    assert not invariants.figures_outside("8-K", facts)
+    assert not invariants.figures_outside("6-K", facts)
+
+    def fact(concept: str, section: str | None) -> PrintedFact:
+        return PrintedFact(section, concept, "c1", None, None, None, "2026-09-30", None, None,
+                           None, None, "1", 0, 1)
+    out, dei = [fact("us-gaap:Revenues", None)] * 50, [fact("dei:EntityName", "I-1")] * 60
+    assert invariants.figures_outside("10-K", out + dei)  # dei's aside
+    assert not invariants.figures_outside("10-K", out[:49])  # under 50
+    assert not invariants.figures_outside("10-K", out + [fact("us-gaap:Revenues", "8")] * 50)
+
+
+def test_cover_only_finds_a_40f_stored_as_its_cover():
+    """Royal Bank of Canada's 40-F (0001193125-26-485878) as stored before doc-fetcher kept its
+    EX-1 and EX-2: one section, its cover, 14,023 characters."""
+    def cut(key: str, chars: int) -> Section:
+        return Section(key, None, key, "", "x" * chars, 0, chars)
+    assert invariants.cover_only("40-F", [cut("40-F", 14_023)])
+    assert invariants.cover_only("40-F", [cut("40-F", 14_023), cut("EX-99.1", 35_976)])
+    assert not invariants.cover_only("40-F", [cut("40-F", 14_023), cut("EX-1", 35_977)])
+    assert not invariants.cover_only("40-F/A", [cut("40-F", 3_000)])
+    assert not invariants.cover_only("6-K", [cut("6-K", 3_000)])
+
+
+def test_cover_only_is_the_databases():
+    """ops.check_sections' cover_only (211) uses the same threshold and form."""
+    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
+    assert f"WHERE d.form = '40-F' AND c.chars < {invariants.COVER_CHARS}" in sql
+
+
+def test_figures_outside_is_the_databases():
+    """ops.check_sections' figures_outside (210; 211's body, the latest, adds 20-Fs) uses the same
+    threshold, share and forms."""
+    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
+    assert f"AND c.facts >= {invariants.FIGURES_MIN} AND c.outside * 2 > c.facts" in sql
+    assert "WHERE f->>'c' NOT LIKE 'dei:%'" in sql
+    assert ("WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%' OR d.form LIKE '20-F%')"
+            in sql)
+
+
+def test_text_between_is_the_databases():
+    """ops.check_sections' text_between (199) uses the same thresholds and core items."""
+    sql = (MIGRATION.parent / "199_listed_items.sql").read_text()
+    gap, times = invariants.GAP_CHARS, invariants.GAP_TIMES
+    assert f"WHERE g.gap > {gap} AND g.gap > {times} * g.chars" in sql
+    core = {f: "ARRAY[" + ", ".join(f"'{k}'" for k in keys) + "]"
+            for f, keys in invariants.CORE_KEYS.items()}
+    assert f"THEN {core['10-K']}" in sql and f"ELSE {core['10-Q']} END" in sql
 
 
 def test_the_run_on_item_is_7_01():

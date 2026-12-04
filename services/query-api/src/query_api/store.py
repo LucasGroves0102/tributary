@@ -246,8 +246,13 @@ class Store:
                         (company_ids,))
             return {r.pop("company_id"): r for r in cur.fetchall()}
 
-    def filing(self, user_id: str, accession_no: str) -> dict | None:
-        """A filing's company, form, dates and period from the public filing index."""
+    def filing(self, user_id: str, accession_no: str,
+               company_id: str | None = None) -> dict | None:
+        """A filing's company, form, dates and period from the public filing index. A combined
+        report is filed under each co-registrant (Southern Co's 10-Q under Georgia Power too):
+        `company_id` names the one asked about (None when the filing isn't under it); without
+        it, the company whose CIK starts the accession number (the parent files its own), then
+        the lowest CIK."""
         with self._session(user_id) as cur:
             cur.execute(
                 """
@@ -255,10 +260,11 @@ class Store:
                        coalesce(f.report_date, d.period_of_report) AS period_end
                 FROM silver.filings f
                 LEFT JOIN bronze.filing_documents d ON d.accession_no = f.accession_no
-                WHERE f.accession_no = %s AND f.company_id IS NOT NULL
-                ORDER BY f.report_date IS NULL, f.cik
+                WHERE f.accession_no = %(a)s AND f.company_id IS NOT NULL
+                  AND (%(c)s::text IS NULL OR f.company_id = %(c)s)
+                ORDER BY left(f.accession_no, 10) = f.cik DESC, f.report_date IS NULL, f.cik
                 LIMIT 1
-                """, (accession_no,))
+                """, {"a": accession_no, "c": company_id})
             return cur.fetchone()
 
     def filings_meta(self, user_id: str, accession_nos: list[str]) -> dict[str, dict]:
@@ -1060,7 +1066,9 @@ class Store:
         document order. `before`: filed before that day. `after`: the page after that (filed,
         accession_no), a stable cursor (a day can hold more filings than a page). Under RLS
         (granted_filings): one session, two index-backed reads; never more than `limit`
-        accessions in the second."""
+        accessions in the second. Each line's `total_as_price`: its price is the trade's total
+        (gold.insider_total_as_price, migration 227: under RLS, so False where the caller can't
+        read the company's financials)."""
         after_filed, after_accession = after if after else (None, None)
         with self._session(user_id) as cur:
             cur.execute(
@@ -1092,7 +1100,18 @@ class Store:
                 """, {"accessions": [f["accession_no"] for f in filings], "company": company_id})
             lines: dict[str, list[dict]] = {}
             for r in cur.fetchall():
-                lines.setdefault(r["accession_no"], []).append(r)
+                lines.setdefault(r["accession_no"], []).append({**r, "total_as_price": False})
+            # 227: lines whose price is the trade's total (an older database: none)
+            cur.execute("SELECT to_regprocedure('gold.insider_total_as_price(text, text[])')"
+                        " IS NOT NULL AS ok")
+            row = cur.fetchone()
+            if row and row["ok"]:
+                cur.execute("SELECT accession_no, line FROM gold.insider_total_as_price(%s, %s)",
+                            (company_id, [f["accession_no"] for f in filings]))
+                doubtful = {(r["accession_no"], r["line"]) for r in cur.fetchall()}
+                for acc_lines in lines.values():
+                    for r in acc_lines:
+                        r["total_as_price"] = (r["accession_no"], r["line"]) in doubtful
             return [{**f, "lines": lines.get(f["accession_no"], [])} for f in filings]
 
     def filings(self, user_id: str, company_id: str, limit: int,
@@ -1273,9 +1292,11 @@ class Store:
                      start: date | None, end: date | None, limit: int, offset: int,
                      sections_for: list[str] | None) -> list[dict]:
         """The public SEC filing index (silver.filings) of these companies, newest first, one
-        row per accession. `sections` counts parsed sections only for companies in
-        `sections_for` (layer 1 said the caller may read their filings); RLS on
-        silver.filing_sections filters that count again. NULL for every other company.
+        row per accession: the company the filing is about where the feed names it (a 13G's
+        Subject, a Form 4's Issuer, 219), not the holder that filed it. `sections` counts parsed
+        sections only for companies in `sections_for` (layer 1 said the caller may read their
+        filings); RLS on silver.filing_sections filters that count again. NULL for every other
+        company.
 
         company_ids None: every company the caller can read, without an id list (the catalog
         is public): filtered on their CIKs and a window on filed_on, the two base columns that
@@ -1300,7 +1321,8 @@ class Store:
                       AND (cardinality(%(forms)s::text[]) = 0 OR f.form = ANY(%(forms)s))
                       AND (%(start)s::date IS NULL OR f.filing_date >= %(start)s)
                       AND (%(end)s::date IS NULL OR f.filing_date <= %(end)s)
-                    ORDER BY f.accession_no, f.report_date IS NULL, f.cik
+                    ORDER BY f.accession_no, f.role IN ('Issuer', 'Subject') IS NOT TRUE,
+                             f.report_date IS NULL, f.cik
                 ),
                 page AS (
                     SELECT * FROM f
@@ -1572,6 +1594,9 @@ class Store:
                           AND f.company_id IS NOT NULL
                           AND NOT EXISTS (SELECT 1 FROM silver.financial_facts x
                                           WHERE x.accession_no = f.accession_no)
+                          -- 220: read from its own XBRL, no figure to add: not behind
+                          AND NOT EXISTS (SELECT 1 FROM silver.filings_read_from_xbrl r
+                                          WHERE r.accession_no = f.accession_no)
                     )
                     SELECT DISTINCT ON (f.accession_no)
                            f.company_id, l.facts_filed, f.accession_no, f.form, f.filing_date,
@@ -1592,7 +1617,8 @@ class Store:
             # silver.filings gets company_id from a join inside each UNION branch, so a filter on
             # it can't reach the 27M-row bronze.submission_filings index: filter on the CIKs
             # (a base column) as literal values instead (5.4 s → 0.07 s for 20 companies).
-            # Companyfacts lags by days, so only the last BEHIND_DAYS count as "behind".
+            # Companyfacts lags by days, so only the last BEHIND_DAYS count as "behind"; a filing
+            # facts-fetcher-filings read from its own XBRL holds nothing to add (220).
             cur.execute("SELECT array_agg(cik) AS ciks FROM silver.company_ciks"
                         " WHERE company_id = ANY(%s)", (company_ids,))
             ciks = (cur.fetchone() or {}).get("ciks") or []
@@ -1614,6 +1640,9 @@ class Store:
                   AND f.filing_date >= current_date - %(days)s
                   AND NOT EXISTS (SELECT 1 FROM silver.financial_facts x
                                   WHERE x.accession_no = f.accession_no)
+                  -- 220: read from its own XBRL, no figure to add: not behind
+                  AND NOT EXISTS (SELECT 1 FROM silver.filings_read_from_xbrl r
+                                  WHERE r.accession_no = f.accession_no)
                 ORDER BY f.accession_no, f.filing_date DESC
                 """, {"c": company_ids, "ciks": ciks, "days": BEHIND_DAYS})
             behind = cur.fetchall()
@@ -1663,6 +1692,25 @@ class Store:
                 key = (r["company_id"], r["metric"], r["period_end"], r["accession_no"])
                 out.setdefault(key, {})[r["tag"]] = (r["value"], r["unit"])
         return out
+
+    def fiscal_year_changes(self, user_id: str, company_ids: list[str]) -> list[dict]:
+        """Changes of these companies' fiscal year end that today's fiscal labels misname
+        (migration 223, gold.fiscal_year_changes; the `fiscal_year_changed` data note): the old
+        end and its last annual report, the new end's first report, the transition report, gold's
+        quarters in the old years and the last fiscal Q4 its labels make there. As the user: RLS
+        on gold.quarterly_financials leaves a company the caller can't read without any. A
+        database before 223 answers none."""
+        if not company_ids:
+            return []
+        with self._session(user_id) as cur:
+            cur.execute("SELECT to_regprocedure('gold.fiscal_year_changes(text[])') IS NOT NULL"
+                        " AS ok")
+            row = cur.fetchone()
+            if not row or not row["ok"]:
+                return []
+            cur.execute("SELECT * FROM gold.fiscal_year_changes(%s)"
+                        " ORDER BY company_id, old_period_end", (company_ids,))
+            return cur.fetchall()
 
     def coverage(self, user_id: str, company_id: str) -> list[dict]:
         """The company's open coverage gaps (migration 076, ops.coverage under RLS, financials

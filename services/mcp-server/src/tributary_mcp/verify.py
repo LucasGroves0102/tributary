@@ -26,7 +26,7 @@ from tributary_agent.verify import ACCESSION, verify
 
 SECTION_CHARS = 20_000
 
-SECTION_KEY = r"^(?:(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?|EX-99\.[0-9]{1,2})$"
+SECTION_KEY = r"^(?:(?:[IV]+-)?[0-9]{1,2}[A-C]?(?:\.[0-9]{2})?|EX-99(?:\.[0-9]{1,2})?)$"
 
 RULES = (
     "verified: equals a figure read at the precision written; derived: the sum or difference of "

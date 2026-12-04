@@ -14,6 +14,15 @@ migration's, character for character.
   II-1A, II-2 to II-6), a 20-F item (1-19 with 4A, 16A-16K and 3.D, its risk factors; or 20-F,
   the whole of one laid out by a cross-reference index: parser rules 12 and 13), 40-F and 6-K
   (their primary document, rule 13), or an exhibit ("EX-99.1"). Other forms: anything.
+- No core item of a 10-K or 10-Q (any: amendments too) is followed by text in no section, over
+  5,000 characters and over 3 times its own (ops.check_sections' text_between, migration 199): a
+  Part line that ended it (parser rules 4 and 20).
+- Most of a 10-K's or 10-Q's printed facts (amendments too; at least 50, dei aside) lie in a
+  section (ops.check_sections' figures_outside, migration 210): Expedia's "Part I. Item 1."
+  headings (parser rule 21) left all but its contents lines in none.
+- An original 40-F's sections, its exhibits' included, hold at least 50,000 characters
+  (ops.check_sections' cover_only, migration 211): its annual information form, MD&A and
+  statements are exhibits, and a 40-F stored as its cover holds about 15,000.
 - An original 10-K has items 1, 1A, 7 and 8, an original 10-Q Part I items 1 and 2, and an
   original 20-F items 3.D, 4, 5 and 18 (an amendment carries only what it amends; a 10-K or 20-F
   laid out by a cross-reference index numbers none, which the database check allows for: a 20-F
@@ -57,3 +66,40 @@ def missing_core(form: str, keys: Iterable[str]) -> list[str]:
     if form == "20-F" and "20-F" in have:
         return []
     return [k for k in CORE_KEYS.get(form, ()) if k not in have]
+
+
+GAP_CHARS, GAP_TIMES = 5000, 3  # text_between's thresholds (migration 199)
+
+
+def text_between(form: str, sections: Iterable) -> list[str]:
+    """The core items of a 10-K or 10-Q (amendments too) followed by text in no section, over
+    GAP_CHARS characters and GAP_TIMES times the item's own: sections with key, char_start and
+    char_end, exhibits aside."""
+    if not form.startswith(("10-K", "10-Q")):
+        return []
+    core = CORE_KEYS[form[:4]]
+    own = sorted((s for s in sections if not s.key.startswith("EX-")), key=lambda s: s.char_start)
+    return [a.key for a, b in zip(own, own[1:], strict=False) if a.key in core
+            and b.char_start - a.char_end > max(GAP_CHARS, GAP_TIMES * (a.char_end - a.char_start))]
+
+
+COVER_CHARS = 50_000  # cover_only's threshold (migration 211)
+
+
+def cover_only(form: str, sections: Iterable) -> bool:
+    """Whether an original 40-F's sections (its own and its exhibits', with text) hold under
+    COVER_CHARS characters: its cover alone (an amendment may carry one consent)."""
+    return form == "40-F" and sum(len(s.text) for s in sections) < COVER_CHARS
+
+
+FIGURES_MIN = 50  # figures_outside's threshold (migration 210)
+
+
+def figures_outside(form: str, facts: Iterable) -> bool:
+    """Whether more than half of a 10-K's, 10-Q's or 20-F's (amendments too; 20-Fs since 211)
+    printed facts, at least FIGURES_MIN of them and dei's aside, lie in no section: facts with
+    concept and section (None for none), as parse_document gives them."""
+    if not form.startswith(("10-K", "10-Q", "20-F")):
+        return False
+    own = [f for f in facts if not f.concept.startswith("dei:")]
+    return len(own) >= FIGURES_MIN and 2 * sum(f.section is None for f in own) > len(own)

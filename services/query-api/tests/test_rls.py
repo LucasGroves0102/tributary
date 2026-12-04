@@ -48,6 +48,9 @@ class OneConnection:
 @pytest.fixture
 def client():
     with psycopg.connect(DSN) as conn, conn.transaction(force_rollback=True):
+        # "today" for the readings (gold.is_stale reads tributary.today, else current_date): the
+        # fixtures' 2026-06-30 periods would read stale from 2027-03-28
+        conn.execute("SET tributary.today = '2026-11-15'")
         for cid in (A, B):
             conn.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
                          " VALUES (%s, %s, %s)", (cid, f"Test {cid}", cid))
@@ -279,8 +282,16 @@ def test_data_notes_respect_rls(client, token):
             " 'derived', 'us-gaap:Revenues', %s, '2026-05-01', ARRAY[%s], now())",
             (cid, f"{cid}-26-000003", f"{cid}-26-000003"))
         conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
-                     " filing_date, report_date) VALUES (%s, %s, '10-Q', '2026-09-01',"
-                     " '2026-07-31')", (f"{cid}-26-000010", cid))
+                     " filing_date, report_date) VALUES (%s, %s, '10-Q', current_date - 30,"
+                     " current_date - 60)", (f"{cid}-26-000010", cid))  # BEHIND_DAYS: recent
+    # 220: a newer 10-Q facts-fetcher-filings read from its own XBRL, no figure Tributary reads
+    # in it (a commodity fund's): nothing is behind
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date,"
+                 " report_date) VALUES (%s, %s, '10-Q', current_date - 29, current_date - 60)",
+                 (f"{A}-26-000011", A))
+    conn.execute("INSERT INTO bronze.filing_facts (accession_no, cik, form, filed, source,"
+                 " document, gap, facts, fact_count, extractor_version) VALUES (%s, %s, '10-Q',"
+                 " current_date - 29, 'ixbrl', 'u', true, '[]', 981, 1)", (f"{A}-26-000011", A))
 
     def notes(user, company):
         r = client.get(f"/v1/companies/{company}/data-notes", headers=token(user))
@@ -886,6 +897,45 @@ def test_insider_filings_respect_rls(client, token):
     assert visible(conn, "t-reader", "SELECT company_id FROM silver.insider_filings") == [(B,)]
 
 
+def test_an_insider_price_that_is_the_total_gives_no_value(client, token):
+    """227: SL Science's Form 4 (0001104659-26-112844) buys 4,545,306 shares "at" 2,272,653, its
+    aggregate price: served as $10.3 trillion. gold.insider_total_as_price names a line above
+    $50M and twice the company's latest total assets, through the Store under RLS; the sale of
+    250.0 keeps its value."""
+    conn = client.app_conn
+    xml = (INSIDER_XML.format(cik=A).replace("<transactionCode>S", "<transactionCode>P")
+           .replace("<value>100</value>", "<value>4545306</value>")
+           .replace("<value>2.5</value>", "<value>2272653</value>")
+           .replace("<value>D</value></transactionAcquired",
+                    "<value>A</value></transactionAcquired"))
+    conn.execute("INSERT INTO bronze.ownership_documents (accession_no, cik, form, filed, url,"
+                 " xml, content_sha256) VALUES (%s, %s, '4', '2026-10-01', 'u', %s, 'x')",
+                 (f"{A}-26-000031", A, xml))
+    add_insider_filings(conn)
+    conn.execute("SELECT silver.refresh_insider_filings(%s)", ([f"{A}-26-000031"],))
+    conn.execute(
+        "INSERT INTO gold.quarterly_financials (company_id, metric, period_end, value, unit,"
+        " value_source, source_tag, accession_no, filed, source_accessions, ingested_at)"
+        " VALUES (%s, 'total_assets', '2026-06-30', 21000000, 'USD', 'reported',"
+        " 'us-gaap:Assets', %s, '2026-08-01', ARRAY[%s], now())",
+        (A, f"{A}-26-000001", f"{A}-26-000001"))
+    body = client.get(f"/v1/companies/{A}/insiders", headers=token("t-pro")).json()
+    by_acc = {f["accession_no"]: f for f in body["filings"]}
+    bought = by_acc[f"{A}-26-000031"]
+    line = bought["lines"][0]
+    assert (line["price"], line["value"], line["value_note"]) == (
+        "2272653", None, "price_looks_like_total")
+    assert bought["summary"] == {"bought": {"shares": "4545306", "value": None}}
+    sold = by_acc[f"{A}-26-000009"]["lines"][0]
+    assert (sold["value"], sold["value_note"]) == ("250.0", None)
+    # without total assets gold holds, nothing is named: the value stays as filed
+    conn.execute("DELETE FROM gold.quarterly_financials WHERE company_id = %s"
+                 " AND metric = 'total_assets'", (A,))
+    body = client.get(f"/v1/companies/{A}/insiders", headers=token("t-pro")).json()
+    assert {f["accession_no"]: f for f in body["filings"]}[f"{A}-26-000031"]["lines"][0][
+        "value"] == "10329903316818"
+
+
 def test_insider_pages_never_skip_the_rest_of_a_day(client, token):
     """Pre-ship review: paging with before=<last day> lost the day's other filings. Five filings,
     three on one day, two a page: the cursor walks all five once, newest first, under RLS."""
@@ -934,7 +984,9 @@ def test_filing_figures_say_their_currency(client, token):
 
 def test_text_kpis_respect_rls(client, token):
     """F8b (H11): the backlog read from a 10-K's MD&A is section text, the filings tier; the
-    allow-all authorizer lets every call through, RLS alone hides B's and the free plan's."""
+    allow-all authorizer lets every call through, RLS alone hides B's and the free plan's. Its
+    own client reads "today" as 2026-11-18: the route reads the last DEFAULT_YEARS (10) of filings
+    and the fixture's 10-K is filed 2026-02-01."""
     conn = client.app_conn
     for cid in (A, B):
         conn.execute(
@@ -943,8 +995,11 @@ def test_text_kpis_respect_rls(client, token):
             " 'Our backlog was $1.2 billion at December 31, 2025.', 100, 150)",
             (f"{cid}-26-000002",))
 
+    pinned = TestClient(create_app(AllowAll(), Store(OneConnection(conn)), SECRET,
+                                   today=lambda: date(2026, 11, 18)))
+
     def backlog(user, company):
-        r = client.get(f"/v1/companies/{company}/text-kpis", headers=token(user))
+        r = pinned.get(f"/v1/companies/{company}/text-kpis", headers=token(user))
         assert r.status_code == 200, r.text
         return [(p["period_end"], p["value"]) for p in r.json()["metrics"]["backlog"]["points"]]
 
@@ -1337,6 +1392,11 @@ def test_expected_filings_recent_covers_only_readable_companies(client):
         for r in fn]
     assert rows(store.expected_filings("t-reader", None, as_of, 2)) == rows(
         store.expected_filings("t-reader", [B], as_of, 2))
+    # 206: B files a 15-12G after its last 10-Q: no more estimates, for any reader
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                 " VALUES (%s, %s, '15-12G', '2026-08-05')", (f"{B}-26-200000", B))
+    assert estimated("t-pro") == {A}
+    assert store.expected_filings("t-pro", [B], as_of, 2) == []
 
 
 def business_rows(conn):

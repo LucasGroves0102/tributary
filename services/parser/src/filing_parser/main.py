@@ -33,15 +33,22 @@ PARSE_SECONDS = Histogram("tributary_parse_duration_seconds",
 
 
 def parse_one(conn: psycopg.Connection, accession_no: str) -> None:
+    """Rule 8: the document and each exhibit are parsed on their own. A part that raises
+    ValueError (no Part or Item heading, a character lxml refuses) is left out and the rest kept;
+    with nothing left the first ValueError is raised (the filing is skipped). Any other error
+    raises at once."""
     form, content = load_document(conn, accession_no)
     t0 = time.perf_counter()
     try:
-        sections, facts = parse_document(content, form)
-        sections += [exhibit_section(t, d, raw)
-                     for t, d, raw in load_exhibits(conn, accession_no)]
+        sections, facts, failed = parts(form, content, load_exhibits(conn, accession_no))
+        if not sections and failed:
+            raise failed[0][1]
     except Exception:
         PARSE_FAILURES.labels(form).inc()
         raise
+    for part, _ in failed:  # the Rust service writes the same line (its errors read otherwise)
+        log.warning("%s %s: %s left out, unreadable", accession_no, form, part,
+                    extra={"accession_no": accession_no, "form": form, "part": part})
     seconds = time.perf_counter() - t0
     write_sections(conn, accession_no, sections, facts)
     PARSED.labels(form).inc()
@@ -50,6 +57,21 @@ def parse_one(conn: psycopg.Connection, accession_no: str) -> None:
              accession_no, form, len(sections), seconds * 1000, len(content) // 1024,
              extra={"accession_no": accession_no, "form": form, "sections": len(sections),
                     "parse_ms": round(seconds * 1000)})
+
+
+def parts(form: str, content: bytes, exhibits) -> tuple[list, list, list[tuple[str, ValueError]]]:
+    """(sections, printed facts, [(part, its ValueError)]) of a document and its exhibits."""
+    sections, facts, failed = [], [], []
+    try:
+        sections, facts = parse_document(content, form)
+    except ValueError as e:
+        failed.append((form, e))
+    for exhibit_type, description, raw in exhibits:
+        try:
+            sections.append(exhibit_section(exhibit_type, description, raw))
+        except ValueError as e:
+            failed.append((exhibit_type, e))
+    return sections, facts, failed
 
 
 def main() -> None:

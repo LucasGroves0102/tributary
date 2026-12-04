@@ -90,16 +90,47 @@ def test_catalog_keeps_its_set_when_a_load_fails_or_collapses():
     import psycopg
 
     def broken():
-        raise psycopg.OperationalError("connection lost")
+        raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
 
-    cat = Catalog(lambda: {"a", "b", "c", "d"}, every=600, clock=Clock())
+    cat = Catalog(lambda: {"a", "b", "c", "d"}, every=600, clock=Clock(), wall=lambda: 5.0)
     cat.refresh()
+    assert sample("tributary_authz_catalog_loaded_timestamp_seconds") == 5.0
     refused = sample("tributary_authz_catalog_refused_total")
+    failed = sample("tributary_authz_catalog_load_failures_total")
     cat._load = broken
+    cat._wall = lambda: 6.0
     assert cat.refresh() is False and cat.companies == {"a", "b", "c", "d"}
+    assert sample("tributary_authz_catalog_load_failures_total") == failed + 1
+    assert sample("tributary_authz_catalog_loaded_timestamp_seconds") == 5.0
     cat._load = lambda: {"a"}  # a gold rebuild half-way, say
     assert cat.refresh() is False and cat.companies == {"a", "b", "c", "d"}
     assert sample("tributary_authz_catalog_refused_total") == refused + 1
+    assert sample("tributary_authz_catalog_loaded_timestamp_seconds") == 5.0
+
+
+def test_catalog_exits_when_its_connection_is_gone():
+    """hermes 2026-12-03: Postgres restarted at 06:25 UTC; every load after it failed on the dead
+    connection and was only logged, so two companies that got their first figures that morning
+    stayed unreadable to everyone. A load on a broken connection now ends the process (the pod
+    restarts with a new connection and replays)."""
+    import psycopg
+    import pytest
+
+    gone = [False]
+
+    def load():
+        if gone[0]:
+            raise psycopg.errors.AdminShutdown(
+                "terminating connection due to administrator command")
+        return {"a", "b"}
+
+    cat = Catalog(load, every=600, clock=Clock(), broken=lambda: gone[0])
+    cat.refresh()
+    gone[0] = True
+    failed = sample("tributary_authz_catalog_load_failures_total")
+    with pytest.raises(psycopg.OperationalError):
+        cat.refresh()
+    assert sample("tributary_authz_catalog_load_failures_total") == failed + 1
 
 
 class Topics:

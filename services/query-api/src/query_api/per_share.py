@@ -10,10 +10,14 @@ filing to state that quarter), the 10-K's own per-share facts by fiscal year (go
 `originals`: each period's per-share figures as their first filing stated them (1 and 5).
 
 1. Splits. A stock split is what query_api.notes calls one (`_split_events`): restated share counts
-   at a clean ratio and EPS at its reciprocal, in the same period and filing. It takes effect for
-   the figures filed before its FIRST restating filing; a figure filed on or after it is already on
-   the new basis (a company restates every period it presents). NVIDIA: 4-for-1 (first restated in
-   the 10-Q filed 2021-08-20) and 10-for-1 (2024-08-28). The findings compare quarters only, so a
+   at a clean ratio and EPS at its reciprocal, for the same period, each split placed between the
+   filings its restatements bracket (StoneX's four 3-for-2s, two inside one year's comparatives).
+   It takes effect for the figures filed before its first restating filing (`first_filed`, and
+   `first_accession` the filing that dates it, which need not restate a figure of this split:
+   HEICO's June 2018 5-for-4, dated by the 10-Q of 2018-05-31); a
+   figure filed on or after it is already on the new basis (a company restates every period it
+   presents). NVIDIA: 4-for-1 (first restated in the 10-Q filed 2021-08-20) and 10-for-1
+   (2024-08-28). The findings compare quarters only, so a
    10-K is evidence too (`_first_on_new_basis`): a year's weighted share count that a later 10-K
    states at the splits' ratio to its first filing's (`originals`, 5) is already restated, and that
    10-K is on the new basis, when it is earlier than the findings' first. Walmart's 3-for-1 (Feb
@@ -37,7 +41,17 @@ filing to state that quarter), the 10-K's own per-share facts by fiscal year (go
    (JPMorgan's 97%); else 1. Needs the year's Q1-Q3 shares, the 10-K's shares and EPS for the
    year (its end within 7 days of Q4's), and gold's four quarters of net income. Kept only when
    shares Q4 is within 25% of the year's and EPS Q4 within max($0.03, 15%) of the year's EPS less
-   Q1-Q3's (else the inputs don't describe one share count).
+   Q1-Q3's (else the inputs don't describe one share count), or, where Q1-Q3's and the year's
+   share counts are more than 15% apart, of the year's EPS x shares less each of Q1-Q3's EPS x
+   shares, over shares Q4: EPS adds up only in money (CoreWeave's FY2025, its IPO doubling the
+   count after Q1: -2.75 less Q1-Q3's -2.22 is -0.53, its Q4 -0.92; no Q4 and no TTM EPS after
+   2025-09-30 until 2026-12-03). A filer whose diluted EPS is its basic
+   EPS may tag no diluted share count (Exxon since 2014: EarningsPerShareDiluted equal to Basic,
+   no WeightedAverageNumberOfDilutedSharesOutstanding): where diluted shares are missing for the
+   year or any of Q1-Q3 and diluted EPS equals basic EPS for the year and each of Q1-Q3, the basic
+   counts stand in for diluted EPS's Q4 (its derivation's inputs and note say so), and no diluted
+   share count is made from them. Until 2026-12-02 Exxon had no TTM diluted EPS after 2014-09-30,
+   which the Overview showed as its twelve-month EPS.
 4. TTM (derived; market convention): EPS = the four quarters' EPS added (derived Q4s included);
    weighted shares = the four quarters' day-weighted average. Four quarters in a row (each starting
    within 7 days of the last one's end), 350-380 days in all.
@@ -103,21 +117,14 @@ def splits(findings: list[dict]) -> list[dict]:
     first_filed,
     first_accession}. `factor` is what a share count filed before `first_filed` is multiplied by."""
     out = []
-    for e in _split_events(findings):
-        first = min(e["findings"], key=lambda r: str(r["detail"].get("restated_filed") or "9999"))
-        filed = _day(first["detail"].get("restated_filed"))
-        if filed is None:
-            continue
+    for e in _split_events(findings):  # one per split, two of one ratio a year apart included
         ratio = Decimal(str(e["ratio"]))
         out.append({"label": e["label"], "ratio": float(ratio), "reverse": e["reverse"],
                     "factor": (1 / ratio) if e["reverse"] else ratio,
-                    "first_filed": filed,
-                    "first_accession": first["detail"].get("restated_accession")})
-    # one event per split: the same split seen in two clusters (rare) keeps its first
-    seen: dict[tuple, dict] = {}
-    for s in sorted(out, key=lambda s: s["first_filed"]):
-        seen.setdefault((s["label"], s["first_filed"].year), s)
-    return sorted(seen.values(), key=lambda s: s["first_filed"])
+                    "first_filed": e["first_filed"],
+                    # the filing that dates it, not always one of the restatements it explains
+                    "first_accession": e["first_accession"]})
+    return sorted(out, key=lambda s: s["first_filed"])
 
 
 def _first_on_new_basis(events: list[dict], annual: list[dict],
@@ -170,11 +177,18 @@ def _factor(applied: Iterable[dict]) -> Decimal:
     return f
 
 
+def _plain(value: Decimal) -> Decimal:
+    """`value` without trailing zeros, written in plain digits: normalize() alone writes a
+    multiple of 10 as an exponent (-50 as "-5E+1"), which verify.py and clients don't read."""
+    value = value.normalize()
+    return value.quantize(Decimal(1)) if value.as_tuple().exponent > 0 else value  # type: ignore[operator]
+
+
 def _scaled(metric: str, value: Decimal, factor: Decimal) -> Decimal:
     if factor == 1:
         return value
     if metric in EPS:
-        return (value / factor).quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN).normalize()
+        return _plain((value / factor).quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN))
     return (value * factor).quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
 
 
@@ -328,6 +342,11 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
     nis = [q.get(("net_income", fy, i)) for i in (1, 2, 3)]
     year_shares = _year_of(annual.get(shares_metric, []), ni4.end)
     year_eps = _year_of(annual.get(eps_metric, []), ni4.end)
+    basic_shares = eps_metric == "eps_diluted" and (None in firsts or year_shares is None) \
+        and _diluted_is_basic(fy, q, annual, ni4.end, eps3, year_eps)
+    if basic_shares:
+        firsts = [q.get(("weighted_shares_basic", fy, i)) for i in (1, 2, 3)]
+        year_shares = _year_of(annual.get("weighted_shares_basic", []), ni4.end)
     if None in firsts or None in eps3 or None in nis or year_shares is None or year_eps is None:
         return []
     if basis == "as_filed" and len({f.key for f in (*firsts, *eps3, year_shares, year_eps)}) > 1:
@@ -352,11 +371,10 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
         if k > 0 and abs(k - 1) > COMMON_SLACK + CENT / abs(year_eps.as_filed):
             common = k
     eps4 = ni4.value * common / shares4
-    rest = year_eps.value - sum(e.value for e in eps3)
-    if abs(eps4 - rest) > max(CHECK_FLOOR, CHECK_SHARE * abs(eps4)):
+    if not _q4_checks(eps4, shares4, year_eps, year_shares, eps3, firsts):
         return []
     shares4 = shares4.quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
-    eps4 = eps4.quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN).normalize()
+    eps4 = _plain(eps4.quantize(EPS_PLACES, rounding=ROUND_HALF_EVEN))
     at = {**ni4.row, "fiscal_quarter": 4}
     share_inputs = [_input(year_shares, "year"), *(_input(f, f"Q{i}") for i, f in
                                                   enumerate(firsts, start=1))]
@@ -365,6 +383,17 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
         f"{(common * 100).quantize(Decimal('0.1'))}% of its net income")
     # its share basis: as filed, the one all its inputs share; adjusted, today's
     key = year_shares.key if basis == "as_filed" else Decimal(1)
+    if basic_shares:  # diluted EPS's Q4 only: no diluted share count is made from basic ones
+        basic_note = ("no diluted share count tagged and diluted EPS equals basic EPS for the year"
+                      " and each quarter: the basic weighted shares are used")
+        return [{**_derived(eps_metric, eps4, year_eps.row["unit"], at, "q4_eps",
+                            [_input(ni4, "Q4 net income"),
+                             {"role": "Q4 shares", "metric": "weighted_shares_basic",
+                              "period_end": ni4.row["period_end"], "value": str(shares4),
+                              "accession_no": None, "form": None},
+                             _input(year_eps, "year")],
+                            "; ".join(n for n in (note, basic_note) if n)),
+                 "_key": key}]
     return [
         {**_derived(shares_metric, shares4, year_shares.row["unit"], at, "q4_shares", share_inputs),
          "_key": key},
@@ -375,6 +404,33 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
                       "accession_no": None, "form": None},
                      _input(year_eps, "year")], note), "_key": key},
     ]
+
+
+def _q4_checks(eps4: Decimal, shares4: Decimal, year_eps: _Figure, year_shares: _Figure,
+               eps3: list, firsts: list) -> bool:
+    """A derived Q4 EPS agrees with what the year's EPS leaves (module docstring, 3): the year's
+    EPS less Q1-Q3's, or, where the share count moved within the year by more than the check's
+    share, the year's EPS x shares less each quarter's EPS x shares, over Q4's shares (EPS adds up
+    only in money: CoreWeave's FY2025 -2.75 less Q1-Q3's -2.22 is -0.53, for a Q4 of -0.92 on
+    twice Q1's shares after its IPO)."""
+    band = max(CHECK_FLOOR, CHECK_SHARE * abs(eps4))
+    if abs(eps4 - (year_eps.value - sum(e.value for e in eps3))) <= band:
+        return True
+    counts = [f.value for f in (*firsts, year_shares)]
+    if max(counts) <= min(counts) * (1 + CHECK_SHARE):
+        return False  # one share count: the year's EPS less Q1-Q3's is Q4's
+    left = year_eps.value * year_shares.value - sum(e.value * f.value
+                                                     for e, f in zip(eps3, firsts, strict=True))
+    return abs(eps4 - left / shares4) <= band
+
+
+def _diluted_is_basic(fy: int, q: dict, annual: dict[str, list[_Figure]], end: date,
+                      eps3: list[_Figure | None], year_eps: _Figure | None) -> bool:
+    """Diluted EPS equals basic EPS for the year and each of its Q1-Q3 (module docstring, 3)."""
+    basic3 = [q.get(("eps_basic", fy, i)) for i in (1, 2, 3)]
+    year_basic = _year_of(annual.get("eps_basic", []), end)
+    pairs = [*zip(eps3, basic3, strict=True), (year_eps, year_basic)]
+    return all(d is not None and b is not None and d.value == b.value for d, b in pairs)
 
 
 def _consecutive(quarters: list[dict]) -> bool:
@@ -404,7 +460,7 @@ def _ttm(series: dict[str, list[dict]], basis: Basis) -> list[dict]:
                     continue
                 values = [Decimal(r["value"]) for r in four]
                 if how == "ttm_eps":
-                    value = sum(values, Decimal(0)).normalize()
+                    value = _plain(sum(values, Decimal(0)))
                 else:
                     days = [_days(_day(r["period_start"]), _day(r["period_end"])) for r in four]
                     total = sum(v * d for v, d in zip(values, days, strict=True))  # type: ignore

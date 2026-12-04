@@ -81,10 +81,10 @@ Every route's full description (the README's table keeps each one short).
 | `GET /v1/search?q=&company=&form=&section=&from=&to=&limit=&offset=&sort=&window=` | filings (every company searched) | best passage per section, ranked or newest first, with snippet, citation and a total ([Search](#search)) |
 | `GET /v1/companies/{id}/events` | filings | 8-K filings since the latest 10-Q/10-K period end, newest first: items (SEC title, kind), an excerpt of the 8-K's own words, the press release exhibit, `announced` (a completed deal or new financing read from a 7.01/8.01 announcement), and `stale`: figures at that period end an event after it may have changed ([Earnings and events](#earnings-and-events)) |
 | `GET /v1/companies/{id}/earnings?quarters=&tables=` | filings | each quarter's earnings release (8-K Item 2.02), newest first, `quarters` 1-8 (default 4): the release, its headline, outlook passages and management's adjustments (reconciliation tables, dollar notes), each with offsets into the release; `tables=true`: outlook and reconciliation passages carry `parts`, the tables they quote as grids (parser v7); no beat or miss ([Earnings and events](#earnings-and-events)) |
-| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes: gaps, overlapping quarters, restatements, derived quarters, filings companyfacts doesn't carry yet, each with its filings ([Data notes](#data-notes)) |
+| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes: gaps, overlapping quarters, restatements, derived quarters, filings companyfacts doesn't carry yet, a fiscal year end change, each with its filings ([Data notes](#data-notes)) |
 | `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year, as the 10-K states them (migration 036; `years` 1-30, default 10) |
 | `GET /v1/companies/{id}/per-share?view=&basis=&shares=&quarters=` | financials | EPS and weighted shares on one share basis by quarter, TTM or fiscal year: split-adjusted by default (`shares=as_filed` for each filing's figure), fiscal Q4 and TTM derived and labelled ([Per-share figures](#per-share-figures-on-one-share-basis)) |
-| `GET /v1/data-notes?limit=&company_id=` | financials (every company covered) | the newest notes across the caller's companies, or the named ones of them (at most 50), without derived-quarters notes ([Data notes](#data-notes)) |
+| `GET /v1/data-notes?limit=&company_id=` | financials (every company covered) | the newest notes across the caller's companies, or the named ones of them (at most 50), without derived-quarters or fiscal-year notes ([Data notes](#data-notes)) |
 | `POST /v1/formulas/validate` | token | AST, unit and inputs, or errors with positions |
 | `POST /v1/formulas/evaluate` | financials, every company in the formula | series; each point cites every input's filing |
 | `GET /v1/screener?columns=&where=&...&format=` | token | companies with a figure in these columns: public metadata + latest values where permitted, each with how to read it ([Screener](#screener)) |
@@ -316,7 +316,10 @@ computes none for this kind of company (`gold.not_computed`: 039's industries wi
 line, Walmart's and Costco's membership fees, a telecom's network costs), only where the caller reads
 the company's figures. `other_currency` (migration 056, with `reason` and `unit`): an
 amount or per-share figure in a currency other than the dollar (a 20-F filer's euros: `unit` "EUR" or
-"EUR/shares"); ratios have no currency and read as anyone's. `values` keeps the exact figure in every
+"EUR/shares"); ratios have no currency and read as anyone's. Age comes first (207): an old amount in
+another currency reads `old`, a stale company's `stale`, as a dollar figure's do, and every reading
+gives the figure's `unit` so it is shown in its currency (Fresenius Medical Care's 2020 euros read
+`other_currency`, undated, as its figure in December 2026). `values` keeps the exact figure in every
 case, but all except `behind` sort after real values and never pass a `where` or a size band: sorting
 by gross margin doesn't open on 209,828%, and a euro revenue is never ranked, filtered, banded or
 averaged with dollars. `/financials?readings=true` adds the row's `not_meaningful` (debt/equity and
@@ -374,7 +377,8 @@ is unchanged); this route reads one company's gold quarters of EPS, weighted sha
 the 10-K's per-share facts (036) and its restatement findings, under RLS after `require(financials)`.
 
 - **Split-adjusted by default.** A stock split is what the data notes call one (restated shares at a
-  clean ratio, EPS at its reciprocal, in one filing); it applies to every figure filed before its first
+  clean ratio, EPS at its reciprocal, for one period; each split placed between the filings its
+  restatements bracket, [stock_split](#data-notes)); it applies to every figure filed before its first
   restating filing. The findings compare quarters, so a 10-K counts too: a year whose weighted shares a
   later 10-K states at the splits' ratio to its first filing's (`originals`) puts that 10-K on the new
   basis when it is within 200 days before the findings' first (Morgan, test 11, finding 1: Walmart's
@@ -391,11 +395,34 @@ the 10-K's per-share facts (036) and its restatement findings, under RLS after `
   shares x its days less Q1-Q3's x theirs, over Q4's days; Q4 EPS = Q4 net income / Q4 shares, scaled
   by the year's EPS x shares / net income when preferred dividends make that more than 1% (beyond the
   filed EPS's rounding) from 1 (JPMorgan's Q4 2024: $4.79 against the reported $4.81). Kept only when
-  the shares are within 25% of the year's and EPS within max($0.03, 15%) of the year less nine months.
+  the shares are within 25% of the year's and EPS within max($0.03, 15%) of the year less nine months,
+  or, where Q1-Q3's and the year's share counts are more than 15% apart, of the year's EPS x shares
+  less Q1-Q3's EPS x shares, over Q4's shares: EPS adds up only in money. CoreWeave's FY2025 (its IPO
+  took the count from 249M in Q1 to 487M in Q2): -2.75 less Q1-Q3's -2.22 is -0.53 against a Q4 of
+  -0.92, so it had no Q4 and no TTM EPS after 2025-09-30 until 2026-12-03 (on hermes, 2026-12-03: 168
+  fiscal years since 2024 at 159 companies had no Q4 for this alone).
+  A filer whose diluted EPS equals its basic EPS for the year and each of Q1-Q3 may tag no diluted
+  share count (Exxon since 2014): its basic counts stand in for diluted EPS's Q4 (said in the
+  derivation's note), and no diluted share count is made from them. Without it Exxon had no TTM
+  diluted EPS after 2014-09-30 (2026-12-02; 93 companies had basic counts to use).
 - **TTM, derived** (`ttm_eps`, `ttm_shares`): EPS = the four quarters' EPS added (the market
   convention), shares = their day-weighted average; four quarters in a row, 350-380 days.
-- On hermes (2026-11-15) the split notes establish 1,603 splits at 1,061 companies (1,298 reverse; 1,234
-  since 2019), so those companies' per-share history now reads on one basis.
+- On hermes (2026-12-03) the split notes establish 1,766 splits at 1,156 companies (1,357 reverse;
+  1,288 since 2019; 104 companies with two or more of one ratio, which the 550-day clusters before
+  2026-12-02 read as one: 1,632 splits, StoneX's four as one). Scored on every pair of consecutive
+  quarters' first-filed diluted share counts at the 1,163 companies with a split under either rule
+  (33,745 pairs: the jump between two quarters' first filings should be the splits dated between
+  them, within 12%; acquisitions and issuance miss too): 6,850 misfits against the old rule's
+  6,940, better at 101 companies, worse at 26 by a pair or two (a split dated a filing off; HEICO's
+  5-for-4s came more often than yearly).
+- Since 2026-12-03 (ratios past 1-for-100 to 1-for-500, two splits in one window, one split a day:
+  `notes.py`'s docstring) the same findings give 1,826 splits at 1,177 companies (1,418 reverse, 52
+  past 1-for-100); 136 companies' splits changed. Companies with a split-shaped restatement (shares
+  and EPS reciprocal) their splits don't explain: 328 to 279 (49 fixed, none new; Sunshine
+  Biopharma's Q1-Q3 2026 EPS -2.5, -1.15, -5.2 now -50, -23, -5.2). Bio-Path's 1-for-20 (2019),
+  Oragenics' 1-for-60 (2023, read 1-for-59) and Silexion's splits read as before or better (tests).
+  Splits the findings never show apart still read as one past 1-for-100 (Nutex's 1-for-15 and
+  1-for-10 of 2024 as a 1-for-150: its Q1 2023 EPS, last filed between them, 15-fold too small).
 
 `/annual-per-share` stays (the 10-K's own figures; MCP's tools read it).
 
@@ -485,7 +512,11 @@ else by SIC and size (`basis: "sic"`). The ranking is specified in `query_api/pe
 - **Relations** (business-2, Morgan 11-14; `gold.business_relations`, 160, RLS like the mentions): a
   company either text names outside competition (a customer, supplier, partner, distributor or
   owner) is no peer unless one names the other as a competitor or they share a 4-digit SIC; one
-  that holds a majority of the other never is, by business, size or SIC.
+  that holds a majority of the other never is, by business, size or SIC, and neither is one whose
+  business section is nearly the company's own (similarity at least 0.98, `SAME_TEXT`: a parent
+  and its operating partnership, Restaurant Brands International and its LP at 0.995, Empire State
+  Realty Trust and its OP at 0.993; every other related pair on hermes outside commodity pools and
+  blank checks is under 0.94).
 - **Size floor** (Riley 27): where both sizes count, a candidate needs revenue of at least 2% of the
   target's (no current revenue counts as $10M), else it is no peer. On 38 targets from hermes'
   profiles (2026-11-17): 13 top tens change, all over $40B; NVIDIA loses GSI Technology ($25M) and
@@ -854,7 +885,7 @@ route. The result is cached per process for 60 s (`max_age_seconds`).
 | Field | Source |
 |---|---|
 | `freshness` | `ops.feed_status()` (026): newest EDGAR acceptance and ingest time in `bronze.filings` |
-| `ingest` | `ops.public_ingest()`: filings accepted in the last 7 days, how many the live feed caught (`live_pct`), and p50/p95 seconds from EDGAR acceptance to bronze for those (feed rows only, as `ops.filing_latency`). `ops.public_catch()` (169) splits the rest: `via_recheck` (found by the hourly recheck, later the same hour or day; `recheck_p50_seconds`/`recheck_p95_seconds` exact, from the feed's acceptance time; `last_recheck_at`) and `via_index` (only the nightly daily-index check, the next day); all null on an older database |
+| `ingest` | `ops.public_ingest()`: filings accepted in the last 7 days, how many the live feed caught (`live_pct`), and p50/p95 seconds from EDGAR acceptance to bronze for those (feed rows only, as `ops.filing_latency`), and (186) `in_hours` with `in_hours_p50_seconds`/`in_hours_p95_seconds`: those accepted in EDGAR's listing hours (`ops.edgar_listing_hours`, weekdays 06:00-17:30 New York), the figure the pages lead with, since EDGAR lists most later filings at 6 am the next business day and the week's p95 is that hold; null on an older database. `ops.public_catch()` (169) splits the rest: `via_recheck` (found by the hourly recheck, later the same hour or day; `recheck_p50_seconds`/`recheck_p95_seconds` exact, from the feed's acceptance time; `last_recheck_at`) and `via_index` (only the nightly daily-index check, the next day); all null on an older database |
 | `completeness` | `ops.public_completeness()`: the nightly completeness check (`ops.filing_completeness`, 027) over the last 30 days: days checked, accessions in EDGAR's daily indexes, missing at each day's latest check (then republished), rows republished. `days_checked` is 0 until the first run |
 | `coverage` | `ops.public_coverage()`: companies with `gold.quarterly_financials` rows, `bronze.filing_documents` rows, search-indexed filings and their sections (`ops.section_index`) |
 | `quality` | `ops.public_quality()`: `ops.quality_tiers`, one row per check and severity (072: a check can have two) with its `tier` (`error` a figure shown that can't be right, `warning` one to double-check, `kept_out` one the data leaves out, `coverage` one missing, `info`; an older database: the severity), findings, companies, `per_1000` (findings per 1,000 gold figures of the companies checked), companies checked, `figures`, last run |
@@ -866,7 +897,8 @@ route. The result is cached per process for 60 s (`max_age_seconds`).
 {"as_of": "2026-11-02T15:00:00+00:00", "max_age_seconds": 60,
  "freshness": {"last_accepted_at": "…", "last_ingested_at": "…"},
  "ingest": {"window_days": 7, "window_start": "…", "filings": 0, "via_feed": 0, "live_pct": null,
-            "p50_seconds": null, "p95_seconds": null, "via_recheck": 0, "via_index": 0,
+            "p50_seconds": null, "p95_seconds": null, "in_hours": 0, "in_hours_p50_seconds": null,
+            "in_hours_p95_seconds": null, "via_recheck": 0, "via_index": 0,
             "recheck_p50_seconds": null, "recheck_p95_seconds": null, "last_recheck_at": null},
  "completeness": {"window_days": 30, "window_start": "2026-10-03", "days_checked": 0, "indexed": null,
                   "missing": null, "republished": null, "days_with_missing": 0, "last_checked_at": null},
@@ -1648,7 +1680,10 @@ tests it:
 
 - `outlier`: at least 10 times the larger of the quarters either side, which agree (same sign, within
   2x of each other); `seasonal` when the same quarter peaks in two other years too (the data notes'
-  rule). NVIDIA's dividends: 6,047M after 243M and 242M (`factor` 24.9).
+  rule). NVIDIA's dividends: 6,047M after 243M and 242M (`factor` 24.9). Or, by 191's rule
+  `scale`, a thousandth or a millionth of the smaller of them, to within 10% (`factor` under 1,
+  never `seasonal`): Digital Realty's 2024-12-31 shares outstanding 336,637 between 331,347,000 and
+  336,743,000 (`factor` 0.001). The data notes never call such a dip seasonal either.
 - `sign`: the other sign from both quarters beside it, on 041's sign_flip metrics (costs) and operating
   cash flow (JPMorgan's swings between -$251.8B and +$147.8B). Never on the cash flow subtotals or the
   change in cash: they change sign as a matter of course.
@@ -1718,18 +1753,39 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   they're gross profit as revenue less cost of revenue (migration 039), not a year-to-date difference.
 - `companyfacts_behind`: 10-K/10-Q filings in the public index (`silver.filings`), filed on or
   after the latest filing in the company's gold rows and within the last 120 days
-  (`store.BEHIND_DAYS`; companyfacts lags by days, not months), that no XBRL fact cites yet.
-  The companies' CIKs are looked up first and `silver.filings` is filtered on that array.
+  (`store.BEHIND_DAYS`; companyfacts lags by days, not months), that no XBRL fact cites yet,
+  unless facts-fetcher-filings has read the filing from its own XBRL (`silver.filings_read_from_xbrl`,
+  migration 220): then it holds no figure Tributary reads (a commodity fund's 10-Q), and the SEC's
+  data isn't behind. The companies' CIKs are looked up first and `silver.filings` is filtered on
+  that array.
 - `stock_split`: what a split's restatements read as, one note per split (`detail`: `split`
   "10-for-1", `reverse`, `findings`, `periods`, `metrics`, first and last period, and when it took
   effect as far as the findings show: `effective_after`, the newest restated period, and the first
   restating filing, `first_restated_accession` / `_filed` / `_form` / `_period_end` (its period of
   report from the filing index), the first on the new basis; NVIDIA's June 2024 10-for-1 reads
   "between Apr 28, 2024 and Jul 28, 2024", not May 28, 2025, its last restating filing). Needs a share count
-  restated by a clean ratio and EPS by its reciprocal in the same period and filing. Without the other
-  side a finding stays a `restatement`, with `may_be_split`; a factor of 1,000 or 1,000,000 gets
+  restated by a clean ratio and EPS by its reciprocal for the same period, and no other share count
+  of that period moved otherwise in the same filing; restatements of one ratio a year apart are
+  separate splits, and one across two splits counts for both, placed and dated as `notes.py`'s
+  docstring says (StoneX's four 3-for-2s, AMETEK's two; Sunshine Biopharma's 1-for-10 and 1-for-20
+  of 2026). Without the other side a finding stays a `restatement`, with `may_be_split`; a factor of 1,000 or 1,000,000 gets
   `unit_change`. An `outlier` the same quarter also has in two other years gets `seasonal` and
   severity info. No check is suppressed: every finding still reaches a note.
+- `fiscal_year_changed` (company route only, migration 223): gold.financials labels every period by
+  the year end of the company's latest annual report (014, 175), so after a change the years before
+  it are cut at the new end: L3Harris' "FY2016" is the four quarters to 2016-12-30 (5,952M), Harris'
+  fiscal 2016 ended 2016-07-01 (7,467M). Relabelling is the owner's call; the note says so instead.
+  One note per change from `gold.fiscal_year_changes` (the rule is its migration's header), read as
+  the user (RLS on gold's quarters: none for a company the user can't read). Severity info, always
+  rank `note`; dated by the new end's first annual report. `detail`: `old_end` / `new_end` /
+  `current_end` (MMDD), `old_first_period_end`, `old_period_end`, `old_form`, `old_reports`,
+  `new_period_end`, `new_form`, `transition_period_end` / `transition_form` (the 10-KT or 10-QT
+  between, else null), `quarters_before` (gold's quarter ends in the old years) and
+  `example_period_end` / `example_fiscal_year` (the last of them the labels make a fiscal Q4:
+  L3Harris' FY2018 is the four quarters to 2018-12-28; null when none lands on one, H&R Block's
+  April years under a June end). `filings`: roles `new_end`, `transition` (the 10-KT when it is the
+  first report on the new end too, cited once) and `old_end`. On hermes (2026-12-04) 248 changes at
+  233 companies.
 - Every note has `date` (a split's first period on the new basis, else its first restating filing;
   restating or missing filing, a mistagged fact's filing, else the period end: a 2033 period mustn't
   top the list) and
@@ -1743,7 +1799,8 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   materiality (a 5% restatement or annual mismatch, a 10x spike, an impossible value), recency (2 and
   5 years) and whether it's a headline metric; missing filings are always attention, derived
   quarters, stock-based compensation benefits (050), unit changes and seasonal peaks always minor,
-  segment sums and left-out figures at most a note (`notes.py` docstring has the table). Notes come
+  segment sums and left-out figures at most a note, a fiscal year change always a note (`notes.py`
+  docstring has the table). Notes come
   attention first, then note, then minor, each newest first. Both routes add `summary` (notes per
   rank, findings behind them). On 220 random companies' real findings: median 35 findings became 15
   notes (0 attention, 1 note, 13 minor); 42 companies have anything needing attention, at most 6.
@@ -1902,6 +1959,19 @@ no stored row changes and nothing is rebuilt.
   year-to-date one, a split-and-edited paragraph takes in its neighbours, and two passages with
   the same run-in heading ("Gross Profit.") and period pair even when rewritten past
   recognition.
+- `verbatim` (rule 3g, 2026-12-03): what's left after pairing is hidden when every side's words
+  (numbers masked, the unit's or its whole stretch's) stand in order in the other filing's
+  section. Some filing agents wrap their HTML source at about 130 columns and the parser keeps
+  each source newline, so a sentence's lines start paragraphs and the stored diff, which joins a
+  line to the next only when that one starts in lower case, compares fragments wrapped at other
+  words each year ("According to Article 177\nof the Securities Law" against "...177 of\nthe
+  Securities Law"). 108 of the 491 10-K risk-factor diffs against the prior 10-K from July to
+  December 2026 have a hard-wrapped side (over 30% of lines start in lower case); on them 438 of
+  3,766 changes shown had their words in the other filing, on 40 others 45 of 1,443; after the
+  rule none (King Resources Global: 8 shown, all fragments, now 0). The search goes from a
+  passage's rarest token over a token index of each section: at most 62 ms on the largest pair
+  (630,000 characters), median read 33 ms. No stored diff changes; a fix in `diff.py` itself
+  (join any line that doesn't end a sentence) needs a new ALGORITHM and every diff recomputed.
 - Per change, besides the stored fields: `period` (10-Q: "three months", "six months", "nine
   months", "three and six months"; from the passage, else its period heading), `figures`
   (`new`: figures the compared passage doesn't state, `removed`), `moved` (the most significant
@@ -1943,9 +2013,17 @@ newest `limit` (1-100, default 50) filings filed before `before`, then their lin
 most 101). Silver is parsed in SQL from the SEC's ownershipDocument XML (doc-fetcher stores it), so
 every figure is as filed. Per filing: `owners` (name, CIK, `roles`: Director, the officer title,
 10% owner, other), `aff10b5_one` (a Rule 10b5-1 plan), `summary` (shares and value bought (P), sold
-(S) and other), `lines` in document order (`kind` transaction or holding, `derivative`, `code` and
-`code_label` from the SEC's Form 4 codes, `shares`, `price`, `value` = shares x price for a priced
-transaction, `acquired_disposed`, `shares_after`, `direct_indirect`, `nature`, a derivative's exercise
+(S), and acquired (`other_acquired`: awards, exercises) and disposed of (`other_disposed`:
+withholding, gifts) otherwise, from the non-derivative table only: an option's, swap's or receipt's
+units are no shares, so derivative trades are `summary.derivative`, a count and their securities;
+one `other` total added acquired and disposed shares alike, Microsoft's 29,724 awarded and 18,081
+withheld reading 47,805, so it now holds only a line without a direction, none on hermes), `lines`
+in document order (`kind` transaction or holding, `derivative`, `code` and `code_label` from the
+SEC's Form 4 codes, `shares`, `price`, `value` = shares x price for a priced transaction (null
+with `value_note` "price_looks_like_total" where `gold.insider_total_as_price`, migration 227,
+names the price the trade's total: shares x price above $50M and twice the company's latest total
+assets; SL Science's 4,545,306 shares "at" 2,272,653 read $10.3 trillion; 16 lines in 15 filings
+at 7 companies on hermes, 2026-12-04), `acquired_disposed`, `shares_after`, `direct_indirect`, `nature`, a derivative's exercise
 price and underlying), and a `citation` to the filing on EDGAR. Numbers are exact decimal strings.
 Amendments are listed as filed, never netted. Not an agent tool: the recorded suites are
 unchanged. Pages: newest first by (filed, accession_no); with `has_more`, `next_cursor` is the page's

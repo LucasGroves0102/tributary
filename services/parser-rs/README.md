@@ -18,7 +18,8 @@ libxml2's HTMLparser.c.
 Two binaries. `parser` (`src/bin/parser`) is the service, a drop-in for
 [services/parser](../parser): it consumes `documents.fetched` as the same consumer group
 (`parser-python`, so a swap resumes from the Python service's offsets), commits after each
-message, skips and fails on the same inputs, replaces a document's `silver.filing_sections` rows
+message, skips and fails on the same inputs, leaves out the same unreadable parts of a filing
+(rule 8: the document or an exhibit, with the same warning line), replaces a document's `silver.filing_sections` rows
 with its own (`parser = rust`, `parser_version = rust-N`), supports `--reparse-all` (a document it can't split is logged and passed there too), and emits the
 same metrics on `METRICS_PORT` and the same JSON log lines. Same env: `DATABASE_URL`,
 `KAFKA_BOOTSTRAP_SERVERS`, `METRICS_PORT`, `LOG_LEVEL`, and `PARSER_TOPIC` / `PARSER_GROUP` to
@@ -124,6 +125,75 @@ include headers, contexts, units, facts and rule 15's contents). Written without
 (formatted with rustfmt 1.99.1 only): `tests/sections.rs` copies the Python tests; CI's cargo test,
 clippy, fmt, `test_rust_service.py` (both services' printed facts rows on the NVIDIA fixtures) and
 fuzz check it.
+
+Rules 16 and 4 (2026-12-03, `rust-10` / `python-10`, migration 185): `items_8k` (`match_item_8k`,
+`item_word`, `item_8k` over `ITEMS_8K`) reads an 8-K's item headings without "Item " when
+`headings` finds no Item heading, merged by start with its Part headings; `item_heading` is rule 2's
+title reading, shared. `body_from` skips a cross-reference Part heading that names an earlier Part
+(`earlier`). Written without a local build: `tests/sections.rs` copies the Python tests (the
+recorded 8-Ks in `fixtures/items/`, Stereotaxis' 10-Q), and `fuzz.py` has rule 16's and 4's tokens.
+
+Rules 3 and 17 (2026-12-03, version 10 still): `contents_end` keys a 10-Q's Part-less items as Part I
+and, in a 10-K, takes an item's own next heading for no repeat (`last`); `without_statements_item_1`
+drops a 10-K's Item 1 titled as the statements (`statements_title`: ASCII-only folding, as
+`_starts_folded` in Python) and a Part I heading within 50 characters before it. Tests on the
+recorded `fixtures/contents/` filings; `fuzz.py` has their tokens (a Kelvin sign keeps the folding
+ASCII-only in both).
+
+Rule 18 (2026-12-03, version 10 still): `unread_headings` adds Item headings rule 2 doesn't read,
+`match_run_on` ("ITEM 8FINANCIAL") and `match_combined` (`joined_number`, `strip_folded`: "Items 1
+and 2."), each kept when `titled` (rule 9's titles' first words); `number_letter` is
+`item_number`'s `\d{1,2}[a-z]?\b`, shared. Tests on California Resources' and Emerson's recorded
+10-Qs; `fuzz.py` has its tokens.
+
+Rules 19 and 3 (2026-12-03, version 10 still): `xref_8k` drops an 8-K's Item heading whose
+same-line text, after `combined_8k` (any number of `combined_item`s: ", Item 3.01", "and 7.01."),
+a `label` ("(a)") and any "( , ;", starts lower-case with a word that is not its item's title's
+first word (`FIRST_WORDS_8K`), from `headings` before rule 3 and from `items_8k`; `decimal_item`
+is `item_number`'s `\d{1,2}\.\d{2}(?!\d)`, shared. `contents_end` returns 0 for an 8-K. Tests on
+the recorded 8-Ks in `fixtures/items/` (ESCO, ABVC, Oncotelic, Transglobal, Katapult, Kenvue,
+Peoples Bancorp's index, and S&P Global's, Virtu's and TOP Financial's headings that stay);
+`fuzz.py` has their tokens.
+
+Rules 12b and 10d for hard-wrapped 20-Fs (2026-12-03, version 10 still): `heading_3d` joins up to
+three more lines of at most `JOINED_3D` (20) characters, `wanted_titles` reads `TITLES_20F`
+(item, wording) pairs, the same list as sections.py and migration 185's scope. Tests on Tian'an
+Technology's recorded 20-F; `fuzz.py` has the tokens.
+
+Rules 4 and 20 (2026-12-03, version 10 still): `body_from` takes, until the body's first kept Part
+heading, the Part the last item implies (`part_of_10k_item` for a 10-K; Part I for a 10-Q) and
+skips a Part heading equal to it, setting it; `sentence` (with `has_word`, ASCII-only boundaries
+and case, as sections.py's `_sentence`) marks a Part line that reads as a sentence, dropped from a
+10-K's or 10-Q's `headings` before rule 3. Tests on ServiceNow's, Donegal's and Mosaic
+ImmunoEngineering's recorded filings (`fixtures/contents/`); `fuzz.py` has their tokens.
+
+Rule 18b (2026-12-03, version 10 still): `match_combined` takes one "." or ":" after the first
+number. Tests on Freeport-McMoRan's recorded 10-K (`fixtures/contents/`); `fuzz.py` has its tokens.
+
+Rules 22 and 23 (the same survey): `find_sections` drops a 10-K's, 10-Q's or 20-F's "<n>.<nn>"
+Item headings when another Item heading is left (rule 22), then reads lettered items with
+`lettered` / `lettered_item` (`match_lettered`: "(a)", " (B)", ".A" after the digits;
+`LETTERED_10K` / `LETTERED_10Q`; kept when `titled`, or 4A "executive"/"information") before
+rule 20's drop. `sections` takes the character starts of the headings rule 22 dropped: the first
+one inside an Item heading's span ends it when its title, without leading "|", "/" and spaces, is
+not `titled` (rule 5). Tests on ICE's and Next Group's recorded 10-Ks; `fuzz.py` has their tokens.
+
+Rule 4's running page headers (the same survey): `body_from` skips an item's running page header
+(`running_header`: a "|" or "/" title against the current heading's, or a kept title then
+`CONTINUED` or a page number; 10-K and 10-Q only, and none after a Part heading kept since the
+current heading: `part_since`). Tests on AIG's (10-Q and 10-K/A), Halliburton's and Delta's
+recorded filings; `fuzz.py` has their tokens.
+
+Version 10's regressions (2026-12-04, version 10 still): `contents_end` (rule 3) ends a 10-K item's
+own-next-heading exemption at a Part heading of another Part than the item's number (`crossed`,
+`part_of_10k_item`; cross-references aside), and when the first two Item headings share a key that
+repeats after another key's, the body starts at the second (`first`); `find_sections` runs
+`lettered` (rule 23) over rule 21's items too; `without_statements_item_1` (rule 17) drops the Part
+I heading right before a statements Item 1 after a Part IV heading (`part_iv`) as within 50
+characters; `contents_items` (rule 15) starts the gap after the contents' last Item heading, places
+a missing item 1 at the first Part I heading after it that is not a cross-reference, and matches an
+item without entries by its title. Tests on Lifetime Brands', Caesars', Cyanotech's and AVITA
+Medical's 10-K/As, Arrow Financial's 10-Q and Aditxt's 10-K; `fuzz.py` has their tokens.
 
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from

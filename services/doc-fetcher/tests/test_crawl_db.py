@@ -180,6 +180,98 @@ def test_catchup_status_reads_every_kind(conn):
     assert all(isinstance(r[4], float) for r in rows.values())
 
 
+# every scheduled job's output (migration 171) ---------------------------------------------------
+
+OUTPUTS = {"filings recheck", "daily index check", "submissions history", "company identity",
+           "companyfacts",
+           "extremes", "coverage", "trust count", "segments and gold catch-up",
+           "search index and What changed", "business peers"}
+TRUST_COUNTS = ("figures, since_ixbrl, reported, linked, agreeing, disagreeing,"
+                " filings_gated, facts_gated, facts_agree, facts_disagree, facts_not_located,"
+                " facts_not_applicable")
+
+
+def outputs(conn):
+    return {r[0]: r[1:] for r in crawl_db.pipeline_outputs(conn)}
+
+
+def test_pipeline_outputs_flag_a_job_that_never_ran_or_stopped(conn):
+    # hermes on 2026-12-02: ops.trust_runs empty (the bulk job swallowed the error nightly)
+    conn.execute("DELETE FROM ops.trust_runs; DELETE FROM ops.coverage_runs;"
+                 " DELETE FROM ops.catchup_runs")
+    conn.execute("INSERT INTO ops.coverage_runs (run_at, listed, gaps)"
+                 " VALUES (now() - interval '31 hours', 1, 0)")
+    conn.execute("INSERT INTO ops.catchup_runs (kind, run_at, version, behind)"
+                 " VALUES ('gold', now() - interval '5 hours', '1', 0),"
+                 "        ('diffs', now() - interval '50 minutes', '1', 0)")
+    conn.execute("DELETE FROM ops.company_loads")
+    # the bulk job stopped 31 hours ago while the financials job checked a payload just now
+    conn.execute("DELETE FROM bronze.bulk_loads")
+    conn.execute("INSERT INTO bronze.bulk_loads (source, last_modified, started_at, updated_at,"
+                 " completed_at, checked_at) VALUES ('https://www.sec.gov/x/companyfacts.zip',"
+                 " 'Mon', now() - interval '31 hours', now() - interval '31 hours',"
+                 " now() - interval '31 hours', now() - interval '31 hours')")
+    conn.execute("INSERT INTO bronze.company_facts (cik, payload_sha256, payload, source,"
+                 " fetched_at, last_checked_at) VALUES ('9000000201', 'sha', '{}', 'api', now(),"
+                 " now())")
+    rows = outputs(conn)
+    assert set(rows) == OUTPUTS
+    assert rows["companyfacts"][2] is True
+    assert rows["trust count"] == ("financials-bulk", None, True)
+    assert rows["company identity"] == ("companies", None, True)  # the nightly job never recorded
+    job, age, stale = rows["coverage"]
+    assert (job, stale) == ("financials-bulk", True) and age == pytest.approx(31 * 3600, abs=5)
+    assert rows["segments and gold catch-up"][2] is True       # hourly job, 5 hours since
+    assert rows["search index and What changed"][2] is False   # ran 50 minutes ago
+
+    conn.execute(f"INSERT INTO ops.trust_runs (run_at, {TRUST_COUNTS})"
+                 " VALUES (now() - interval '1 hour', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)")
+    conn.execute("INSERT INTO ops.coverage_runs (run_at, listed, gaps)"
+                 " VALUES (now() - interval '7 hours', 1, 0)")
+    conn.execute("INSERT INTO ops.catchup_runs (kind, run_at, version, behind)"
+                 " VALUES ('check_segments', now() - interval '20 minutes', '1', 0)")
+    rows = outputs(conn)
+    assert [rows[o][2] for o in ("trust count", "coverage", "segments and gold catch-up")] \
+        == [False, False, False]
+
+    conn.execute("SET LOCAL ROLE ops_reader")  # what ops-exporter logs in as
+    assert conn.execute("SELECT count(*) FROM ops.pipeline_outputs").fetchone()[0] == len(OUTPUTS)
+    conn.execute("RESET ROLE")
+
+
+def test_a_weekend_without_a_new_companyfacts_zip_is_no_stopped_job(conn):
+    """The SEC rebuilds companyfacts.zip on weeknights only: by Monday morning the last new zip
+    is 72 hours old, while the bulk job checked it (304) an hour ago."""
+    conn.execute("DELETE FROM bronze.bulk_loads")
+    conn.execute("INSERT INTO bronze.bulk_loads (source, last_modified, started_at, updated_at,"
+                 " completed_at, checked_at) VALUES ('https://www.sec.gov/x/companyfacts.zip',"
+                 " 'Sat', now() - interval '72 hours', now() - interval '72 hours',"
+                 " now() - interval '72 hours', now() - interval '1 hour')")
+    job, age, stale = outputs(conn)["companyfacts"]
+    assert (job, stale) == ("financials-bulk", False)
+    assert age == pytest.approx(3600, abs=5)
+
+
+def test_the_recheck_is_judged_weekdays_from_nine_new_york(conn):
+    def expected(at):
+        return conn.execute("SELECT ops.recheck_expected(%s::timestamptz)", (at,)).fetchone()[0]
+    assert expected("2026-12-02 22:02-05") is True    # a Wednesday evening
+    assert expected("2026-12-02 08:59-05") is False   # before the 6:05-8:05 runs had a chance
+    assert expected("2026-12-05 12:00-05") is False   # Saturday
+    assert expected("2026-12-07 09:00-05") is True    # Monday
+    assert expected("2026-07-06 12:59+00") is False   # 08:59 EDT
+    assert expected("2026-07-06 13:00+00") is True    # 09:00 EDT
+
+    def stale(evidence, judged):
+        return conn.execute(
+            "SELECT ops.output_stale(%s::timestamptz, interval '3 hours', %s,"
+            " '2026-12-02 22:02-05')", (evidence, judged)).fetchone()[0]
+    assert stale("2026-12-02 09:05-05", True) is True   # hermes, finding 1
+    assert stale("2026-12-02 21:05-05", True) is False
+    assert stale(None, True) is True
+    assert stale("2026-12-02 09:05-05", False) is False
+
+
 # foreign filers (migration 095) ------------------------------------------------------------------
 
 def results(conn, period, filed, fye, document, description=None) -> bool:
@@ -249,3 +341,65 @@ def test_plan_adds_foreign_annual_reports_and_results_releases(conn):
     got = {a: f for a, (_, f, _, _) in queued(conn).items()}
     assert got == {"tc-20f": "20-F", "tc-20fa": "20-F/A", "tc-40f": "40-F", "tc-40fa": "40-F/A",
                    "tc-6k-q3": "6-K", "tc-6k-rns": "6-K"}
+
+
+def test_plan_adds_transition_reports_once_the_owner_turns_them_on(conn):
+    """204: 10-KT, 10-QT and their amendments (Ferguson's, Greif's, AnaptysBio's annual reports
+    for the period between two fiscal years) were never planned; the backfill (167 on hermes)
+    waits for the owner's switch, ops.doc_crawl_control.transition_reports."""
+    for acc, form in (("tc-10kt", "10-KT"), ("tc-10kta", "10-KT/A"), ("tc-10qt", "10-QT"),
+                      ("tc-10qta", "10-QT/A")):
+        submission(conn, acc, OPERATING, form, date(2026, 2, 27))
+    crawl_db.plan(conn, SINCE, ITEMS)
+    assert not {"tc-10kt", "tc-10kta", "tc-10qt", "tc-10qta"} & set(queued(conn))
+    conn.execute("UPDATE ops.doc_crawl_control SET transition_reports = true")
+    crawl_db.plan(conn, SINCE, ITEMS)
+    got = {a: f for a, (_, f, _, _) in queued(conn).items() if a.startswith("tc-10")}
+    assert got == {"tc-10kt": "10-KT", "tc-10kta": "10-KT/A", "tc-10qt": "10-QT",
+                   "tc-10qta": "10-QT/A"}
+
+
+def test_a_failed_live_fetch_is_recorded_once_per_attempt(conn):
+    """187: one row per attempt; a replayed message's first attempt is recorded once."""
+    from doc_fetcher.db import record_live_failure
+
+    acc = "0009000202-26-000001"
+    for _ in range(2):
+        record_live_failure(conn, acc, 1, OPERATING, "8-K", "sec",
+                            "HTTPStatusError: Server error '503 Service Unavailable'", True)
+    record_live_failure(conn, acc, 2, OPERATING, "8-K", "invalid", "x" * 600, False)
+    rows = conn.execute("SELECT attempt, reason, length(error), retrying FROM"
+                        " ops.live_fetch_failures WHERE accession_no = %s ORDER BY 1",
+                        (acc,)).fetchall()
+    assert rows == [(1, "sec", 55, True), (2, "invalid", 500, False)]
+    with pytest.raises(psycopg.errors.CheckViolation):
+        record_live_failure(conn, acc, 3, OPERATING, "8-K", "timeout", "?", False)
+
+
+def test_companyfacts_lag_reads_a_tracked_companys_filing_its_facts_lack(conn):
+    """188: the view doc-crawler reports hourly for CompanyFactsBehindEdgar; tracked only."""
+    conn.execute(
+        "INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at, payload,"
+        " kafka_partition, kafka_offset) VALUES"
+        " ('0009000201-26-000001', %s, '10-Q', now() - interval '4 days', '{}', 0, 0),"
+        " ('0009000202-26-000001', %s, '10-Q', now() - interval '4 days', '{}', 0, 1)",
+        (TRACKED, OPERATING))
+    rows = {r[0]: r[1:] for r in crawl_db.companyfacts_lag(conn)}
+    company, missing, behind = rows[TRACKED]
+    assert (company, missing) == (f"Test {TRACKED}", 1)
+    assert behind == pytest.approx(4 * 86400, abs=60)
+    assert OPERATING not in rows  # not tracked
+
+
+
+def test_insider_gaps_count_an_operating_companys_filing_a_run_should_have_taken(conn):
+    """192: the view doc-crawler reports hourly for InsiderFilingsOverdue."""
+    before = crawl_db.insider_gaps(conn)
+    conn.execute("UPDATE gold.quarterly_financials SET ingested_at = now() - interval '3 days'"
+                 " WHERE company_id = %s", (OPERATING,))  # operating for three days
+    conn.execute(
+        "INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date) VALUES"
+        " ('0009000301-26-000001', %s, '4', current_date - 30),"
+        " ('0009000302-26-000001', %s, '4', current_date)", (OPERATING, OPERATING))
+    overdue, failed, missing = crawl_db.insider_gaps(conn)
+    assert (overdue, failed, missing) == (before[0] + 1, before[1], before[2] + 2)

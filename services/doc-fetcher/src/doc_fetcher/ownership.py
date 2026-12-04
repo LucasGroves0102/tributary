@@ -10,9 +10,12 @@ Three ways in, all through libs/sec (User-Agent, shared rate limit):
   in ops.insider_queue (`enqueue`) and fetched by `drain` when the consumer is idle, so 10-Ks,
   10-Qs and 8-Ks go first;
 - `doc-fetcher-insiders` (`backfill`): the Forms 3/4/5 of operating companies in the submissions
-  index over the last INSIDERS_DAYS days that bronze doesn't have, newest first, at most
-  INSIDERS_LIMIT a run, at the caller's SEC class (Helm: the daily `insiders-catchup`, 7 days, and
-  the one-off `insiders-backfill`, 90).
+  index over the last INSIDERS_DAYS days that bronze doesn't have (ops.insider_missing, migration
+  192), newest first, at most INSIDERS_LIMIT a run, at the caller's SEC class (Helm: the daily
+  `insiders-catchup` and the one-off `insiders-backfill`, both HISTORY_DAYS). The catch-up reaches
+  as far back as the backfill so that a company which becomes operating later (it gains gold
+  financials) gets the same history: a 7-day catch-up left 1,150 filings at 177 companies
+  unstored (2026-12-03), and ops.insider_gaps now counts what a run leaves.
 
 One filing never stops the others (review B3), and an outage never loses one (pre-ship review):
 - a parse that fails leaves the filing in bronze with an `ops.insider_findings` row
@@ -50,6 +53,7 @@ INSIDER_FORMS = frozenset({"3", "4", "5", "3/A", "4/A", "5/A"})
 # and the hourly recheck's for what it missed (streaming/topics.md). An event without one is
 # the feed's.
 LIVE_SOURCES = frozenset({"feed", "recheck"})
+HISTORY_DAYS = 90  # the insider jobs' window (values.yaml INSIDERS_DAYS; ops.insider_gaps, 192)
 # The root as filed: bare, with attributes (xmlns:xsi ...), or namespaced (a prefix, default xmlns)
 _DOCUMENT = re.compile(
     rb"<(?:([A-Za-z_][\w.-]*):)?ownershipDocument(?=[\s>/])[^>]*>.*?</(?:\1:)?ownershipDocument\s*>",
@@ -279,30 +283,15 @@ def drain(conn: psycopg.Connection, client: httpx.Client, budget: float,
 
 
 def pending(conn: psycopg.Connection, since: date, limit: int) -> list[tuple[str, str, str, date]]:
-    """Forms 3/4/5 of operating companies filed since `since` that bronze doesn't have, newest
-    first, those kept as failed after every one never tried (a run retakes each once: a failure
-    an outage or EDGAR's lag caused still lands, and one that really can't be stored costs one
-    request a run while it's inside the window): (accession, issuer CIK, form, filed). One row
-    per accession."""
+    """Forms 3/4/5 of operating companies filed since `since` that bronze doesn't have
+    (ops.insider_missing, the rule ops.insider_gaps counts by), newest first, those kept as failed
+    after every one never tried (a run retakes each once: a failure an outage or EDGAR's lag
+    caused still lands, and one that really can't be stored costs one request a run while it's
+    inside the window): (accession, issuer CIK, form, filed). One row per accession."""
     return conn.execute(
-        """
-        SELECT accession_no, cik, form, filing_date FROM (
-            SELECT DISTINCT ON (s.accession_no) s.accession_no, s.cik, s.form, s.filing_date,
-                   EXISTS (SELECT 1 FROM ops.insider_queue f
-                           WHERE f.accession_no = s.accession_no AND f.status = 'failed')
-                       AS failed
-            FROM bronze.submission_filings s
-            WHERE s.form = ANY(%(forms)s) AND s.filing_date >= %(since)s
-              AND s.cik IN (SELECT k.cik FROM silver.company_ciks k WHERE EXISTS
-                            (SELECT 1 FROM gold.quarterly_financials q
-                             WHERE q.company_id = k.company_id))
-              AND NOT EXISTS (SELECT 1 FROM bronze.ownership_documents o
-                              WHERE o.accession_no = s.accession_no)
-            ORDER BY s.accession_no, s.cik
-        ) p
-        ORDER BY failed, filing_date DESC, accession_no DESC
-        LIMIT %(limit)s
-        """, {"forms": sorted(INSIDER_FORMS), "since": since, "limit": limit}).fetchall()
+        "SELECT accession_no, cik, form, filing_date FROM ops.insider_missing(%s)"
+        " ORDER BY failed, filing_date DESC, accession_no DESC LIMIT %s",
+        (since, limit)).fetchall()
 
 
 def backfill(conn: psycopg.Connection, client: httpx.Client, today: date, days: int,
@@ -328,7 +317,7 @@ def backfill(conn: psycopg.Connection, client: httpx.Client, today: date, days: 
 
 def main() -> None:
     configure_logging()
-    days = int(os.environ.get("INSIDERS_DAYS", "90"))
+    days = int(os.environ.get("INSIDERS_DAYS", str(HISTORY_DAYS)))
     limit = int(os.environ.get("INSIDERS_LIMIT", "60000"))
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn, \
             sec_client(os.environ["SEC_USER_AGENT"]) as client:

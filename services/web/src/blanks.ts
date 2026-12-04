@@ -57,7 +57,7 @@ const NEEDS: Record<string, string> = {
 
 /** Why a bank line is often blank (migration 048 measured every bank's tags). */
 const TAGGING: Record<string, string> = {
-  cet1_ratio: " Most banks tag their CET1 ratio only in the 10-K; some tag it only for one regulatory approach or subsidiary, which Tributary reads for JPMorgan, Bank of America (10-K only) and Wells Fargo.",
+  cet1_ratio: " Most banks tag their CET1 ratio only in the 10-K; some tag it only for one regulatory approach or subsidiary, which Tributary reads for JPMorgan, Bank of America (10-K only) and Wells Fargo; a few put the standard tag on the regulatory minimum (4.5% or 7%), which Tributary doesn't read as their ratio.",
   loans: " Some banks (Wells Fargo) tag their loans only under their own XBRL tags.",
   provision_for_credit_losses: "",
 };
@@ -128,7 +128,11 @@ export function readFigure({ label, columnKey, raw, reading, source, latestPerio
 }): Figure {
   const exact = num(raw);
   const status = reading?.status ?? null;
-  const shown = exact === null ? "" : ` The figure on file: ${format(exact)}.`;
+  // 207: an old or stale amount in another currency reads old or stale, shown in its own currency
+  const foreign = reading?.unit && currencyOf(reading.unit) !== "USD" ? reading.unit : null;
+  const show = (v: number) => (foreign ? money(v, foreign) : format(v));
+  const inIts = foreign ? ` Reported in ${currencyOf(foreign)}.` : "";
+  const shown = exact === null ? "" : ` The figure on file: ${show(exact)}.${inIts}`;
   const source_ = exact === null ? "" : ` ${sourceTitle}`;
   switch (status) {
     case "not_applicable":
@@ -146,7 +150,7 @@ export function readFigure({ label, columnKey, raw, reading, source, latestPerio
       return {
         value: null, text: NOT_REPORTED, old: true, status,
         asOf: source ? quarter(source.period_end) : null,
-        title: oldTitle(label, columnKey, exact === null ? null : format(exact), source, sourceTitle, latestPeriod),
+        title: oldTitle(label, columnKey, exact === null ? null : show(exact), source, sourceTitle, latestPeriod) + inIts,
       };
     case "behind":
       return {
@@ -163,9 +167,9 @@ export function readFigure({ label, columnKey, raw, reading, source, latestPerio
     case "stale":
       // the company's figure, dated, never ranked with current ones (069)
       return {
-        value: null, text: exact === null ? NOT_REPORTED : format(exact), old: false, status,
+        value: null, text: exact === null ? NOT_REPORTED : show(exact), old: false, status,
         asOf: dated(source, true),
-        title: `${label}: ${sentence(reading?.reason)}${annualNote(source)} ${sourceTitle} It stays out of sorts, filters and medians.`,
+        title: `${label}: ${sentence(reading?.reason)}${annualNote(source)}${inIts} ${sourceTitle} It stays out of sorts, filters and medians.`,
       };
     case "not_reported":
       // a user's own metric whose input has no figure for this company: the API names the input

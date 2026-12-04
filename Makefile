@@ -1,4 +1,4 @@
-.PHONY: up up-all down logs topics consume migrate seed-app authz authz-test cdc propagation-test token backfill companies financials financials-bulk financials-rebuild extremes coverage coverage-sample segments segments-rebuild seed-documents crawl reparse section-index psql lint test hooks secrets ask adversarial web citations typecheck exhibits status-results
+.PHONY: up up-all down logs topics consume migrate seed-app authz authz-test cdc propagation-test token backfill companies financials financials-bulk financials-rebuild extremes coverage coverage-sample segments segments-rebuild seed-documents crawl reparse section-index psql lint test hooks secrets ask adversarial web citations typecheck exhibits covers status-results
 
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
 # use the repo virtualenv when there is one, so `make test` works without activating it
@@ -98,6 +98,9 @@ coverage: ## gaps per kind, cause and reason for every listed company (KIND=hist
 coverage-sample: ## the monthly audit: 25 random listed companies (seeded by month) as a checklist against their filings (MONTH=2026-11, OUT=file)
 	@set -a; . ./.env; set +a; $(BIN)python -m facts_fetcher.coverage --sample $(if $(MONTH),--month $(MONTH)) $(if $(OUT),--out $(OUT))
 
+reference-production: ## the reference set and 10-K figures against the database, read-only (hermes: PSQL="ssh tributary psql -d tributary -XAt")
+	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; $(BIN)python tests/golden/check_production.py $(if $(PSQL),--psql "$(PSQL)")
+
 seed-documents: ## publish tracked companies' recent 10-K/10-Q/8-K filings to filings.raw
 	$(COMPOSE) --profile app build doc-fetcher
 	$(COMPOSE) --profile app run --rm -e SEC_CALLER_CLASS=bulk doc-fetcher doc-fetcher-seed
@@ -105,9 +108,11 @@ seed-documents: ## publish tracked companies' recent 10-K/10-Q/8-K filings to fi
 crawl:     ## document backfill for every operating company (doc-crawler + parser-backfill)
 	$(COMPOSE) --profile crawl up -d --build doc-crawler parser-backfill
 
-exhibits:  ## fetch EX-99.x exhibits for stored 8-Ks, then re-parse
-	@set -a; . ./.env; set +a; $(BIN)doc-fetcher-exhibits
-	$(MAKE) reparse
+exhibits:  ## stored filings' missing exhibits, queued for parser-backfill: make exhibits ARGS="--items 2.02"
+	@set -a; . ./.env; set +a; $(BIN)doc-fetcher-exhibits $(ARGS)
+
+covers:  ## results 6-Ks by their covers (183): make covers ARGS="--silent --since 2025-01-01"
+	@set -a; . ./.env; set +a; $(BIN)doc-fetcher-covers $(ARGS)
 
 reparse:   ## re-parse every stored document (after changing the parser)
 	$(COMPOSE) --profile app build parser

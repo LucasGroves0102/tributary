@@ -9,7 +9,7 @@ import pytest
 from poller import completeness
 from poller.daily_index import EASTERN
 from poller.edgar import parse_page
-from poller.recheck import record, run, window_start
+from poller.recheck import recheck, record, run, window_start
 
 psycopg = pytest.importorskip("psycopg")
 DSN = os.environ.get("TEST_DATABASE_URL")
@@ -73,3 +73,22 @@ def test_a_run_republishes_the_rows_bronze_lacks_and_records_itself(conn, feed):
                         " FROM ops.filing_recheck_status ORDER BY checked_at").fetchall()
     assert [r[1:] for r in rows] == [(False, 1, 40, 2, 2)] * 2
     assert rows[0][0] == now
+
+
+def test_a_run_whose_feed_ends_before_the_window_still_republishes_and_records(conn, feed):
+    # As on 2026-12-01: the window starts at midnight of the previous filing day, deeper than
+    # EDGAR's feed reaches; past its end EDGAR answers with an empty body. The run that
+    # poller-recheck makes must republish what it listed and record itself, not die.
+    listed = parse_page(feed().page(0, 100)).filings
+    store(conn, "9100000001-26-000009", "0000000001", "2026-10-15T20:00:00Z")  # Thursday
+    for f in listed[1:]:
+        store(conn, f.accession_no, f.cik, f.filed_at)
+    now = datetime.fromisoformat("2026-10-16T22:00:00-04:00")
+    producer = FakeProducer()
+    result = recheck(conn, feed().client(), producer, now)
+    assert result.listing.start == datetime(2026, 10, 15, tzinfo=EASTERN)
+    assert [f.key for f in producer.published] == [listed[0].key]
+    conn.execute("SET LOCAL ROLE ops_reader")
+    row = conn.execute("SELECT checked_at, complete, pages, listed, missing, republished"
+                       " FROM ops.filing_recheck_status").fetchone()
+    assert row == (now, False, 1, 40, 1, 1)

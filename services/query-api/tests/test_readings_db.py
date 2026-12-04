@@ -637,6 +637,15 @@ def test_financials_say_where_equity_makes_a_ratio_meaningless(conn, token):
         ("debt_to_equity", None, None, Decimal(-14e9), "negative"),
         ("roe", "1.5", {}, Decimal(1e9), None),
         ("roe", "374", {}, Decimal(7e8), "ten times equity"),  # Nutanix
+        # 202: a year whose opening equity was negative (hermes, 2026-12-03): Seagate's TTM to
+        # 2026-10-02 (4,396M over (3,453M - 63M) / 2) and Boeing's to 2026-06-30
+        ("roe", "2.593510", {"net_income": 4396e6, "stockholders_equity": 3453e6,
+                             "stockholders_equity_year_ago": -63e6},
+         Decimal(3453e6), "negative a year earlier"),
+        ("roe", "1.736", {"stockholders_equity": 6100e6, "stockholders_equity_year_ago": -3295e6},
+         Decimal(6100e6), "negative a year earlier"),
+        ("roe", "0.25", {"stockholders_equity": 12e8, "stockholders_equity_year_ago": 1e9},
+         Decimal(12e8), None),
         ("payout_ratio", "11", {}, None, "ten times"),
         ("current_ratio", "2951", {}, None, "close to zero"),  # a currency trust
         ("current_ratio", "46", {}, None, None),
@@ -675,7 +684,8 @@ def test_stale_is_defined_once(conn, days, status):
 
 
 def test_an_impossible_future_date_doesnt_make_everything_else_old(conn, token):
-    reported(conn, NORMAL, "net_income", date(2033, 3, 31), 1)
+    # ten years ahead of the run's date (gold.latest_period leaves out periods after current_date)
+    reported(conn, NORMAL, "net_income", date.today() + timedelta(days=3650), 1)
     with conn.cursor() as cur:
         cur.execute("SET LOCAL ROLE query_api")
         cur.execute("SELECT set_config('app.user_id', %s, true)", (USER,))
@@ -724,6 +734,42 @@ def test_an_amount_in_another_currency_is_shown_in_it_but_never_ranked_with_doll
     assert "Euro Co" not in names(over)
     # a dollar company's readings say nothing new
     assert "revenue_ttm" not in row_of(body, "Normal Co")["readings"]
+
+
+STALE_EURO = "9200000061"
+
+
+def test_an_old_or_stale_amount_in_another_currency_reads_old_or_stale(conn, token):
+    """207: currency was read before age, so Fresenius Medical Care's TTM free cash flow to
+    2020-09-30 (EUR 3,337M, a 6-K) read `other_currency` in December 2026 and was shown, undated,
+    as its figure; so did every figure of a company whose euros stopped in 2024."""
+    euro_co(conn)
+    derived(conn, EURO, "free_cash_flow", date(2020, 9, 30), 3_337_058_000, {"capex": 1},
+            unit="EUR")
+    listed(conn, STALE_EURO, "Stopped Euro Co")
+    reported(conn, STALE_EURO, "total_assets", date(2024, 12, 31), 7_000_000_000, unit="EUR")
+    derived(conn, STALE_EURO, "revenue", date(2024, 12, 31), 5_000_000_000, {"quarters": []},
+            unit="EUR")
+    body = screen(conn, token, columns=["revenue_ttm", "free_cash_flow_ttm"], sort="name",
+                  limit=50)
+    euro = row_of(body, "Euro Co")["readings"]
+    assert euro["free_cash_flow_ttm"] == {"status": "old", "reason": None, "unit": "EUR"}
+    assert euro["revenue_ttm"]["status"] == "other_currency"  # current: as before
+    stopped = row_of(body, "Stopped Euro Co")
+    reading = stopped["readings"]["revenue_ttm"]
+    assert (reading["status"], reading["unit"]) == ("stale", "EUR")
+    assert "Dec 31, 2024" in reading["reason"]
+    assert Decimal(str(stopped["values"]["revenue_ttm"])) == 5_000_000_000
+    # neither ranks with dollars nor passes a filter, as before
+    over = screen(conn, token, columns=["revenue_ttm"], where=["revenue_ttm:gt:1"], sort="name",
+                  limit=50)
+    assert not {"Euro Co", "Stopped Euro Co"} & set(names(over))
+    # the same rule wherever a figure is read: gold.latest_reading
+    with conn.cursor() as cur:
+        cur.execute("SELECT r.status FROM gold.latest_period(%s) lp,"
+                    " gold.latest_reading(%s, 'ttm', 'free_cash_flow', '3021', lp.latest) r",
+                    (EURO, EURO))
+        assert cur.fetchone()[0] == "old"
 
 
 def test_financials_say_their_currency_and_that_they_are_years(conn, token):
@@ -1355,7 +1401,8 @@ def test_stale_reads_today_from_the_clock_unless_a_session_pins_it(conn):
     conn.execute("SET tributary.today = '2027-01-15'")
     assert conn.execute(sql, (QUARTERS_STOPPED, QUARTERS_STOPPED)).fetchone()[0] == "stale"
     conn.execute("RESET tributary.today")
-    want = "stale" if (date.today() - date(2026, 3, 31)).days > 270 else None
+    today = conn.execute("SELECT current_date").fetchone()[0]  # the database's day, not Python's
+    want = "stale" if (today - date(2026, 3, 31)).days > 270 else None
     assert conn.execute(sql, (QUARTERS_STOPPED, QUARTERS_STOPPED)).fetchone()[0] == want
 
 

@@ -7,10 +7,22 @@ Rules (the web app only words them):
   officer title (or "Officer"), "10% owner", the other text (or "Other").
 - `code_label` is the SEC's Form 4 transaction code in words (General Instructions 8; CODES).
 - `value` = shares x price, only for a transaction with both (a holding has none; a gift or an
-  award at $0 is $0). Numbers are strings (str(Decimal)), like segments: exact as filed.
-- `summary` per filing, for a filing index: the open-market purchases (P) and sales (S) and
-  everything else, each as shares and value, so "sold 25,050 shares for $5.5M" needs no maths in
-  the browser. Amendments (4/A) are listed as filed; nothing is netted against the original.
+  award at $0 is $0). Numbers are strings (str(Decimal)), like segments: exact as filed. Not
+  where the price is the trade's total (gold.insider_total_as_price, migration 227: shares x price
+  above $50M and twice the company's latest total assets; SL Science's 4,545,306 shares "at"
+  2,272,653): `value` null, `value_note` "price_looks_like_total", the price as filed.
+- `summary` per filing, for a filing index: the open-market purchases (P) and sales (S), and the
+  shares acquired and disposed of otherwise (`other_acquired`, `other_disposed`: awards and
+  exercises; withholding, gifts), each as shares and value, so "sold 25,050 shares for $5.5M"
+  needs no maths in the browser. One total of the other lines added acquired and disposed shares
+  alike (Microsoft's 29,724 awarded and 18,081 withheld read 47,805); a line without a direction
+  goes to `other`. A kind's value is null where a line of it has no price or a price that is the
+  total. Shares are the non-derivative table's only: a derivative line (Table II: options,
+  swaps, depositary receipts, units) counts its own security, never the issuer's shares, so it is
+  never added to them (an option exercise's options are not more shares; Aura Minerals' 4 of
+  2026 sold 80,000 shares, not 494,767 with its swaps). `summary.derivative` gives the filing's
+  derivative transactions: how many and their securities' titles in order. Amendments (4/A) are
+  listed as filed; nothing is netted against the original.
 - Pages: newest first by (filed, accession_no), both descending. `next_cursor` (only with
   `has_more`) is the page's last pair; `cursor=` returns the filings after it, so a day's filings
   split across two pages (a grant day brings dozens of Form 4s for one company) are all listed.
@@ -72,15 +84,20 @@ def _s(v: Decimal | None) -> str | None:
     return None if v is None else str(v)
 
 
+PRICE_IS_TOTAL = "price_looks_like_total"
+
+
 def line_shape(r: dict) -> dict:
+    total = bool(r.get("total_as_price"))
     value = (r["shares"] * r["price"] if r["kind"] == "transaction" and r["shares"] is not None
-             and r["price"] is not None else None)
+             and r["price"] is not None and not total else None)
     return {
         "line": r["line"], "kind": r["kind"], "derivative": r["derivative"],
         "security_title": r["security_title"], "transaction_date": r["transaction_date"],
         "code": r["code"], "code_label": CODES.get(r["code"] or ""),
         "equity_swap": r["equity_swap"], "shares": _s(r["shares"]), "price": _s(r["price"]),
-        "value": _s(value), "acquired_disposed": r["acquired_disposed"],
+        "value": _s(value), "value_note": PRICE_IS_TOTAL if total else None,
+        "acquired_disposed": r["acquired_disposed"],
         "shares_after": _s(r["shares_after"]), "direct_indirect": r["direct_indirect"],
         "nature": r["nature"], "exercise_price": _s(r["exercise_price"]),
         "underlying_title": r["underlying_title"], "underlying_shares": _s(r["underlying_shares"]),
@@ -88,21 +105,36 @@ def line_shape(r: dict) -> dict:
 
 
 def summary(lines: list[dict]) -> dict:
-    """Shares and value per kind of transaction: bought (P), sold (S), other (acquired or
-    disposed some other way: awards, withholding, gifts, exercises)."""
+    """Shares and value per kind of transaction: bought (P), sold (S), and acquired or disposed
+    of some other way (other_acquired: awards, exercises; other_disposed: withholding, gifts),
+    from the non-derivative lines; the derivative lines counted apart (module docstring)."""
     out: dict[str, dict[str, Decimal]] = {}
+    derivative: list[dict] = []
     for r in lines:
-        if r["kind"] != "transaction" or r["shares"] is None:
+        if r["kind"] != "transaction":
             continue
-        key = "bought" if r["code"] == "P" else "sold" if r["code"] == "S" else "other"
+        if r["derivative"]:
+            derivative.append(r)
+            continue
+        if r["shares"] is None:
+            continue
+        key = ("bought" if r["code"] == "P" else "sold" if r["code"] == "S"
+               else "other_acquired" if r["acquired_disposed"] == "A"
+               else "other_disposed" if r["acquired_disposed"] == "D" else "other")
         s = out.setdefault(key, {"shares": Decimal(0), "value": Decimal(0), "priced": True})
         s["shares"] += r["shares"]
-        if r["price"] is None:
+        if r["price"] is None or r.get("total_as_price"):
             s["priced"] = False
         else:
             s["value"] += r["shares"] * r["price"]
-    return {k: {"shares": str(v["shares"]), "value": str(v["value"]) if v["priced"] else None}
-            for k, v in out.items()}
+    shaped: dict[str, Any] = {
+        k: {"shares": str(v["shares"]), "value": str(v["value"]) if v["priced"] else None}
+        for k, v in out.items()}
+    if derivative:
+        titles = list(dict.fromkeys(r["security_title"] for r in derivative
+                                    if r["security_title"]))
+        shaped["derivative"] = {"transactions": len(derivative), "securities": titles}
+    return shaped
 
 
 CURSOR = r"^\d{4}-\d{2}-\d{2}_\d{10}-\d{2}-\d{6}$"

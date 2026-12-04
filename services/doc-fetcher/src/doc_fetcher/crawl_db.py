@@ -182,6 +182,31 @@ def catchup_status(conn: psycopg.Connection) -> list[tuple[str, int, int, int, b
     ).fetchall()
 
 
+def pipeline_outputs(conn: psycopg.Connection) -> list[tuple[str, str, float | None, bool]]:
+    """(output, CronJob, seconds since its last run's record or None if it never ran, overdue) of
+    each scheduled job (migration 171's ops.pipeline_outputs), for PipelineOutputStale."""
+    return conn.execute(
+        "SELECT output, cronjob, age_seconds, stale FROM ops.pipeline_outputs").fetchall()
+
+
+def companyfacts_lag(conn: psycopg.Connection) -> list[tuple[str, str, int, float]]:
+    """(company id, name, 10-K/10-Qs on EDGAR its facts don't hold, seconds since the oldest's
+    acceptance) of each tracked company (ops.companyfacts_lag, 188: 0.3 s on hermes), for
+    CompanyFactsBehindEdgar."""
+    return conn.execute(
+        "SELECT company_id, company, missing_filings, behind_seconds FROM ops.companyfacts_lag"
+    ).fetchall()
+
+
+def insider_gaps(conn: psycopg.Connection) -> tuple[int, int, int]:
+    """(insider filings of the last 90 days the daily catch-up should have stored, those kept
+    failed, all not stored) from ops.insider_gaps (192: 0.9 s on hermes), for
+    InsiderFilingsOverdue."""
+    row = conn.execute("SELECT overdue, failed, missing FROM ops.insider_gaps").fetchone()
+    assert row is not None  # an aggregate: always one row
+    return row
+
+
 def report(conn: psycopg.Connection, state: str, disk_free: int | None,
            min_free: int) -> None:
     conn.execute(

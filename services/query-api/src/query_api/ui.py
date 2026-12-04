@@ -72,7 +72,8 @@ RECAP_METRICS: tuple[str, ...] = (
     "revenue", "gross_profit", "operating_income", "net_income", "eps_diluted",
     "operating_cash_flow", "free_cash_flow", "gross_margin", "operating_margin", "net_margin",
     "cash", "total_assets", "long_term_debt", "stockholders_equity")
-RECAP_FORMS = ("10-K", "10-Q", "10-K/A", "10-Q/A")
+# 10-KT and 10-QT: a transition period's report is the quarter's (events.py lists them as periodic)
+RECAP_FORMS = ("10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT", "10-QT", "10-KT/A", "10-QT/A")
 # A foreign filer's 6-K (165: its quarter read from the results release's tables, or the 6-K's
 # own XBRL). Its period of report is often just its filing day, so its quarter is the one asked
 # for (`period_end`: the earnings answer's) or the latest one gold cites the 6-K for.
@@ -177,6 +178,9 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
         issue: Annotated[str | None, Query(
             pattern=r"^[a-z_]{1,64}$", description="a data-quality check's name "
             "(the status page's rows): only companies you can read with a finding of it")] = None,
+        issue_severity: Annotated[Literal["error", "warning", "info"] | None, Query(
+            description="with `issue`: only findings of this severity (the status page counts "
+            "each check's companies per severity)")] = None,
         revenue_band: Annotated[Band | None, Query(description="TTM revenue")] = None,
         assets_band: Annotated[Band | None, Query(description="latest total assets")] = None,
         where: Annotated[list[str] | None, Query(
@@ -243,7 +247,8 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
             hide_blank=company_id is None and q is None and issue is None,
             sic=sic or [], sic_prefix=sic_prefix, industry=industry, q=q,
             exchanges=exchange or [], fye_months=fiscal_year_end_month or [],
-            filer_categories=list(filer_category or []), issue=issue, filters=filters,
+            filer_categories=list(filer_category or []), issue=issue,
+            issue_severity=issue_severity if issue else None, filters=filters,
             sectors=sector or [], sector_industries=sector_industry or [],
             granted_only=access == "financials", sort=sort, limit=limit, offset=offset,
             as_of=known_on)
@@ -260,7 +265,8 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
         return {"as_of": _now(), **({"known_on": known_on} if known_on is not None else {}),
                 "total": total, "limit": limit, "offset": offset, "sort": sort,
                 "columns": column_info(compiled.columns, metrics), "rows": rows,
-                **({"issue": issue} if issue else {})}
+                **({"issue": issue} if issue else {}),
+                **({"issue_severity": issue_severity} if issue and issue_severity else {})}
 
     @app.get("/v1/companies/{company_id}/expected-filings", response_model=dict)
     def expected_filings(
@@ -448,6 +454,11 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
             description="a 6-K's quarter end (its results release's period); default: the "
                         "latest quarter the figures cite the 6-K for. A 10-Q or 10-K recaps its "
                         "own period")] = None,
+        company_id: Annotated[str | None, Query(
+            pattern=r"^\d{10}$",
+            description="the company asked about, for a combined report each co-registrant "
+                        "files (Southern Co's 10-Q under Georgia Power too); default: the one "
+                        "whose CIK starts the accession number")] = None,
     ) -> dict:
         """A 10-Q/10-K's metrics vs the prior quarter and the year-ago quarter, each value cited;
         plus one-time-item flags from its MD&A when the caller can read filings. A foreign
@@ -456,8 +467,9 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
         unknown = set(metrics or []) - set(m for m, _, _ in COLUMNS.values())
         if unknown:
             raise HTTPException(422, f"unknown metrics: {sorted(unknown)}")
-        filing = store.filing(user_id, accession_no)
-        # an unknown accession gets the same answer as a company the caller can't read
+        filing = store.filing(user_id, accession_no, company_id)
+        # an unknown accession (or one not under `company_id`) gets the same answer as a company
+        # the caller can't read
         if filing is None:
             raise HTTPException(403, "not permitted to read financials for this company")
         company_id = filing["company_id"]

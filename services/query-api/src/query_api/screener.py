@@ -20,7 +20,9 @@ range filters take the comparable value, `k<i>`, which is NULL for all of them b
 exact figure stays in `v<i>`, so a
 209,828% gross margin is still returned, with its reason, and doesn't win a sort or pass a filter.
 An amount in a currency other than the dollar reads `other_currency` (migration 056) and says its
-unit: shown in that currency, never sorted, filtered or averaged with dollar figures. Each page row
+unit: shown in that currency, never sorted, filtered or averaged with dollar figures. An old one,
+or a stale company's, reads old or stale as a dollar figure does (207); every reading gives the
+figure's unit. Each page row
 also carries the company's confidence mark (migration 074, gold.company_confidence: high, medium or
 low and its reasons in words), read after the LIMIT and, like the values, only for a reader.
 
@@ -224,6 +226,9 @@ class Screen:
     sectors: list[str] = field(default_factory=list)      # 046's sectors, exact names
     sector_industries: list[str] = field(default_factory=list)  # and industries
     issue: str | None = None               # a data check's name: companies with a finding of it
+    # with issue: only findings of this severity, as the status page counts a check's row per
+    # severity (outlier: 2,703 companies with a warning, 3,983 with either, on 2026-12-03)
+    issue_severity: str | None = None
     filters: list[Filter] = field(default_factory=list)
     sort: str = "-revenue_ttm"
     limit: int = 50
@@ -582,8 +587,11 @@ def compile_screen(s: Screen, granted: list[str] | None) -> Compiled:
         # under RLS on ops.quality_findings: a company the caller can't read never matches, so
         # this says nothing about it (the public status page has the counts only)
         meta.append("EXISTS (SELECT 1 FROM ops.quality_findings f"
-                    " WHERE f.company_id = c.company_id AND f.check_name = %(issue)s)")
+                    " WHERE f.company_id = c.company_id AND f.check_name = %(issue)s"
+                    + (" AND f.severity = %(issue_severity)s" if s.issue_severity else "") + ")")
         params["issue"] = s.issue
+        if s.issue_severity:
+            params["issue_severity"] = s.issue_severity
 
     for key, i in slots.items():
         if key not in s.metrics:
@@ -675,12 +683,13 @@ def shape(row: dict, compiled: Compiled, financials: bool) -> dict:
                      for k in compiled.columns}
     out["sources"] = {k: row[f"src{compiled.slots[k]}"] if financials else None
                       for k in compiled.columns}
-    # additive: how to read each value, only where there's something to say (035); an amount in
-    # another currency (056) also says which, so it can be shown in it
+    # additive: how to read each value, only where there's something to say (035), with the
+    # figure's unit (056: an amount in another currency is shown in it; 207: an old or stale one
+    # too, which reads old or stale, not other_currency)
     out["readings"] = {} if not financials else {
         k: {"status": row[f"st{compiled.slots[k]}"], "reason": row.get(f"why{compiled.slots[k]}"),
-            **({"unit": row.get(f"u{compiled.slots[k]}")}
-               if row[f"st{compiled.slots[k]}"] == "other_currency" else {})}
+            **({"unit": row[f"u{compiled.slots[k]}"]}
+               if row.get(f"u{compiled.slots[k]}") else {})}
         for k in compiled.columns if row.get(f"st{compiled.slots[k]}")}
     out["latest_period"] = row.get("latest_period") if financials else None
     # additive (074): how far to trust the company's figures, from public signals, with the

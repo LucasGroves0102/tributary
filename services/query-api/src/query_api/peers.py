@@ -22,7 +22,12 @@ platforms, Southwest sells through "Expedia, Priceline", Coca-Cola's bottlers, B
 business.py spec 6 says which sentences count). `not_a_peer` drops it unless either names the
 other as a competitor or they share a 4-digit SIC (TSMC and Micron supply NVIDIA and are
 semiconductor companies too), and always when the sentence says one holds a majority of the other
-(Imperial Oil, 69.6% Exxon's). The size fallback drops the latter too. Measured on hermes' texts
+(Imperial Oil, 69.6% Exxon's), or when the two business sections are nearly one text (similarity
+at least SAME_TEXT): a parent and its operating partnership file the same business section, so
+Restaurant Brands International's top peer was its own limited partnership (0.995, then Yum at
+0.225) and Empire State Realty Trust's its OP (0.993). On hermes (2026-12-03) every other related
+pair outside commodity pools and blank checks is under 0.94. The size fallback drops a majority
+holder too. Measured on hermes' texts
 of 2026-11-18 run locally, 45 targets: the rule drops 17 top-10 candidates, each a relation the
 filings state (above, plus Monster, Titan for Deere, Hexcel and RTX for Boeing, Micron and
 GlobalFoundries for Qualcomm); against hand-written competitor sets for 18 of them (README
@@ -98,6 +103,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 NAMED = 0.08  # 0.05 before business-2 (README "Peers": measured on 45 targets)
+SAME_TEXT = 0.98  # a related pair's business sections this alike are one business (Relations)
 NAMES = 0.03
 SIZE_SLOPE = 0.3
 SIZE_FLOOR = Decimal(10_000_000)
@@ -245,9 +251,10 @@ def rank(target_sic: str | None, target_revenue: Decimal | None,
 
 def not_a_peer(c: Candidate, match: int | None) -> bool:
     """A business relation, not a competitor (module docstring, Relations): one holds a majority
-    of the other, or one names the other outside competition while neither names the other as a
-    competitor and they don't share a 4-digit SIC."""
-    if c.owned:
+    of the other, or the two business sections are nearly one text, or one names the other
+    outside competition while neither names the other as a competitor and they don't share a
+    4-digit SIC."""
+    if c.owned or (c.related and c.similarity >= SAME_TEXT):
         return True
     return c.related and not (c.named_by_target or c.names_target) and match != 4
 

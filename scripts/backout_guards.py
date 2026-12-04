@@ -28,6 +28,28 @@ BACKOUT = ROOT / "db" / "backout"
 
 # Newest first: the order they run in. Undoing one migration means running every file before it too.
 CHAIN = [
+    "sign_twins_225.sql",
+    "wrong_scale_224.sql",
+    "scale_pairs_222.sql",
+    "q4_basis_221.sql",
+    "coverage_218.sql",
+    "industry_revenue_217.sql",
+    "shells_215.sql",
+    "acquired_statements_214.sql",
+    "coverage_213.sql",
+    "coverage_212.sql",
+    "share_classes_209.sql",
+    "reading_207.sql",
+    "roe_202.sql",
+    "coverage_201.sql",
+    "balance_sheet_198.sql",
+    "cash_194.sql",
+    "cet1_193.sql",
+    "share_counts_184.sql",
+    "coverage_180.sql",
+    "picks_177.sql",
+    "share_scales_176.sql",
+    "year_basis_172.sql",
     "release_figures_165.sql",
     "analyst_fixes_155.sql",
     "point_in_time_085.sql",
@@ -49,11 +71,13 @@ CHAIN = [
     "interest_expense_043.sql",
     "gold_rules_038_041.sql",
 ]
-# Touch only functions the chain above doesn't: each group runs newest first on its own (062's
-# segments backout before 053's), checked against its own migrations' bodies.
+# Touch only functions the chain above doesn't: each group runs newest first on its own (230's
+# segments backout before 200's, 200's before 062's, 062's before 053's; 208's insider one before
+# 059's), checked against its own migrations' bodies.
 INDEPENDENT_CHAINS = [
-    ["segments_speed_062.sql", "segments_same_basis_053.sql"],
-    ["insider_queue_059.sql"],
+    ["segments_entity_230.sql", "segment_year_200.sql", "segments_speed_062.sql",
+     "segments_same_basis_053.sql"],
+    ["insider_numbers_208.sql", "insider_queue_059.sql"],
 ]
 INDEPENDENT = [name for group in INDEPENDENT_CHAINS for name in group]
 

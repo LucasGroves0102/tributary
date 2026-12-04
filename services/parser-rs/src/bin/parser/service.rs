@@ -59,7 +59,7 @@ pub fn parse_one(
         )));
     };
     let t0 = Instant::now();
-    let (sections, facts) = match sections(store, accession_no, &form, &content) {
+    let (sections, facts, left_out) = match sections(store, accession_no, &form, &content) {
         Ok(s) => s,
         Err(e) => {
             metrics
@@ -69,6 +69,17 @@ pub fn parse_one(
             return Err(e);
         }
     };
+    for part in &left_out {
+        log::warning(
+            "parser",
+            &format!("{accession_no} {form}: {part} left out, unreadable"),
+            &[
+                ("accession_no", Value::from(accession_no)),
+                ("form", Value::from(form.as_str())),
+                ("part", Value::from(part.as_str())),
+            ],
+        );
+    }
     let seconds = t0.elapsed().as_secs_f64();
     store.write_sections(accession_no, &sections, &facts)?;
     metrics.parsed.with_label_values(&[form.as_str()]).inc();
@@ -94,21 +105,50 @@ pub fn parse_one(
     Ok(())
 }
 
+/// A filing's sections, its printed facts and the parts left out (rule 8).
+type Parts = (Vec<Section>, Vec<PrintedFact>, Vec<String>);
+
+/// Rule 8: the document and each exhibit on their own (Python's `main.parts`). A part whose
+/// error the consumer would skip (no Part or Item heading, text that isn't XML compatible) is
+/// left out and named; with no section left the first such error is returned. Any other error
+/// returns at once.
 fn sections(
     store: &mut impl Store,
     accession_no: &str,
     form: &str,
     content: &[u8],
-) -> Result<(Vec<Section>, Vec<PrintedFact>), Failure> {
-    let (mut sections, facts) = parse_document(content, form)?;
+) -> Result<Parts, Failure> {
+    let mut first: Option<Failure> = None;
+    let mut left_out: Vec<String> = Vec::new();
+    let (mut sections, facts) = match parse_document(content, form) {
+        Ok(parsed) => parsed,
+        Err(e) => match Failure::from(e) {
+            skip @ Failure::Skip(_) => {
+                first = Some(skip);
+                left_out.push(form.to_string());
+                (Vec::new(), Vec::new())
+            }
+            fatal => return Err(fatal),
+        },
+    };
     for e in store.load_exhibits(accession_no)? {
-        sections.push(exhibit_section(
-            &e.exhibit_type,
-            e.description.as_deref(),
-            &e.content,
-        )?);
+        match exhibit_section(&e.exhibit_type, e.description.as_deref(), &e.content) {
+            Ok(s) => sections.push(s),
+            Err(err) => match Failure::from(err) {
+                skip @ Failure::Skip(_) => {
+                    if first.is_none() {
+                        first = Some(skip);
+                    }
+                    left_out.push(e.exhibit_type.clone());
+                }
+                fatal => return Err(fatal),
+            },
+        }
     }
-    Ok((sections, facts))
+    match first {
+        Some(failure) if sections.is_empty() => Err(failure),
+        _ => Ok((sections, facts, left_out)),
+    }
 }
 
 /// The accession number in a documents.fetched event.
@@ -276,6 +316,41 @@ pub mod tests {
         assert_eq!(count(&metrics, "failures", "10-K"), 3);
         assert_eq!(count(&metrics, "parsed", "10-K"), 0);
         assert_eq!(store.writes, 0);
+    }
+
+    #[test]
+    fn a_part_that_cannot_be_split_or_read_is_left_out() {
+        // rule 8: Red River's "Item. 8.01" 8-Ks lost their releases to the unsplit document,
+        // Intellia's 8-K its body to a release holding "&#11;" (lxml refuses the character)
+        let unsplit = b"<p>No item headings here.</p>".to_vec();
+        let unreadable = b"<div><p>x</p>a&#11;b</div>".to_vec();
+        let release = b"<p>Results</p>".to_vec();
+        let mut store = FakeStore::with(&[
+            ("a", "8-K", unsplit.clone()),
+            ("b", "8-K", fixture("8-K")),
+            ("c", "8-K", unsplit),
+        ]);
+        let a = vec![("EX-99.1".into(), None, release.clone())];
+        let b = vec![
+            ("EX-99.1".into(), None, release),
+            ("EX-99.2".into(), None, unreadable.clone()),
+        ];
+        let c = vec![("EX-99.1".into(), None, unreadable)];
+        store.exhibits.insert("a".into(), a);
+        store.exhibits.insert("b".into(), b);
+        store.exhibits.insert("c".into(), c);
+        let metrics = Metrics::new().unwrap();
+        parse_one(&mut store, &metrics, "a").unwrap();
+        parse_one(&mut store, &metrics, "b").unwrap();
+        let keys: Vec<&str> = store.sections["a"].iter().map(|s| s.key.as_str()).collect();
+        assert_eq!(keys, ["EX-99.1"]);
+        let keys: Vec<&str> = store.sections["b"].iter().map(|s| s.key.as_str()).collect();
+        assert_eq!(keys, ["8.01", "9.01", "EX-99.1"]);
+        let err = parse_one(&mut store, &metrics, "c").unwrap_err();
+        assert!(matches!(&err, Failure::Skip(r) if r == "no Part or Item headings"));
+        assert!(!store.sections.contains_key("c"));
+        assert_eq!(count(&metrics, "parsed", "8-K"), 2);
+        assert_eq!(count(&metrics, "failures", "8-K"), 1);
     }
 
     #[test]

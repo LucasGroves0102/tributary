@@ -150,10 +150,11 @@ def test_the_backlog_and_the_catchup_kind(conn):
     conn.execute("UPDATE silver.printed_facts SET written_at = clock_timestamp()")
     assert backlog() == [ACC]
     conn.execute("SELECT silver.gate_facts(%s)", ([ACC],))
+    # at today's rules (a gold build at older rules waits for its rebuild, and so does the check)
     conn.execute("INSERT INTO ops.company_builds (kind, company_id, version, built_at)"
-                 " VALUES ('gold', %s, 165, clock_timestamp())"
-                 " ON CONFLICT (kind, company_id) DO UPDATE SET built_at = clock_timestamp()",
-                 (CIK,))
+                 " VALUES ('gold', %s, gold.rules_version(), clock_timestamp())"
+                 " ON CONFLICT (kind, company_id) DO UPDATE SET built_at = clock_timestamp(),"
+                 " version = excluded.version", (CIK,))
     assert backlog() == [ACC]
     conn.execute("SELECT silver.gate_facts(%s)", ([ACC],))
     assert backlog() == []

@@ -17,12 +17,24 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "{{`{{ $labels.consumergroup }}`}} is falling behind ({{`{{ $value | humanize }}`}} messages and growing)"
+        - alert: KafkaDeliveryFailing
+          # tributary_messages_delivery_failed_total: a produced message Kafka never took (idempotent
+          # producer, acks=all: librdkafka gave up after its own retries), from any service. The
+          # poller and its jobs now count such a poll or run as failed and publish again; before
+          # 2026-12-03 nothing watched the counter.
+          expr: sum by (topic) (increase(tributary_messages_delivery_failed_total[15m])) > 0
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "Messages to {{`{{ $labels.topic }}`}} are failing to reach Kafka"
         - alert: FilingsNotArriving
-          # Weekdays 14:00-21:00 UTC, when EDGAR always has new filings.
+          # EDGAR's feed listed a filing accepted in the last 90 minutes (the poller's gauge), yet
+          # filings.raw took nothing in 2 hours. Until 2026-12-03 it asked for weekdays 14:00-21:00
+          # UTC instead, so it fired every EDGAR holiday (Thanksgiving: no filing all afternoon);
+          # a stopped poller is PollerNotSucceeding's, a broker refusing KafkaDeliveryFailing's.
           expr: |
             sum(increase(kafka_topic_partition_current_offset{topic="filings.raw"}[2h])) == 0
-            and on () day_of_week() > 0 < 6
-            and on () hour() >= 14 < 21
+            and on () time() - max(tributary_poller_feed_newest_seconds) < 5400
           for: 15m
           labels: {severity: warning}
           annotations:
@@ -65,6 +77,23 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "95% of live filings took up to {{`{{ $value | humanizeDuration }}`}} from EDGAR to Postgres in the last hour"
+        - alert: PollerNotSucceeding
+          # The live poller's last poll that fetched EDGAR's feed and published what was new
+          # (tributary_poller_last_success_timestamp_seconds). It polls every 30 s at all hours;
+          # EDGAR answers overnight too, with nothing new. Without this a dead poller showed only as
+          # FeedCatchRateLow, weekdays from 11 am ET, since the hourly recheck and the nightly check
+          # republish what it misses. 10 minutes is 20 polls in a row; also when nothing reports the
+          # gauge (the pod gone). Weekdays (UTC) only: EDGAR's maintenance is at weekends.
+          expr: |
+            (
+              time() - max(tributary_poller_last_success_timestamp_seconds) > 600
+              or absent(tributary_poller_last_success_timestamp_seconds)
+            )
+            and on () day_of_week() > 0 < 6
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "The live poller hasn't fetched EDGAR's feed in over 10 minutes"
         - alert: FilingRecheckFindingMany
           # Rows the hourly recheck republished in an hour (one run): the poller is missing more
           # than bursts. Weekdays from 15:00 UTC, so the hour holds no 6 or 7 am ET run. Measured,
@@ -92,13 +121,79 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "The hourly filings recheck hasn't finished a run in {{`{{ $value | humanizeDuration }}`}}"
+        - alert: CronJobNotSucceeding
+          # The jobs ops.pipeline_outputs can't judge by what they wrote: alerts and demo-cleanup
+          # write to the app database; financials (the tracked companies' companyfacts; it and the
+          # bulk job update each other's rows), filing-facts and insiders-catchup write nothing on
+          # a quiet day. kube-state-metrics' last successful run against the schedule: alerts
+          # (every 10 minutes) 1 hour, demo-cleanup (hourly) 3, the daily ones 30. A failed Job
+          # also raises KubeJobFailed; this says the job stopped succeeding at all. Not while
+          # suspended.
+          expr: |
+            (
+              time() - kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="alerts"} > 3600
+              or time() - kube_cronjob_status_last_successful_time{namespace="tributary", cronjob="demo-cleanup"} > 3 * 3600
+              or time() - kube_cronjob_status_last_successful_time{namespace="tributary", cronjob=~"financials|filing-facts|insiders-catchup"} > 30 * 3600
+            )
+            unless on (cronjob) (kube_cronjob_spec_suspend{namespace="tributary"} == 1)
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "The {{`{{ $labels.cronjob }}`}} CronJob hasn't finished a run in {{`{{ $value | humanizeDuration }}`}}"
+        - alert: PipelineOutputStale
+          # ops.pipeline_outputs (migration 171; doc-crawler reports it, as ops-exporter does when
+          # enabled): a scheduled job's own record of its last run is older than its schedule
+          # allows (the ages and their measurements are in the migration). A job that fails, is
+          # suspended or succeeds having written nothing all show this way. Found 2026-12-02 with
+          # no alert: the trust count had never run, the hourly recheck recorded 9 runs of ~69.
+          expr: max by (output, cronjob) (tributary_pipeline_output_stale) == 1
+          for: 30m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{`{{ $labels.output }}`}} is overdue: the {{`{{ $labels.cronjob }}`}} job hasn't recorded a run in time (ops.pipeline_outputs)"
+        - alert: PipelineOutputsUnread
+          # doc-crawler reads ops.pipeline_outputs every round (at most 15 minutes apart); without
+          # the read PipelineOutputStale is blind (doc-crawler down, or the query failing: its log).
+          expr: |
+            time() - max(tributary_pipeline_outputs_read_timestamp_seconds) > 3600
+            or absent(tributary_pipeline_outputs_read_timestamp_seconds)
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "Nothing has read ops.pipeline_outputs in an hour: overdue jobs would go unseen"
         - alert: CompanyFactsBehindEdgar
-          # ops-exporter (opsDatabase.enabled); the financials job runs nightly.
+          # doc-crawler, hourly (and ops-exporter with opsDatabase.enabled); migration 188's
+          # ops.companyfacts_lag, tracked companies. The financials job runs nightly.
           expr: max by (company) (tributary_companyfacts_behind_seconds) > 3 * 86400
           for: 1h
           labels: {severity: warning}
           annotations:
             summary: "{{`{{ $labels.company }}`}} has a 10-K/10-Q on EDGAR from {{`{{ $value | humanizeDuration }}`}} ago that the SEC companyfacts API doesn't reflect"
+        - alert: InsiderFilingsOverdue
+          # doc-crawler, hourly: ops.insider_gaps (migration 192), the Forms 3/4/5 of operating
+          # companies of the last 90 days not stored that a daily insiders-catchup run has had the
+          # chance to take (filed, and the company operating, two days ago or more). For 26
+          # hours: a further run left them too (its log says why; a transient error is retried by
+          # the next run; filings kept failed are counted apart, state="failed"). Found 2026-12-03
+          # with nothing to say so: 1,123 overdue at 173 companies, the 7-day catch-up never
+          # reaching companies that became operating after the one-off backfill.
+          expr: max(tributary_insider_filings_missing{state="overdue"}) > 0
+          for: 26h
+          labels: {severity: warning}
+          annotations:
+            summary: "{{`{{ $value }}`}} insider filings of the last 90 days are not stored a day after the catch-up should have taken them (ops.insider_gaps)"
+        - alert: AuthzCatalogNotLoaded
+          # authz-sync re-reads catalog membership every 10 minutes; a company that gets its first
+          # figures or document is readable (catalog open: authz.public_access) only after that
+          # read. On 2026-12-03 Postgres restarted and every read failed on the dead connection,
+          # only logged, for hours (it now exits instead). Three missed reads, or nothing reporting.
+          expr: |
+            time() - max(tributary_authz_catalog_loaded_timestamp_seconds) > 1800
+            or absent(tributary_authz_catalog_loaded_timestamp_seconds)
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "authz-sync hasn't read the catalog in 30 minutes: companies that got their first data stay unreadable"
         # No backup alerts: hermes runs without backups since 2026-11-24 (deploy/host README).
         - alert: PostgresDown
           expr: pg_up == 0
@@ -162,6 +257,26 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "Catch-up of {{`{{ $labels.kind }}`}} has made no progress in a day (ops.catchup_status)"
+        - alert: LiveDocumentFetchesFailing
+          # doc-fetcher's live fetches failing for many filings at once
+          # (tributary_documents_live_failed_total: a filing's first attempt; each is retried after 2,
+          # 10, 30 and 60 minutes and every attempt's error is in ops.live_fetch_failures, migration
+          # 187): 10 or more in an hour and over a quarter of the hour's filings in scope (stored,
+          # passed or failed; a series not there yet counts 0). Measured on hermes, weekday listing
+          # hours 2026-11-10 to 2026-12-01 (167), from the filings the crawl stored instead: normal
+          # days' worst hour 11 of about 200 (5%); 67 of about 110 on 2026-11-23 at 4 pm ET, and 11 or
+          # 12 an hour (up to 85%) for three hours on 2026-11-24.
+          expr: |
+            sum(increase(tributary_documents_live_failed_total[1h])) >= 10
+            and on () sum(increase(tributary_documents_live_failed_total[1h]))
+              / (sum(increase(tributary_documents_live_failed_total[1h]))
+                 + (sum(increase(tributary_documents_fetched_total[1h])) or vector(0))
+                 + (sum(increase(tributary_documents_passed_total[1h])) or vector(0)))
+              > 0.25
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
         - alert: DocCrawlStalled
           # Work left, not paused (by hand or for disk), and nothing finished for 30 minutes:
           # SEC errors, everything left in retry backoff, Postgres or a hung fetch.

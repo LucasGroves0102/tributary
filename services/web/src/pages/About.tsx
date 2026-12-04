@@ -34,8 +34,8 @@ export const GOOD_TO_KNOW: { title: string; text: string }[] = [
     text: "Gross and operating margin, free cash flow, net debt, debt to equity and the current ratio show \"n/a (bank)\" for every bank, whatever it tags: deposits are a bank's funding and lending its operations, so those measures don't describe it.",
   },
   {
-    title: "After-hours filings arrive the next morning",
-    text: "EDGAR accepts filings until 10 pm ET, but most accepted after 5:30 pm ET reach its feed the next business morning. The SEC's XBRL data usually lags a filing by a day or two and sometimes much longer; each company's Data notes say when.",
+    title: "Many after-hours filings arrive the next morning",
+    text: "EDGAR accepts filings until 10 pm ET. Of those accepted after 5:30 pm ET, it lists insiders' Forms 3, 4, 5 and 144 at once but most others only the next business morning. The SEC's XBRL data usually lags a filing by a day or two and sometimes much longer; each company's Data notes say when.",
   },
   {
     title: "Reports read everything you saved",

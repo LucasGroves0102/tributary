@@ -158,20 +158,20 @@ describe("a Query API one release older (the minute of a deploy)", () => {
   it("a save refused for a field the API doesn't know yet is saved without it", async () => {
     const seen = older((s) => {
       const text = JSON.stringify(s.body);
-      return text.includes('"display"') || text.includes('"issue"')
+      return text.includes('"display"') || text.includes('"issue"') || text.includes('"severity"')
         ? Response.json({ detail: "invalid chart state: 1 validation error\nlayers.0.display\n  Extra inputs are not permitted" }, { status: 422 })
         : Response.json({ item_id: "i", kind: "chart", name: "n", state: (s.body as { state?: object }).state });
     });
     const chart = { title: "", layers: [{ kind: "formula", formula: "a/b", display: "multiple" }] };
     const saved = await addItem("t", "w", "chart", "n", chart);
-    await updateItem("t", "i", { state: { q: "x", issue: "impossible_value" } });
+    await updateItem("t", "i", { state: { q: "x", issue: "impossible_value", severity: "error" } });
     await updateItem("t", "i", { name: "renamed" });
     vi.unstubAllGlobals();
     expect(saved.state).toEqual({ title: "", layers: [{ kind: "formula", formula: "a/b" }] });
     expect(seen.map((s) => s.body)).toEqual([
       { kind: "chart", name: "n", state: chart },
       { kind: "chart", name: "n", state: { title: "", layers: [{ kind: "formula", formula: "a/b" }] } },
-      { state: { q: "x", issue: "impossible_value" } },
+      { state: { q: "x", issue: "impossible_value", severity: "error" } },
       { state: { q: "x" } },
       { name: "renamed" },
     ]);
@@ -227,6 +227,10 @@ describe("a Query API one release older (the minute of a deploy)", () => {
     expect((await recentDataNotes("t", 8, ["B"])).notes).toEqual([{ company_id: "B" }]);
     const err = await screener("t", { issue: "impossible_value" }).catch((e: unknown) => e);
     expect((await screener("t", { q: "x" })).rows).toHaveLength(1);
+    // an API that echoes the check but not its severity would list both severities
+    older(() => Response.json({ as_of: "x", total: 1, limit: 50, offset: 0, sort: "name", columns: [], rows: [], issue: "outlier" }));
+    const both = await screener("t", { issue: "outlier", issue_severity: "warning" }).catch((e: unknown) => e);
+    expect(both).toBeInstanceOf(ApiError);
     vi.unstubAllGlobals();
     expect(err).toBeInstanceOf(ApiError);
     expect(failureReason(err)).toBe(NOT_ANSWERING);

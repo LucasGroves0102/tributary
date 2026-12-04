@@ -356,6 +356,10 @@ def test_exhibit_section_keys_are_allowed():
     api, seen = query_api(ok)
     assert api.run("get_section", {"company_id": NVDA, "section_key": "EX-99.1"})[1] is False
     assert seen[0].url.path == f"/v1/companies/{NVDA}/sections/EX-99.1"
+    # a release typed plain EX-99 (Target's, Pfizer's) is stored under that key since 2026-12-03
+    assert api.run("get_section", {"company_id": NVDA, "section_key": "EX-99"})[1] is False
+    assert seen[1].url.path == f"/v1/companies/{NVDA}/sections/EX-99"
+    assert api.run("get_section", {"company_id": NVDA, "section_key": "EX-13"})[1] is True
 
 
 def test_financials_view_and_basis_pass_through():

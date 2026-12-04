@@ -161,6 +161,19 @@ def test_companyfacts_lag_flags_filings_the_api_has_not_reflected(conn):
     }
 
 
+def test_companyfacts_lag_skips_a_filing_read_with_nothing_to_add(conn):
+    # 220: facts-fetcher-filings read the July 10-Q from its own XBRL and found no figure
+    # Tributary reads (a commodity fund's): the SEC's data isn't behind
+    fact(conn, VISA, "test-ops-v-q2", "10-Q", "2026-04-29")
+    filing(conn, "test-ops-v-q2", VISA, "10-Q", "2026-04-28T20:05:00Z")
+    filing(conn, "test-ops-v-q3", VISA, "10-Q", "2026-07-28T22:08:12Z")
+    conn.execute("INSERT INTO bronze.filing_facts (accession_no, cik, form, filed, source,"
+                 " document, gap, facts, fact_count, extractor_version) VALUES ('test-ops-v-q3',"
+                 " %s, '10-Q', '2026-07-28', 'ixbrl', 'u', true, '[]', 981, 1)", (VISA,))
+    assert conn.execute("SELECT missing_filings FROM ops.companyfacts_lag WHERE company_id = %s",
+                        (VISA,)).fetchone() == (0,)
+
+
 def test_ops_reader_sees_views_only(conn):
     conn.execute("SET LOCAL ROLE ops_reader")
     for view in ("filing_latency", "filings_daily", "filings_daily_coverage",
