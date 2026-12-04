@@ -1745,8 +1745,11 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   they're gross profit as revenue less cost of revenue (migration 039), not a year-to-date difference.
 - `companyfacts_behind`: 10-K/10-Q filings in the public index (`silver.filings`), filed on or
   after the latest filing in the company's gold rows and within the last 120 days
-  (`store.BEHIND_DAYS`; companyfacts lags by days, not months), that no XBRL fact cites yet.
-  The companies' CIKs are looked up first and `silver.filings` is filtered on that array.
+  (`store.BEHIND_DAYS`; companyfacts lags by days, not months), that no XBRL fact cites yet,
+  unless facts-fetcher-filings has read the filing from its own XBRL (`silver.filings_read_from_xbrl`,
+  migration 220): then it holds no figure Tributary reads (a commodity fund's 10-Q), and the SEC's
+  data isn't behind. The companies' CIKs are looked up first and `silver.filings` is filtered on
+  that array.
 - `stock_split`: what a split's restatements read as, one note per split (`detail`: `split`
   "10-for-1", `reverse`, `findings`, `periods`, `metrics`, first and last period, and when it took
   effect as far as the findings show: `effective_after`, the newest restated period, and the first

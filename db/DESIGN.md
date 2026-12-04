@@ -2731,3 +2731,20 @@ company (SCHEDULE 13G 258, 13G/A 175, 425 61, Form 4 32, 13D/A 28, F-6EF 6, 13D 
 3 2, F-6 POS 1), each from the filer to the company the filing is about; 10-Ks, 10-Qs and 8-Ks
 (each co-registrant a Filer) none. Daily-index rows (role `Unknown`) and rows only the submissions
 data has (NULL) keep the old pick: neither source names the subject.
+
+### 220_facts_behind.sql
+
+The `companyfacts_behind` data note ("Newer filings aren't in the figures yet: EDGAR has a 10-Q
+... that the SEC's XBRL data (companyfacts) doesn't include yet") and `ops.companyfacts_lag` (the
+`CompanyFactsBehindEdgar` alert's view) count a 10-K or 10-Q as behind when it is newer than the
+company's latest figures and has no fact in silver. silver keeps only mapped tags' facts, so a
+filing whose XBRL holds none (a commodity fund's, a BDC's) stayed "behind" for the note's 120
+days while companyfacts carries it: United States Commodity Index Funds Trust's 10-Q of
+2026-08-07 (TrusteeFees and one more tag) read "waiting 119 days". facts-fetcher-filings reads a
+filing companyfacts lacks from its own XBRL after 3 days and records it in `bronze.filing_facts`
+(here with no fact). 220 adds `silver.filings_read_from_xbrl` (accession numbers, granted to
+query_api, which reads no bronze table) and leaves those filings out of both. Measured on hermes
+(2026-12-04, read-only): 37 filings at 32 companies had the note; of the 9 older than 3 days, 8
+were read so (United States Commodity Index Funds Trust, MAN AHL Diversified I, Equus Total Return,
+VS Trust); the ninth (Mount Logan's 10-Q) has no inline XBRL. The view's 22 rows (tracked
+companies) are unchanged, compared column by column with EXCEPT ALL both ways (0 and 0).

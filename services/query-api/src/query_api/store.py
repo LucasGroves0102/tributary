@@ -1581,6 +1581,9 @@ class Store:
                           AND f.company_id IS NOT NULL
                           AND NOT EXISTS (SELECT 1 FROM silver.financial_facts x
                                           WHERE x.accession_no = f.accession_no)
+                          -- 220: read from its own XBRL, no figure to add: not behind
+                          AND NOT EXISTS (SELECT 1 FROM silver.filings_read_from_xbrl r
+                                          WHERE r.accession_no = f.accession_no)
                     )
                     SELECT DISTINCT ON (f.accession_no)
                            f.company_id, l.facts_filed, f.accession_no, f.form, f.filing_date,
@@ -1601,7 +1604,8 @@ class Store:
             # silver.filings gets company_id from a join inside each UNION branch, so a filter on
             # it can't reach the 27M-row bronze.submission_filings index: filter on the CIKs
             # (a base column) as literal values instead (5.4 s → 0.07 s for 20 companies).
-            # Companyfacts lags by days, so only the last BEHIND_DAYS count as "behind".
+            # Companyfacts lags by days, so only the last BEHIND_DAYS count as "behind"; a filing
+            # facts-fetcher-filings read from its own XBRL holds nothing to add (220).
             cur.execute("SELECT array_agg(cik) AS ciks FROM silver.company_ciks"
                         " WHERE company_id = ANY(%s)", (company_ids,))
             ciks = (cur.fetchone() or {}).get("ciks") or []
@@ -1623,6 +1627,9 @@ class Store:
                   AND f.filing_date >= current_date - %(days)s
                   AND NOT EXISTS (SELECT 1 FROM silver.financial_facts x
                                   WHERE x.accession_no = f.accession_no)
+                  -- 220: read from its own XBRL, no figure to add: not behind
+                  AND NOT EXISTS (SELECT 1 FROM silver.filings_read_from_xbrl r
+                                  WHERE r.accession_no = f.accession_no)
                 ORDER BY f.accession_no, f.filing_date DESC
                 """, {"c": company_ids, "ciks": ciks, "days": BEHIND_DAYS})
             behind = cur.fetchall()

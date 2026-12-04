@@ -281,6 +281,14 @@ def test_data_notes_respect_rls(client, token):
         conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
                      " filing_date, report_date) VALUES (%s, %s, '10-Q', current_date - 30,"
                      " current_date - 60)", (f"{cid}-26-000010", cid))  # BEHIND_DAYS: recent
+    # 220: a newer 10-Q facts-fetcher-filings read from its own XBRL, no figure Tributary reads
+    # in it (a commodity fund's): nothing is behind
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date,"
+                 " report_date) VALUES (%s, %s, '10-Q', current_date - 29, current_date - 60)",
+                 (f"{A}-26-000011", A))
+    conn.execute("INSERT INTO bronze.filing_facts (accession_no, cik, form, filed, source,"
+                 " document, gap, facts, fact_count, extractor_version) VALUES (%s, %s, '10-Q',"
+                 " current_date - 29, 'ixbrl', 'u', true, '[]', 981, 1)", (f"{A}-26-000011", A))
 
     def notes(user, company):
         r = client.get(f"/v1/companies/{company}/data-notes", headers=token(user))
