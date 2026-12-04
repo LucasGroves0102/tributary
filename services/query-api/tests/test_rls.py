@@ -279,8 +279,8 @@ def test_data_notes_respect_rls(client, token):
             " 'derived', 'us-gaap:Revenues', %s, '2026-05-01', ARRAY[%s], now())",
             (cid, f"{cid}-26-000003", f"{cid}-26-000003"))
         conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
-                     " filing_date, report_date) VALUES (%s, %s, '10-Q', '2026-09-01',"
-                     " '2026-07-31')", (f"{cid}-26-000010", cid))
+                     " filing_date, report_date) VALUES (%s, %s, '10-Q', current_date - 30,"
+                     " current_date - 60)", (f"{cid}-26-000010", cid))  # BEHIND_DAYS: recent
 
     def notes(user, company):
         r = client.get(f"/v1/companies/{company}/data-notes", headers=token(user))
