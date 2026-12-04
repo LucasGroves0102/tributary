@@ -1144,10 +1144,13 @@ def quarters_and_a_year(conn, quarters_filed: str) -> None:
     )
 
 
-def test_quarters_win_over_the_stated_year(conn):
+def test_quarters_filed_with_the_year_that_miss_it_give_way_to_it_too(conn):
+    """221: the TTM at a fiscal year end is the stated year wherever its quarters miss it by more
+    than 1%, whichever was filed later (CrowdStrike's FY2025 net income as its FY2026 10-K revised
+    it; before 221 only quarters filed after the year gave way). The miss is still a finding."""
     quarters_and_a_year(conn, "2026-02-25")  # filed with the year
-    assert derived(conn, "capex", "2025-12-31", "ttm") == 40
-    assert len(findings(conn, "annual_sum")) == 1  # the disagreement is still a finding
+    assert derived(conn, "capex", "2025-12-31", "ttm") == 45
+    assert len(findings(conn, "annual_sum")) == 1
 
 
 def test_quarters_filed_after_the_year_that_miss_it_give_way_to_it(conn):

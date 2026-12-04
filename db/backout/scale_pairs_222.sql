@@ -38,7 +38,7 @@ BEGIN
         ('gold.companies_for_ciks(text[])', '5f02b9f1e395d7f743635d0a399f8f6c'),
         ('gold.company_confidence(text,text,date)', '41c7e0fdee366021092db7988acda051'),
         ('gold.company_financials_at(text,date,text,text[])', '63de4900f9b4285f61d220d0141ceda7'),
-        ('gold.derived_rows(text[],date,gold.quarter_row[])', '309a129a8e7d23285161caf38f36ccea'),
+        ('gold.derived_rows(text[],date,gold.quarter_row[])', 'e16d05dd899a3275ef9cc58102620a24'),
         ('gold.figure_facts(text,text,date)', '6789892e97611dd6c0260a25f695d7fc'),
         ('gold.filing_figures(text,text)', '51376508ac8a1a66d7e42cc92852346f'),
         ('gold.financial_rows(text[],date)', '341a1dec1ff52a3b51a05312c7e0de16'),

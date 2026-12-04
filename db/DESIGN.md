@@ -2855,6 +2855,18 @@ fifth re-survey) and measured with the new bodies inline beside 215's and 172's:
   income 69.7M as its FY2012 10-K restated it for a sold business, not the first 4.0M), 95 at 54 to
   a figure production gives neither. The reference set compares the latest 10-K's printed years,
   which is this rule.
+
+  Refined after CI (2026-12-04; its Becton Dickinson pin and interleaved-calendars test failed): a
+  year that can't hold its quarters is a part (029's metrics, Clover Health's revenue tag) only
+  where it couldn't as first filed either, so a year a later filing recast down is the year as
+  stated for those metrics as for the others (Becton Dickinson's FY2024 revenue 16,820M; XPO's
+  2019 capex 379M after GXO's spin-off, 601M first); and a sum is held against the year of its own
+  start (the start nearest the sum's), not one year per end, so a later 10-K's year on another
+  calendar isn't the series' year. Against the body first written this changes 440 year-end TTMs
+  at 117 of the 400: of the 429 traced to their facts 414 are the year as its latest filing gives
+  it (11 by an 8-K recast, Hilton's 2014 after its spin-offs; 167 back to production's figure; 35
+  where none was given), and 15 at five companies stay the quarters' sum where a later 10-K gave
+  the year a start a day off (Edison International's and Transocean's 2010, as first filed).
 - **A year in thousands under a quarter's dates.** Spectral Capital's S-1 and S-1/A of 2026 give
   Oct-Dec 2025 revenue of 21,839,868,000, its 2025 10-K's year (21,839,868) times 1,000, and every
   figure of that quarter and of Oct-Dec 2024 the same way; gold read them (TTM revenue 22.7B, 250th

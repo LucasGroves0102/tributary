@@ -36,8 +36,8 @@
 --    2026 give Oct-Dec 2025 revenue of 21,839,868,000 (its 10-K's year 21,839,868), Oct-Dec 2024
 --    net income of -3,270,544,000, and gold read them (TTM revenue 22.7B, 250th in the screener):
 --    Q4 2025 revenue is now the year less the nine months, 18.7M. Across silver: 26 facts in those
---    2 filings, at no other company; annual reports' quarters at 1,000 times a year are share counts
---    (3 companies) and stay.
+--    2 filings, at no other company; annual reports' quarters at 1,000 times a year are share
+--    counts (3 companies) and stay.
 -- 3. The TTM at a fiscal year end, the year as stated. 172 let the stated year replace a TTM sum at
 --    a year end its four quarters miss by more than 1% only where a quarter was filed after the
 --    year; a year restated after its quarters went into Q4 and so into the sum. Q4 on the nine
@@ -56,6 +56,17 @@
 --    10-K of 2016 gives under 2013's dates; XPO's 2016: 69.0M in three 10-Ks, not 71.3M; Mueller
 --    Water's FY2010 operating income 69.7M as its FY2012 10-K restated it for a sold business, not
 --    the first 4.0M), and 95 at 54 to a figure production gives neither. None appear or go.
+--    Refined after CI (2026-12-04): a year that can't hold its quarters is a part (029's metrics:
+--    Clover Health's revenue tag) only where it couldn't as first filed either, so a year a later
+--    filing recast down is the year as stated for those metrics as for the others (Becton
+--    Dickinson's FY2024 revenue 16,820M; XPO's 2019 capex 379M after GXO's spin-off, 601M first);
+--    and a sum is held against the year of its own start (the start nearest the sum's), not one
+--    year per end (a later 10-K's year on another calendar). Against the body first written this
+--    changes 440 year-end TTMs at 117 of the 400: of the 429 traced to their facts, 414 are the
+--    year as its latest filing gives it (11 by an 8-K recast, Hilton's 2014 after its spin-offs;
+--    167 back to production's figure; 35 where none was given), 15 at five companies stay the
+--    quarters' sum where a later 10-K gave the year a start a day off (Edison International's and
+--    Transocean's 2010, as first filed).
 -- 4. Checked against the companies' own Q4 earnings releases (their 8-Ks' EX-99): of the changed
 --    quarters sampled, 19 had a release printing one of the two figures, all 19 the new one.
 -- 5. Speed, inline on hermes for 8 companies (Apple, JPMorgan, GE, LabCorp, HMH, FVCBankcorp,
@@ -1280,11 +1291,15 @@ LANGUAGE sql STABLE AS $$
     -- Ends within 7 days are one period (031's rule): ATI's FY2021 is tagged ending 2021-12-31 in one
     -- 10-K and 2022-01-02 in a later one, and was in gold twice. One per period end: two annual
     -- facts can end on one day (a re-labelled start).
-    stated_years AS MATERIALIZED (
-        SELECT DISTINCT ON (f.company_id, f.metric, f.period_end) f.*
+    annual_rows AS MATERIALIZED (
+        SELECT f.*
         FROM gold.best_facts(p_company_ids, p_as_of) f  -- 085
         JOIN silver.metrics m ON m.metric = f.metric AND m.kind = 'duration'
         WHERE f.period_type = 'annual' AND f.additive
+    ),
+    stated_years AS MATERIALIZED (
+        SELECT DISTINCT ON (f.company_id, f.metric, f.period_end) f.*
+        FROM annual_rows f
         ORDER BY f.company_id, f.metric, f.period_end, f.priority, f.filed DESC,
                  f.accession_no DESC, f.period_start DESC
     ),
@@ -1306,11 +1321,11 @@ LANGUAGE sql STABLE AS $$
             SELECT y.company_id, y.metric, y.period_end + 7 AS k_end, y.period_start - 7 AS k_start,
                    y.period_end AS own_end, NULL::numeric AS quarter_value, true AS is_year,
                    y.tag, y.taxonomy, y.unit, y.period_start, y.period_end, y.value, y.accession_no,
-                   y.form, y.filed, y.ingested_at
+                   y.form, y.filed, y.ingested_at, y.original_value  -- 221
             FROM stated_years y
             UNION ALL
             SELECT q.company_id, q.metric, q.period_end, q.period_start, q.period_end, q.value, false,
-                   NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+                   NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL::numeric
             FROM stored q
             WHERE q.metric IN (SELECT m.metric FROM silver.metrics m
                                WHERE m.kind = 'duration' AND m.additive)
@@ -1318,17 +1333,22 @@ LANGUAGE sql STABLE AS $$
     ),
     years AS (
         SELECT y.company_id, y.metric, y.tag, y.taxonomy, y.unit, y.period_start, y.period_end,
-               y.value, y.accession_no, y.form, y.filed, y.ingested_at, y.in_series
+               y.value, y.accession_no, y.form, y.filed, y.ingested_at, y.in_series,
+               y.original_value
         FROM year_marks y
         WHERE y.is_year
           -- a year that can't hold the quarters gold has for it is another tag's part, not the year
           -- (Clover Health's 2022 revenue at 1,097 beside quarters of about 800 each; Peoples
-          -- Bancorp's 2018 at -127): only for the metrics that can't be negative (029's list)
+          -- Bancorp's 2018 at -127): only for the metrics that can't be negative (029's list).
+          -- 221: a year a later filing restated down is no part where its first annual report's
+          -- figure held them (Becton Dickinson's FY2024 revenue: 16,820M in its FY2026 10-K, a
+          -- divestiture's recast, 20,178M as first filed, its quarters' sum)
           AND NOT (y.metric IN ('revenue', 'cost_of_revenue', 'research_and_development', 'sga',
                                 'capex', 'depreciation_amortization', 'stock_based_compensation',
                                 'share_buybacks', 'dividends_paid')
-                   AND (y.value < 0 OR y.value < 0.99 * (coalesce(y.ending_by, 0)
-                                                         - coalesce(y.starting_before, 0))))
+                   AND (y.value < 0
+                        OR greatest(y.value, coalesce(y.original_value, y.value))
+                           < 0.99 * (coalesce(y.ending_by, 0) - coalesce(y.starting_before, 0))))
     ),
     -- 172: the TTM sums, less those at a fiscal year end that its quarters, one restated after the
     -- year (filed later), no longer make: more than 1% off the year the annual report states
@@ -1339,22 +1359,37 @@ LANGUAGE sql STABLE AS $$
     -- CrowdStrike's FY2025 net income is its FY2026 10-K's -15,241,000 (a revision of stock
     -- compensation its quarters don't carry), Becton Dickinson's FY2024 revenue its FY2026 10-K's
     -- 16,820M (a divestiture's recast), not the four quarters' -19,271,000 and 20,178M.
+    -- The year a sum is held against is the one of its own start (of those ending within 7 days,
+    -- the start nearest the sum's, then the end): a later filing's year on another calendar isn't
+    -- the series' year (two 2023s ending on Dec 31, one from Jan 2 as the quarters run, one from
+    -- Jan 1 as a later 10-K re-presents it). One per start and end: the year's tag by priority,
+    -- then the latest filing, as stated_years.
     -- Without a join (the planner's estimates here are a few rows; a join runs as a nested loop):
     -- the sums and the years in one order by end, each sum with the years ending within 7 days.
+    compare_years AS (
+        SELECT DISTINCT ON (f.company_id, f.metric, f.period_start, f.period_end) f.*
+        FROM annual_rows f
+        WHERE f.value <> 0
+        ORDER BY f.company_id, f.metric, f.period_start, f.period_end, f.priority, f.filed DESC,
+                 f.accession_no DESC
+    ),
     sum_years AS (
         SELECT x.*,
-               array_agg(x.year_value) FILTER (WHERE NOT x.is_sum) OVER w AS year_values
+               array_agg(x.year_value) FILTER (WHERE NOT x.is_sum) OVER w AS year_values,
+               array_agg(x.year_start) FILTER (WHERE NOT x.is_sum) OVER w AS year_starts,
+               array_agg(x.period_end) FILTER (WHERE NOT x.is_sum) OVER w AS year_ends,
+               array_agg(x.year_original) FILTER (WHERE NOT x.is_sum) OVER w AS year_originals
         FROM (
             SELECT s.company_id, s.span, s.metric, s.period_start, s.period_end, s.value, s.unit,
                    s.value_source, s.source_tag, s.inputs, s.accession_no, s.form, s.filed,
                    s.source_accessions, s.ingested_at, true AS is_sum,
-                   NULL::numeric AS year_value
+                   NULL::numeric AS year_value, NULL::date AS year_start,
+                   NULL::numeric AS year_original
             FROM all_sums s
             UNION ALL
             SELECT y.company_id, NULL, y.metric, NULL, y.period_end, NULL, NULL, NULL, NULL, NULL,
-                   NULL, NULL, NULL, NULL, NULL, false, y.value
-            FROM years y
-            WHERE y.value <> 0
+                   NULL, NULL, NULL, NULL, NULL, false, y.value, y.period_start, y.original_value
+            FROM compare_years y
         ) x
         WINDOW w AS (PARTITION BY x.company_id, x.metric ORDER BY x.period_end
                      RANGE BETWEEN '7 days' PRECEDING AND '7 days' FOLLOWING)
@@ -1365,8 +1400,24 @@ LANGUAGE sql STABLE AS $$
                s.source_accessions, s.ingested_at
         FROM sum_years s
         WHERE s.is_sum
-          AND NOT EXISTS (SELECT 1 FROM unnest(s.year_values) AS y(value)
-                          WHERE abs(s.value - y.value) > 0.01 * abs(y.value))
+          AND NOT EXISTS (
+              SELECT 1
+              FROM (SELECT y.value, y.original
+                    FROM unnest(s.year_values, s.year_starts, s.year_ends, s.year_originals)
+                         AS y(value, start_on, end_on, original)
+                    ORDER BY abs(y.start_on - s.period_start), abs(y.end_on - s.period_end),
+                             y.value
+                    LIMIT 1) y
+              WHERE abs(s.value - y.value) > 0.01 * abs(y.value)
+                -- a year that can't hold its quarters, nor could as first filed, is a part (the
+                -- years rule above), not the year
+                AND NOT (s.metric IN ('revenue', 'cost_of_revenue', 'research_and_development',
+                                      'sga', 'capex', 'depreciation_amortization',
+                                      'stock_based_compensation', 'share_buybacks',
+                                      'dividends_paid')
+                         AND (y.value < 0
+                              OR greatest(y.value, coalesce(y.original, y.value))
+                                 < 0.99 * s.value)))
     ),
     -- 040's stated years (the second INSERT): none where a TTM sum ends within 7 days (085: in the
     -- same pass as 063's window, the sums in the years' order); of two stated years ending within 7
