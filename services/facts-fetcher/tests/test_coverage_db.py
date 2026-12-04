@@ -330,6 +330,10 @@ def printed(conn, company_id, accession, facts, filed_days_ago=20):
     """A latest 10-Q whose printed facts (parser v9) are these (concept, start, end, value)."""
     filed = TODAY - timedelta(days=filed_days_ago)
     filing(conn, company_id, accession, "10-Q", filed)
+    conn.execute(
+        "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name, url,"
+        " content_gzip, content_sha256, size_bytes) VALUES (%s, %s, '10-Q', %s, 'q.htm', 'u',"
+        " '\\x00', 'x', 1)", (accession, company_id, filed))
     conn.execute("INSERT INTO silver.printed_facts (accession_no, parser, parser_version, facts)"
                  " VALUES (%s, 'rust', 'rust-9', %s)",
                  (accession, Jsonb([{"c": c, "s": str(a), "e": str(b), "v": v,
@@ -376,18 +380,26 @@ def test_revenue_under_a_name_gold_does_not_read(listed):
     assert (NVDA, "metric_missing") not in found(listed)
     # ONE Gas's kind: a year of revenue long ago (fewer than four quarters); the report prints
     # the line for that year only (a comparative), then for a later quarter
+    # (the fixture's two earliest net income quarters, moved to end 800 days before its latest
+    # figures: it holds about two years)
     last_any = listed.execute("SELECT max(period_end) FROM gold.quarterly_financials"
                               " WHERE company_id = %s", (NVDA,)).fetchone()[0]
+    last = last_any - timedelta(days=800)
     listed.execute(
         "INSERT INTO gold.quarterly_financials (company_id, metric, period_start, period_end,"
         " value, unit, value_source, source_tag, accession_no, form, filed, source_accessions,"
-        " ingested_at) SELECT company_id, 'revenue', period_start, period_end, 1, unit,"
-        " value_source, 'us-gaap:Revenues', accession_no, form, filed, source_accessions,"
-        " ingested_at FROM gold.quarterly_financials"
-        " WHERE company_id = %s AND metric = 'net_income' AND period_end <= %s"
-        " ORDER BY period_end DESC LIMIT 2", (NVDA, last_any - timedelta(days=800)))
-    last = listed.execute("SELECT max(period_end) FROM gold.quarterly_financials"
-                          " WHERE company_id = %s AND metric = 'revenue'", (NVDA,)).fetchone()[0]
+        " ingested_at) SELECT q.company_id, 'revenue', q.period_start + x.shift,"
+        " q.period_end + x.shift, 1, q.unit, q.value_source, 'us-gaap:Revenues', q.accession_no,"
+        " q.form, q.filed, q.source_accessions, q.ingested_at"
+        " FROM (SELECT * FROM gold.quarterly_financials WHERE company_id = %(c)s"
+        "       AND metric = 'net_income' ORDER BY period_end LIMIT 2) q"
+        " CROSS JOIN (SELECT %(last)s::date - max(period_end) AS shift FROM ("
+        "     SELECT period_end FROM gold.quarterly_financials WHERE company_id = %(c)s"
+        "     AND metric = 'net_income' ORDER BY period_end LIMIT 2) e) x",
+        {"c": NVDA, "last": last})
+    assert listed.execute("SELECT count(*), max(period_end) FROM gold.quarterly_financials"
+                          " WHERE company_id = %s AND metric = 'revenue'",
+                          (NVDA,)).fetchone() == (2, last)
     regulated = "us-gaap:RegulatedOperatingRevenue"
     printed(listed, NVDA, "0001045810-26-900107",
             [(regulated, last - timedelta(days=90), last, "9,000")])
