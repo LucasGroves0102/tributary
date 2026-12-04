@@ -356,3 +356,19 @@ def test_a_q4_with_one_share_count_is_still_checked_by_adding_eps():
             r["value"] = str(Decimal(r["value"]) * Decimal("1.5"))
     rows = compute(data, "quarter")["rows"]
     assert not [r for r in rows if r["metric"] == "eps_diluted" and r["period_end"] == "2026-01-25"]
+
+
+def test_two_splits_in_one_window_put_sunshine_on_one_share_basis():
+    """Sunshine Biopharma (production's inputs, 2026-12-03): a 1-for-10 first on its basis in the
+    10-Q of 2026-08-13 and a 1-for-20 in the 10-Q of 2026-11-12, whose Q3 2025 restatement
+    (x1/200) holds both. Until 2026-12-03 the 1-for-20 went unseen: Q1-Q3 2026 basic EPS read
+    -2.5, -1.15 and -5.2, three share bases."""
+    data = inputs("sunshine")
+    assert [(s["label"], str(s["first_filed"])) for s in splits(data["findings"])] == [
+        ("1-for-100", "2024-05-20"), ("1-for-10", "2026-08-13"), ("1-for-20", "2026-11-12")]
+    rows = compute(data, "quarter")["rows"]
+    got = [(Decimal(at(rows, "eps_basic", end)["value"]), at(rows, "eps_basic", end)["as_filed"])
+           for end in ("2026-03-31", "2026-06-30", "2026-09-30")]
+    assert got == [(Decimal("-50"), "-0.25"), (Decimal("-23"), "-1.15"), (Decimal("-5.2"), "-5.2")]
+    assert [s["label"] for s in at(rows, "eps_basic", "2026-03-31")["splits"]] == [
+        "1-for-10", "1-for-20"]

@@ -56,4 +56,15 @@
 - `splits/restatements.json`: production's share-count and EPS restatement findings
   (`ops.quality_findings`, 2026-12-03, detail trimmed to what the split rule reads) for AMETEK (two
   3-for-2s, December 2010 and June 2012), California Resources (1-for-10, May 2016, beside a unit
-  change) and Four Corners (a restatement that looks like a 4-for-5). `test_notes_api.py` reads it.
+  change) and Four Corners (a restatement that looks like a 4-for-5); added 2026-12-03 from the same
+  table and day: Sunshine Biopharma (1-for-100 of 2024, then a 1-for-10 and a 1-for-20 both inside
+  its Q3 2025 restatement), Future FinTech (a 1-for-10 and three 1-for-4s, 2025-2026, its 8-Ks),
+  Avalo (1-for-240, December 2023), Workhorse (a 1-for-20 and an unlisted 1-for-12.5 restating
+  counts x1/250: no 1-for-250) and Autoscope (counts x0.001 and back x1,000, no EPS: no split);
+  then Bio-Path (1-for-10 of February 2018 dated by its May 10-Q, 1-for-20 of January 2019),
+  Oragenics (1-for-60 of 2023, counts at 1/58.14 and 1/59.88), Silexion (1-for-9, 1-for-15,
+  1-for-10, 1-for-24 and a 3.98 merger exchange ratio, its 8-Ks), HeartSciences (counts at 1/100
+  and 1/98.04, 2024) and Kalaris (counts at 1/87.7, 1/87 and 1/85.5, 2025).
+  `test_notes_api.py` reads it.
+- `per_share/sunshine.json`: Sunshine Biopharma's per-share inputs on hermes, 2026-12-03, made as
+  `xom`/`snex` were; `test_per_share.py` checks its 2026 quarters land on one share basis.

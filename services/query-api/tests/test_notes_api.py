@@ -542,3 +542,101 @@ def test_a_unit_change_is_never_several_splits_and_one_restatement_never_makes_t
                       "0001045810-24-000200", "2024-05-28")
     assert split_dates([*twice, *earlier, beside]) == [
         ("3-for-2", "2022-08-30"), ("3-for-2", "2024-05-28"), ("3-for-2", "2024-08-28")]
+
+
+def test_two_splits_in_one_window_are_each_counted_not_read_as_their_product():
+    """Sunshine Biopharma: its Q3 2025 counts were restated x1/200 in the 10-Q of 2026-11-12,
+    across its 1-for-10 (first on its basis 2026-08-13) and a 1-for-20. Until 2026-12-03 that
+    read as no split beside the 1-for-10 (the 1-for-20 missing, Q1-Q3 2026 EPS on three bases),
+    and its 1-for-100 of 2024 as a 1-for-99."""
+    assert split_dates(SPLITS["sunshine"]) == [
+        ("1-for-100", "2024-05-20"), ("1-for-10", "2026-08-13"), ("1-for-20", "2026-11-12")]
+    events = _split_events(SPLITS["sunshine"])
+    q3 = [r for r in SPLITS["sunshine"] if r["period_end"] == "2025-09-30"
+          and r["detail"]["restated_filed"] == "2026-11-12"]
+    assert q3 and all(sum(r in e["findings"] for e in events) == 2 for r in q3)
+
+
+def test_k_splits_of_one_ratio_read_across_another_split_in_the_window():
+    """Future FinTech: a 1-for-10 (April 2025) and three 1-for-4s (January, July and August 2026,
+    its 8-Ks); Q2 2025's count restated x1/16 and Q3's x1/64 in one filing each. Until 2026-12-03
+    those read as a 1-for-16 and a 1-for-64 of their own."""
+    assert split_dates(SPLITS["future_fintech"]) == [
+        ("1-for-10", "2025-05-20"), ("1-for-4", "2026-03-18"), ("1-for-4", "2026-08-14"),
+        ("1-for-4", "2026-11-16")]
+
+
+def test_a_reverse_split_past_one_for_a_hundred_is_a_split():
+    """Avalo's 1-for-240 of December 2023 (shares 192,382,419 at 2023-09-30, 801,746 at year-end):
+    no split until 2026-12-03, ratios stopping at 100."""
+    assert split_dates(SPLITS["avalo"]) == [("1-for-240", "2024-03-29")]
+
+
+def test_a_large_factor_its_windows_other_split_cant_make_is_no_split():
+    """Workhorse: a 1-for-20 (June 2024) and a 1-for-12.5 (March 2025, not a listed ratio); its
+    2023 year-end and Q1 2024 counts restated x1/250 across both. Read alone that is a 1-for-250,
+    which beside the 1-for-20 would adjust Q1 2024 5,000-fold: no split."""
+    assert split_dates(SPLITS["workhorse"]) == [("1-for-20", "2024-08-19")]
+
+
+def test_a_scale_slip_stays_no_split():
+    """Autoscope's weighted share counts restated x0.001 and back x1,000 (2019-2021), EPS never:
+    a unit change and nothing else, ratios past 100 notwithstanding."""
+    assert split_dates(SPLITS["autoscope"]) == []
+    assert not only(shape(SPLITS["autoscope"], [], [], {}), "stock_split")
+
+
+def test_a_factor_reads_as_the_ratio_its_four_places_state():
+    from query_api.notes import split_ratio
+    assert split_ratio(0.01) == (100.0, "1-for-100", True)  # never the 1-for-99 1.5% off
+    assert split_ratio(0.0156) == (64.0, "1-for-64", True)
+    assert split_ratio(0.0198)[1] == "1-for-50"  # off every ratio's four places: the roundest
+    assert split_ratio(1 / 240 * 1.002)[1] == "1-for-240"
+    assert split_ratio(0.0013) is None  # 1-for-750 and 1-for-800 alike: past 1-for-500
+    assert split_ratio(0.001) is None and split_ratio(1000.0) is None  # unit changes
+    assert split_ratio(0.0042, 0.1) == (24.0, "1-for-24", True)  # after a 1-for-10 in its window
+
+
+def test_adjacent_ratios_read_from_one_filing_are_one_split():
+    """Vuzix's 2013 1-for-75: one count restated 1/75, the other 1/76 (four places: 0.0133 and
+    0.0132). Two splits dated by one filing would adjust its figures 5,700-fold."""
+    rows = [restated("weighted_shares_basic", date(2023, 7, 30), -0.9867),
+            restated("weighted_shares_diluted", date(2023, 7, 30), -0.9868),
+            restated("eps_basic", date(2023, 7, 30), 74.0),
+            restated("eps_diluted", date(2023, 7, 30), 75.0)]
+    events = _split_events(rows)
+    assert [(e["label"], len(e["findings"])) for e in events] == [("1-for-75", 4)]
+
+
+def test_a_split_read_alone_isnt_parted_across_one_that_came_before_its_window():
+    """Bio-Path's 2017 year-end count restated x1/20 (filed 2018-04-02, restated 2019-03-19): its
+    1-for-20 of January 2019. The 1-for-10 is dated 2018-05-15, its first restating filing, but
+    was in February 2018, before the window; its 1-for-20 stands on counts whose windows hold no
+    1-for-10. Read as a 1-for-10 and a 1-for-2 the count fell out of the 1-for-20, re-dated
+    2019-05-15."""
+    assert split_dates(SPLITS["bio_path"]) == [
+        ("1-for-10", "2018-05-15"), ("1-for-20", "2019-03-19"), ("1-for-20", "2024-03-07")]
+    twenty = _split_events(SPLITS["bio_path"])[1]
+    assert any(r["period_end"] == "2017-12-31" for r in twenty["findings"])
+
+
+def test_counts_a_ratio_apart_are_one_split():
+    """Oragenics' 1-for-60 of January 2023: counts restated 1/58.14 (four places: a 1-for-58) and
+    1/59.88 (a 1-for-60). Only a 1-for-59 is within 1.5% of both: one split, dated by its first
+    restating filing (2023-04-17), not a 1-for-60 of August. HeartSciences' 1/100 and 1/98.04
+    are one split too, never a 1-for-100 and a 1-for-98 (9,800-fold); Kalaris' neighbouring
+    readings merge into the one its counts state."""
+    assert split_dates(SPLITS["oragenics"]) == [
+        ("1-for-10", "2018-02-16"), ("1-for-59", "2023-04-17"), ("1-for-30", "2025-08-08")]
+    assert len(_split_events(SPLITS["oragenics"])[1]["findings"]) == 6
+    assert split_dates(SPLITS["heartsciences"]) == [("1-for-99", "2024-07-29")]
+    assert split_dates(SPLITS["kalaris"]) == [("1-for-87", "2025-05-14")]
+
+
+def test_a_ratio_beside_a_split_its_counts_dont_state_is_no_split():
+    """Silexion: 1-for-9 (2024), 1-for-15 (2025), 1-for-10 (2026) and 1-for-24 (2026). Its
+    '1-for-34' is no split (135 over its 3.98 merger exchange ratio; counts 1/33.67), so the Q3
+    2024 count x1/135 across it is no 1-for-4. The Q3 2025 count x1/240 across the 1-for-10
+    states a 1-for-24 to four places (0.0042)."""
+    assert split_dates(SPLITS["silexion"]) == [
+        ("1-for-34", "2025-08-12"), ("1-for-10", "2026-08-10"), ("1-for-24", "2026-11-12")]

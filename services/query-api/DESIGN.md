@@ -415,6 +415,14 @@ the 10-K's per-share facts (036) and its restatement findings, under RLS after `
   them, within 12%; acquisitions and issuance miss too): 6,850 misfits against the old rule's
   6,940, better at 101 companies, worse at 26 by a pair or two (a split dated a filing off; HEICO's
   5-for-4s came more often than yearly).
+- Since 2026-12-03 (ratios past 1-for-100 to 1-for-500, two splits in one window, one split a day:
+  `notes.py`'s docstring) the same findings give 1,826 splits at 1,177 companies (1,418 reverse, 52
+  past 1-for-100); 136 companies' splits changed. Companies with a split-shaped restatement (shares
+  and EPS reciprocal) their splits don't explain: 328 to 279 (49 fixed, none new; Sunshine
+  Biopharma's Q1-Q3 2026 EPS -2.5, -1.15, -5.2 now -50, -23, -5.2). Bio-Path's 1-for-20 (2019),
+  Oragenics' 1-for-60 (2023, read 1-for-59) and Silexion's splits read as before or better (tests).
+  Splits the findings never show apart still read as one past 1-for-100 (Nutex's 1-for-15 and
+  1-for-10 of 2024 as a 1-for-150: its Q1 2023 EPS, last filed between them, 15-fold too small).
 
 `/annual-per-share` stays (the 10-K's own figures; MCP's tools read it).
 
@@ -1758,8 +1766,9 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   "between Apr 28, 2024 and Jul 28, 2024", not May 28, 2025, its last restating filing). Needs a share count
   restated by a clean ratio and EPS by its reciprocal for the same period, and no other share count
   of that period moved otherwise in the same filing; restatements of one ratio a year apart are
-  separate splits, placed and dated as `notes.py`'s docstring says (StoneX's four 3-for-2s, AMETEK's
-  two). Without the other side a finding stays a `restatement`, with `may_be_split`; a factor of 1,000 or 1,000,000 gets
+  separate splits, and one across two splits counts for both, placed and dated as `notes.py`'s
+  docstring says (StoneX's four 3-for-2s, AMETEK's two; Sunshine Biopharma's 1-for-10 and 1-for-20
+  of 2026). Without the other side a finding stays a `restatement`, with `may_be_split`; a factor of 1,000 or 1,000,000 gets
   `unit_change`. An `outlier` the same quarter also has in two other years gets `seasonal` and
   severity info. No check is suppressed: every finding still reaches a note.
 - Every note has `date` (a split's first period on the new basis, else its first restating filing;
