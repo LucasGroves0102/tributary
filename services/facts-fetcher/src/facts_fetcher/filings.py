@@ -28,15 +28,20 @@ document, fetched from EDGAR once and stored (bronze.filing_instances). A run:
    exhibit (Shell's EX-99.2): the one stored document of the filing (its own or an exhibit) that
    holds inline XBRL, read in place with no SEC request, else the instance as above. The 6-Ks filed
    before SIX_K_SINCE are the owner's backfill (README, "Filings companyfacts lacks").
-3. Extras: the stored documents of companies with their own tags, member sums or member picks
-   (silver.metric_tags with a company_id, silver.member_sums, silver.member_picks) not read yet, or
-   read before the company's latest pick was added (073: a new pick reads the history by itself).
+3. Extras: the stored documents of companies with their own tags, member sums, member picks or a
+   registrant member (silver.metric_tags with a company_id, silver.member_sums, silver.member_picks,
+   silver.registrant_members) not read yet, or read before the company's latest pick or member was
+   added (073: a new pick reads the history by itself). A registrant member (236) is the dimension
+   set under which a combined filing states the company itself (Cinemark Holdings' cnk:CnkMember on
+   dei:LegalEntityAxis): its facts are read as the company's own where the filing has no
+   undimensioned fact of the concept for the period (silver.refresh_registrant_facts).
 4. --accessions: these filings whatever they are (history before the document crawl: NVIDIA's FY2018
    and FY2020 10-Ks), fetching the instance when no document is stored.
 
 Each filing becomes one bronze.filing_facts row (the projection: undimensioned facts of mapped tags,
-the member facts a sum needs and the dimensioned facts a pick names), then
-silver.refresh_filing_facts maps them into silver and gold.refresh_financials rebuilds the
+the member facts a sum needs, the dimensioned facts a pick names, and the registrant member's facts
+of mapped tags with the undimensioned facts of their concepts), then silver.refresh_filing_facts and
+silver.refresh_registrant_facts map them into silver and gold.refresh_financials rebuilds the
 companies, per batch in one transaction. --rebuild re-projects
 every stored row from its source (after a change to metric_tags or member_sums) without the SEC.
 """
@@ -82,12 +87,14 @@ _NOT_INSTANCE = re.compile(r"(_cal|_def|_lab|_pre)\.xml$|^FilingSummary\.xml$", 
 @dataclass(frozen=True)
 class Mapping:
     """What silver can read from a filing: tags every company shares, each company's own tags, the
-    member sums each company has (concept -> axis) and its member picks (concept -> the dimension
-    sets read, each exactly: axis -> member; 073)."""
+    member sums each company has (concept -> axis), its member picks (concept -> the dimension
+    sets read, each exactly: axis -> member; 073) and its registrant members (the dimension sets
+    that state the company itself: axis -> member; 236)."""
     standard: frozenset[tuple[str, str]]
     own: dict[str, frozenset[tuple[str, str]]]
     sums: dict[str, dict[str, str]]
     picks: dict[str, dict[str, list[dict[str, str]]]] = field(default_factory=dict)
+    registrants: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -135,18 +142,30 @@ def project(facts: Iterable[dict], company_id: str | None, mapping: Mapping,
     """The facts silver reads from one filing: undimensioned facts of mapped tags (the shared ones
     only for a gap filing), the member facts of the company's sums (one axis, optionally with
     the operating-segments consolidation member) with the concept's undimensioned facts, which
-    stop a sum where the filing states the consolidated figure itself, and the facts whose
-    dimensions are exactly one of the company's picks (073)."""
+    stop a sum where the filing states the consolidated figure itself, the facts whose
+    dimensions are exactly one of the company's picks (073), and the facts of mapped tags whose
+    dimensions are exactly a registrant member, with the undimensioned facts of their concepts,
+    which stop one where the filing states the figure without the member (236)."""
     own = mapping.own.get(company_id or "", frozenset())
     sums = mapping.sums.get(company_id or "", {})
     picks = mapping.picks.get(company_id or "", {})
+    registrants = mapping.registrants.get(company_id or "", [])
+    facts = list(facts)
+    entity: set[str] = set()  # concepts stated under a registrant member
+    if registrants:
+        entity = {f["c"] for f in facts if f.get("m") in registrants
+                  and (split_concept(f["c"]) in mapping.standard
+                       or split_concept(f["c"]) in own)}
     out = []
     for f in facts:
         members = f.get("m")
         if not members:
             key = split_concept(f["c"])
-            if key in own or (gap and key in mapping.standard) or f["c"] in sums:
+            if (key in own or (gap and key in mapping.standard) or f["c"] in sums
+                    or f["c"] in entity):
                 out.append(f)
+        elif f["c"] in entity and members in registrants:
+            out.append(f)
         elif f["c"] in sums:
             rest = {k: v for k, v in members.items() if (k, v) != CONSOLIDATION}
             if list(rest) == [sums[f["c"]]]:
@@ -211,8 +230,13 @@ def mapping(conn: psycopg.Connection) -> Mapping:
             "SELECT company_id, concept, members FROM silver.member_picks"
             " ORDER BY company_id, tag"):
         picks[company_id][concept].append(members)
+    registrants: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for company_id, axis, member in conn.execute(
+            "SELECT company_id, axis, member FROM silver.registrant_members"
+            " ORDER BY company_id, axis, member"):
+        registrants[company_id].append({axis: member})
     return Mapping(frozenset(standard), {k: frozenset(v) for k, v in own.items()}, dict(sums),
-                   {k: dict(v) for k, v in picks.items()})
+                   {k: dict(v) for k, v in picks.items()}, dict(registrants))
 
 
 def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int,
@@ -247,8 +271,9 @@ def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int,
 
 
 def extras(conn: psycopg.Connection, limit: int) -> list[Filing]:
-    """Stored documents of companies with their own tags, member sums or picks, not read for the
-    current extractor version or since the company's latest pick (module docstring, 3)."""
+    """Stored documents of companies with their own tags, member sums, picks or a registrant
+    member, not read for the current extractor version or since the company's latest pick or
+    member (module docstring, 3)."""
     rows = conn.execute(
         """
         WITH curated AS (
@@ -256,6 +281,8 @@ def extras(conn: psycopg.Connection, limit: int) -> list[Filing]:
             WHERE company_id IS NOT NULL
             UNION SELECT company_id, NULL FROM silver.member_sums
             UNION SELECT company_id, max(added_at) FROM silver.member_picks GROUP BY company_id
+            UNION SELECT company_id, max(added_at) FROM silver.registrant_members
+            GROUP BY company_id
         ),
         companies AS (
             SELECT company_id, max(picked) AS picked FROM curated GROUP BY company_id
@@ -389,9 +416,12 @@ def store_rows(conn: psycopg.Connection, rows: Sequence[Row]) -> None:
 
 def refresh(conn: psycopg.Connection, accessions: Sequence[str],
             ciks: Iterable[str]) -> tuple[int, int]:
-    """Silver rows from these filings, then gold for every company their CIKs reach (050)."""
+    """Silver rows from these filings (a registrant member's facts after the rest, 236), then
+    gold for every company their CIKs reach (050)."""
     silver = conn.execute("SELECT silver.refresh_filing_facts(%s)",
                           (list(accessions),)).fetchone()[0]  # type: ignore[index]
+    silver += conn.execute("SELECT silver.refresh_registrant_facts(%s)",
+                           (list(accessions),)).fetchone()[0]  # type: ignore[index]
     companies = [r[0] for r in conn.execute(
         "SELECT DISTINCT c FROM gold.companies_for_ciks(%s::text[]) c ORDER BY 1",
         (sorted(set(ciks)),))]

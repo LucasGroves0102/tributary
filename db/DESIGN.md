@@ -3363,3 +3363,31 @@ companies resting on half-way rows. Tests: `services/parser/tests/test_gate_db.p
 `test_gate_fixtures_db.py` (Adobe's 10-Q whole, its 115 silver facts from hermes). No backout
 file (no db/backout file touches the gate).
 
+### 236_registrant_members.sql
+
+Finding 150 (the final re-survey, 2026-12-04). Cinemark Holdings files one 10-K/10-Q with its
+subsidiary Cinemark USA and, since its Q3 2022 10-Q, tags Holdings' own statements under
+`dei:LegalEntityAxis = cnk:CnkMember` and Cinemark USA's under `cnk:CusaMember`; only revenue, net
+income and EPS stay undimensioned. companyfacts drops dimensioned facts and facts-fetcher-filings
+read only undimensioned facts, sums (055) and picks (073), so gold's balance sheet and cash flows
+stopped at 2022-09-30 and its operating income at 2022-06-30 while revenue ran on; ops.coverage
+said `not_read` with no cause (080 and 081 parked it).
+
+`silver.registrant_members` names the dimension set (an axis and a member) under which a company's
+filings state the company itself. facts-fetcher-filings projects the facts of mapped tags with
+exactly that set, with the undimensioned facts of the same concepts, and
+`silver.refresh_registrant_facts` (a new function, called by `filings.refresh` after
+`refresh_filing_facts`, so no backout guard moves) reads each as the company's own fact,
+`filing_extra`, where the filing states no undimensioned fact of the concept for the period. A pick
+stays the tool for one concept under a member; this is every concept of one entity.
+
+Measured on hermes from Cinemark's 30 stored extracts: its latest 10-Q tags 120 concepts under the
+member alone, 100 of them never undimensioned; of 149 member facts for a period companyfacts also
+has (from its undimensioned filings before 2022), 147 equal it to the member fact's rounding, one
+pretax figure is 51 thousand off and one is companyfacts' own scale slip. 1,041 silver rows from 17
+filings. Among listed companies whose total assets stopped while net income runs on, Cinemark is the
+only operating company. The daily job's extras pass reads its documents (no SEC request) and
+rebuilds its gold. Tests: `services/facts-fetcher/tests/test_filings.py` (the 10-Q's stored extract
+through `run()`: total assets 4,582.7M and Q3 operating income 206.6M in gold, Cinemark USA's
+figures never). No backout file: undo is in the header.
+

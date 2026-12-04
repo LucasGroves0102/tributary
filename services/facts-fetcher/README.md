@@ -227,7 +227,12 @@ facts. A run:
    before the company's newest pick (`added_at`): a new pick reads the history on the next daily run.
    A company's own row on a standard tag (217: ONE Gas's regulated revenue, Volaris' transport
    services) is read from its companyfacts too (`silver.refresh_financial_facts`); the extras add
-   what companyfacts lacks (one fact once in silver).
+   what companyfacts lacks (one fact once in silver). And registrant members
+   (`silver.registrant_members`, migration 236): the legal-entity member under which a combined
+   filing states the company itself (Cinemark Holdings' `cnk:CnkMember`, beside Cinemark USA's).
+   Its facts of mapped tags are read as the company's own (`silver.refresh_registrant_facts`, after
+   `refresh_filing_facts`) where the filing states no undimensioned fact of the concept for the
+   period: Cinemark's balance sheet, cash flows and operating income had stopped at 2022.
    **6-Ks** (and 6-K/As) with XBRL filed from `--six-k-since` (default `SIX_K_SINCE`, 2026-12-04):
    companyfacts stopped carrying them in April 2026 (59 of the 652 XBRL 6-Ks filed April-November
    reached silver, all US GAAP filers'), so foreign filers' quarters stopped in gold (Shell's revenue
