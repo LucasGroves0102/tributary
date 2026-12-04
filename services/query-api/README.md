@@ -269,7 +269,8 @@ figures; MCP's tools read it). Rules: [DESIGN.md](DESIGN.md#per-share-figures-on
 
 `POST /v1/sheets/values` (`sheets.py`, its docstring is the spec) serves the Excel add-in and the
 Google Sheets script (web `public/addins`): up to 200 asks of `{company, metric, period, as_of,
-currency, shares, count}`, a ticker or CIK each, answered in order. One `allowed()` per distinct
+currency, shares, count}`, a ticker or CIK each (a share class as BRK-B, BRK.B or BRK/B: 233),
+answered in order. One `allowed()` per distinct
 company before any read, then the single routes' Store reads under RLS (`financials`,
 `per_share_inputs`, and `sheet_readings`: `gold.latest_reading` and `gold.period_status`); an unknown
 name and an unreadable company read the same (`not_permitted`). `value` only when a cell may show a
@@ -606,11 +607,11 @@ no dataset". Nothing here grants anything, and none of it is mixed into Tributar
 status page or anyone else's answers.
 
 - **Upload** a CSV (multipart `file`, preview with `dry_run=true`): a company column (a ticker or
-  CIK, matched exactly through `silver.resolve_company`; a row that matches nothing is left out and
-  listed by row number, never guessed), a date column (ISO) and columns of numbers. A file with a
-  non-number in a field (`=cmd` included) is refused whole, each problem by row and column, never
-  quoting a cell. `units` say how each field reads (number, ratio, money, shares, per_share);
-  money is in the dataset's `currency`, never converted.
+  CIK, matched exactly through `silver.resolve_company`, a share class's BRK.B as BRK-B; a row that
+  matches nothing is left out and listed by row number, never guessed), a date column (ISO) and
+  columns of numbers. A file with a non-number in a field (`=cmd` included) is refused whole, each
+  problem by row and column, never quoting a cell. `units` say how each field reads (number, ratio,
+  money, shares, per_share); money is in the dataset's `currency`, never converted.
 - **Point in time**: a row is known from its declared `published_column` date, else from the
   upload day (US Eastern); as of a day only rows known by its end are read. `mode=append` keeps
   revisions as versions and skips rows that didn't change.

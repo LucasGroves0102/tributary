@@ -21,6 +21,19 @@ tried, while they are inside the run's window. `insiders-backfill` has a 17 h de
 is 2 h with the bulk class idle, up to ~15 h beside the document crawl); one cut off loses nothing,
 the next run takes only what is still missing.
 
+`covers-recent` (doc-fetcher image, `doc-fetcher-covers --days 7`, migration 235) runs daily at
+07:30, after the nightly `submissions` load (which lists the day's 6-Ks) and EDGAR's 6 am feed, and
+is not suspended. It reads the cover of every operating filer's 6-K of the last 7 days that rules A-C
+reject, that isn't stored and that nothing has decided (`ops.cover_checks`, which the live path
+writes too), and stores the results ones (rule D, 183): the fallback the crawl's plan can't be for
+those (rules A-C only). The week covers the submissions load's skipped nights (up to 4) and a failed
+run or two. On hermes rules A-C reject about 104 6-Ks a filing day, which the live path decides; a
+night reads the few it didn't (none came only by the daily index from 2026-11-30 to 12-03). Its
+first night reads the week the live path decided before 235 (about 600 covers, 1,200 requests at the
+batch class). Each run is a row in `ops.cover_runs` (`ops.pipeline_outputs`, 30 hours).
+`covers-backfill` is the owner's history run of the same command (values.yaml: 66,761 6-Ks on
+2026-12-04, 48 h deadline; one cut off loses nothing).
+
 `business-peers` (parser image, `parser-peers`, migration 047) runs weekly (Sundays 05:30) and is
 not suspended: it reads each company's latest 10-K Item 1 and replaces the peers-by-business tables
 in one transaction (79 s, 406 MB on 2026-11-09's 4,888 documents; limit 1 GiB). Until its first run

@@ -12,7 +12,7 @@ a new filing:
    day's requests wait for parser-backfill. A document is re-queued once per version: a crawl
    target published since the catch-up first saw the version counts as requested. Paused, it
    measures again only PAUSED_MEASURE_HOURS after its last measurement and keeps that count between
-   (the selection is the catch-up's dearest query: 48-91 s at version 10's scope).
+   (the selection is the catch-up's dearest query: 48-91 s at version 10's scope, 104 s at 11's).
 2. check_sections: ops.check_sections (migration 072, the parser-output checks) on every stored
    document no check of ops.check_sections_version() has seen, oldest filing first, SECTIONS_BATCH
    documents a transaction, for up to SECTIONS_SECONDS of the budget. section-index itself checks
@@ -28,9 +28,10 @@ a new filing:
    transaction, for up to RELEASES_SECONDS of the budget. section-index reads what it indexes;
    this covers the rest once per READER. Each read makes its company's gold due
    (ops.company_backlog), so the facts-fetcher catch-up rebuilds it within the hour.
-5. gate: silver.gate_facts (migration 167) on every filing with printed facts (parser v9, rule
-   14) and no current gate (ops.gate_backlog: none yet, another silver.gate_version(), printed facts
-   rewritten, or the filer's gold rebuilt since), newest filing first, GATE_BATCH a transaction, for
+5. gate: silver.gate_facts (migrations 167, 234) on every filing with printed facts (parser v9,
+   rule 14) and no current gate (ops.gate_backlog: none yet, another silver.gate_version(), printed
+   facts rewritten, or the filer's gold rebuilt since; at 234 only 167's gates holding a
+   disagreement), newest filing first, GATE_BATCH a transaction, for
    up to GATE_SECONDS of the budget. A gate makes the company's financial check due
    (ops.company_backlog), so a printed mismatch becomes a finding within the hour.
 6. passages: index.refresh_passages for the rest of `seconds` (filings whose passages an older
@@ -77,7 +78,8 @@ GATE_SECONDS = 300        # filings gated per run, in seconds, out of SECONDS (1
 GATE_BATCH = 200          # ... a transaction
 JOB_SECONDS = 3000  # ... within 50 minutes of the job's start: the next hourly run is never skipped
 PAUSED_MEASURE_HOURS = 23  # a paused parser kind re-measures about daily: its selection read
-#   7-9 s an hourly run on hermes at version 9, 48-91 s at version 10's scope (185's header)
+#   7-9 s an hourly run on hermes at version 9, 48-91 s at version 10's scope (185's header),
+#   104 s at 11's (228's)
 PAUSED_NOTE = "paused: last count kept"
 
 

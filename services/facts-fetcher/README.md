@@ -175,7 +175,8 @@ and lets silver keep amounts in any currency, so a 20-F or 40-F filer's companyf
 the (taxonomy, tag) pairs of `silver.metric_tags`; no SEC request). Each company is read in its
 reporting currency only (`gold.usable_facts`), and gold never splits a year or a half into quarters,
 so a filer of annual reports has fiscal years and year-end balances, and one whose 6-Ks tag quarters
-has those. Rebuilt from production's payloads of the 517 listed 20-F/40-F filers without gold: 490
+has those (companyfacts stopped carrying 6-Ks in April 2026: since then from the 6-K's own XBRL,
+below). Rebuilt from production's payloads of the 517 listed 20-F/40-F filers without gold: 490
 get figures (74 s locally), Birkenstock's FY2025 revenue €2,097.4M and its December 2025 quarter's
 €401.9M among them.
 
@@ -226,7 +227,21 @@ facts. A run:
    before the company's newest pick (`added_at`): a new pick reads the history on the next daily run.
    A company's own row on a standard tag (217: ONE Gas's regulated revenue, Volaris' transport
    services) is read from its companyfacts too (`silver.refresh_financial_facts`); the extras add
-   what companyfacts lacks (one fact once in silver).
+   what companyfacts lacks (one fact once in silver). And registrant members
+   (`silver.registrant_members`, migration 236): the legal-entity member under which a combined
+   filing states the company itself (Cinemark Holdings' `cnk:CnkMember`, beside Cinemark USA's).
+   Its facts of mapped tags are read as the company's own (`silver.refresh_registrant_facts`, after
+   `refresh_filing_facts`) where the filing states no undimensioned fact of the concept for the
+   period: Cinemark's balance sheet, cash flows and operating income had stopped at 2022.
+   **6-Ks** (and 6-K/As) with XBRL filed from `--six-k-since` (default `SIX_K_SINCE`, 2026-12-04):
+   companyfacts stopped carrying them in April 2026 (59 of the 652 XBRL 6-Ks filed April-November
+   reached silver, all US GAAP filers'), so foreign filers' quarters stopped in gold (Shell's revenue
+   at Q2 2025, TotalEnergies', Novartis', UBS's; RBC's EPS and balance sheet at January 2026, only
+   release tables after). A 6-K's XBRL is usually an exhibit (Shell's EX-99.2): the one stored
+   document of the filing, its own or an exhibit, that holds inline XBRL is read in place (no SEC
+   request; 17 of 25 sampled stored 6-Ks), else the instance as above (a 6-K doc-fetcher didn't
+   store, or several stored documents with XBRL). The 6-Ks filed before 2026-12-04 are a one-time
+   backfill (below).
 4. `--accessions A,B`: these filings whatever they are, fetching the instance when no document is
    stored (history before the document crawl: NVIDIA's FY2018 and FY2020 10-Ks).
 
@@ -271,8 +286,25 @@ kubectl -n tributary create job --from=cronjob/filing-facts filing-facts-1 \
 
 Measured for that run on hermes (2026-11-09): 221 original 10-K/10-Qs since 2019 at companies here
 with no fact in silver, 183 of them with a stored extract (a handful of which, like Clorox's, lack
-the statements); about 45 instance fetches (about 90 requests) plus NVIDIA's 2 (4 requests). Then a day's run reads a handful of new gaps. Config (env):
-`FILING_FACTS_SINCE`, `FILING_FACTS_AFTER_DAYS`, `FILING_FACTS_LIMIT` (500 gaps and 500 extras per
+the statements); about 45 instance fetches (about 90 requests) plus NVIDIA's 2 (4 requests). Then a day's run reads a handful of new gaps.
+
+The 6-K backfill (finding 147), once, by hand: the XBRL 6-Ks filed from November 2025 that silver
+lacks.
+
+```bash
+kubectl -n tributary create job --from=cronjob/filing-facts filing-facts-6k \
+  --dry-run=client -o json \
+  | jq '.spec.template.spec.containers[0].command += ["--six-k-since", "2025-11-01",
+        "--limit", "800"]' \
+  | kubectl apply -f -
+```
+
+Measured on hermes (2026-12-04, read-only): 641 filings (20 of them 6-K/As) at 459 companies (444
+listed), 461 with a stored document; about 300 instance fetches (about 600 requests, at the 10-K
+backfill's pace about 15 minutes) and some 50 MB of instances; their gold rebuilt as each batch
+lands.
+
+Config (env): `FILING_FACTS_SINCE`, `FILING_FACTS_SIX_K_SINCE`, `FILING_FACTS_AFTER_DAYS`, `FILING_FACTS_LIMIT` (500 gaps and 500 extras per
 run), `FILING_FACTS_ACCESSIONS`.
 
 ## Segments and KPIs

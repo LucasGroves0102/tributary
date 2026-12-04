@@ -7,7 +7,8 @@ answered on its own, in order, so one bad cell never fails the others: `value` o
 may show the figure as a number, else `status` and `reason` say why, in words a cell can show.
 
 Access, exactly as the single-company routes. The user is the token's or the API key's own row.
-Companies resolve by ticker or CIK (silver.resolve_company: identity is public metadata). For each
+Companies resolve by ticker or CIK (silver.resolve_company: identity is public metadata; a share
+class written BRK.B or BRK/B is the SEC's BRK-B, 233). For each
 distinct company, ONE allowed() (OpenFGA, financials tier) before anything of it is read; then
 every read is an existing Store method under RLS as that user. A name that matches nothing and a
 company the caller can't read get the same answer (`not_permitted`, the single routes' words, no

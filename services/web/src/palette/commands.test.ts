@@ -26,3 +26,12 @@ it("resolves a ticker only from an exact ticker match", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ results: [] })));
   expect(await resolveTicker("t", "ZZZ")).toBeNull();
 });
+
+it("resolves a share class typed with a dot or slash to the SEC's dashed ticker (233)", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ results: [
+    { company_id: "0001067983", name: "BERKSHIRE HATHAWAY INC", matched_on: "ticker", matched_alias: "BRK-B", is_current: true, access: [] },
+  ] })));
+  expect(await resolveTicker("t", "brk.b")).toEqual({ companyId: "0001067983", name: "Berkshire Hathaway" });
+  expect(await resolveTicker("t", "BRK/B")).toEqual({ companyId: "0001067983", name: "Berkshire Hathaway" });
+  expect(await resolveTicker("t", "BRK.A")).toBeNull();
+});

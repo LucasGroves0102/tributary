@@ -1,7 +1,10 @@
 """Rule D (migration 183): what a 6-K's cover says it carries. Real 6-K covers recorded from EDGAR
 on 2026-12-03 (tests/fixtures/covers), of filers whose results 6-Ks ops.results_release never took:
-their name, description and period of report say nothing. index.cover_material reads the cover's
-list; ops.results_cover decides (the database tests at the end: TEST_DATABASE_URL, CI)."""
+their name, description and period of report say nothing; and XP Inc.'s 2Q26 covers as hermes
+stored them (xp-2q26-*, taken by rules A-C for their names; its 3Q26 ones, named alike but
+dp256943_6k-er.htm, never were). index.cover_material reads the cover's list; ops.results_cover
+decides; doc-fetcher-covers runs it nightly over the week's 6-Ks the live path didn't decide (235)
+(the database tests at the end: TEST_DATABASE_URL, CI)."""
 
 import os
 from datetime import date
@@ -10,7 +13,10 @@ from pathlib import Path
 import httpx
 import pytest
 
+from doc_fetcher import covers
 from doc_fetcher.index import cover_material
+
+REPO = Path(__file__).parents[3]
 
 COVERS = Path(__file__).parent / "fixtures" / "covers"
 # fixture -> (accession, ops.results_cover's answer)
@@ -31,6 +37,9 @@ CASES = {
     "toyota-results-and-notices": ("0001193125-26-448368", True),  # item II: Q2 FY2027 results
     "toyota-repurchase": ("0001193125-26-446018", False),
     "mufg-no-listing": ("0001193125-26-482790", False),  # a cover listing nothing
+    # XP Inc.'s 2Q26 earnings release and its statements (bronze, 2026-12-04)
+    "xp-2q26-er": ("0000950103-26-012481", True),
+    "xp-2q26-finstate": ("0000950103-26-012482", True),
 }
 
 
@@ -54,6 +63,10 @@ def test_each_case_is_recorded():
     ("pdd-agm", "Exhibit 99.1—Notice of Annual General Meeting\nExhibit 99.2—Proxy Statement for"
      " Annual General Meeting\nExhibit 99.3—Form of Proxy for Annual General Meeting"),
     ("mufg-no-listing", ""),
+    ("xp-2q26-er", "Exhibit No. Description\n99.1 Press Release dated August 17, 2026 – XP Inc."
+     " Reports 2Q26 Financial Results.\n99.2 XP Inc. – 2Q26 Earnings Presentation."),
+    ("xp-2q26-finstate", "Exhibit No. Description\n99.1 XP Inc. – Unaudited interim condensed"
+     " consolidated financial statements for the three months period ended March 31, 2026"),
 ])
 def test_the_cover_lists_one_item_a_line(name, expected):
     assert material(name) == expected
@@ -67,6 +80,55 @@ def test_toyotas_material_contained_in_this_report():
 
 def test_a_document_over_a_cover_s_length_is_not_read():
     assert cover_material(b"<p>Exhibit 99.1 Third Quarter Results</p>" * 400) == ""
+
+
+class FakeConn:
+    """What main reads and writes without a database: no candidates; the run's record."""
+
+    def __init__(self):
+        self.candidates: list[dict] = []
+        self.runs: list[tuple] = []
+
+    def execute(self, sql, params=()):
+        if "ops.cover_runs" in sql:
+            self.runs.append(params)
+        else:
+            self.candidates.append(params)
+
+        class Rows:
+            def fetchall(self):
+                return []
+        return Rows()
+
+
+def test_the_nightly_run_reads_the_last_week_of_every_filer():
+    """235: --days 7 is a window ending today, without --silent; a run that finds nothing to read
+    is still recorded (ops.pipeline_outputs' evidence that the job ran)."""
+    conn = FakeConn()
+    covers.main(["--days", "7"], conn=conn, client=httpx.Client(), today=lambda: date(2026, 11, 17))
+    [params] = conn.candidates
+    assert (params["since"], params["silent"], params["silent_before"]) == (
+        date(2026, 11, 10), False, None)
+    assert conn.runs == [(date(2026, 11, 10), 0, 0, 0)]
+    with pytest.raises(SystemExit):
+        covers.arguments(["--days", "7", "--since", "2026-11-10"])  # one window
+    with pytest.raises(SystemExit):
+        covers.arguments(["--silent"])  # a window is required
+
+
+def test_the_helm_jobs_run_the_covers_command():
+    """values.yaml's nightly covers-recent and the owner's covers-backfill: every filer's 6-Ks of
+    the window since 2025, the silent filers' before (XP and Suncor were outside --silent)."""
+    yaml = pytest.importorskip("yaml")
+    jobs = yaml.safe_load((REPO / "deploy/helm/tributary/values.yaml").read_text())["jobs"]
+    nightly, history = jobs["covers-recent"], jobs["covers-backfill"]
+    assert nightly["command"][0] == history["command"][0] == "doc-fetcher-covers"
+    args = covers.arguments(nightly["command"][1:])
+    assert (args.days, args.silent, args.silent_before) == (7, False, None)
+    assert not nightly.get("suspend", False) and nightly["schedule"] == "30 7 * * *"
+    args = covers.arguments(history["command"][1:])
+    assert (args.since, args.silent_before) == (date(2015, 11, 17), date(2025, 1, 1))
+    assert history["suspend"] is True
 
 
 DSN = os.environ.get("TEST_DATABASE_URL")
@@ -162,3 +224,112 @@ def test_the_backfill_stores_what_the_covers_name_and_resumes(db):
         ("0001104659-26-130115", "done", None), ("0001104659-26-133074", "done", None)]
     assert candidates() == []  # a second run reads nothing again
 
+
+
+XP = "0001787425"
+# XP Inc.'s 6-Ks as bronze.submission_filings lists them on hermes (2026-12-04): (document,
+# description, filed and dated)
+XP_SIXKS = {
+    # its 3Q25 release: rules A-C take it for its name, so --silent leaves XP out
+    "0000950103-25-014855": ("dp237481_6k-3q25.htm", "FORM 6-K", date(2025, 11, 17)),
+    # its 3Q26 releases, by the daily index only (2026-11-17): named alike, rules A-C reject them
+    "0000950103-26-017560": ("dp256942_6k-pr.htm", "FORM 6-K", date(2026, 11, 16)),
+    "0000950103-26-017561": ("dp256943_6k-er.htm", "FORM 6-K", date(2026, 11, 16)),
+    "0000950103-26-017562": ("dp256944_6k-fs.htm", "FORM 6-K", date(2026, 11, 16)),
+    # a month earlier: outside the nightly run's week
+    "0001193125-26-424071": ("d79350d6k.htm", "6-K", date(2026, 10, 16)),
+}
+
+
+@pytest.fixture
+def xp():
+    psycopg = pytest.importorskip("psycopg")
+    with psycopg.connect(DSN, autocommit=True) as c, c.transaction(force_rollback=True):
+        c.execute("INSERT INTO silver.companies (company_id, name, current_cik, tracked,"
+                  " fiscal_year_end) VALUES (%s, 'XP Inc.', %s, false, '1231')", (XP, XP))
+        c.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)", (XP, XP))
+        c.execute(
+            "INSERT INTO gold.quarterly_financials (company_id, metric, period_start,"
+            " period_end, value, unit, value_source, source_tag, accession_no, form, filed,"
+            " source_accessions, ingested_at) VALUES (%s, 'revenue', '2026-04-01',"
+            " '2026-06-30', 1, 'BRL', 'reported', 'ifrs-full:X', 'x', '6-K', '2026-08-17',"
+            " ARRAY['x'], now())", (XP,))
+        for acc, (doc, description, filed) in XP_SIXKS.items():
+            c.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
+                      " filing_date, report_date, primary_document, primary_doc_description)"
+                      " VALUES (%s, %s, '6-K', %s, %s, %s, %s)",
+                      (acc, XP, filed, filed, doc, description))
+        yield c
+
+
+def xp_edgar(requests: list[str]) -> httpx.Client:
+    """EDGAR for XP's 3Q26 6-Ks. Their pages were never read (tests make no SEC calls): XP's 2Q26
+    earnings and statements 6-Ks (0000950103-26-012481/2), the same template, stand in for -017561
+    and -017562, their covers as hermes stored them, their index pages shaped from bronze's rows.
+    -017560's index fails (503) every time."""
+    pages = {"0000950103-26-017561-index.htm": COVERS / "xp-2q26-er-index.htm",
+             "0000950103-26-017562-index.htm": COVERS / "xp-2q26-finstate-index.htm",
+             "dp251884_6k-2q26er.htm": COVERS / "xp-2q26-er.htm",
+             "dp251887_6k-2q26finstate.htm": COVERS / "xp-2q26-finstate.htm"}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        if f"/{int(XP)}/" in request.url.path:
+            requests.append(name)
+        if name == "0000950103-26-017560-index.htm":
+            return httpx.Response(503)
+        page = pages.get(name)
+        return httpx.Response(200, content=page.read_bytes() if page else b"<html>exhibit</html>")
+    return httpx.Client(transport=httpx.MockTransport(respond))
+
+
+@needs_db
+def test_the_nightly_run_takes_a_results_6k_the_live_path_never_saw(xp):
+    """Finding 145: XP's 3Q26 releases came only by the daily index, so neither the live path nor
+    the crawl's plan (rules A-C) took them, and --silent never reads XP (its 3Q25 6-K was taken).
+    The nightly run (235: covers-recent, doc-fetcher-covers --days 7) reads the week's covers
+    whatever the filer's history, stores the results ones with their exhibits for parser-backfill,
+    leaves a cover it couldn't read for the next night and records each run."""
+    from doc_fetcher.db import cover_candidates
+
+    def xps(rows):
+        return [a for a, _ in rows if a in XP_SIXKS]
+
+    third_quarter = ["0000950103-26-017560", "0000950103-26-017561", "0000950103-26-017562"]
+    assert xps(cover_candidates(xp, since=date(2025, 11, 1), silent=True)) == []
+    # the owner's history run: every filer's since 2025-01-01, the silent filers' before
+    assert xps(cover_candidates(xp, since=date(2015, 11, 17), silent_before=date(2025, 1, 1))) \
+        == [*third_quarter, "0001193125-26-424071"]
+
+    requests: list[str] = []
+    covers.main(["--days", "7"], conn=xp, client=xp_edgar(requests),
+                today=lambda: date(2026, 11, 17))
+    assert requests == [
+        "0000950103-26-017560-index.htm",                        # 503: nothing recorded
+        "0000950103-26-017561-index.htm", "dp251884_6k-2q26er.htm",
+        "dp251884_6k-ex9901.htm", "dp251884_6k-ex9902.htm",
+        "0000950103-26-017562-index.htm", "dp251887_6k-2q26finstate.htm", "dp251887_ex9901.htm"]
+    assert dict(xp.execute("SELECT accession_no, results FROM ops.cover_checks"
+                           " WHERE accession_no = ANY(%s)", (list(XP_SIXKS),)).fetchall()) == {
+        "0000950103-26-017561": True, "0000950103-26-017562": True}
+    assert sorted(xp.execute(
+        "SELECT d.accession_no, e.exhibit_type FROM bronze.filing_documents d"
+        " LEFT JOIN bronze.filing_exhibits e USING (accession_no) WHERE d.cik = %s",
+        (XP,)).fetchall()) == [("0000950103-26-017561", "EX-99.1"),
+                               ("0000950103-26-017561", "EX-99.2"),
+                               ("0000950103-26-017562", "EX-99.1")]
+    assert sorted(xp.execute("SELECT accession_no, status, published_at FROM"
+                             " ops.doc_crawl_targets WHERE cik = %s", (XP,)).fetchall()) == [
+        ("0000950103-26-017561", "done", None), ("0000950103-26-017562", "done", None)]
+    since, candidates, read, stored = xp.execute(
+        "SELECT since, candidates, read, stored FROM ops.cover_runs"
+        " ORDER BY id DESC LIMIT 1").fetchone()
+    assert since == date(2026, 11, 10) and candidates >= 3 and read >= 2 and stored >= 2
+    assert {r[0]: r[3] for r in xp.execute(
+        "SELECT output, cronjob, age_seconds, stale FROM ops.pipeline_outputs")}["6-K covers"] \
+        is False
+
+    requests.clear()  # the next night: only the cover it couldn't read
+    covers.main(["--days", "7"], conn=xp, client=xp_edgar(requests),
+                today=lambda: date(2026, 11, 18))
+    assert requests == ["0000950103-26-017560-index.htm"]

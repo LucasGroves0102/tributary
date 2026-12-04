@@ -43,3 +43,12 @@ it("says no company has a ticker nobody trades as, with a heading like every not
   expect(container.querySelector(".not-found h1")?.textContent).toBe("No company with the ticker ZZZQ");
   expect(container.querySelector(".not-found a")?.getAttribute("href")).toBe("#/companies");
 });
+
+it("reads a share class written with a dot as the SEC's dashed ticker (233: BRK.B is BRK-B)", async () => {
+  answer([
+    { company_id: "0001067983", name: "BERKSHIRE HATHAWAY INC", matched_on: "ticker", matched_alias: "BRK-B", is_current: true, tickers: ["BRK-B", "BRK-A"], access: [] },
+  ]);
+  await act(async () => root.render(<TickerPage token="t" ticker="BRK.B" replace={(u) => replaced.push(u)} />));
+  await act(async () => {});
+  expect(replaced).toEqual(["#/company/0001067983"]);
+});

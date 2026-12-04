@@ -41,6 +41,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-8` / `rust-8` | Form 20-F items and 3.D (rule 12), 6-K and 40-F documents whole (rule 13); 10-K, 10-Q and 8-K output unchanged |
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
 | `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1, nor a Part I heading over them after Part IV (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); an 8-K item number inside a 10-K, 10-Q or 20-F ("Item 5.02." in ICE's Item 9B) is no heading (rule 22); "ITEM 1 (A).", "Item 1(a) \| Risk Factors" and "Item 1.A." are the lettered item (rule 23); an item's running page header ("ITEM 7 \| Executive Summary", "Item 7. MD&A - Critical Accounting Estimates", "(Continued)") is no new heading of it (rule 4); "Items 1. and 2." read (rule 18b); a 10-K item's own next heading after another Part's heading is a repeat, and the body starts at the first item's own next heading when its key repeats later (rule 3); rule 21's items read by rule 23 ("Part II: Item 9.A"); a 10-Q's items 1 and 2 placed by the body's Part I heading or their titles (rule 15); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
+| `python-11` / `rust-11` | Item 1 the parser lost (finding 142): the form's first item, unlisted in the contents ("PART I Item 1. Business", a Part heading), right before rule 3's first repeat starts the body, never its own contents entry (rule 3: P&G, Prudential, Trane); "ITEM I. BUSINESS", "ITEM l.", "ITEM1.", "ITEM. 1", "Items 1.Business" read as Item 1 when titled as it, never a list of items (rule 18c: PulteGroup, Herc; Interparfums' list); a 10-K's Item 1 placed by its body's Part I heading (rule 15: Hamilton, BioCardia); [below](#item-1-the-parser-lost-python-11--rust-11) |
 
 ## Run
 
@@ -129,8 +130,10 @@ are unchanged.
 
 Re-parse (migration 185, scoped as 166 was): below 10 only the 8-Ks with a `no_sections` finding
 and the 10-Qs with a Part I section after a Part II section (1,136 documents on hermes), and the
-documents the later rules change: 33,833 in all (recounted 2026-12-04), 11.3 hours. The parser
-kind ships paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
+documents the later rules change: 33,833 in all (recounted 2026-12-04), 11.3 hours. Migration 228
+adds version 11's (a 10-K without Item 1 but with another Part I item, a 10-Q without I-1 or whose
+I-1 starts on no Item line): 9,550 more, 43,385 with 185's, 14.5 hours. The parser kind ships
+paused (`UPDATE ops.catchup SET paused = false WHERE kind = 'parser';`).
 
 ## Contents, a 10-K's statements, unread Item headings (`python-10` / `rust-10`)
 
@@ -292,6 +295,44 @@ statements-titled Item 1, all 14 gain their Business section and 13 keep the sta
 (one opens them with a Part I heading and no item and leaves them out; Aditxt's, after Item 15, are
 kept since: below); on 210 stored 20-Fs (80 random) 106 change (74 titles only, 30 gain their 3.D, 2
 move it to the real heading), all inside the scope. Fixtures: `fixtures/contents/`.
+
+## Item 1 the parser lost (`python-11` / `rust-11`)
+
+Finding 142: of the 239 10-Ks filed 2024-2026 whose `missing_core_item` finding names Item 1 alone,
+version 10 left 84 without it, so the company had no business profile and no peers by business.
+Three shapes, each a rule (sections.py's docstring):
+
+- Rule 3. Procter & Gamble's contents list "PART I Item 1. Business" (a Part heading: rule 21
+  reads its item only without contents), Valaris' "PART I ITEM 1." over "BUSINESS", River
+  Financial's "PART I." over "Business": the body's "Item 1. Business." was no repeat, 1A was the
+  first, and Item 1 was in no section. When the heading right before the first repeat is the
+  form's first item (a 10-Q's I-1) and its key's only heading before it, the body starts there;
+  never back onto that item's own contents entry (the start of its key too: a 10-K's first two
+  Item headings, a 10-Q contents listing Item 1 alone). 37 of the 84 (Trane, Prudential,
+  Allegion, Casey's, First Citizens, Rexford: every 10-K).
+- Rule 18c. "ITEM I. BUSINESS" (PulteGroup, Columbia Financial, HubSpot), "ITEM l." (Herc),
+  "ITEM1." (Horizon), "Items 1.Business" (Gevo), "ITEM. 1" (Eos), "ITEM - 1." (FB Financial) are
+  Item 1 when titled as it, only in a document where rule 2 or 18a/b read an Item heading (a
+  document whose items rule 9 reads by title keeps that reading), and not when the line names
+  another item number after a comma (Interparfums' 10-Qs: "Items 1. Legal Proceedings, 3. Defaults
+  ..." in Part II, read as Item 1, cut Item 5 short). 28 of the 84, 4 more with rule 3.
+- Rule 15. Hamilton Insurance heads its Business "Part I" / "BUSINESS", BioCardia "PART I.
+  BUSINESS": a 10-K whose contents list Item 1 and whose body heads none gets it at the body's
+  Part I heading (no entries, no title fallback). 14 of the 84.
+
+83 of the 84 gain Item 1, nothing else changes in the 239; 24 companies without a business profile
+gain the 10-K one reads; 71 of the twelve named companies' 72 10-Ks since 2021 gain Item 1 (the
+72nd had it). Left: Western New England's FY2024 10-K (a cross-reference "Item 1A. Risk Factors
+- ..." inside 1C is rule 3's first repeat). Regressions, version 10 against 11: 1 of 150 random
+10-Ks and 10-K/As since 2021 changes (Eos, gains Item 1), 4 of 100 random 10-Qs (Waterstone's
+"Item l." gains I-1; three I-1s move to their own "Item I." / "Item1." heading from the Part I
+line or the balance sheet's title); of 100 sampled from each scope clause 13, 10 and 7 change,
+all gaining or moving Item 1 / I-1. Migration 228's scope holds every changed document. The two
+guards (a review's cases) change none of the 838 documents those runs parsed. Known limit, not
+measured: a 10-K with an Item-numbered index and then a title-only contents with its own "PART I"
+line gets Item 1 at that line (its text opens with contents lines). Fixtures
+`contents/pg-10-K.htm.gz`, `phm-10-K`, `hri-10-K`, `bcda-10-K`, `wsbf-10-Q` (Waterstone,
+0001437749-22-011317) and `ipar-10-Q` (Interparfums, 0001753926-26-000771).
 
 ## A 10-Q's Part I items placed by its contents (rule 15, `python-9` / `rust-9`)
 
@@ -471,8 +512,9 @@ diffs (`diff.ALGORITHM`) needs nothing run by hand (migration 071, `filing_parse
    live doc-fetcher stored has no crawl target; it gets the row the crawl writes for a filing it
    finds already stored. Each document is re-queued once per version. Paused, the kind is measured
    again only 23 hours after its last measurement (the count is kept between, note "paused: last
-   count kept"): its selection took 7-9 s an hourly run on hermes at version 9 and 48-91 s at
-   version 10's scope (185's header), so a kind that has caught up is paused again;
+   count kept"): its selection took 7-9 s an hourly run on hermes at version 9, 48-91 s at
+   version 10's scope (185's header) and 104 s at 11's (228's), so a kind that has caught up is
+   paused again;
 2. runs the parser-output checks (072) on every stored document no check of
    `ops.check_sections_version()` has seen, oldest filing first, 10,000 a transaction, for up to 5 of
    those minutes (kind `check_sections`; 634,653 documents on hermes; the backlog query took 149 s
@@ -486,8 +528,8 @@ diffs (`diff.ALGORITHM`) needs nothing run by hand (migration 071, `filing_parse
 5. gates every filing with printed facts (rule 14) and no current gate (migration 167:
    `ops.gate_backlog`, `silver.gate_facts`), newest filing first, 200 a transaction, for up to 5
    minutes (kind `gate`): each silver fact of the filing against the number the filing prints at
-   its line; a gate makes the company's financial check due (a disagreement is a
-   `printed_mismatch` finding);
+   its line (agreeing within half a unit of the printed precision, 234); a gate makes the company's
+   financial check due (a disagreement is a `printed_mismatch` finding);
 6. rebuilds older passages for the rest of `CATCHUP_SECONDS` (never past 50 minutes into the job, so
    the next hour's run is never skipped), oldest filing first, under the same lock as
    `section-passages` (one waits for the other; both take the same filings, so they can overlap in
@@ -518,7 +560,10 @@ sections under 20,000 characters with most printed facts in none (rule 21), with
 an 8-K item number or titled with a letter mark, 181 listed with a lettered item line (rules 22 and
 23), or a section headed by a running page header (rule 4); 33,833 documents, 11.3 hours
 (recounted 2026-12-04). A document no version gave sections now counts as parsed by the version
-before the current one, so an unscoped version re-queues it.
+before the current one (228: at most 9), so an unscoped version re-queues it. Version 11 (rules 3,
+18c and 15's 10-K Item 1) is scoped too (migration 228): a 10-K or 10-K/A without section 1 but
+with 1A-4, a 10-Q or 10-Q/A without I-1, or one whose I-1 starts on no Item line; 17,325 on hermes,
+9,550 outside 185's (2026-12-04), 3.2 hours more.
 
 From the next `section-index` run (hourly at :40) it re-queues 3,000 documents an hour, which
 `doc-crawler` publishes within about 30 minutes and `parser-backfill` parses: on 2026-11-16, 595,775

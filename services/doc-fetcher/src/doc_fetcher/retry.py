@@ -7,10 +7,12 @@ material 8-Ks accepted in EDGAR's listing hours, 201 were stored by the crawl, a
 after acceptance (a few by design: a company with no financials yet); 1-3.4% a normal day, 81 of
 265 on 2026-11-23 and 42 of 190 on 2026-11-24. Now each failure is recorded
 (ops.live_fetch_failures, migration 187) and retried after DELAYS; after the last, the crawl's
-next plan takes it as before.
+next plan takes it as before, but for a 6-K rules A-C reject (the crawl's plan reads rules A-C
+only): the nightly covers run (`covers.py`, migration 235) reads its cover.
 
-The queue is in memory: a restart loses it, and the crawl's plan is the fallback. A retry runs
-from the consumer's loop between messages, through the same `handle` and the live SEC class.
+The queue is in memory: a restart loses it, and the crawl's plan, or for such a 6-K the nightly
+covers run, is the fallback. A retry runs from the consumer's loop between messages, through the
+same `handle` and the live SEC class.
 """
 
 import time
@@ -41,7 +43,7 @@ class Retries:
 
     def failed(self, event: dict, eight_k_items: frozenset[str] | None, attempts: int) -> bool:
         """Queue the next attempt after `attempts` failures; False once retries are used up (the
-        crawl's next plan takes the filing)."""
+        crawl's next plan takes the filing; a 6-K rules A-C reject, the nightly covers run)."""
         accession = event["accession_no"]
         if attempts > len(self._delays):
             self._waiting.pop(accession, None)

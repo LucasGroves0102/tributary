@@ -21,15 +21,27 @@ document, fetched from EDGAR once and stored (bronze.filing_instances). A run:
    mapped tags, else the instance: two SEC requests (the folder's index.json and the instance),
    through libs/sec's shared rate limit. IFRS and US GAAP facts alike, each in its own currency
    (migration 056: silver keeps any ISO currency, gold reads a company in one; nothing converts).
-3. Extras: the stored documents of companies with their own tags, member sums or member picks
-   (silver.metric_tags with a company_id, silver.member_sums, silver.member_picks) not read yet, or
-   read before the company's latest pick was added (073: a new pick reads the history by itself).
+   And 6-Ks (and 6-K/As) with XBRL filed since --six-k-since (default SIX_K_SINCE): companyfacts
+   stopped carrying them in April 2026 (of 652 XBRL 6-Ks filed April-November, 59 reached silver,
+   all US GAAP filers': Shell's, TotalEnergies', Novartis' and the Canadian banks' interim
+   statements none), so foreign filers' quarters stopped in gold. A 6-K's XBRL is usually an
+   exhibit (Shell's EX-99.2): the one stored document of the filing (its own or an exhibit) that
+   holds inline XBRL, read in place with no SEC request, else the instance as above. The 6-Ks filed
+   before SIX_K_SINCE are the owner's backfill (README, "Filings companyfacts lacks").
+3. Extras: the stored documents of companies with their own tags, member sums, member picks or a
+   registrant member (silver.metric_tags with a company_id, silver.member_sums, silver.member_picks,
+   silver.registrant_members) not read yet, or read before the company's latest pick or member was
+   added (073: a new pick reads the history by itself). A registrant member (236) is the dimension
+   set under which a combined filing states the company itself (Cinemark Holdings' cnk:CnkMember on
+   dei:LegalEntityAxis): its facts are read as the company's own where the filing has no
+   undimensioned fact of the concept for the period (silver.refresh_registrant_facts).
 4. --accessions: these filings whatever they are (history before the document crawl: NVIDIA's FY2018
    and FY2020 10-Ks), fetching the instance when no document is stored.
 
 Each filing becomes one bronze.filing_facts row (the projection: undimensioned facts of mapped tags,
-the member facts a sum needs and the dimensioned facts a pick names), then
-silver.refresh_filing_facts maps them into silver and gold.refresh_financials rebuilds the
+the member facts a sum needs, the dimensioned facts a pick names, and the registrant member's facts
+of mapped tags with the undimensioned facts of their concepts), then silver.refresh_filing_facts and
+silver.refresh_registrant_facts map them into silver and gold.refresh_financials rebuilds the
 companies, per batch in one transaction. --rebuild re-projects
 every stored row from its source (after a change to metric_tags or member_sums) without the SEC.
 """
@@ -50,7 +62,7 @@ from datetime import date
 import httpx
 import psycopg
 
-from facts_fetcher import instance
+from facts_fetcher import instance, ixbrl
 from facts_fetcher.ixbrl import EXTRACTOR_VERSION
 from facts_fetcher.segments import decompress, fact_dict
 from tributary_sec import sec_client
@@ -59,6 +71,8 @@ from tributary_telemetry import configure_logging
 log = logging.getLogger("facts_fetcher.filings")
 
 GAP_FORMS = ("10-K", "10-Q", "20-F", "40-F", "20-F/A", "40-F/A")  # module docstring, 2
+SIX_K_FORMS = ("6-K", "6-K/A")  # module docstring, 2: read from SIX_K_SINCE
+SIX_K_SINCE = date(2026, 12, 4)  # 6-Ks filed before: the owner's backfill (--six-k-since)
 SINCE_DAYS = 400
 AFTER_DAYS = 3
 LIMIT = 500             # filings per run
@@ -73,12 +87,14 @@ _NOT_INSTANCE = re.compile(r"(_cal|_def|_lab|_pre)\.xml$|^FilingSummary\.xml$", 
 @dataclass(frozen=True)
 class Mapping:
     """What silver can read from a filing: tags every company shares, each company's own tags, the
-    member sums each company has (concept -> axis) and its member picks (concept -> the dimension
-    sets read, each exactly: axis -> member; 073)."""
+    member sums each company has (concept -> axis), its member picks (concept -> the dimension
+    sets read, each exactly: axis -> member; 073) and its registrant members (the dimension sets
+    that state the company itself: axis -> member; 236)."""
     standard: frozenset[tuple[str, str]]
     own: dict[str, frozenset[tuple[str, str]]]
     sums: dict[str, dict[str, str]]
     picks: dict[str, dict[str, list[dict[str, str]]]] = field(default_factory=dict)
+    registrants: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -126,18 +142,30 @@ def project(facts: Iterable[dict], company_id: str | None, mapping: Mapping,
     """The facts silver reads from one filing: undimensioned facts of mapped tags (the shared ones
     only for a gap filing), the member facts of the company's sums (one axis, optionally with
     the operating-segments consolidation member) with the concept's undimensioned facts, which
-    stop a sum where the filing states the consolidated figure itself, and the facts whose
-    dimensions are exactly one of the company's picks (073)."""
+    stop a sum where the filing states the consolidated figure itself, the facts whose
+    dimensions are exactly one of the company's picks (073), and the facts of mapped tags whose
+    dimensions are exactly a registrant member, with the undimensioned facts of their concepts,
+    which stop one where the filing states the figure without the member (236)."""
     own = mapping.own.get(company_id or "", frozenset())
     sums = mapping.sums.get(company_id or "", {})
     picks = mapping.picks.get(company_id or "", {})
+    registrants = mapping.registrants.get(company_id or "", [])
+    facts = list(facts)
+    entity: set[str] = set()  # concepts stated under a registrant member
+    if registrants:
+        entity = {f["c"] for f in facts if f.get("m") in registrants
+                  and (split_concept(f["c"]) in mapping.standard
+                       or split_concept(f["c"]) in own)}
     out = []
     for f in facts:
         members = f.get("m")
         if not members:
             key = split_concept(f["c"])
-            if key in own or (gap and key in mapping.standard) or f["c"] in sums:
+            if (key in own or (gap and key in mapping.standard) or f["c"] in sums
+                    or f["c"] in entity):
                 out.append(f)
+        elif f["c"] in entity and members in registrants:
+            out.append(f)
         elif f["c"] in sums:
             rest = {k: v for k, v in members.items() if (k, v) != CONSOLIDATION}
             if list(rest) == [sums[f["c"]]]:
@@ -202,18 +230,26 @@ def mapping(conn: psycopg.Connection) -> Mapping:
             "SELECT company_id, concept, members FROM silver.member_picks"
             " ORDER BY company_id, tag"):
         picks[company_id][concept].append(members)
+    registrants: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for company_id, axis, member in conn.execute(
+            "SELECT company_id, axis, member FROM silver.registrant_members"
+            " ORDER BY company_id, axis, member"):
+        registrants[company_id].append({axis: member})
     return Mapping(frozenset(standard), {k: frozenset(v) for k, v in own.items()}, dict(sums),
-                   {k: dict(v) for k, v in picks.items()})
+                   {k: dict(v) for k, v in picks.items()}, dict(registrants))
 
 
-def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int) -> list[Filing]:
+def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int,
+         six_k_since: date = SIX_K_SINCE) -> list[Filing]:
     """Filings companyfacts lacks (module docstring, 2), oldest first."""
     rows = conn.execute(
         """
         WITH s AS (
             SELECT DISTINCT ON (z.accession_no) z.accession_no, z.cik, z.form, z.filing_date
             FROM bronze.submission_filings z
-            WHERE z.form = ANY(%(forms)s) AND z.is_xbrl
+            WHERE (z.form = ANY(%(forms)s)
+                   OR (z.form = ANY(%(six_k)s) AND z.filing_date >= %(six_k_since)s))
+              AND z.is_xbrl
               AND z.filing_date >= %(since)s AND z.filing_date <= current_date - %(after)s
             ORDER BY z.accession_no,
                      EXISTS (SELECT 1 FROM silver.company_ciks k WHERE k.cik = z.cik) DESC, z.cik
@@ -229,14 +265,15 @@ def gaps(conn: psycopg.Connection, since: date, after_days: int, limit: int) -> 
         ORDER BY s.filing_date, s.accession_no
         LIMIT %(limit)s
         """,
-        {"forms": list(GAP_FORMS), "since": since, "after": after_days,
-         "limit": limit}).fetchall()
+        {"forms": list(GAP_FORMS), "six_k": list(SIX_K_FORMS), "six_k_since": six_k_since,
+         "since": since, "after": after_days, "limit": limit}).fetchall()
     return [Filing(a, c, f, d, True) for a, c, f, d in rows]
 
 
 def extras(conn: psycopg.Connection, limit: int) -> list[Filing]:
-    """Stored documents of companies with their own tags, member sums or picks, not read for the
-    current extractor version or since the company's latest pick (module docstring, 3)."""
+    """Stored documents of companies with their own tags, member sums, picks or a registrant
+    member, not read for the current extractor version or since the company's latest pick or
+    member (module docstring, 3)."""
     rows = conn.execute(
         """
         WITH curated AS (
@@ -244,6 +281,8 @@ def extras(conn: psycopg.Connection, limit: int) -> list[Filing]:
             WHERE company_id IS NOT NULL
             UNION SELECT company_id, NULL FROM silver.member_sums
             UNION SELECT company_id, max(added_at) FROM silver.member_picks GROUP BY company_id
+            UNION SELECT company_id, max(added_at) FROM silver.registrant_members
+            GROUP BY company_id
         ),
         companies AS (
             SELECT company_id, max(picked) AS picked FROM curated GROUP BY company_id
@@ -293,6 +332,29 @@ def stored_extract(conn: psycopg.Connection,
     if row is None:
         return None
     return row[0], row[1], decompress(bytes(row[2]))
+
+
+def stored_inline(conn: psycopg.Connection,
+                  accession_no: str) -> tuple[str, str | None, list[dict]] | None:
+    """(document URL, entity CIK, every fact) of the one stored document of a 6-K, its own or an
+    exhibit, that holds inline XBRL (Shell's EX-99.2); None when none or several do (a document
+    set's facts may need another document's contexts: the instance has them all)."""
+    found = []
+    for url, content in conn.execute(
+            """
+            SELECT coalesce(d.url, d.document_name), d.content_gzip
+            FROM bronze.filing_documents d WHERE d.accession_no = %(a)s
+            UNION ALL
+            SELECT coalesce(e.url, e.document_name), e.content_gzip
+            FROM bronze.filing_exhibits e WHERE e.accession_no = %(a)s
+            """, {"a": accession_no}):
+        ex = ixbrl.extract_gzip(bytes(content))
+        if ex.facts:
+            found.append((url, ex))
+    if len(found) != 1:
+        return None
+    url, ex = found[0]
+    return url, ex.entity_cik, [fact_dict(f) for f in ex.facts]
 
 
 def stored_instance(conn: psycopg.Connection, accession_no: str) -> tuple[str, bytes] | None:
@@ -354,9 +416,12 @@ def store_rows(conn: psycopg.Connection, rows: Sequence[Row]) -> None:
 
 def refresh(conn: psycopg.Connection, accessions: Sequence[str],
             ciks: Iterable[str]) -> tuple[int, int]:
-    """Silver rows from these filings, then gold for every company their CIKs reach (050)."""
+    """Silver rows from these filings (a registrant member's facts after the rest, 236), then
+    gold for every company their CIKs reach (050)."""
     silver = conn.execute("SELECT silver.refresh_filing_facts(%s)",
                           (list(accessions),)).fetchone()[0]  # type: ignore[index]
+    silver += conn.execute("SELECT silver.refresh_registrant_facts(%s)",
+                           (list(accessions),)).fetchone()[0]  # type: ignore[index]
     companies = [r[0] for r in conn.execute(
         "SELECT DISTINCT c FROM gold.companies_for_ciks(%s::text[]) c ORDER BY 1",
         (sorted(set(ciks)),))]
@@ -374,10 +439,13 @@ Fetch = Callable[[str, str], tuple[str, bytes] | None]
 
 def read_filing(conn: psycopg.Connection, filing: Filing, m: Mapping, fetch: Fetch | None,
                 stats: RunStats) -> Row | None:
-    """The bronze.filing_facts row of one filing: its stored extract when that has the statements,
-    else its instance (stored, or fetched when `fetch` is given)."""
+    """The bronze.filing_facts row of one filing: its stored extract (a 6-K's: its stored inline
+    document) when that has the statements, else its instance (stored, or fetched when `fetch` is
+    given)."""
     with conn.transaction():
         stored = stored_extract(conn, filing.accession_no)
+        if stored is None and filing.form in SIX_K_FORMS:
+            stored = stored_inline(conn, filing.accession_no)
     if stored is not None:
         document, entity, facts = stored
         with conn.transaction():
@@ -477,13 +545,13 @@ def rebuild(conn: psycopg.Connection, stats: RunStats) -> None:
 
 def run(conn: psycopg.Connection, fetch: Fetch | None, since: date, after_days: int = AFTER_DAYS,
         limit: int = LIMIT, accessions: Sequence[str] = (),
-        stats: RunStats | None = None) -> RunStats:
+        stats: RunStats | None = None, six_k_since: date = SIX_K_SINCE) -> RunStats:
     stats = stats or RunStats()
     catch_up(conn, stats)
     with conn.transaction():
         m = mapping(conn)
         todo = named(conn, accessions) if accessions else []
-        todo += gaps(conn, since, after_days, limit)
+        todo += gaps(conn, since, after_days, limit, six_k_since)
         todo += extras(conn, limit)
     seen: set[str] = set()
     unique = [f for f in todo if not (f.accession_no in seen or seen.add(f.accession_no))]
@@ -503,6 +571,10 @@ def main(argv: Iterable[str] | None = None) -> None:
     parser.add_argument("--limit", type=int,
                         default=int(os.environ.get("FILING_FACTS_LIMIT", LIMIT)),
                         help=f"gap and extra filings per run, each (default {LIMIT})")
+    parser.add_argument("--six-k-since", type=date.fromisoformat,
+                        default=os.environ.get("FILING_FACTS_SIX_K_SINCE") or SIX_K_SINCE,
+                        help=f"oldest 6-K filing date for gaps (default {SIX_K_SINCE}; earlier"
+                             " ones are a backfill)")
     parser.add_argument("--accessions", default=os.environ.get("FILING_FACTS_ACCESSIONS", ""),
                         help="comma-separated filings to read whatever they are")
     parser.add_argument("--rebuild", action="store_true",
@@ -520,7 +592,8 @@ def main(argv: Iterable[str] | None = None) -> None:
                 def fetch(cik: str, accession_no: str) -> tuple[str, bytes] | None:
                     return fetch_instance(client, cik, accession_no, stats)
                 accessions = [a.strip() for a in args.accessions.split(",") if a.strip()]
-                run(conn, fetch, since, args.after_days, args.limit, accessions, stats)
+                run(conn, fetch, since, args.after_days, args.limit, accessions, stats,
+                    args.six_k_since)
     log.info("%d filings read, %d instances fetched (%d SEC requests), %d caught up,"
              " %d silver rows,"
              " %d gold rows, %d skipped in %.0fs", stats.filings, stats.instances_fetched,

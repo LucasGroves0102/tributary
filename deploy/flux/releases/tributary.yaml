@@ -39,8 +39,9 @@ spec:
       enabled: false
     # doc-crawler stays on after the 5-year crawl (finished 2026-10-22): every CRAWL_PLAN_HOURS it
     # queues what the live doc-fetcher leaves (amendments, daily-index filings, other 8-Ks, fetch
-    # errors); doc-fetcher stores operating companies' new 10-K/10-Q/material 8-Ks within minutes
-    # since 2026-11-09. Scaling the crawler to 0 stops that catch-up.
+    # errors; not a 6-K rules A-C reject: the covers-recent CronJob's, on by default, 235);
+    # doc-fetcher stores operating companies' new 10-K/10-Q/material 8-Ks within minutes since
+    # 2026-11-09. Scaling the crawler to 0 stops that catch-up.
     services:
       parser-backfill:
         replicas: 1

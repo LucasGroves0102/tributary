@@ -168,3 +168,23 @@ def test_both_layers_unknown_and_unreadable_read_the_same(conn, token):
     assert strip[0]["status"] == "not_permitted" and strip[0]["company_id"] is None
     assert got[3]["value"] == "1001"
     assert sorted(authz.checks) == [("t-free", "financials", A), ("t-free", "financials", B)]
+
+
+def test_a_share_class_written_with_a_dot_or_slash_is_the_secs_dashed_ticker(conn, token):
+    """233: the SEC writes a class ticker with a dash (BRK-B), users with a dot or slash (BRK.B,
+    BRK/B); resolve_company read only the exact form, so the add-in answered "not permitted" for
+    a company the caller reads."""
+    conn.execute("INSERT INTO silver.company_aliases (company_id, cik, alias_type, alias, source)"
+                 " VALUES (%s, %s, 'ticker', 'TSTA-B', 'sec_tickers')", (A, A))
+    got = values(client(conn, AllowAll()), token, "t-free", [
+        {"company": name, "metric": "revenue"}
+        for name in ("TSTA.B", "tsta/b", "TSTA-B", "TSTC.B")])
+    assert [(g["company_id"], g["status"], g["value"]) for g in got] == [
+        (A, "current", "1001"), (A, "current", "1001"), (A, "current", "1001"),
+        (None, "not_permitted", None)]  # a class of no company: still unknown
+    # the exact form first: a dotted ticker the SEC itself wrote resolves as itself
+    conn.execute("INSERT INTO silver.company_aliases (company_id, cik, alias_type, alias, source)"
+                 " VALUES (%s, %s, 'ticker', 'TSTA.B', 'sec_tickers')", (B, B))
+    rows = conn.execute("SELECT company_id, matched_alias FROM silver.resolve_company('TSTA.B')"
+                        ).fetchall()
+    assert rows == [(B, "TSTA.B"), (A, "TSTA-B")]

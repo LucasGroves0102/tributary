@@ -1,5 +1,5 @@
-"""A filing's own XBRL where companyfacts doesn't carry it (filings.py, instance.py, migrations 055
-and 073's member picks).
+"""A filing's own XBRL where companyfacts doesn't carry it (filings.py, instance.py, migrations 055,
+073's member picks and 236's registrant members).
 
 Instances: trimmed from the SEC's copies with trim_instance.py (Clorox's FY2026 10-K, whose primary
 document carries only the cover page, and NVIDIA's FY2020 10-K with its capex extension tag). The
@@ -16,7 +16,7 @@ import pytest
 
 from facts_fetcher import filings, instance
 from facts_fetcher.filings import Mapping, instance_name, project
-from facts_fetcher.segments import compress
+from facts_fetcher.segments import compress, decompress
 
 HERE = Path(__file__).parent
 INSTANCES = HERE / "fixtures" / "instance"
@@ -135,6 +135,36 @@ def test_a_pick_keeps_only_facts_with_exactly_its_dimensions():
              fact("jpm:Cet1", "0.2", i="2026-09-30", u="pure", m={RWA: STANDARDIZED[RWA]})]
     assert [f["v"] for f in project(facts, "J", m, gap=False)] == ["0.14"]
     assert project(facts, "other", m, gap=True) == []
+
+
+CNK_Q3 = "0001193125-26-444406"  # Cinemark's Q3 2026 10-Q, combined with Cinemark USA's
+HOLDINGS = {"dei:LegalEntityAxis": "cnk:CnkMember"}
+CUSA = {"dei:LegalEntityAxis": "cnk:CusaMember"}
+
+
+def cinemark_q3() -> list[dict]:
+    """The 10-Q's extract as the segments job stored it (hermes' bronze.filing_xbrl.raw_gzip)."""
+    return decompress((HERE / "fixtures" / "cinemark" / f"{CNK_Q3}.extract.json.gz").read_bytes())
+
+
+def test_a_registrant_member_is_read_with_its_concepts_undimensioned_facts():
+    # 236: Cinemark Holdings states its own balance sheet and operating income only under
+    # cnk:CnkMember; Cinemark USA's figures (cnk:CusaMember) are another company's
+    m = Mapping(standard=frozenset({("us-gaap", "Assets"), ("us-gaap", "OperatingIncomeLoss"),
+                                    ("us-gaap", "NetIncomeLoss"), ("us-gaap", "InterestPaidNet")}),
+                own={}, sums={}, registrants={"C": [HOLDINGS]})
+    got = project(cinemark_q3(), "C", m, gap=False)
+    assert sorted((f["i"], f["v"]) for f in got if f["c"] == "us-gaap:Assets") == [
+        ("2025-12-31", "4433900000"), ("2026-09-30", "4582700000")]
+    assert ("2026-07-01", "206600000") in {(f["s"], f["v"]) for f in got
+                                            if f["c"] == "us-gaap:OperatingIncomeLoss"}
+    assert all(f.get("m") in (None, HOLDINGS) for f in got)
+    # net income is stated both ways: both kept, so silver reads the undimensioned one
+    assert {str(f.get("m")) for f in got if f["c"] == "us-gaap:NetIncomeLoss"} == {
+        "None", str(HOLDINGS)}
+    # interest paid is undimensioned only: companyfacts has it
+    assert not [f for f in got if f["c"] == "us-gaap:InterestPaidNet"]
+    assert project(cinemark_q3(), "other", m, gap=False) == []
 
 
 # database ----------------------------------------------------------------------------------------
@@ -617,6 +647,109 @@ def test_a_20f_companyfacts_lacks_reaches_gold_in_its_own_currency(conn):
     assert dict(silver(conn, "tsm-fy25"))["filing"] >= 10
     assert silver(conn, "tsm-fy25-a") == []  # a cover-page amendment maps no fact
     assert run(conn, fetch, since=date(2025, 10, 1)).filings == 0 and len(asked) == 2
+
+
+SHELL = "0001306965"
+SIXK = HERE / "fixtures" / "sixk"
+SHELL_Q2 = "0001628280-26-050763"  # Shell's Q2 2026 6-K, filed 2026-07-30 (hermes' stored copies)
+
+
+def shell_q2(conn):
+    """Shell's 6-K as doc-fetcher stores it: its own document and EX-99.1 (no XBRL), EX-99.2 the
+    interim statements in inline XBRL."""
+    base = "https://www.sec.gov/Archives/edgar/data/1306965/000162828026050763/"
+    conn.execute("UPDATE silver.company_ciks SET cik = %s WHERE company_id = %s", (SHELL, CO))
+    for kind, name in (("doc", "shel-20260630_d2.htm"), ("EX-99.1", "q22026exhibit991.htm"),
+                       ("EX-99.2", "shel-20260630.htm")):
+        gz = (SIXK / f"{name}.gz").read_bytes()
+        size = len(gzip.decompress(gz))
+        if kind == "doc":
+            conn.execute(
+                "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed,"
+                " document_name, url, content_gzip, content_sha256, size_bytes)"
+                " VALUES (%s, %s, '6-K', '2026-07-30', %s, %s, %s, 'x', %s)",
+                (SHELL_Q2, SHELL, name, base + name, gz, size))
+        else:
+            conn.execute(
+                "INSERT INTO bronze.filing_exhibits (accession_no, exhibit_type, document_name,"
+                " url, content_gzip, content_sha256, size_bytes) VALUES (%s, %s, %s, %s, %s,"
+                " 'x', %s)", (SHELL_Q2, kind, name, base + name, gz, size))
+    index(conn, SHELL_Q2, [SHELL], form="6-K", filed=date(2026, 7, 30))
+
+
+@db
+def test_a_6k_companyfacts_lacks_is_read_from_its_stored_inline_exhibit(conn):
+    """companyfacts stopped carrying 6-Ks in April 2026: Shell's quarters ended at Q2 2025 in gold.
+    Its Q2 2026 6-K is read from the stored EX-99.2, with no SEC request."""
+    shell_q2(conn)
+
+    def fetch(cik, accession):
+        raise AssertionError(f"an SEC request for {accession}")
+
+    # before SIX_K_SINCE: the owner's backfill, not the nightly run
+    assert filings.gaps(conn, date(2025, 10, 1), 3, 10) == []
+    stats = run(conn, fetch, since=date(2025, 10, 1), six_k_since=date(2026, 4, 1))
+    assert (stats.filings, stats.instances_fetched, stats.skipped) == (1, 0, [])
+    assert gold(conn, "revenue", "2026-06-30") == (Decimal("94664000000"), "ifrs-full:Revenue",
+                                                   SHELL_Q2)
+    assert gold(conn, "revenue", "2026-03-31")[0] == Decimal("69691000000")
+    assert gold(conn, "total_assets", "2026-06-30")[0] == Decimal("380513000000")
+    row = conn.execute("SELECT source, gap, document FROM bronze.filing_facts"
+                       " WHERE accession_no = %s", (SHELL_Q2,)).fetchone()
+    assert row == ("ixbrl", True, "https://www.sec.gov/Archives/edgar/data/1306965/"
+                                  "000162828026050763/shel-20260630.htm")
+    assert run(conn, fetch, since=date(2025, 10, 1), six_k_since=date(2026, 4, 1)).filings == 0
+
+
+@db
+def test_a_6k_without_a_stored_inline_document_is_read_from_its_instance(conn):
+    """A 6-K no stored document of which holds XBRL (doc-fetcher keeps only results releases):
+    the instance, as for a 20-F."""
+    index(conn, "6k-unstored", [CO], form="6-K", filed=filings.SIX_K_SINCE)
+    asked = []
+
+    def fetch(cik, accession):
+        asked.append(accession)
+        return None  # EDGAR's folder without an instance: skipped, retried the next run
+
+    stats = run(conn, fetch, since=date(2025, 10, 1), after_days=0)
+    assert asked == ["6k-unstored"] and stats.skipped == ["6k-unstored"]
+
+
+CNK = "0001385280"
+
+
+@db
+def test_a_combined_filings_registrant_member_reaches_gold(conn):
+    """Cinemark Holdings' balance sheet and operating income stopped at 2022 in gold: its combined
+    10-Q states them only under its own legal-entity member (236). Read from the stored extract."""
+    conn.execute("UPDATE silver.company_ciks SET cik = %s WHERE company_id = %s", (CNK, CO))
+    conn.execute("INSERT INTO silver.registrant_members (company_id, axis, member)"
+                 " VALUES (%s, 'dei:LegalEntityAxis', 'cnk:CnkMember')", (CO,))
+    stored(conn, CNK_Q3, CNK, cinemark_q3(), filed=date(2026, 11, 3),
+           filers=[CNK, "0000885975"])
+    companyfacts(conn, CNK, CNK_Q3, "10-Q", date(2026, 11, 3), "2026-07-01", "2026-09-30",
+                 [("revenue", "RevenueFromContractWithCustomerExcludingAssessedTax", 1059100000),
+                  ("net_income", "NetIncomeLoss", 122800000)])
+
+    def fetch(cik, accession):
+        raise AssertionError(f"an SEC request for {accession}")
+
+    stats = run(conn, fetch)
+    assert (stats.filings, stats.instances_fetched) == (1, 0)
+    assert gold(conn, "total_assets", "2026-09-30") == (Decimal("4582700000"), "us-gaap:Assets",
+                                                        CNK_Q3)
+    assert gold(conn, "stockholders_equity", "2026-09-30")[0] == Decimal("613300000")
+    assert gold(conn, "operating_income", "2026-09-30")[0] == Decimal("206600000")
+    assert gold(conn, "net_income", "2026-09-30")[0] == Decimal("122800000")
+    rows = conn.execute(
+        "SELECT tag, value FROM silver.financial_facts WHERE accession_no = %s"
+        " AND source = 'filing_extra'", (CNK_Q3,)).fetchall()
+    assert ("Assets", Decimal("4694200000")) not in rows  # Cinemark USA's
+    # net income is undimensioned too: companyfacts' copy, never the member's again
+    assert not [r for r in rows if r[0] in ("NetIncomeLoss",
+                                            "RevenueFromContractWithCustomerExcludingAssessedTax")]
+    assert run(conn, fetch).filings == 0  # read once
 
 
 @db

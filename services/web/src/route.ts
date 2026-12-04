@@ -121,6 +121,12 @@ export const NAV: { view: NavView; label: string; key: string }[] = [
 const CIK = /^\d{10}$/;
 /** a ticker as an address may name it: NVDA, BRK-B, BRK.B */
 const TICKER = /^[A-Za-z][A-Za-z0-9.-]{0,9}$/;
+/** One ticker however a share class is written: the SEC's BRK-B, the BRK.B and BRK/B people type
+ * (silver.resolve_company reads them alike since migration 233; search does since 034). */
+export function sameTicker(a: string, b: string): boolean {
+  const norm = (t: string) => t.trim().toUpperCase().replace(/[./]/g, "-");
+  return norm(a) === norm(b);
+}
 /** saved-work ids (UUIDs from the Query API); anything else goes Home */
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;

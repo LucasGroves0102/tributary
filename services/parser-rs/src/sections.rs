@@ -11,10 +11,13 @@ use crate::pystr::{
     CharIndex, char_len, fold_letter, is_decimal, is_space, is_word, py_strip, upper,
 };
 
-pub const PARSER_VERSION: &str = "rust-10"; // 10: 8-K item numbers outside 8-Ks dropped (rule 22;
-// they still end an untitled heading's span, rule 5), lettered items "Item 1(a)" read (rule 23),
-// running page headers of an item skipped (rule 4), "Items 1. and 2." read (rule 18b), 8-K item
-// headings without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
+pub const PARSER_VERSION: &str = "rust-11"; // 11: the form's first item, unlisted in the contents,
+// right before rule 3's first repeat starts the body (rule 3: "PART I Item 1. Business" contents
+// lines), Item 1 written "ITEM I.", "ITEM l.", "ITEM1." read (rule 18c), a 10-K's Item 1 placed by
+// its body's Part I heading (rule 15); 10: 8-K item numbers outside 8-Ks dropped (rule 22; they
+// still end an untitled heading's span, rule 5), lettered items "Item 1(a)" read (rule 23), running
+// page headers of an item skipped (rule 4), "Items 1. and 2." read (rule 18b), 8-K item headings
+// without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
 // cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
 // line reading as a sentence dropped (rule 20), no repeat for an item's own next heading in its
 // Part (the body starts there when the first item's repeats later), a 10-Q's Part-less contents
@@ -162,7 +165,8 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
         headings.retain(|h| !xref_8k(h)); // rule 19
     }
     if form.starts_with("10-K") || form.starts_with("10-Q") {
-        let unread = unread_headings(text, form); // rule 18
+        let read = headings.iter().any(|h| h.item.is_some());
+        let unread = unread_headings(text, form, read); // rule 18
         if !unread.is_empty() {
             headings.extend(unread);
             headings.sort_by_key(|h| h.start);
@@ -217,23 +221,32 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
     if body.is_empty() {
         return Err(Error::NoHeadings);
     }
-    if form.starts_with("10-Q") {
-        body = contents_items(text, &contents, body); // rule 15
+    if form.starts_with("10-K") || form.starts_with("10-Q") {
+        body = contents_items(text, &contents, body, form); // rule 15
     }
     Ok(sections(text, body, form, &dropped))
 }
 
 /// Rule 15: Part I items 1 and 2 the body has no heading for, placed by their entries in the
-/// table of contents (`contents`: rule 2's headings before the body's start).
-fn contents_items(text: &str, contents: &[Heading], mut body: Vec<Heading>) -> Vec<Heading> {
+/// table of contents (`contents`: rule 2's headings before the body's start); a 10-K's item 1 by
+/// the body's Part I heading only.
+fn contents_items(
+    text: &str,
+    contents: &[Heading],
+    mut body: Vec<Heading>,
+    form: &str,
+) -> Vec<Heading> {
     if contents.is_empty() || !body.iter().any(|h| h.item.is_some()) {
         return body;
     }
-    let missing: Vec<&str> = ["1", "2"]
-        .into_iter()
+    let ten_k = form.starts_with("10-K");
+    let items: &[&str] = if ten_k { &["1"] } else { &["1", "2"] };
+    let missing: Vec<&str> = items
+        .iter()
+        .copied()
         .filter(|n| {
-            let key = format!("I-{n}");
-            !body.iter().any(|h| h.item.is_some() && h.key == key)
+            let want = key(form, Some("I"), n);
+            !body.iter().any(|h| h.item.is_some() && h.key == want)
         })
         .collect();
     if missing.is_empty() {
@@ -268,7 +281,11 @@ fn contents_items(text: &str, contents: &[Heading], mut body: Vec<Heading>) -> V
         };
         let toc = &contents[i];
         let next = contents.get(i + 1).map_or(gap, |h| h.start);
-        let entries = entries(text, toc.title_end, next);
+        let entries = if ten_k {
+            Vec::new()
+        } else {
+            entries(text, toc.title_end, next)
+        };
         let taken: Vec<usize> = added.iter().map(|h| h.start).collect();
         let mut at = entry_line(text, gap, stop, &entries, &taken);
         if at.is_none() && n == "1" {
@@ -278,7 +295,7 @@ fn contents_items(text: &str, contents: &[Heading], mut body: Vec<Heading>) -> V
                 .find(|h| h.item.is_none() && h.part.as_deref() == Some("I") && !h.xref)
                 .map(|h| h.start);
         }
-        if at.is_none() && entries.is_empty() {
+        if at.is_none() && entries.is_empty() && !ten_k {
             // its title as its entry (Arrow's MD&A)
             let title: String = title_core(&toc.title).chars().map(fold_title).collect();
             let titles: Vec<String> = if title.is_empty() {
@@ -293,7 +310,7 @@ fn contents_items(text: &str, contents: &[Heading], mut body: Vec<Heading>) -> V
             h.start = at;
             h.cstart = char_len(&text[..at]);
             h.part = Some("I".to_string());
-            h.key = format!("I-{n}");
+            h.key = key(form, Some("I"), n);
             h.span = 0;
             added.push(h);
         }
@@ -867,8 +884,9 @@ fn match_lettered(s: &str) -> Option<(char, &str, usize)> {
 }
 
 /// Rule 18: Item headings rule 2 doesn't read ("ITEM 8FINANCIAL STATEMENTS", "Items 1 and 2.
-/// Business and Properties"), when titled as their item: `_unread_headings` in sections.py.
-fn unread_headings(text: &str, form: &str) -> Vec<Heading> {
+/// Business and Properties", "ITEM I. BUSINESS"), when titled as their item (`read`: rule 2's
+/// headings hold an Item heading): `_unread_headings` in sections.py.
+fn unread_headings(text: &str, form: &str, read: bool) -> Vec<Heading> {
     let titles = if form.starts_with("10-Q") {
         TITLES_10Q
     } else {
@@ -930,6 +948,32 @@ fn unread_headings(text: &str, form: &str) -> Vec<Heading> {
         let cstart = idx.at(start);
         let h = item_heading(text, (start, cstart, start + end), item, rest, false);
         if titled(&h.title, &upper(item), titles) {
+            out.push(h);
+        }
+    }
+    if !read && out.is_empty() {
+        return out; // rule 18c only beside an Item heading: rule 9's documents keep theirs
+    }
+    let mut idx = CharIndex::new(text);
+    let mut resume = 0;
+    for start in line_starts(text) {
+        if start < resume {
+            continue;
+        }
+        let s = &text[start..];
+        let Some((rest, end)) = match_item_one(s) else {
+            continue;
+        };
+        resume = start + end;
+        if match_heading(s).is_some() {
+            continue; // rule 2's ("Item 1. Business")
+        }
+        if lists_another_item(rest) {
+            continue; // a list of items ("Items 1. Legal Proceedings, 3. Defaults ...")
+        }
+        let cstart = idx.at(start);
+        let h = item_heading(text, (start, cstart, start + end), "1", rest, false);
+        if titled(&h.title, "1", titles) {
             out.push(h);
         }
     }
@@ -1025,6 +1069,43 @@ fn match_combined(s: &str) -> Option<(&str, &str, usize)> {
         }
     }
     None
+}
+
+/// Rule 18c: `^items?[\s.:\-–—]*(?P<item>(?-i:[1Iil]))(?!(?-i:[A-Za-z0-9]))[ .:\-–—]*`
+/// `(?P<rest>.*)$`, IGNORECASE, at the start of `s`: the rest of the line and the match's end.
+/// Neither "s", the separators nor the item's character can stand for another: nothing
+/// backtracks.
+fn match_item_one(s: &str) -> Option<(&str, usize)> {
+    let t = strip_folded(s, "item")?;
+    let t = t
+        .strip_prefix(|c: char| fold_letter(c) == Some('s'))
+        .unwrap_or(t);
+    let t = t.trim_start_matches(|c: char| is_space(c) || separator(c));
+    let after = t.strip_prefix(['1', 'I', 'i', 'l'])?;
+    if after.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let punct = after
+        .char_indices()
+        .find(|&(_, c)| !separator(c))
+        .map_or(after.len(), |(i, _)| i);
+    let rest = &after[punct..];
+    let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+    Some((rest, s.len() - after.len() + punct + rest.len()))
+}
+
+/// Rule 18c: `,\s*[0-9]{1,2}[A-Za-z]?\.` found in `rest` (`_ITEM_LISTED`): another item number
+/// after a comma.
+fn lists_another_item(rest: &str) -> bool {
+    rest.match_indices(',').any(|(i, _)| {
+        let t = rest[i + 1..].trim_start_matches(is_space);
+        let after = t.trim_start_matches(|c: char| c.is_ascii_digit());
+        let n = t.len() - after.len();
+        let after = after
+            .strip_prefix(|c: char| c.is_ascii_alphabetic())
+            .unwrap_or(after);
+        (1..=2).contains(&n) && after.starts_with('.')
+    })
 }
 
 /// Rule 18b: `\s*(?:,|and|&)\s*\d{1,2}[a-z]?\b`, IGNORECASE, at the start of `s`: its length.
@@ -1437,6 +1518,8 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
     let mut crossed = false;
     // the first two Item headings' index and key, when they share it (a 10-K's)
     let mut first: Option<(usize, String)> = None;
+    // each heading's key as read here (None: a Part heading or one skipped)
+    let mut keys: Vec<Option<String>> = Vec::with_capacity(headings.len());
     let mut start = 0;
     for i in 0..headings.len() {
         let h = &headings[i];
@@ -1448,16 +1531,19 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
                 crossed = true;
             }
             part = h.part.clone();
+            keys.push(None);
             continue;
         };
         if let (Some(tp), Some(p)) = (h.title_part, &part)
             && tp != p
         {
+            keys.push(None);
             continue;
         }
         // a 10-Q's items before any Part heading are Part I, as in rule 4
         let in_part = h.title_part.or(part.as_deref()).or(ten_q.then_some("I"));
         let key = key(form, in_part, item);
+        keys.push(Some(key.clone()));
         if seen.contains(&key) && ten_k && last.as_ref() == Some(&key) && !crossed {
             if seen.len() == 1 && first.is_none() {
                 first = Some((i, key.clone()));
@@ -1467,6 +1553,9 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
                 Some((at, k)) if *k == key => *at,
                 _ => i,
             };
+            if (ten_k || ten_q) && first_item_before(&keys, start) {
+                start -= 1; // the form's first item, unlisted in the contents
+            }
             if start > 0
                 && headings[start - 1].item.is_none()
                 && headings[start].cstart - headings[start - 1].cstart <= 50
@@ -1480,6 +1569,20 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
         crossed = false;
     }
     start
+}
+
+/// Rule 3: whether heading `start - 1` is the form's first item (key "1", a 10-Q's "I-1"), of
+/// another key than heading `start`'s, and the only heading before `start` with its key (`keys`:
+/// each heading's, as rule 3 reads it).
+fn first_item_before(keys: &[Option<String>], start: usize) -> bool {
+    let Some(Some(before)) = start.checked_sub(1).map(|b| &keys[b]) else {
+        return false;
+    };
+    let n = keys[..start]
+        .iter()
+        .filter(|&k| k.as_ref() == Some(before))
+        .count();
+    matches!(before.as_str(), "1" | "I-1") && keys[start].as_ref() != Some(before) && n == 1
 }
 
 /// Rule 4: walk the body from heading `start`.

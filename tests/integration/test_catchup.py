@@ -65,10 +65,11 @@ def test_versions_live_with_their_rules():
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),
             ("known", 0)]  # 086: no company has a history at the deploy
         # 071 ships the parser kind paused (the owner's call), and 166 pauses it again (version
-        # 9's re-parse waits for the owner's OK of its budget, 185 version 10's); 172, 176, 177,
-        # 179, 184, 193, 194 and 198 pause gold and known, 178, 181, 191-196, 203 and 226
-        # check_financials (every company's rebuild, history replay and re-check wait for the
-        # same OK); 216 releases (164 6-Ks re-read); every other kind running
+        # 9's re-parse waits for the owner's OK of its budget, 185 version 10's, 228 version
+        # 11's); 172, 176, 177, 179, 184, 193, 194, 198, 209, 214, 215, 217, 221, 222, 224 and
+        # 225 pause gold and known, 178, 181, 191, 193-196, 203 and 226 check_financials (every
+        # company's rebuild, history replay and re-check wait for the same OK); 216 releases (164
+        # 6-Ks re-read); every other kind running
         assert c.execute("SELECT kind FROM ops.catchup WHERE paused ORDER BY 1").fetchall() == [
             ("check_financials",), ("gold",), ("known",), ("parser",), ("releases",)]
         assert c.execute("SELECT ops.parser_version_number('rust-7'),"

@@ -4,7 +4,9 @@ parsed, with the silver facts hermes holds for it (fixtures/gate/silver-facts.js
 line that prints them, or start disagreeing with it: a parser, gate or format-reading change that
 loses the link shows here first. Skipped unless TEST_DATABASE_URL is set; rolled back.
 
-NVIDIA's four filings are whole documents: every fact agrees and has its line. JPMorgan's 10-Q is
+NVIDIA's four filings and Adobe's 10-Q are whole documents: every fact agrees and has its line
+(Adobe's diluted shares print "395.5" and "395" for 395,500,000: two disagreements before 234's
+half unit). JPMorgan's 10-Q is
 trimmed to whole pages (fixtures/jpm-10-Q.htm.gz): its facts on the pages kept link, those of the
 pages cut are not located, its two CET1 member picks are not applicable."""
 
@@ -23,7 +25,9 @@ DSN = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
 
 FIXTURES = Path(__file__).parent / "fixtures"
-FACTS = json.loads(gzip.decompress((FIXTURES / "gate" / "silver-facts.json.gz").read_bytes()))
+FACTS = {name: facts for f in ("silver-facts", "adbe-silver-facts")
+         for name, facts in json.loads(gzip.decompress(
+             (FIXTURES / "gate" / f"{f}.json.gz").read_bytes())).items()}
 # accession -> (fixture, form, filer CIK, filed)
 FILINGS = {
     "0001045810-26-000075": ("nvda-10-Q", "10-Q", "0001045810", "2026-08-26"),
@@ -31,6 +35,7 @@ FILINGS = {
     "0001045810-26-000021": ("nvda-10-K", "10-K", "0001045810", "2026-02-25"),
     "0001045810-25-000023": ("nvda-10-K-prior", "10-K", "0001045810", "2025-02-26"),
     "0001628280-26-069523": ("jpm-10-Q", "10-Q", "0000019617", "2026-11-03"),
+    "0000796343-26-000156": ("adbe-10-Q", "10-Q", "0000796343", "2026-09-22"),
 }
 JPM = "0001628280-26-069523"
 
@@ -41,7 +46,8 @@ def gated():
         c.execute("TRUNCATE silver.filing_sections, bronze.filing_documents,"
                   " silver.financial_facts, silver.company_aliases, silver.company_ciks,"
                   " silver.companies CASCADE")
-        for cik, name in (("0001045810", "NVIDIA CORP"), ("0000019617", "JPMORGAN CHASE & CO")):
+        for cik, name in (("0001045810", "NVIDIA CORP"), ("0000019617", "JPMORGAN CHASE & CO"),
+                          ("0000796343", "ADOBE INC.")):
             c.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
                       " VALUES (%s, %s, %s)", (cik, name, cik))
             c.execute("INSERT INTO silver.company_ciks VALUES (%s, %s)", (cik, cik))
@@ -107,3 +113,23 @@ def test_the_gold_line_and_trust_on_the_fixtures(gated):
         ([k[0] for k in keys], [k[1] for k in keys], [k[2] for k in keys],
          [k[3] for k in keys], [k[4] for k in keys])).fetchone()
     assert rows == (len(keys), len(keys))
+
+
+def test_adobes_diluted_shares_printed_rounded_down_from_a_half_agree(gated):
+    """234: 395,500,000 printed "395.5" in the EPS note and "395" on the statement agree; the line
+    is the most precise printing."""
+    acc = "0000796343-26-000156"
+    found = {(r["t"], r.get("s"), r["e"]): r for r in lines(gated, acc)}
+    text, start = gated.execute("SELECT text, char_start FROM silver.filing_sections"
+                                " WHERE accession_no = %s AND section_key = 'I-1'",
+                                (acc,)).fetchone()
+    for tag, period, shown in (
+            ("WeightedAverageNumberOfDilutedSharesOutstanding", ("2026-05-30", "2026-08-28"),
+             "395.5"),
+            ("WeightedAverageNumberOfSharesOutstandingBasic", ("2025-05-31", "2025-08-29"),
+             "423.5")):
+        line = found[(tag, *period)]
+        assert line["st"] == "a"
+        assert text[line["a"] - start:line["b"] - start] == shown
+    assert gated.execute("SELECT count(*) FROM silver.fact_disagreements WHERE accession_no = %s",
+                         (acc,)).fetchone() == (0,)

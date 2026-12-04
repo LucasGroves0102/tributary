@@ -10,16 +10,19 @@ Which filings (`Coverage.scope`):
 - 6-Ks (foreign filers' current reports) only when they are a results release, by the crawl
   plan's rule (migration 095, ops.results_release) on the index page's period of report and the
   primary document's name and description, or else by what its cover says it carries (183,
-  ops.results_cover on index.cover_material: one more request, the document); a 6-K's and a
-  40-F's exhibits are stored (a 6-K's EX-99.x; a 40-F's numbered ones but consents,
-  certifications and clawback policies: index.FORTY_F).
+  ops.results_cover on index.cover_material: one more request, the document; its answer is
+  recorded in ops.cover_checks, 235); a 6-K's and a 40-F's exhibits are stored (a 6-K's EX-99.x;
+  a 40-F's numbered ones but consents, certifications and clawback policies: index.FORTY_F).
 
 Everything else (amendments, the daily index's late filings, the 8-Ks left out here) is the
-document crawl's, which skips whatever this stored first.
+document crawl's, which skips whatever this stored first; but a 6-K rules A-C reject is never the
+crawl's (its plan reads rules A-C only): the nightly covers run (`covers.py`, Helm covers-recent)
+reads the cover of each such 6-K of the last week that nothing has decided.
 
 A filing in scope whose fetch fails is recorded (ops.live_fetch_failures, migration 187) and
 retried here after 2 min, 10 min, 30 min and an hour (`retry.Retries`); after that, or if the
-consumer restarts, the crawl's next plan takes it.
+consumer restarts, the crawl's next plan takes it, or for a 6-K rules A-C reject the nightly
+covers run.
 
 A filing is stored whole or not at all (review B2): the index, the document and an 8-K's exhibits
 are fetched first; then the document, the exhibits and an ops.document_outbox row commit in one
@@ -59,6 +62,7 @@ from doc_fetcher.db import (
     owe_event,
     owed_events,
     paid_events,
+    record_cover,
     record_live_failure,
     results_cover,
     results_release,
@@ -120,7 +124,8 @@ LIVE_FAILED = Counter("tributary_documents_live_failed_total",
                       ["form", "reason"])
 RETRIED = Counter("tributary_documents_live_retried_total",
                   "Retries of failed live fetches, by outcome: done (stored, passed or stored"
-                  " already), failed (retried again) or gave_up (left to the crawl's plan)",
+                  " already), failed (retried again) or gave_up (left to the crawl's plan;"
+                  " a 6-K rules A-C reject to the nightly covers run)",
                   ["outcome"])
 RETRY_QUEUED = Gauge("tributary_documents_live_retry_queued",
                      "Failed live fetches waiting for their next attempt")
@@ -275,7 +280,8 @@ def fetch_live(conn: psycopg.Connection, client: httpx.Client, producer: Produce
                eight_k_items: frozenset[str] | None, retries: Retries, attempt: int = 1) -> None:
     """`handle` one filing in scope. A failure stores nothing; it is recorded (one row per
     attempt in ops.live_fetch_failures) and queued in `retries` for its next attempt, until
-    retries are used up and the crawl's next plan takes it."""
+    retries are used up and the crawl's next plan takes it (a 6-K rules A-C reject: the nightly
+    covers run, which reads its cover)."""
     accession, cik, form = event["accession_no"], event["cik"], event["form_type"]
     try:
         handle(conn, client, producer, event, eight_k_items=eight_k_items)
@@ -293,7 +299,7 @@ def fetch_live(conn: psycopg.Connection, client: httpx.Client, producer: Produce
         except (psycopg.DataError, psycopg.IntegrityError) as recording:
             log.error("%s: failure not recorded: %s", accession, recording)
         log.error("%s %s %s: attempt %d failed (%s): %s; %s", cik, form, accession, attempt,
-                  reason, e, "retrying" if retrying else "left to the crawl's plan",
+                  reason, e, "retrying" if retrying else "left to the crawl or covers run",
                   extra={"cik": cik, "form": form, "accession_no": accession})
         return
     if attempt > 1:
@@ -306,9 +312,12 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
            eight_k_items: frozenset[str] | None = None) -> bool:
     """Fetch, store and announce one filing; False when it was stored already, is an 8-K
     with none of `eight_k_items` (None: every 8-K) or a 6-K that isn't a results release
-    (db.results_release, whoever's it is). Every file is fetched before anything is
-    stored (an HTTP error stores nothing); the document, its exhibits and the owed event commit
-    together; the event's outbox row goes when Kafka confirms it, else `sweep` sends it again."""
+    (db.results_release, then db.results_cover on its cover, whoever's it is). Every file is
+    fetched before anything is stored (an HTTP error stores nothing); the document, its exhibits
+    and the owed event commit together; the event's outbox row goes when Kafka confirms it, else
+    `sweep` sends it again. Rule D's answer on a cover is recorded (ops.cover_checks, 235): a
+    no when the 6-K is passed, a yes with the document, so the nightly covers run reads neither
+    again and a recorded yes is always stored."""
     accession, cik, form = event["accession_no"], event["cik"], event["form_type"]
     if already_fetched(conn, accession):
         return False
@@ -323,10 +332,13 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
             return False
     index = parse_index(page, form, page_url)
     doc_resp = None
+    by_cover = False
     if form == "6-K" and not results_release(conn, cik, index):
         doc_resp = client.get(index.url)  # rule D reads the cover: the document is the cover
         doc_resp.raise_for_status()
+        by_cover = True
         if not results_cover(conn, cover_material(doc_resp.content)):
+            record_cover(conn, accession, False)
             PASSED.labels(form).inc()
             log.info("%s %s %s: not a results release", cik, form, accession,
                      extra={"cik": cik, "form": form, "accession_no": accession})
@@ -341,6 +353,8 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
         for exhibit, content in exhibits:
             insert_exhibit(conn, accession, exhibit, content)
         owe_event(conn, accession)
+        if by_cover:
+            record_cover(conn, accession, True)
     if not publish(conn, producer, [{
             "accession_no": accession, "cik": cik, "form": form,
             "document_name": index.document_name, "url": index.url,

@@ -11,6 +11,7 @@ starting from the latest definition listed here (and regenerate the backout guar
 |---|---|
 | `silver.refresh_financial_facts(text[])` (companyfacts payloads into typed facts: the taxonomy recorded, any currency; each payload's facts read once; a tag mapped for one company read from that company's payload, 217) | `217_industry_revenue.sql` (before: `063_rebuild_speed.sql`, `056_ifrs_currencies.sql`, `011_bulk_financials.sql`, first in `003_financials.sql`); metric tags in `003_financials.sql` and `012_more_metrics.sql`, more in `024`, `038`, `048`, `049`, `077`, `080`, company tags in `055`, IFRS tags in `056` |
 | `silver.refresh_filing_facts(text[])` (a filing's own XBRL into silver: a filing companyfacts lacks, a company's own tags, member sums, member picks; any currency) | `073_member_picks_cet1.sql` (before: `056_ifrs_currencies.sql`, `055_filing_xbrl_facts.sql`) |
+| `silver.refresh_registrant_facts(text[])` (after `refresh_filing_facts`: a combined filing's facts under the company's own legal-entity member, `silver.registrant_members`, where the filing states the concept for the period no other way) | `236_registrant_members.sql` |
 | `silver.filing_facts_caught_up()`, `silver.supersede_filing_facts(text[])` (hand a filing back to companyfacts once it has it) | `055_filing_xbrl_facts.sql` |
 | `silver.unit_fits(metric unit, fact unit)` (an amount in any ISO currency, or per share in one) | `056_ifrs_currencies.sql` |
 | `silver.report_period(accession, form, period, filed)` (a periodic report's period of report given as its filing date read from the filing's own XBRL durations; parser-index's statement lines and index rows) | `205_report_period.sql` |
@@ -87,7 +88,7 @@ the parser image's `parser-peers` job, not in SQL.
 | `gold.is_stale`, `gold.reading` (the readings' parts and rules), `gold.refresh_screen`, `gold.screen_backlog`, `gold.refresh_screen_backlog`, `gold.screen_company` | `078_screener_figures.sql` (`gold.reading`: `155_analyst_fixes_1.sql`, `gold.not_meaningful_for` read first) |
 | `gold.screen_reading` (the stored cost of revenue beside a gross-sales venue's revenue) | `083_gross_sales_revenue.sql` (before: `078_screener_figures.sql`) |
 | `ops.stamp_builds`, `ops.build_failed`, `ops.catchup_begin`, `ops.catchup_record`, view `ops.catchup_status` | `071_auto_catchup.sql` |
-| `ops.parser_catchup` (documents of an older parser back through the crawl's outbox; below version 9 only those version 9 changes, below 10 those 10 changes; a document without sections counts as parsed by the version before) | `185_parser_10.sql` (before: `166_printed_facts.sql`, `071_auto_catchup.sql`) |
+| `ops.parser_catchup` (documents of an older parser back through the crawl's outbox; below version 9 only those version 9 changes, below 10 those 10 changes, below 11 those 11 changes; a document without sections counts as parsed by the version before, never above 9) | `228_parser_11.sql` (before: `185_parser_10.sql`, `166_printed_facts.sql`, `071_auto_catchup.sql`) |
 
 ## Readings (read, not refreshed)
 
@@ -120,5 +121,6 @@ See [`../migrations/`](../migrations).
 | `gold.latest_period`, `gold.amount_currency_of`, `gold.latest_reading` (`p_as_of`) | `087_point_in_time_reads.sql` (before: 035's, 061's and 083's) |
 | `gold.annual_per_share(company, years, day)` (the 10-K figures filed by the day) | `176_share_scales.sql` (the weighted count times its filing's scale, `gold.share_scales`; before: `087_point_in_time_reads.sql`; before: `056_ifrs_currencies.sql`) |
 | `gold.per_share_originals(company, day)` (each period's per-share figures as first filed; SECURITY DEFINER, the read rule) | `176_share_scales.sql` (counts times their scale; before: `140_per_share_originals.sql`) |
-| `silver.printed_value(text, format, scale, sign)`, `silver.printed_round(value, decimals)` (an inline XBRL fact's printed number), `silver.gate_version()`, `silver.gate_facts(accessions)` (every silver fact of a filing against where it is printed: `silver.fact_gates`, `silver.fact_disagreements`), `ops.gate_backlog(version)` | `167_fact_gate.sql` |
+| `silver.printed_value(text, format, scale, sign)`, `silver.printed_round(value, decimals)` (an inline XBRL fact's printed number) | `167_fact_gate.sql` |
+| `silver.printed_agrees(value, printed, decimals)` (within half a unit of the printed precision), `silver.gate_version()`, `silver.gate_facts(accessions)` (every silver fact of a filing against where it is printed: `silver.fact_gates`, `silver.fact_disagreements`), `ops.gate_backlog(version)` | `234_gate_half_unit.sql` (167) |
 | `gold.printed_lines(accessions, tags, units, starts, ends)` (a figure's printed line through its source fact, read time), `ops.refresh_trust()`, `ops.public_trust()` (trust as a number) | `168_printed_lines.sql` |

@@ -498,7 +498,8 @@ too. `gold.latest_reading` gives an amount in another currency the status `other
 put it beside dollars; ratios compare as before. A year or a half-year is never split into quarters
 (gold derives a quarter only from year-to-date figures 80-120 days apart): a 20-F filer has fiscal
 years (040's stated-year TTM) and year-end balances; one whose 6-Ks tag quarters (Birkenstock) has
-them. On the 517 such companies with a payload, rebuilt locally from production's payloads: 490 get
+them (companyfacts stopped carrying 6-Ks in April 2026; since finding 147, 2026-12-04,
+facts-fetcher-filings reads them from the 6-K's own XBRL). On the 517 such companies with a payload, rebuilt locally from production's payloads: 490 get
 gold (revenue 426, net income 487, total assets 484, operating cash flow 477), 113 of them with
 quarters since 2024, none with two currencies; about 200 companies with gold today (Alibaba, Toyota,
 ASML, Canadian National...) move from scraps of convenience-translated dollars to their own
@@ -3167,6 +3168,44 @@ class A at 2,168, prices after a reverse split, option prices) and missed InnSui
 are all wrong. One page of 100 filings reads in 3 ms. Function only (catalog). Test:
 `services/query-api/tests/test_rls.py` (the Store and route under RLS) and `test_insiders.py`.
 
+### 228_parser_11.sql
+
+Parser version 11 fixes finding 142: 10-Ks whose Item 1 (Business) the parser lost, so the company
+had no business profile (`gold.business_profiles` reads Item 1 of the latest 10-K) and no peers by
+business. Of the 239 10-Ks filed 2024-2026 whose `missing_core_item` finding names Item 1 alone,
+version 10 still left 84 without it, in three shapes, each a rule (services/parser README): rule 3,
+the form's first item unlisted in the contents (P&G's "PART I Item 1. Business" contents line is a
+Part heading, so the body's "Item 1." was no repeat and 1A started the body: 37 of the 84); rule
+18c, Item 1 written "ITEM I.", "ITEM l.", "ITEM1." (PulteGroup, Herc: 28); rule 15, a 10-K whose
+body heads Business with its Part I heading alone (Hamilton, BioCardia: 14). 83 of the 84 gain Item
+1; 24 companies gain a business profile. A review added two guards, each a rule's limit: rule 3
+never steps back onto Item 1's own contents entry (a 10-K's first two Item headings, a 10-Q
+contents listing Item 1 alone), and rule 18c reads no line naming another item number after a
+comma (Interparfums' 10-Qs' "Items 1. Legal Proceedings, 3. Defaults ..." cut Item 5 short: 14
+stored, outside the scope). Re-run on all 838 documents of the measurements, the guarded version
+changes the same 142, identically. Known limit, not measured: a 10-K with an Item-numbered index
+and then a title-only contents with its own "PART I" line gets Item 1 at that line, so Item 1
+opens with contents lines (version 10 had none); the last Part I heading instead would land on
+running page headers.
+
+Its re-parse is scoped as 166's and 185's were: `ops.parser_catchup` re-queues below 11 (a) a 10-K
+or 10-K/A without section 1 but with section 1A, 1B, 1C, 2, 3 or 4 (1,060 on hermes), (b) a 10-Q
+or 10-Q/A without I-1 (6,863) and (c) one whose I-1 text starts on no Item line, where rule 15 or a
+title placed it (9,402): 17,325, 7,775 of them in 185's scope already, so 9,550 more (21.85 GB of
+HTML). Every one of the 142 documents that changed in the measurements (the 239, the twelve named
+companies' 72 10-Ks since 2021, 250 random, 300 sampled from the clauses) is in it; 13, 10 and 7 of
+100 sampled from (a), (b) and (c) change, each gaining or moving Item 1 / I-1. The scope's selection
+takes 10.6 s; the catch-up's whole selection 104 s at 11 against 92 s at 10.
+
+185 counted a document no version gave sections as parsed by the version before the current one; at
+11 that is 10, so its 477 8-Ks (rule 16) would never have been due if 185 and 228 deploy together,
+as hermes (at 169) will. 228 counts them as version 9 at most: a version after 11 still re-queues
+them. With 185's 33,835, 43,385 documents (82.8 GB of HTML), 14.5 hours at 3,000 an hour; 228 alone
+3.2. About 1,500 of the 17,325 change (about 700 of the 9,550), gaining about 56M characters (0.12
+GB at 2.2 bytes a character of sections, passages and tables) and rewriting their section rows;
+every one rewrites its tables (0.50 GB) and printed facts (0.09 GB), dead until autovacuum. Test:
+`services/parser/tests/test_catchup_db.py`. No backout: 185's body of the function undoes it.
+
 ### 230_segment_entity.sql
 
 Three faults in `gold.refresh_segment_financials`, found by the segments survey and re-measured on
@@ -3276,3 +3315,117 @@ of checks (41 s for all). The backlog reads in 76 ms. Stamps carry their transac
 gold build that started before a check and committed after the check read gold waits for the
 company's next build. Test: `services/facts-fetcher/tests/test_catchup_db.py`. No backout file (no
 gold); the backouts' guards expect this body, and `release_figures_165.sql` puts back 086's.
+
+### 233_class_tickers.sql
+
+Finding 146 (the final re-survey, 2026-12-04). The SEC's ticker file writes a share class with a
+dash (BRK-B, BF-B, HEI-A) and `silver.company_aliases` keeps that form; people and market tools
+write BRK.B or BRK/B. `silver.resolve_company` compared for equality only, so every exact lookup
+missed the dotted form: `=TRIBUTARY("BRK.B","revenue")` answered `not_permitted` (sheets.py words a
+name that matches nothing like a company the caller can't read, on purpose), an uploaded dataset's
+"BF.B" rows were left out, and formulas, the portfolio and the sandbox's tickers went the same way.
+Only `silver.search_companies` (034) and the Fidelity importer read BRK.B as BRK-B, and the web's
+ticker address and palette then compared the search's tickers exactly (both now compare with
+`sameTicker`, route.ts).
+
+`resolve_company` also matches a ticker with its dots and slashes read as dashes, ranked after the
+exact ticker and before a name: an equality on the alias index (`= ANY` of the two forms, 0.02 ms
+on hermes). On hermes, 27 class tickers at 22 companies with gold financials resolved only in the
+dashed form, five of them companies with no plain ticker (Berkshire, Brown-Forman, Moog, Crawford,
+Embotelladora Andina). The SEC's own dotted tickers (4, all retired: ALDF.U, NONE., SHO.PRI,
+ARES.PRB) still resolve as themselves first, and no dashed ticker has a dotted twin, so no name
+reaches a second company. Test: `services/query-api/tests/test_sheets_db.py`. No backout file
+(nothing stored).
+
+### 234_gate_half_unit.sql
+
+Finding 149 (the final re-survey, 2026-12-04). 167's gate agreed an occurrence when the silver value
+rounded to the printed precision gave the printed number (`silver.printed_round`, a half away from
+zero) and called the fact disagreeing when any occurrence didn't. The silver value is itself a
+rounding, so a filer that prints a figure twice, at its tagged precision and once coarser, read as
+two numbers: Adobe's 10-Q 0000796343-26-000156 tags diluted shares of 395,500,000 at decimals -5 and
+prints "395.5" in the per-share note and "395" on the income statement; 395.5 rounds to 396. Both
+printings are consistent (395.45-395.55 million against 394.5-395.5): the filer rounded about 395.47
+million down. The fact was served as "the filing prints another number", kept out of "stated by
+the filing" and counted as a `printed_mismatch` warning on the status page.
+
+`silver.printed_agrees(value, printed, decimals)`: within half a unit of the printed precision, both
+ends included (INF or none: equal). Every occurrence that agreed by rounding still agrees, so the
+rule turns only disagreements into agreements; `silver.gate_facts` is 167's body with that line and
+the gate version is 234. The re-gate is scoped: `ops.gate_backlog(234)` counts a gate of 167
+without a disagreement as current, so the catch-up re-gates only the 104 filings holding one (and
+gates new filings as before); a later version scopes nothing. On hermes: 116 disagreeing facts in
+104 filings at 61 companies; under this rule 103 at 54 companies agree (each a half-way value with
+an exact printing elsewhere in its filing) and 13 at 7 still disagree (EPS of 0.000178 against
+0.0001779, and five older ones). The backlog reads in 1.4 s (1.1 s at 167); the 104 gate in about a
+second; the re-gated filings make their companies' checks due, which drops the 70 findings at 54
+companies resting on half-way rows. Tests: `services/parser/tests/test_gate_db.py`,
+`test_gate_fixtures_db.py` (Adobe's 10-Q whole, its 115 silver facts from hermes). No backout
+file (no db/backout file touches the gate).
+
+### 235_cover_runs.sql
+
+Rule D (183, `ops.results_cover`: a 6-K whose cover lists its results) ran in two places: the live
+path's `handle`, and `doc-fetcher-covers`, whose only schedule was the owner's `--silent` history
+Job. Every fallback decided 6-Ks with rules A-C alone: the crawl's plan (095, 204), and so a live
+fetch that gave up after its retries (187), a retry a consumer restart lost, and a 6-K that reached
+bronze only through the daily index. `--silent` skipped any filer with one 6-K rules A-C took, which
+is the case of a filer whose naming changed: XP Inc.'s 3Q25 release `dp237481_6k-3q25.htm` was
+taken, its 3Q26 ones `dp256942_6k-pr`, `dp256943_6k-er` and `dp256944_6k-fs` ("FORM 6-K", dated the
+filing day, by the daily index only on 2026-11-17) were not and are stored nowhere; nor are
+Suncor's 2026 `su-2026MMDDx6k` releases, dated the day before filing. XP's gold has no 2026-09-30
+quarter (165 reads it from the release). XP's stored 2Q26 covers, the same template, pass rule D.
+
+On hermes (2026-12-04, read-only): in the 60 days to 2026-12-03 rules A-C rejected 4,248 6-Ks of
+1,004 operating filers, about 104 a filing day; none is stored, so no cover of theirs can be read
+here. 3,247 came live, 1,001 only by the daily index, none of those since the hourly recheck began
+(2026-11-30). Beyond `--silent`'s 29,596 candidates at 379 filers, 166,675 at 978 filers were never
+to be read (37,165 since 2025, 18,125 since 2026).
+
+The shape: `doc-fetcher-covers --days 7` runs nightly (Helm `covers-recent`, 07:30 New York, after
+the submissions load that lists the day's 6-Ks and EDGAR's 6 am feed), every filer, over 6-Ks rules
+A-C reject that aren't stored and whose cover nothing has read. The live path now records its rule
+D answer in `ops.cover_checks` (a no when it passes the 6-K, a yes in the document's own
+transaction), so a night reads only what the live path left: a handful a day, and on the first night
+the week it decided before (about 600 covers, 1,200 requests at the batch class). A recorded yes is
+always stored, so the crawl's plan needs no change and nothing is re-planned. Rejected: the crawl
+reading covers (its plan spans 11 years: every unread 6-K since 2015-11-17, about 196,000, would
+have been planned at the deploy, and a target the crawl reads but doesn't store breaks its "stored
+iff done"); the crawl's plan taking a 6-K with a recorded yes (none can be unstored).
+
+This migration is the run's record: `ops.cover_runs` (each finished run, its window, candidates,
+covers read, results stored) and `ops.pipeline_outputs` with `6-K covers` (`covers-recent`, 30
+hours like 171's daily outputs; a run that reads nothing is recorded too). The owner's history Job,
+`covers-backfill`, becomes `--since 2015-11-17 --silent-before 2025-01-01`: every filer's since
+2025, the silent filers' before. A cover over 8,000 characters reads as none (PagSeguro's releases
+are the 6-K's own `MainDocument.htm`, 1.78 MB for 3Q25): no rule takes those. Catalog only; undo:
+171's view, then drop the table.
+
+### 236_registrant_members.sql
+
+Finding 150 (the final re-survey, 2026-12-04). Cinemark Holdings files one 10-K/10-Q with its
+subsidiary Cinemark USA and, since its Q3 2022 10-Q, tags Holdings' own statements under
+`dei:LegalEntityAxis = cnk:CnkMember` and Cinemark USA's under `cnk:CusaMember`; only revenue, net
+income and EPS stay undimensioned. companyfacts drops dimensioned facts and facts-fetcher-filings
+read only undimensioned facts, sums (055) and picks (073), so gold's balance sheet and cash flows
+stopped at 2022-09-30 and its operating income at 2022-06-30 while revenue ran on; ops.coverage
+said `not_read` with no cause (080 and 081 parked it).
+
+`silver.registrant_members` names the dimension set (an axis and a member) under which a company's
+filings state the company itself. facts-fetcher-filings projects the facts of mapped tags with
+exactly that set, with the undimensioned facts of the same concepts, and
+`silver.refresh_registrant_facts` (a new function, called by `filings.refresh` after
+`refresh_filing_facts`, so no backout guard moves) reads each as the company's own fact,
+`filing_extra`, where the filing states no undimensioned fact of the concept for the period. A pick
+stays the tool for one concept under a member; this is every concept of one entity.
+
+Measured on hermes from Cinemark's 30 stored extracts: its latest 10-Q tags 120 concepts under the
+member alone, 100 of them never undimensioned; of 149 member facts for a period companyfacts also
+has (from its undimensioned filings before 2022), 147 equal it to the member fact's rounding, one
+pretax figure is 51 thousand off and one is companyfacts' own scale slip. 1,041 silver rows from 17
+filings. Among listed companies whose total assets stopped while net income runs on, Cinemark is the
+only operating company. The daily job's extras pass reads its documents (no SEC request) and
+rebuilds its gold. Tests: `services/facts-fetcher/tests/test_filings.py` (the 10-Q's stored extract
+through `run()`: total assets 4,582.7M and Q3 operating income 206.6M in gold, Cinemark USA's
+figures never). No backout file: undo is in the header.
+

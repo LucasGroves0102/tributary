@@ -69,7 +69,8 @@ class FakeResult:
 class FakeConn:
     """Records each statement as "VERB table", and whether it ran inside a transaction; answers
     ops.results_release (migration 095's 6-K rule, tested in test_crawl_db) with `results` and
-    ops.results_cover (183's rule D, test_covers) with `cover`."""
+    ops.results_cover (183's rule D, test_covers) with `cover`; keeps the rule D answers written
+    to ops.cover_checks (235) in `checked`."""
 
     def __init__(self, results: bool = False, cover: bool = False):
         self.statements: list[str] = []
@@ -79,11 +80,14 @@ class FakeConn:
         self.asked: list[tuple] = []
         self.covers: list[str] = []
         self.failures: list[tuple] = []
+        self.checked: list[tuple] = []
         self._depth = 0
 
     def execute(self, sql, params=()):
         if "ops.live_fetch_failures" in sql:
             self.failures.append(params)
+        if "ops.cover_checks" in sql:
+            self.checked.append(params)
         if "ops.results_release" in sql:
             self.asked.append(params)
             return FakeResult((self.results,))
@@ -399,14 +403,23 @@ def test_a_6k_results_release_is_stored_with_its_press_release():
 
 
 def test_a_6k_that_is_not_a_results_release_stops_at_its_cover():
-    """Rules A-C say no, and its cover lists nothing (183's rule D): one more request."""
+    """Rules A-C say no, and its cover lists nothing (183's rule D): one more request. The answer
+    is recorded (235), so the nightly covers run doesn't read the cover again."""
     requests: list[str] = []
     conn, producer = FakeConn(results=False), FakeProducer()
     assert handle(conn, foreign_client(requests, INDEX_6K), producer,
                   event(form_type="6-K")) is False
     assert requests == ["0001045810-26-000073-index.htm", "nvda-20260826.htm"]
     assert conn.covers == []  # "<html>results</html>" lists no material: not asked
-    assert not any(s.startswith("INSERT") for s in conn.statements) and producer.events == []
+    assert conn.checked == [("0001045810-26-000073", False)]
+    assert [s for s in conn.statements if s.startswith("INSERT")] == ["INSERT ops.cover_checks"]
+    assert producer.events == []
+
+
+def test_a_6k_taken_by_its_name_records_no_cover_check():
+    conn = FakeConn(results=True)
+    assert handle(conn, foreign_client([], INDEX_6K), FakeProducer(), event(form_type="6-K"))
+    assert conn.checked == [] and conn.covers == []
 
 
 def test_alibabas_results_6k_is_taken_by_its_cover():
@@ -432,8 +445,33 @@ def test_alibabas_results_6k_is_taken_by_its_cover():
     assert handle(conn, httpx.Client(transport=httpx.MockTransport(respond)), producer, baba)
     assert requests == [*pages, "tm2630263d1_ex99-1.htm"]  # the cover fetched once
     assert len(conn.covers) == 1 and "September Quarter 2026 Results" in conn.covers[0]
+    # rule D's yes is recorded with the document (235): a recorded yes is always stored
     assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
-                          "INSERT ops.document_outbox"]
+                          "INSERT ops.document_outbox", "INSERT ops.cover_checks"]
+    assert conn.checked == [("0001104659-26-130115", True)]
+
+
+def test_a_results_6k_whose_exhibit_fails_records_no_answer():
+    """Rule D said yes but the release's fetch failed: nothing is stored or recorded, so a retry,
+    or after the last the nightly covers run, reads it again (the crawl's plan never would)."""
+    covers = FIXTURES / "covers"
+    pages = {"0001104659-26-130115-index.htm": covers / "alibaba-results-index.htm",
+             "tm2630263d1_6k.htm": covers / "alibaba-results.htm"}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        if name in pages:
+            return httpx.Response(200, content=pages[name].read_bytes())
+        return httpx.Response(503)
+
+    conn, retries = FakeConn(results=False, cover=True), Retries(clock=lambda: 0.0)
+    baba = event(cik="0001577552", form_type="6-K", accession_no="0001104659-26-130115",
+                 url="https://www.sec.gov/Archives/edgar/data/1577552/000110465926130115/"
+                     "0001104659-26-130115-index.htm")
+    fetch_live(conn, httpx.Client(transport=httpx.MockTransport(respond)), FakeProducer(), baba,
+               None, retries)
+    assert conn.checked == [] and len(retries) == 1
+    assert not any(s.startswith("INSERT bronze") for s in conn.statements)
 
 
 def test_a_20f_is_its_document_and_a_40f_has_its_exhibits():
