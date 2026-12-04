@@ -123,10 +123,10 @@ def test_l3harris_june_years_then_its_10kt_to_january_2020(conn):
 def test_the_example_is_what_gold_financials_labels_and_the_old_year_end_isnt_a_q4(conn):
     """The function's label arithmetic is 014's: gold.financials calls the example FY2018 Q4 and
     Harris' last June year end FY2019 Q2."""
-    labels = dict(conn.execute(
-        "SELECT period_end, (fiscal_year, fiscal_quarter) FROM gold.financials"
+    labels = {end: (year, quarter) for end, year, quarter in conn.execute(
+        "SELECT period_end, fiscal_year, fiscal_quarter FROM gold.financials"
         " WHERE company_id = %s AND span = 'quarter' AND metric = 'revenue'"
-        " AND period_end IN ('2018-12-28', '2019-06-28')", (L3,)).fetchall())
+        " AND period_end IN ('2018-12-28', '2019-06-28')", (L3,)).fetchall()}
     assert labels == {date(2018, 12, 28): (2018, 4), date(2019, 6, 28): (2019, 2)}
 
 
@@ -184,9 +184,9 @@ def test_a_10qt_transition_and_no_quarter_on_a_fiscal_q4(conn):
             + [("10-QT", date(2021, 6, 30), date(2021, 8, 9))] + annual(range(2022, 2024), 6, 30))
     quarters(conn, HRB, [date(2020, 7, 31), date(2020, 10, 31), date(2021, 1, 31),
                          date(2021, 4, 30)])
-    rows = changes(conn, [HRB, L3])
-    assert [r["company_id"] for r in rows] == [HRB, L3]
-    r = rows[0]
+    rows = {r["company_id"]: r for r in changes(conn, [HRB, L3])}
+    assert set(rows) == {HRB, L3}
+    r = rows[HRB]
     assert (r["old_end"], r["old_period_end"], r["new_form"], r["new_period_end"]) == (
         "0430", date(2021, 4, 30), "10-K", date(2022, 6, 30))
     assert (r["transition_form"], r["transition_period_end"]) == ("10-QT", date(2021, 6, 30))
