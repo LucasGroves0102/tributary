@@ -102,3 +102,34 @@ def test_roles_and_summary_rules():
     # an unpriced line makes its kind's value unknown, never a wrong total
     assert summary([line(1, code="P", price=None), line(2, code="P")]) == {
         "bought": {"shares": "200", "value": None}}
+
+
+def test_derivative_lines_are_never_added_to_shares():
+    """Aura Minerals' Form 4 (0002117905-26-000056, lines as stored on hermes): 80,000 common
+    shares sold and 21,600 converted from receipts. Table II's swaps and Brazilian Depositary
+    Receipts were added in as shares: "sold 494,767", "bought 413,266". Calumet's
+    (0001823742-26-000007): 255 call contracts on 25,500 shares were "bought 255 shares"."""
+    def row(n, derivative, title, code, shares, price):
+        return line(n, derivative=derivative, security_title=title, code=code, shares=shares,
+                    price=price)
+    swap, bdr = "Cash-Settled Total Return Swap", "Brazilian Depositary Receipts"
+    aura = [row(1, False, "Common Shares", "C", "12370", "67.495"),
+            row(2, False, "Common Shares", "C", "8300", "68.0203"),
+            row(3, False, "Common Shares", "C", "930", "67.531"),
+            row(4, False, "Common Shares", "S", "80000", "67.4291"),
+            row(5, True, swap, "P", "372478", "22.7618"),
+            row(6, True, swap, "P", "40788", "22.7618"),
+            row(7, True, bdr, "C", "2790", "22.4908"),
+            row(8, True, swap, "S", "24651", "21.133"),
+            row(9, True, swap, "S", "40788", "21.8681"),
+            row(10, True, swap, "S", "47982", "21.508"),
+            row(11, True, bdr, "C", "62010", "22.4915"),
+            row(12, True, swap, "S", "299845", "21.8681"),
+            row(13, True, bdr, "S", "1501", "22.4915")]
+    assert summary(aura) == {
+        "sold": {"shares": "80000", "value": "5394328.0000"},
+        "other": {"shares": "21600", "value": "1462285.4700"},
+        "derivative": {"transactions": 9, "securities": [swap, bdr]}}
+    calumet = [row(1, True, "Call Option (right to buy)", "P", "255", "590")]
+    assert summary(calumet) == {
+        "derivative": {"transactions": 1, "securities": ["Call Option (right to buy)"]}}

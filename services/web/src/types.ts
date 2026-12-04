@@ -954,8 +954,11 @@ export interface InsiderFiling {
   period_of_report: string | null;
   aff10b5_one: boolean | null;
   owners: { cik: string | null; name: string | null; roles: string[] }[];
-  /** per kind of trade: open-market purchases, sales, everything else (awards, withholding, gifts) */
-  summary: Partial<Record<"bought" | "sold" | "other", { shares: string; value: string | null }>>;
+  /** per kind of trade, the non-derivative table's shares: open-market purchases, sales, everything
+   * else (awards, withholding, gifts); `derivative`: Table II's transactions, never added to shares */
+  summary: Partial<Record<"bought" | "sold" | "other", { shares: string; value: string | null }>> & {
+    derivative?: { transactions: number; securities: string[] };
+  };
   lines: InsiderLine[];
   citation: { accession_no: string; form: string; filed: string; filing_url: string };
 }

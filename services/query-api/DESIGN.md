@@ -1981,7 +1981,8 @@ newest `limit` (1-100, default 50) filings filed before `before`, then their lin
 most 101). Silver is parsed in SQL from the SEC's ownershipDocument XML (doc-fetcher stores it), so
 every figure is as filed. Per filing: `owners` (name, CIK, `roles`: Director, the officer title,
 10% owner, other), `aff10b5_one` (a Rule 10b5-1 plan), `summary` (shares and value bought (P), sold
-(S) and other), `lines` in document order (`kind` transaction or holding, `derivative`, `code` and
+(S) and other, from the non-derivative table only: an option's, swap's or receipt's units are no
+shares, so derivative trades are `summary.derivative`, a count and their securities), `lines` in document order (`kind` transaction or holding, `derivative`, `code` and
 `code_label` from the SEC's Form 4 codes, `shares`, `price`, `value` = shares x price for a priced
 transaction, `acquired_disposed`, `shares_after`, `direct_indirect`, `nature`, a derivative's exercise
 price and underlying), and a `citation` to the filing on EDGAR. Numbers are exact decimal strings.

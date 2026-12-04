@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
-import type { InsiderFilings } from "../types";
+import type { InsiderFiling, InsiderFilings } from "../types";
 import NVDA from "./fixtures/nvda-insiders.json";
 import { InsiderTable } from "./Insiders";
 import { filingLine, nameCase, personName, signedShares, transactions } from "./insiders";
@@ -18,6 +18,29 @@ it("#117: a filing's line in the index names the insider, their role and the tra
   expect(filingLine(byAcc("0001199039-26-000014"))).toBe("Mark A Stevens, Director · sold 1,022,239 shares ($235.6M)");
   expect(filingLine(byAcc("0001197647-26-000013"))).toBe("Tench Coxe, Director · gift: 500,000 shares");
   expect(filingLine(byAcc("0002152188-26-000003"))).toBe("Parker Nicholas P., EVP, Worldwide Field Ops · no securities listed");
+});
+
+it("a derivative trade is worded apart, never added to the shares (Aura Minerals, Calumet)", () => {
+  // lines as stored on hermes (0002117905-26-000056, 0001823742-26-000007); summaries as the API
+  // gives them: before, "sold 494,767 shares" with the swaps and receipts, "bought 255 shares"
+  const base = byAcc("0001588670-26-000014");
+  const ln = (n: number, derivative: boolean, title: string, code: string, label: string, shares: string) => ({
+    ...base.lines[0]!, line: n, derivative, security_title: title, code, code_label: label, shares });
+  const swap = "Cash-Settled Total Return Swap", bdr = "Brazilian Depositary Receipts";
+  const aura: InsiderFiling = { ...base, summary: {
+    sold: { shares: "80000", value: "5394328.0000" }, other: { shares: "21600", value: "1462285.4700" },
+    derivative: { transactions: 9, securities: [swap, bdr] } },
+  lines: [ln(1, false, "Common Shares", "C", "Conversion of a derivative", "21600"),
+    ln(2, false, "Common Shares", "S", "Open-market sale", "80000"),
+    ln(3, true, swap, "P", "Open-market purchase", "372478"), ln(4, true, bdr, "C", "Conversion of a derivative", "2790"),
+    ln(5, true, swap, "S", "Open-market sale", "24651"), ln(6, true, bdr, "S", "Open-market sale", "1501")] };
+  expect(filingLine(aura)).toBe("Kress Colette, EVP & Chief Financial Officer · sold 80,000 shares ($5.39M)"
+    + " · conversion of a derivative: 21,600 shares"
+    + " · Cash-Settled Total Return Swap: open-market purchase, open-market sale;"
+    + " Brazilian Depositary Receipts: conversion of a derivative, open-market sale");
+  const calumet: InsiderFiling = { ...base, summary: { derivative: { transactions: 1, securities: ["Call Option (right to buy)"] } },
+    lines: [ln(1, true, "Call Option (right to buy)", "P", "Open-market purchase", "255")] };
+  expect(filingLine(calumet)).toBe("Kress Colette, EVP & Chief Financial Officer · Call Option (right to buy): open-market purchase");
 });
 
 it("#117: every trade, newest first, signed by direction; holdings stay in the filing", () => {

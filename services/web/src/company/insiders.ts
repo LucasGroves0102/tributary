@@ -5,9 +5,11 @@
  *   A name the filing writes in capitals ("STEVENS MARK A") reads in name case ("Stevens Mark A",
  *   `nameCase`), in the filing's order; the name as filed is the hover (`ownersFiled`).
  * - A filing's line in the filing index: owner, then "sold 34,918 shares ($7.62M)", "bought ...",
- *   and "N other transactions" (awards, withholding, gifts) with their shares; a Form 3 or a filing
- *   with only holdings reads "holdings only". Values are the API's; "value not stated" when a priced
- *   total isn't known.
+ *   and the other transactions' kinds (awards, withholding, gifts) with their shares; a Form 3 or a
+ *   filing with only holdings reads "holdings only". Values are the API's; "value not stated" when a
+ *   priced total isn't known. Derivative trades (options, swaps, receipts: Table II) are no shares
+ *   of the company: each security with its kinds of trade, "Call Option (right to buy): open-market
+ *   purchase", never a share count.
  * - A transaction's shares carry their direction: "+160,418" acquired, "-4,681" disposed. */
 
 import { companyName, money } from "../format";
@@ -121,10 +123,20 @@ export function filingLine(f: InsiderFiling): string {
     `${verb} ${sharesText(x.shares)} shares (${x.value === null ? "value not stated" : valueText(x.value)})`;
   if (s.sold) parts.push(trade("sold", s.sold));
   if (s.bought) parts.push(trade("bought", s.bought));
-  const others = f.lines.filter((l) => l.kind === "transaction" && l.code !== "S" && l.code !== "P");
+  const label = (l: InsiderLine) => (l.code_label ?? l.code ?? "other").toLowerCase();
+  const trades = f.lines.filter((l) => l.kind === "transaction");
+  const others = trades.filter((l) => !l.derivative && l.code !== "S" && l.code !== "P");
   if (others.length) {
-    const labels = [...new Set(others.map((l) => (l.code_label ?? l.code ?? "other").toLowerCase()))];
+    const labels = [...new Set(others.map(label))];
     parts.push(`${labels.join(", ")}: ${sharesText(s.other?.shares ?? null)} shares`);
+  }
+  const derivative = new Map<string, Set<string>>();
+  for (const l of trades.filter((t) => t.derivative)) {
+    const title = l.security_title ?? "derivative";
+    derivative.set(title, (derivative.get(title) ?? new Set()).add(label(l)));
+  }
+  if (derivative.size) {
+    parts.push([...derivative].map(([title, labels]) => `${title}: ${[...labels].join(", ")}`).join("; "));
   }
   if (!parts.length) parts.push(f.lines.length ? "holdings only" : "no securities listed");
   return `${ownersText(f)} · ${parts.join(" · ")}`;

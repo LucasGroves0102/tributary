@@ -10,7 +10,12 @@ Rules (the web app only words them):
   award at $0 is $0). Numbers are strings (str(Decimal)), like segments: exact as filed.
 - `summary` per filing, for a filing index: the open-market purchases (P) and sales (S) and
   everything else, each as shares and value, so "sold 25,050 shares for $5.5M" needs no maths in
-  the browser. Amendments (4/A) are listed as filed; nothing is netted against the original.
+  the browser. Shares are the non-derivative table's only: a derivative line (Table II: options,
+  swaps, depositary receipts, units) counts its own security, never the issuer's shares, so it is
+  never added to them (an option exercise's options are not more shares; Aura Minerals' 4 of
+  2026 sold 80,000 shares, not 494,767 with its swaps). `summary.derivative` gives the filing's
+  derivative transactions: how many and their securities' titles in order. Amendments (4/A) are
+  listed as filed; nothing is netted against the original.
 - Pages: newest first by (filed, accession_no), both descending. `next_cursor` (only with
   `has_more`) is the page's last pair; `cursor=` returns the filings after it, so a day's filings
   split across two pages (a grant day brings dozens of Form 4s for one company) are all listed.
@@ -89,10 +94,17 @@ def line_shape(r: dict) -> dict:
 
 def summary(lines: list[dict]) -> dict:
     """Shares and value per kind of transaction: bought (P), sold (S), other (acquired or
-    disposed some other way: awards, withholding, gifts, exercises)."""
+    disposed some other way: awards, withholding, gifts, exercises), from the non-derivative
+    lines; the derivative lines counted apart (module docstring)."""
     out: dict[str, dict[str, Decimal]] = {}
+    derivative: list[dict] = []
     for r in lines:
-        if r["kind"] != "transaction" or r["shares"] is None:
+        if r["kind"] != "transaction":
+            continue
+        if r["derivative"]:
+            derivative.append(r)
+            continue
+        if r["shares"] is None:
             continue
         key = "bought" if r["code"] == "P" else "sold" if r["code"] == "S" else "other"
         s = out.setdefault(key, {"shares": Decimal(0), "value": Decimal(0), "priced": True})
@@ -101,8 +113,14 @@ def summary(lines: list[dict]) -> dict:
             s["priced"] = False
         else:
             s["value"] += r["shares"] * r["price"]
-    return {k: {"shares": str(v["shares"]), "value": str(v["value"]) if v["priced"] else None}
-            for k, v in out.items()}
+    shaped: dict[str, Any] = {
+        k: {"shares": str(v["shares"]), "value": str(v["value"]) if v["priced"] else None}
+        for k, v in out.items()}
+    if derivative:
+        titles = list(dict.fromkeys(r["security_title"] for r in derivative
+                                    if r["security_title"]))
+        shaped["derivative"] = {"transactions": len(derivative), "securities": titles}
+    return shaped
 
 
 CURSOR = r"^\d{4}-\d{2}-\d{2}_\d{10}-\d{2}-\d{6}$"
