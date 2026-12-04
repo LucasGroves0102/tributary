@@ -325,6 +325,10 @@ it("opens the clicked point's filing in the reader, and shows the values as a ta
 });
 
 it("draws 10-K/10-Q and 8-K results markers when turned on", async () => {
+  // the chart's default range reaches back three years and a quarter from today: pinned, so the
+  // fixture's 2026 filings stay inside it as time passes
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
   await render(companyChart(emptyChart(), NVDA));
   expect(container.querySelector(".ch-mk")).toBeNull();
   const box = await menuItem("Show", "Filing markers");
@@ -340,6 +344,10 @@ it("draws 10-K/10-Q and 8-K results markers when turned on", async () => {
 });
 
 it("marks the filings of the company a formula names by ticker, whatever its default company", async () => {
+  // the chart's default range reaches back three years and a quarter from today: pinned, so the
+  // fixture's 2026 filings stay inside it as time passes
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
   // analyst test 4, finding 14: MSFT.capex / MSFT.revenue with another default company drew no marker
   const MSFT = "0000789019";
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {

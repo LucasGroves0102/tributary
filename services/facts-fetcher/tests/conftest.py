@@ -51,6 +51,9 @@ def conn():
 
 @pytest.fixture
 def loaded(conn, fixtures_dir):
+    # "today" pinned (gold.is_stale, gold.company_confidence read tributary.today, else
+    # current_date): the fixtures' 2026 periods would read stale from 2027-03-28
+    conn.execute("SELECT set_config('tributary.today', '2026-11-15', true)")
     for ciks in COMPANIES.values():
         for cik in ciks:
             store_payload(conn, cik, (fixtures_dir / f"CIK{cik}.json").read_bytes())

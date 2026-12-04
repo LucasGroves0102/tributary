@@ -61,6 +61,9 @@ class OneConnection:
 @pytest.fixture
 def conn():
     with psycopg.connect(DSN) as conn, conn.transaction(force_rollback=True):
+        # "today" for the readings (gold.is_stale reads tributary.today, else current_date): the
+        # fixtures' 2026-06-30 periods would read stale from 2027-03-28
+        conn.execute("SET tributary.today = '2026-11-15'")
         for cid, fye, categories in ((C, "1231", ["Large accelerated filer"]),
                                      (W, "0927", None), (S, "1231", None)):
             conn.execute("INSERT INTO silver.companies (company_id, name, current_cik,"

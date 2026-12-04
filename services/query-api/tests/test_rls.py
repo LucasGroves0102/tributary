@@ -48,6 +48,9 @@ class OneConnection:
 @pytest.fixture
 def client():
     with psycopg.connect(DSN) as conn, conn.transaction(force_rollback=True):
+        # "today" for the readings (gold.is_stale reads tributary.today, else current_date): the
+        # fixtures' 2026-06-30 periods would read stale from 2027-03-28
+        conn.execute("SET tributary.today = '2026-11-15'")
         for cid in (A, B):
             conn.execute("INSERT INTO silver.companies (company_id, name, current_cik)"
                          " VALUES (%s, %s, %s)", (cid, f"Test {cid}", cid))
@@ -942,7 +945,9 @@ def test_filing_figures_say_their_currency(client, token):
 
 def test_text_kpis_respect_rls(client, token):
     """F8b (H11): the backlog read from a 10-K's MD&A is section text, the filings tier; the
-    allow-all authorizer lets every call through, RLS alone hides B's and the free plan's."""
+    allow-all authorizer lets every call through, RLS alone hides B's and the free plan's. Its
+    own client reads "today" as 2026-11-18: the route reads the last DEFAULT_YEARS (10) of filings
+    and the fixture's 10-K is filed 2026-02-01."""
     conn = client.app_conn
     for cid in (A, B):
         conn.execute(
@@ -951,8 +956,11 @@ def test_text_kpis_respect_rls(client, token):
             " 'Our backlog was $1.2 billion at December 31, 2025.', 100, 150)",
             (f"{cid}-26-000002",))
 
+    pinned = TestClient(create_app(AllowAll(), Store(OneConnection(conn)), SECRET,
+                                   today=lambda: date(2026, 11, 18)))
+
     def backlog(user, company):
-        r = client.get(f"/v1/companies/{company}/text-kpis", headers=token(user))
+        r = pinned.get(f"/v1/companies/{company}/text-kpis", headers=token(user))
         assert r.status_code == 200, r.text
         return [(p["period_end"], p["value"]) for p in r.json()["metrics"]["backlog"]["points"]]
 

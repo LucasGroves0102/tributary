@@ -66,24 +66,24 @@ def test_record_counts_accessions_and_rows_and_keeps_what_the_first_check_found(
     bronze: until 173 the day then read 0 missing, and the status page summed those (hermes,
     2026-12-02: 131 on one day of 20 against 5,769 republished on all 20)."""
     filings = parse_master(MASTER)
+    day = date.today() - timedelta(days=3)  # within the public figure's 30 days, every run
     first = completeness.missing(conn, filings)
-    completeness.record(conn, DAY, filings, first)
+    completeness.record(conn, day, filings, first)
     for f in filings:
         if f.key != (FORM4, "0002058414"):
             store_feed(conn, f.accession_no, f.cik)  # the republished rows land
-    completeness.record(conn, DAY, filings, completeness.missing(conn, filings))
+    completeness.record(conn, day, filings, completeness.missing(conn, filings))
     row = conn.execute("SELECT indexed, missing, republished, found_missing, found_republished"
-                       " FROM ops.filing_completeness_status WHERE day = %s", (DAY,)).fetchone()
+                       " FROM ops.filing_completeness_status WHERE day = %s", (day,)).fetchone()
     accessions = len({f.accession_no for f in filings})
     assert row == (accessions, 1, 1, accessions, len(first))
     public = conn.execute("SELECT days, indexed, missing, republished, days_with_missing"
                           " FROM ops.public_completeness()").fetchone()
-    if DAY >= date.today() - timedelta(days=30):  # the fixture's day leaves the window in time
-        assert public == (1, accessions, accessions, len(first), 1)
+    assert public == (1, accessions, accessions, len(first), 1)
     # a third check finding nothing changes nothing found
-    completeness.record(conn, DAY, filings, [])
+    completeness.record(conn, day, filings, [])
     assert conn.execute("SELECT missing, found_missing FROM ops.filing_completeness"
-                        " WHERE day = %s", (DAY,)).fetchone() == (0, accessions)
+                        " WHERE day = %s", (day,)).fetchone() == (0, accessions)
 
 
 def test_the_public_figure_sums_what_the_checks_found(conn):

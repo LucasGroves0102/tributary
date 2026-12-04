@@ -3,6 +3,7 @@ TEST_DATABASE_URL is set. Every test runs inside a transaction that is rolled ba
 
 import json
 import os
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,12 @@ def conn(monkeypatch):
         yield c
 
 
+# Filing dates move with the run's date: DOCS_SQL reads only reports filed in the last MAX_AGE_DAYS
+# of current_date (fixed dates in 2025-26 would age out from 2028)
+FILED = date.today() - timedelta(days=287)
+OLDER = FILED - timedelta(days=386)  # still within MAX_AGE_DAYS
+
+
 def store(c, key, v, form="10-K", filed=None, text=None):
     text = text if text is not None else (FIX / f"{key}.txt").read_text()
     title = "Financial Statements" if key == "mchp" else "Business"
@@ -51,7 +58,7 @@ def store(c, key, v, form="10-K", filed=None, text=None):
     c.execute("INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
               " url, content_gzip, content_sha256, size_bytes) VALUES (%s, %s, %s, %s, 'd.htm',"
               " 'u', '\\x00', 'x', 1)", (v["accession_no"], v["company_id"], form,
-                                          filed or "2026-02-20"))
+                                          filed or FILED))
     c.execute("INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
               " parser_version, item, title, text, char_start, char_end) VALUES (%s, %s, 'rust',"
               " 'x', %s, %s, %s, 1000, %s)", (v["accession_no"], section, section, title, text,
@@ -89,7 +96,7 @@ def test_run_writes_profiles_peers_and_mentions(conn):
 def test_an_older_usable_10k_stands_in_for_a_stub(conn):
     """Intel's latest Item 1 is a stub; an older 10-K with a real one is used instead."""
     v = {**INDEX["intc"], "accession_no": "0000050863-25-000009"}
-    store(conn, "nvt", v, filed="2025-01-30")
+    store(conn, "nvt", v, filed=OLDER)
     b.run(conn)
     (acc,), = rows(conn, "SELECT accession_no FROM gold.business_profiles WHERE company_id = %s",
                    v["company_id"])

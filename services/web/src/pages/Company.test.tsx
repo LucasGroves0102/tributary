@@ -571,9 +571,10 @@ it("As of says why a typed day can't be shown (Marek 40)", async () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
-  await type("2031-02-30");
+  const later = new Date().getFullYear() + 5;  // always after today
+  await type(`${later}-02-30`);
   expect($(".asof-problem")?.textContent).toBe("Not a day on the calendar");
-  await type("2031-02-28");
+  await type(`${later}-02-28`);
   expect($(".asof-problem")?.textContent).toBe("A day before today");
   await type("2025-06-3");
   expect($(".asof-problem")).toBeNull();

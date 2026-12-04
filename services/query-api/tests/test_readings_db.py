@@ -684,7 +684,8 @@ def test_stale_is_defined_once(conn, days, status):
 
 
 def test_an_impossible_future_date_doesnt_make_everything_else_old(conn, token):
-    reported(conn, NORMAL, "net_income", date(2033, 3, 31), 1)
+    # ten years ahead of the run's date (gold.latest_period leaves out periods after current_date)
+    reported(conn, NORMAL, "net_income", date.today() + timedelta(days=3650), 1)
     with conn.cursor() as cur:
         cur.execute("SET LOCAL ROLE query_api")
         cur.execute("SELECT set_config('app.user_id', %s, true)", (USER,))
@@ -1400,7 +1401,8 @@ def test_stale_reads_today_from_the_clock_unless_a_session_pins_it(conn):
     conn.execute("SET tributary.today = '2027-01-15'")
     assert conn.execute(sql, (QUARTERS_STOPPED, QUARTERS_STOPPED)).fetchone()[0] == "stale"
     conn.execute("RESET tributary.today")
-    want = "stale" if (date.today() - date(2026, 3, 31)).days > 270 else None
+    today = conn.execute("SELECT current_date").fetchone()[0]  # the database's day, not Python's
+    want = "stale" if (today - date(2026, 3, 31)).days > 270 else None
     assert conn.execute(sql, (QUARTERS_STOPPED, QUARTERS_STOPPED)).fetchone()[0] == want
 
 
