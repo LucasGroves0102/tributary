@@ -1680,6 +1680,25 @@ class Store:
                 out.setdefault(key, {})[r["tag"]] = (r["value"], r["unit"])
         return out
 
+    def fiscal_year_changes(self, user_id: str, company_ids: list[str]) -> list[dict]:
+        """Changes of these companies' fiscal year end that today's fiscal labels misname
+        (migration 223, gold.fiscal_year_changes; the `fiscal_year_changed` data note): the old
+        end and its last annual report, the new end's first report, the transition report, gold's
+        quarters in the old years and the last fiscal Q4 its labels make there. As the user: RLS
+        on gold.quarterly_financials leaves a company the caller can't read without any. A
+        database before 223 answers none."""
+        if not company_ids:
+            return []
+        with self._session(user_id) as cur:
+            cur.execute("SELECT to_regprocedure('gold.fiscal_year_changes(text[])') IS NOT NULL"
+                        " AS ok")
+            row = cur.fetchone()
+            if not row or not row["ok"]:
+                return []
+            cur.execute("SELECT * FROM gold.fiscal_year_changes(%s)"
+                        " ORDER BY company_id, old_period_end", (company_ids,))
+            return cur.fetchall()
+
     def coverage(self, user_id: str, company_id: str) -> list[dict]:
         """The company's open coverage gaps (migration 076, ops.coverage under RLS, financials
         tier): kind, cause, reason, detail (dates, forms, accessions, metrics, counts) and since

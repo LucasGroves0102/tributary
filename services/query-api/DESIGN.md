@@ -81,10 +81,10 @@ Every route's full description (the README's table keeps each one short).
 | `GET /v1/search?q=&company=&form=&section=&from=&to=&limit=&offset=&sort=&window=` | filings (every company searched) | best passage per section, ranked or newest first, with snippet, citation and a total ([Search](#search)) |
 | `GET /v1/companies/{id}/events` | filings | 8-K filings since the latest 10-Q/10-K period end, newest first: items (SEC title, kind), an excerpt of the 8-K's own words, the press release exhibit, `announced` (a completed deal or new financing read from a 7.01/8.01 announcement), and `stale`: figures at that period end an event after it may have changed ([Earnings and events](#earnings-and-events)) |
 | `GET /v1/companies/{id}/earnings?quarters=&tables=` | filings | each quarter's earnings release (8-K Item 2.02), newest first, `quarters` 1-8 (default 4): the release, its headline, outlook passages and management's adjustments (reconciliation tables, dollar notes), each with offsets into the release; `tables=true`: outlook and reconciliation passages carry `parts`, the tables they quote as grids (parser v7); no beat or miss ([Earnings and events](#earnings-and-events)) |
-| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes: gaps, overlapping quarters, restatements, derived quarters, filings companyfacts doesn't carry yet, each with its filings ([Data notes](#data-notes)) |
+| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes: gaps, overlapping quarters, restatements, derived quarters, filings companyfacts doesn't carry yet, a fiscal year end change, each with its filings ([Data notes](#data-notes)) |
 | `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year, as the 10-K states them (migration 036; `years` 1-30, default 10) |
 | `GET /v1/companies/{id}/per-share?view=&basis=&shares=&quarters=` | financials | EPS and weighted shares on one share basis by quarter, TTM or fiscal year: split-adjusted by default (`shares=as_filed` for each filing's figure), fiscal Q4 and TTM derived and labelled ([Per-share figures](#per-share-figures-on-one-share-basis)) |
-| `GET /v1/data-notes?limit=&company_id=` | financials (every company covered) | the newest notes across the caller's companies, or the named ones of them (at most 50), without derived-quarters notes ([Data notes](#data-notes)) |
+| `GET /v1/data-notes?limit=&company_id=` | financials (every company covered) | the newest notes across the caller's companies, or the named ones of them (at most 50), without derived-quarters or fiscal-year notes ([Data notes](#data-notes)) |
 | `POST /v1/formulas/validate` | token | AST, unit and inputs, or errors with positions |
 | `POST /v1/formulas/evaluate` | financials, every company in the formula | series; each point cites every input's filing |
 | `GET /v1/screener?columns=&where=&...&format=` | token | companies with a figure in these columns: public metadata + latest values where permitted, each with how to read it ([Screener](#screener)) |
@@ -1771,6 +1771,21 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   of 2026). Without the other side a finding stays a `restatement`, with `may_be_split`; a factor of 1,000 or 1,000,000 gets
   `unit_change`. An `outlier` the same quarter also has in two other years gets `seasonal` and
   severity info. No check is suppressed: every finding still reaches a note.
+- `fiscal_year_changed` (company route only, migration 223): gold.financials labels every period by
+  the year end of the company's latest annual report (014, 175), so after a change the years before
+  it are cut at the new end: L3Harris' "FY2016" is the four quarters to 2016-12-30 (5,952M), Harris'
+  fiscal 2016 ended 2016-07-01 (7,467M). Relabelling is the owner's call; the note says so instead.
+  One note per change from `gold.fiscal_year_changes` (the rule is its migration's header), read as
+  the user (RLS on gold's quarters: none for a company the user can't read). Severity info, always
+  rank `note`; dated by the new end's first annual report. `detail`: `old_end` / `new_end` /
+  `current_end` (MMDD), `old_first_period_end`, `old_period_end`, `old_form`, `old_reports`,
+  `new_period_end`, `new_form`, `transition_period_end` / `transition_form` (the 10-KT or 10-QT
+  between, else null), `quarters_before` (gold's quarter ends in the old years) and
+  `example_period_end` / `example_fiscal_year` (the last of them the labels make a fiscal Q4:
+  L3Harris' FY2018 is the four quarters to 2018-12-28; null when none lands on one, H&R Block's
+  April years under a June end). `filings`: roles `new_end`, `transition` (the 10-KT when it is the
+  first report on the new end too, cited once) and `old_end`. On hermes (2026-12-04) 248 changes at
+  233 companies.
 - Every note has `date` (a split's first period on the new basis, else its first restating filing;
   restating or missing filing, a mistagged fact's filing, else the period end: a 2033 period mustn't
   top the list) and
@@ -1784,7 +1799,8 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   materiality (a 5% restatement or annual mismatch, a 10x spike, an impossible value), recency (2 and
   5 years) and whether it's a headline metric; missing filings are always attention, derived
   quarters, stock-based compensation benefits (050), unit changes and seasonal peaks always minor,
-  segment sums and left-out figures at most a note (`notes.py` docstring has the table). Notes come
+  segment sums and left-out figures at most a note, a fiscal year change always a note (`notes.py`
+  docstring has the table). Notes come
   attention first, then note, then minor, each newest first. Both routes add `summary` (notes per
   rank, findings behind them). On 220 random companies' real findings: median 35 findings became 15
   notes (0 attention, 1 note, 13 minor); 42 companies have anything needing attention, at most 6.

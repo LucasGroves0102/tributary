@@ -21,8 +21,9 @@ ORIG, RESTATED, Q4 = "0001045810-25-000023", "0001045810-26-000021", "0001045810
 
 
 class Store:
-    def __init__(self):
+    def __init__(self, fiscal=()):
         self.calls = []
+        self.fiscal = list(fiscal)
 
     def data_notes(self, user_id, company_ids, derived, limit):
         self.calls.append(("data_notes", user_id, tuple(company_ids), derived, limit))
@@ -51,6 +52,10 @@ class Store:
         return {a: {"form": "10-K", "filed": date(2026, 2, 25), "cik": "0001045810",
                     "period_end": date(2026, 1, 25)} for a in accessions}
 
+    def fiscal_year_changes(self, user_id, company_ids):
+        self.calls.append(("fiscal_year_changes", user_id, tuple(company_ids)))
+        return [r for r in self.fiscal if r["company_id"] in company_ids]
+
     def coverage(self, user_id, company_id):
         self.calls.append(("coverage", user_id, company_id))
         return [{"kind": "documents_missing", "cause": "partial", "reason": "fixable",
@@ -62,8 +67,8 @@ class Store:
                  "first_seen": CHECKED}]
 
 
-def client(grants=GRANTS, down=False):
-    store = Store()
+def client(grants=GRANTS, down=False, fiscal=()):
+    store = Store(fiscal)
     auth = FakeAuthorizer(grants, down)
     c = TestClient(create_app(auth, store, SECRET))
     c.store, c.authz = store, auth  # type: ignore[attr-defined]
@@ -640,3 +645,93 @@ def test_a_ratio_beside_a_split_its_counts_dont_state_is_no_split():
     states a 1-for-24 to four places (0.0042)."""
     assert split_dates(SPLITS["silexion"]) == [
         ("1-for-34", "2025-08-12"), ("1-for-10", "2026-08-10"), ("1-for-24", "2026-11-12")]
+
+
+# --- a fiscal year change (migration 223) ---------------------------------------------------------
+# gold.fiscal_year_changes' rows as recorded on hermes on 2026-12-04 (read-only, 175's year ends)
+L3HARRIS, HRB = "0000202058", "0000012659"
+L3HARRIS_CHANGE = {
+    "company_id": L3HARRIS, "current_end": "0102",
+    "old_end": "0628", "old_first_period_end": date(1994, 6, 30), "old_reports": 26,
+    "old_accession_no": "0000202058-19-000090", "old_form": "10-K",
+    "old_filing_date": date(2019, 8, 22), "old_period_end": date(2019, 6, 28),
+    "new_end": "0103", "new_accession_no": "0000202058-20-000011", "new_form": "10-KT",
+    "new_filing_date": date(2020, 3, 3), "new_period_end": date(2020, 1, 3),
+    "transition_accession_no": "0000202058-20-000011", "transition_form": "10-KT",
+    "transition_filing_date": date(2020, 3, 3), "transition_period_end": date(2020, 1, 3),
+    "quarters_before": 46, "example_period_end": date(2018, 12, 28), "example_fiscal_year": 2018}
+# H&R Block, April to June: the stub in a 10-QT, the first year on the new end in the next 10-K;
+# none of its April-year quarters lands on a June fiscal Q4, so no example
+HRB_CHANGE = {
+    "company_id": HRB, "current_end": "0630",
+    "old_end": "0430", "old_first_period_end": date(1994, 4, 30), "old_reports": 28,
+    "old_accession_no": "0001838862-21-000028", "old_form": "10-K",
+    "old_filing_date": date(2021, 6, 15), "old_period_end": date(2021, 4, 30),
+    "new_end": "0630", "new_accession_no": "0001838862-22-000028", "new_form": "10-K",
+    "new_filing_date": date(2022, 8, 16), "new_period_end": date(2022, 6, 30),
+    "transition_accession_no": "0001838862-21-000036", "transition_form": "10-QT",
+    "transition_filing_date": date(2021, 8, 9), "transition_period_end": date(2021, 6, 30),
+    "quarters_before": 60, "example_period_end": None, "example_fiscal_year": None}
+
+
+def test_a_fiscal_year_change_is_one_note_dated_by_the_new_ends_first_report():
+    """L3Harris: Harris' years ended near June 30 until 2019; its 10-KT to 2020-01-03 is the
+    first report on the new end and the transition report, cited once; the old end's last 10-K
+    too. The labels' own example: "FY2018" is the four quarters to 2018-12-28."""
+    filings = {a: {"cik": "0000202058"} for a in ("0000202058-19-000090", "0000202058-20-000011")}
+    (n,) = shape([], [], [], filings, now=NOW, fiscal_years=[L3HARRIS_CHANGE])
+    assert (n["kind"], n["severity"], n["rank"], n["metric"]) == (
+        "fiscal_year_changed", "info", "note", None)
+    assert n["date"] == date(2020, 1, 3) and n["period_end"] == date(2020, 1, 3)
+    assert n["detail"] == {
+        "old_end": "0628", "new_end": "0103", "current_end": "0102",
+        "old_first_period_end": "1994-06-30", "old_period_end": "2019-06-28", "old_form": "10-K",
+        "old_reports": 26, "new_period_end": "2020-01-03", "new_form": "10-KT",
+        "transition_period_end": "2020-01-03", "transition_form": "10-KT",
+        "quarters_before": 46, "example_period_end": "2018-12-28", "example_fiscal_year": 2018}
+    assert [(f["role"], f["accession_no"], f["form"], f["filed"]) for f in n["filings"]] == [
+        ("transition", "0000202058-20-000011", "10-KT", date(2020, 3, 3)),
+        ("old_end", "0000202058-19-000090", "10-K", date(2019, 8, 22))]
+    assert n["filings"][0]["filing_url"].endswith("/202058/000020205820000011/")
+
+
+def test_a_transition_report_apart_from_the_first_year_on_the_new_end_is_cited_too():
+    """H&R Block: the 10-QT for May-June 2021 is the transition report; the 10-K for the year to
+    2022-06-30 is the first on the new end and dates the note."""
+    (n,) = shape([], [], [], {}, now=NOW, fiscal_years=[HRB_CHANGE])
+    assert n["date"] == date(2022, 6, 30)
+    assert [(f["role"], f["form"]) for f in n["filings"]] == [
+        ("new_end", "10-K"), ("transition", "10-QT"), ("old_end", "10-K")]
+    assert n["filings"][0]["filing_url"] is None  # no filer CIK looked up: no link made up
+    assert n["detail"]["example_fiscal_year"] is None and n["detail"]["quarters_before"] == 60
+
+
+def test_two_changes_of_one_company_stay_two_notes_and_rank_above_minor_ones():
+    later = dict(HRB_CHANGE, old_end="0630", old_period_end=date(2023, 6, 30),
+                 new_end="1231", new_period_end=date(2024, 12, 31),
+                 new_accession_no="0001838862-25-000001")
+    notes = shape([], [{"company_id": HRB, "metric": "revenue", "quarters": 9,
+                        "first_period_end": date(2017, 1, 31),
+                        "latest_period_end": date(2026, 9, 30), "latest_accession": Q4}],
+                  [], {}, now=NOW, fiscal_years=[HRB_CHANGE, later])
+    assert [(n["rank"], n["kind"], str(n["date"])) for n in notes] == [
+        ("note", "fiscal_year_changed", "2024-12-31"),
+        ("note", "fiscal_year_changed", "2022-06-30"),
+        ("minor", "derived_quarters", "2026-09-30")]
+
+
+def test_the_company_page_reads_fiscal_year_changes_and_the_cross_company_route_doesnt(token):
+    c = client(grants={"bob": {L3HARRIS: {"financials"}}}, fiscal=[L3HARRIS_CHANGE])
+    r = c.get(f"/v1/companies/{L3HARRIS}/data-notes", headers=token("bob"))
+    assert r.status_code == 200
+    (n,) = [n for n in r.json()["notes"] if n["kind"] == "fiscal_year_changed"]
+    assert n["date"] == "2020-01-03" and n["rank"] == "note"
+    assert n["detail"]["example_period_end"] == "2018-12-28"
+    assert ("fiscal_year_changes", "bob", (L3HARRIS,)) in c.store.calls  # type: ignore[attr-defined]
+    # its filings' CIKs come from the public index lookup with the others
+    (refs,) = [x for x in c.store.calls if x[0] == "filing_refs"]  # type: ignore[attr-defined]
+    assert {"0000202058-19-000090", "0000202058-20-000011"} <= set(refs[2])
+    c = client(grants={"bob": {L3HARRIS: {"financials"}}}, fiscal=[L3HARRIS_CHANGE])
+    r = c.get("/v1/data-notes", headers=token("bob"))
+    assert "fiscal_year_changed" not in {n["kind"] for n in r.json()["notes"]}
+    assert not any(x[0] == "fiscal_year_changes" for x in c.store.calls)  # type: ignore[attr-defined]

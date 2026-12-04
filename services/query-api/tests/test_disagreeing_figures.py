@@ -67,6 +67,9 @@ class Store:
         self.calls.append(("disagreeing_figures", user_id, tuple(company_ids)))
         return HELD
 
+    def fiscal_year_changes(self, user_id, company_ids):
+        return []
+
     def coverage(self, user_id, company_id):
         return []
 

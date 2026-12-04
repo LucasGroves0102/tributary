@@ -82,7 +82,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | `GET /v1/search?q=&company=&form=&section=&from=&to=&limit=&offset=&sort=&window=` | filings (every company searched) | best passage per section, with snippet, citation and a total ([Search](#search)) |
 | `GET /v1/companies/{id}/events` | filings | 8-Ks since the latest 10-Q/10-K period end: items, an excerpt, the press release, `announced`, `stale` figures ([Earnings and events](#earnings-and-events)) |
 | `GET /v1/companies/{id}/earnings?quarters=&tables=` | filings | each quarter's earnings release (Item 2.02; a foreign filer's 6-K), `quarters` 1-8 (default 4): headline, outlook, adjustments; `tables=true` adds the release's tables as grids |
-| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes, ranked, each with its filings, and the company's coverage gaps ([Data notes](#data-notes)) |
+| `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes (a fiscal year end change among them), ranked, each with its filings, and the company's coverage gaps ([Data notes](#data-notes)) |
 | `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year as the 10-K states them (036; `years` 1-30, default 10) |
 | `GET /v1/companies/{id}/per-share?view=&basis=&shares=&quarters=` | financials | EPS and weighted shares on one share basis: `view` quarter, ttm or annual; `shares` adjusted (default) or as_filed; `quarters` 1-120 (default 40) ([Per-share figures](#per-share-figures-on-one-share-basis)) |
 | `GET /v1/companies/{id}/restatements?as_of=` | financials | every quarter or TTM sum a later filing changed: original and restated value, each with its filing and day, and the kind (`split`, `another_line`, `same_line`) ([Point in time](#point-in-time)) |
@@ -689,6 +689,11 @@ filing states them, `[{tag, value, unit}]`, gold's tag first, read when the note
 (`gold.disagreeing_figures`); `detail.corrected: true` when silver no longer holds both. The stored
 finding stays figure-free (014). `statement_mismatch` (074) notes name the line, the factor and the
 filing.
+`fiscal_year_changed` (migration 223, company route only, rank `note`): the company's fiscal year
+end changed and gold's fiscal labels follow today's end, so the years before it aren't the years it
+reported (L3Harris' "FY2016" is the four quarters to December 2016). Read as the user
+(`gold.fiscal_year_changes`, `Store.fiscal_year_changes`); `[]` on a database before 223. The labels
+themselves are unchanged.
 
 ## Earnings and events
 

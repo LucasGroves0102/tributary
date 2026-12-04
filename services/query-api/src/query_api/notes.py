@@ -11,6 +11,15 @@ them. Sources (migration 023):
   companyfacts API doesn't carry yet ("companyfacts behind EDGAR").
 - ops.coverage (076, the company route's `coverage`): the nightly coverage sweep's gaps, each
   with its cause and reason (`coverage_notes`).
+- gold.fiscal_year_changes (223, the company route only): each change of the annual reports' year
+  end that today's fiscal labels misname, where gold holds quarters of the old end's years
+  (`fiscal_year_changed`, one note per change). gold.financials labels every period by today's
+  year end, so before a change the fiscal years and quarters aren't the ones the company reported
+  (L3Harris' "FY2016" is the four quarters to 2016-12-30; Harris' 10-K reports the year ended
+  2016-07-01). The labels stay (relabelling history is the owner's call); the note says so: the old
+  end, the new end, the transition report, and the last fiscal Q4 the labels make in the old years
+  as the reader's example. Dated by the first report on the new end, citing it; always a `note`
+  in rank (no figure is wrong, but every annual column before the change reads otherwise).
 
 Findings are about values, so they are NOT public metadata: the company route calls
 require(financials) and the cross-company route takes the companies from readable(); then
@@ -105,9 +114,10 @@ series). No finding is dropped; what changes is how many notes they make and whi
   MATERIAL_CHANGE or more, any 10x spike, an impossible value) + recency (+1 within RECENT_YEARS
   of today, -1 older than OLD_YEARS) + a headline metric (HEADLINE: revenue, earnings, cash flow,
   debt, cash, equity). 4 or more is attention, 3 a note, less minor. Some kinds have a fixed
-  place: filings missing from the figures are always attention; derived quarters, stock-based
-  compensation benefits (050), unit changes and seasonal peaks are minor; segment sums and
-  figures gold left out (mistagged, net debt gap) are at most a note.
+  place: filings missing from the figures are always attention; a fiscal year change (223) is
+  always a note; derived quarters, stock-based compensation benefits (050), unit changes and
+  seasonal peaks are minor; segment sums and figures gold left out (mistagged, net debt gap) are
+  at most a note.
 - Notes come attention first, then note, then minor, each newest first (severity breaks ties); a
   group's rank is its most important member's. Both routes add `summary`: notes per rank and the
   findings behind them, so a page can say "3 need attention" before listing 40 minor ones.
@@ -127,6 +137,7 @@ CompanyId = Annotated[str, Path(pattern=r"^\d{10}$", description="canonical comp
 
 # Kinds of the notes that don't come from ops.quality_findings.
 DERIVED, BEHIND = "derived_quarters", "companyfacts_behind"
+FISCAL_YEAR = "fiscal_year_changed"  # migration 223
 # Restatements of these, moving by reciprocal factors, are a stock split (or reverse split).
 SHARE_METRICS = {"weighted_shares_basic", "weighted_shares_diluted", "shares_outstanding"}
 EPS_METRICS = {"eps_basic", "eps_diluted"}
@@ -682,10 +693,12 @@ def _plain_restatement(r: dict) -> dict:
 def shape(findings: list[dict], derived: list[dict], behind: list[dict],
           filings: dict[str, dict],
           series: dict[tuple[str, str], list[tuple[date, float]]] | None = None,
-          now: datetime | None = None, figures: dict[tuple, dict] | None = None) -> list[dict]:
+          now: datetime | None = None, figures: dict[tuple, dict] | None = None,
+          fiscal_years: list[dict] | None = None) -> list[dict]:
     """One list of notes, most important first (module docstring, M2): findings as checked (a
-    stock split's as one note, a series' repeats as one), a derived-quarters note per metric, and
-    a companyfacts-behind note per company (listing every missing filing), each with its `rank`.
+    stock split's as one note, a series' repeats as one), a derived-quarters note per metric, a
+    companyfacts-behind note per company (listing every missing filing) and a fiscal-year note
+    per change (`fiscal_years`: Store.fiscal_year_changes' rows, 223), each with its `rank`.
     `series`: (company, metric) → its quarters, oldest first, for the outliers. `figures`: the
     tag_disagreement findings' two figures (Store.disagreeing_figures), read for this reader."""
 
@@ -777,11 +790,50 @@ def shape(findings: list[dict], derived: list[dict], behind: list[dict],
                          "filing_url": filing_url(r["cik"], r["accession_no"])}
                         for r in sorted(rows, key=lambda r: r["filing_date"], reverse=True)],
         })
+    notes += [fiscal_year_note(r, filings) for r in fiscal_years or []]
     today = (now or datetime.now(UTC)).date()
     for n in notes:
         n["date"] = note_date(n)
         n["rank"] = rank(n, today)
     return order(group_repeats(notes))
+
+
+def fiscal_year_note(r: dict, filings: dict[str, dict]) -> dict:
+    """A change of the year end today's fiscal labels misname (gold.fiscal_year_changes, 223), as
+    a note: facts only (the old end, its last annual report, the new end's first, the transition
+    report, gold's quarters in the old years and the last fiscal Q4 its labels make there). Dated
+    by the new end's first report's period, which it cites; the transition report and the old
+    end's last report too. Forms and dates are the function's own; the filer CIK (for the link)
+    comes from `filings`."""
+
+    def cite(role: str, acc: str, form: Any, filed: Any) -> dict:
+        return {"role": role, "accession_no": acc, "form": form, "filed": filed,
+                "filing_url": filing_url(filings.get(acc, {}).get("cik"), acc)}
+
+    new_acc, transition = r["new_accession_no"], r.get("transition_accession_no")
+    cited = [cite("transition" if new_acc == transition else "new_end", new_acc, r["new_form"],
+                  r["new_filing_date"])]
+    if transition and transition != new_acc:
+        cited.append(cite("transition", transition, r["transition_form"],
+                          r["transition_filing_date"]))
+    cited.append(cite("old_end", r["old_accession_no"], r["old_form"], r["old_filing_date"]))
+    return {
+        "company_id": r["company_id"], "kind": FISCAL_YEAR, "severity": "info", "metric": None,
+        "period_end": r["new_period_end"],
+        "detail": {"old_end": r["old_end"], "new_end": r["new_end"],
+                   "current_end": r["current_end"],
+                   "old_first_period_end": _iso(r["old_first_period_end"]),
+                   "old_period_end": _iso(r["old_period_end"]), "old_form": r["old_form"],
+                   "old_reports": r["old_reports"],
+                   "new_period_end": _iso(r["new_period_end"]), "new_form": r["new_form"],
+                   "transition_period_end": _iso(r.get("transition_period_end")),
+                   "transition_form": r.get("transition_form"),
+                   "quarters_before": r["quarters_before"],
+                   "example_period_end": _iso(r.get("example_period_end")),
+                   "example_fiscal_year": r.get("example_fiscal_year")},
+        "checked_at": None,
+        "filings": cited,
+    }
 
 
 # --- ranking and grouping (module docstring, M2) ---
@@ -824,6 +876,8 @@ def rank(n: dict, today: date) -> str:
     kind, d = n["kind"], n["detail"]
     if kind == BEHIND:
         return "attention"
+    if kind == FISCAL_YEAR:
+        return "note"  # every annual column before the change reads otherwise; no figure is wrong
     if kind in ALWAYS_MINOR or d.get("seasonal") is True or d.get("rule") == "benefit" \
             or d.get("unit_change") is True:
         return "minor"
@@ -835,7 +889,7 @@ def rank(n: dict, today: date) -> str:
 
 
 def _group_key(n: dict) -> tuple | None:
-    if n["kind"] in (BEHIND, SPLIT, DERIVED):
+    if n["kind"] in (BEHIND, SPLIT, DERIVED, FISCAL_YEAR):
         return None  # already one note each
     d = n["detail"]
     return (n["company_id"], n["kind"], n["metric"], d.get("axis"), d.get("rule"),
@@ -914,6 +968,8 @@ COMPANY_FINDINGS = 1000  # newest findings per company page (restatements can be
 MAX_COMPANIES = 50  # as /v1/filing-index: a watchlist; beyond it the URL and the id list get long
 SPLIT_ROOM, MIN_RAW_FINDINGS = 10, 200
 _SEVERITY = {"error": 2, "warning": 1, "info": 0}
+# the filings a fiscal-year note cites (223), looked up for their filer CIKs
+FISCAL_YEAR_FILINGS = ("new_accession_no", "transition_accession_no", "old_accession_no")
 
 
 def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str],
@@ -924,9 +980,13 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
     def load(user_id: str, company_ids: list[str] | None, derived: bool,
              limit: int) -> tuple[list[dict], Any, int]:
         raw = store.data_notes(user_id, company_ids, derived, limit)
+        # 223: the company's page only, like derived quarters (standing notes, not news)
+        fiscal = store.fiscal_year_changes(user_id, company_ids) if derived and company_ids \
+            else []
         accs = sorted({a for r in raw["findings"]
                        for _, a in accessions_of({"detail": r["detail"]})}
-                      | {r["latest_accession"] for r in raw["derived"]})
+                      | {r["latest_accession"] for r in raw["derived"]}
+                      | {r[k] for r in fiscal for k in FISCAL_YEAR_FILINGS if r.get(k)})
         filings = store.filing_refs(user_id, accs) if accs else {}
         spikes = [r for r in raw["findings"] if r["check_name"] == "outlier"]
         series = store.metric_series(user_id, sorted({r["company_id"] for r in spikes}),
@@ -936,17 +996,18 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
                            if r["check_name"] == "tag_disagreement"})
         figures = store.disagreeing_figures(user_id, disagree) if disagree else {}
         return (shape(raw["findings"], raw["derived"], raw["behind"], filings, series,
-                      figures=figures),
+                      figures=figures, fiscal_years=fiscal),
                 raw["checked_at"], len(raw["findings"]))
 
     @app.get("/v1/companies/{company_id}/data-notes", response_model=dict)
     def company_notes(user_id: User, company_id: CompanyId) -> dict:
         """Data-quality and freshness notes for one company: gaps, overlapping quarters,
-        restatements, derived quarters, filings the SEC's XBRL API doesn't reflect yet. Each
-        names its filings. `coverage`: what is missing from its figures or documents and why
-        (no figures, history cut short, a metric missing lately, figures behind its latest report,
-        a re-registration not linked, documents or statements not stored). Needs the financials
-        tier (the notes are about values)."""
+        restatements, derived quarters, filings the SEC's XBRL API doesn't reflect yet, a change
+        of fiscal year end the fiscal labels don't follow. Each names its filings. `coverage`:
+        what is missing from its figures or documents and why (no figures, history cut short, a
+        metric missing lately, figures behind its latest report, a re-registration not linked,
+        documents or statements not stored). Needs the financials tier (the notes are about
+        values)."""
         require(user_id, "financials", company_id)
         notes, checked, findings = load(user_id, [company_id], True, COMPANY_FINDINGS)
         return {"company_id": company_id, "as_of": _now(), "checked_at": checked,
@@ -961,7 +1022,7 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
                                      "watchlist; default: the companies you can read")] = None,
                      ) -> dict:
         """The newest notes across the companies whose financials the caller can read, or those
-        of them named (without the standing derived-quarters notes)."""
+        of them named (without the standing derived-quarters and fiscal-year notes)."""
         if company_id is not None and (
                 len(company_id) > MAX_COMPANIES
                 or any(len(c) != 10 or not c.isdigit() for c in company_id)):

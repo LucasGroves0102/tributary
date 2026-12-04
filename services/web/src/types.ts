@@ -1499,7 +1499,8 @@ export interface ExpectedFilings {
 
 /** A filing a data note names; role says how (restated, original, missing, source...). */
 export interface NoteFiling {
-  role: "source" | "annual" | "quarter" | "original" | "restated" | "missing" | "total";
+  /** old_end, new_end, transition: a fiscal year change's filings (223) */
+  role: "source" | "annual" | "quarter" | "original" | "restated" | "missing" | "total" | "old_end" | "new_end" | "transition";
   accession_no: string;
   form: string | null;
   filed: string | null;
@@ -1507,7 +1508,8 @@ export interface NoteFiling {
 }
 
 /** One data note (Query API query_api/notes.py): a quality finding from the ops checks, a
- * metric's derived quarters, or 10-K/10-Q filings the SEC's XBRL API doesn't carry yet.
+ * metric's derived quarters, 10-K/10-Q filings the SEC's XBRL API doesn't carry yet, or a change
+ * of fiscal year end the fiscal labels don't follow (223).
  * detail holds dates, filings and relative sizes, never values. */
 export interface DataNote {
   company_id: string;

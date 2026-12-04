@@ -1,5 +1,6 @@
-/** Data notes in plain language: what each quality finding (ops checks), derived-quarters note
- * and "companyfacts behind EDGAR" note means for someone reading the numbers. The Query API
+/** Data notes in plain language: what each quality finding (ops checks), derived-quarters note,
+ * "companyfacts behind EDGAR" note and fiscal year change (223) means for someone reading the
+ * numbers. The Query API
  * sends kinds, dates, filings and relative sizes; values only where a note needs them, read for
  * this reader (a tag disagreement's two figures, migration 075). The words live here. */
 
@@ -33,6 +34,7 @@ function stated(d: Record<string, unknown>): { tag: string; text: string }[] | n
 export const NOTE_GROUPS: { key: string; label: string; kinds: (k: string) => boolean }[] = [
   { key: "freshness", label: "Freshness", kinds: (k) => k === "companyfacts_behind" },
   { key: "splits", label: "Stock splits", kinds: (k) => k === "stock_split" },
+  { key: "fiscal_year", label: "Fiscal year changes", kinds: (k) => k === "fiscal_year_changed" },
   { key: "restated", label: "Restated figures", kinds: (k) => k === "restatement" || k === "annual_sum" },
   { key: "periods", label: "Gaps and overlapping periods", kinds: (k) => ["series_gap", "overlapping_quarters", "calendar_collision", "net_debt_gap"].includes(k) },
   { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter"].includes(k) || k.startsWith("segment_sum_") },
@@ -67,6 +69,12 @@ const AXES: Record<string, string> = {
   geography: "geographic areas",
   product_service: "products and services",
 };
+
+/** A year end as the API sends it ("0628") in words: "Jun 28"; null when it isn't one. */
+function monthDay(v: unknown): string | null {
+  const s = str(v);
+  return s && /^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(s) ? day(`2000-${s.slice(0, 2)}-${s.slice(2)}`) : null;
+}
 
 /** The SEC's XBRL data usually follows a filing within this many days; past it the note says so
  * rather than promising the usual. */
@@ -137,6 +145,40 @@ function explainOne(n: DataNote, now: number): Explained {
           (waited > USUAL_LAG_DAYS
             ? `${count === 1 ? "It has" : "The oldest has"} been waiting ${waited} days, longer than the usual day or two. The figures update only when the SEC publishes that data; until then, read the filing itself.`
             : "They update once the SEC publishes that data, usually within a day or two."),
+      };
+    }
+    case "fiscal_year_changed": {
+      // 223: the labels follow today's year end; the years before the change were reported on another
+      const oldEnd = monthDay(d.old_end) ?? "another date";
+      const newEnd = monthDay(d.new_end) ?? "another date";
+      const oldForm = str(d.old_form) ?? "annual report";
+      const newForm = str(d.new_form) ?? "annual report";
+      const trForm = str(d.transition_form);
+      const trEnd = str(d.transition_period_end);
+      // the first report on the new end can be the transition report itself (L3Harris' 10-KT)
+      const firstIsTransition = trForm !== null && trForm === newForm && trEnd !== null && trEnd === str(d.new_period_end);
+      // one report on the old end (often the first annual report on file): its year, not its years
+      const before = (num(d.old_reports) ?? 2) > 1
+        ? `Its fiscal years ended around ${oldEnd} until the ${oldForm} for the year ended ${date(d.old_period_end)}`
+        : `Its year end was around ${oldEnd} in the ${oldForm} for the year ended ${date(d.old_period_end)}`;
+      // "from", never "since": a later change can move it again (its own note)
+      const change = firstIsTransition
+        ? `; its transition report, the ${trForm} for the period ended ${date(trEnd)}, moved the year end to around ${newEnd}. `
+        : `, and around ${newEnd} from the ${newForm} for the year ended ${date(d.new_period_end)}. ` +
+          (trForm && trEnd ? `The transition report, the ${trForm} for the period ended ${date(trEnd)}, covers the months between. ` : "");
+      // the API's example: the last fiscal Q4 the labels make in the old years (none when no quarter lands on one)
+      const year = num(d.example_fiscal_year);
+      const labels = "Fiscal years and quarters here are labelled by its current year end, so before the change they aren't the years and quarters it reported";
+      const what = year !== null && str(d.example_period_end)
+        ? `${labels}: "FY${year}" here is the four quarters to ${date(d.example_period_end)}, while its fiscal years then ended around ${oldEnd}. `
+        : (num(d.quarters_before) ?? 0) > 0
+          ? `${labels}. None of its quarters before the change ends where a fiscal Q4 does today, so those years have no annual column here. `
+          : `${labels}. `;
+      return {
+        title: "Fiscal year end changed",
+        text:
+          before + change + what +
+          "Compare those figures with its filings by period end, not by fiscal label.",
       };
     }
     case "stock_split": {
@@ -520,6 +562,9 @@ export const ROLE_LABEL: Record<NoteFiling["role"], string> = {
   restated: "restated in",
   missing: "on EDGAR",
   total: "consolidated",
+  old_end: "last on the old year end",
+  new_end: "first on the new year end",
+  transition: "transition report",
 };
 
 /** EDGAR links only (the URLs come from the SEC's own index). */

@@ -2936,6 +2936,83 @@ rebuild for 172 to 222. Backout: `db/backout/scale_pairs_222.sql` (221's body). 
 `tests/golden/test_scale_pairs.py` (stored companyfacts of First Northern, InspireMD, Origin
 Investment Corp I and Nordicus Partners).
 
+### 223_fiscal_year_changed.sql
+
+gold.financials (014) names every period's `fiscal_year` and `fiscal_quarter` from one year end,
+the company's latest annual report's (175). After a company changes its year end, the years
+before the change are cut at the new end: the web's annual table shows L3Harris' "FY2016" as the
+four quarters to 2016-12-30 (5,952M) while Harris' 10-K for its fiscal year ended 2016-07-01
+reports 7,467M (Harris' years ended on the Friday nearest June 30 until its 10-KT for
+2019-06-29 to 2020-01-03). Relabelling history is the owner's call (a transition period makes
+two "FY2019 Q4"s), so 223 changes no label: `gold.fiscal_year_changes(company ids)` finds the
+changes and the Query API's `fiscal_year_changed` data note tells the reader.
+
+**The rule** (the migration's header has it in full). Annual reports (10-K, 10-K405, 10-KT, 20-F,
+40-F; one per period end, every CIK of the lineage; none filed within 14 days of its period end,
+as 175) form runs, each report within 7 days of an anniversary of the one before (175's test, so
+52/53-week years stay in one run). A change is the step from one run to the next. Left out:
+
+- a one-off: a report off the year end of the reports either side, which share one, none of them a
+  10-KT. A mis-dated period of report: Unum's 10-K "for" 2010-11-19, Robert Half's 2012-12-13,
+  Ameren's 2011-11-23, Micron's 2008-10-08 and 2000-07-31, Encompass Health's 2010-01-20; 33
+  changes on hermes. Never across a 10-KT (InspireMD's real changes stay);
+- a 10-KT the next report isn't a year after: it was the transition between two ends, not an end
+  of its own (Concrete Pumping's 10-KT to 2018-12-05, between its SPAC's December and its October
+  years, was two changes and is one; two companies whose first annual report was such a 10-KT
+  have none);
+- a change today's labels already name right: the old end's last year end is a fiscal Q4 of the
+  same year under today's end (Goldman Sachs' and Morgan Stanley's November years: 22 changes);
+- a change gold holds no quarter of the old years of (under the caller's RLS): 130;
+- a shell's years: an 8-K or 8-K/A with item 5.06 (change in shell company status) filed after the
+  old end's last report and by the new end's first (77 changes). A reverse merger or de-SPAC files
+  the business's own history on the new end; the shell's years before it aren't the company's
+  (22nd Century's 2010 quarters are its Decembers; MARA's October years were the shell's).
+
+Each row names the old end (its run's first and last report and their count), the new end's first
+report, the transition report (the 10-KT, else the 10-QT, ending after the old end and by the new
+end's first report), how many gold quarter ends fall in the old years, and the last of them the
+labels make a fiscal Q4 with revenue or net income in it, with the year the label gives it (the
+reader's example). The OFFSET 0 in each LATERAL keeps the CIK a parameter into both branches of
+silver.filings (cik indexes); pulled up into a join the plan read every company's 10-Ks or 8-Ks
+by form (L3Harris: its reports 635 ms, its shell check 146 ms; fenced, the whole function 6 ms).
+
+**Measured on hermes** (2026-12-04, read-only; hermes runs 169, so the measurement computes 175's
+year end as 175 will set it and inlines 175's 7-day test): 248 changes at 233 of the 6,668
+companies with gold quarters (8,142 companies), in about 15 s; one company under 10 ms. 122 first
+reports on the new end are a 10-KT; 143 changes have a transition report (123 a 10-KT, 20 a
+10-QT); of the 105 without, 33 are foreign filers' (20-F and 40-F have no transition form), 66 have
+an 8-K with item 5.03 (amendments to articles or bylaws; change in fiscal year) between, and the 6
+left were each read: real changes, three across years without filings (Atrinsic/Protagenic
+2011-2013, United KSK 2014-2020, Techlott 2020-2021). 159 changes have an example year; 30 old runs
+are a single report. Checked against EDGAR's filings: L3Harris
+(June to January, 10-KT 0000202058-20-000011; its 2020 10-K says "Through fiscal 2019, our fiscal
+years ended on the Friday nearest June 30"), ADM (June to December, 10-KT 0000007084-13-000014),
+H&R Block (April to June, 10-QT 0001838862-21-000036; its 10-K for 2022 recasts the "Two months
+ended June 30, 2021 (Transition Period)"), Greif (October to September, 10-KT
+0001628280-25-053146, "the transition period from November 1, 2024 to September 30, 2025"),
+Jefferies (December to November, 10-KT 0000096223-19-000009, "the eleven month transition
+period"), VF (December to March, 10-QT 0000103379-18-000006), Oshkosh (September to December,
+10-QT 0000950123-22-000535), Best Buy (around Mar 3 to around Feb 2, 10-KT 0000764478-13-000014),
+Take-Two (October to March, 10-KT 0001047469-10-010503), Deckers (December to March, 10-QT
+0000910521-14-000013). A false one found: Antelope Enterprise's 20-F "for" 2009-11-20, filed 18
+days later (a shell company report after its SPAC merger, which 175's 14 days don't catch), reads
+as November years to 2009 (one quarter before). Foreign filers' transition 20-Fs are runs of one
+report (Grown Rogue's to 2018-11-15 reads as a year end of its own).
+
+Served years the note doesn't cover: of the last 10 fiscal Q4s per company under 175's year ends
+(36,746), 1,314 at 969 companies lie more than 7 days from every annual report filed; 371 at 96
+companies are in a noted change's old years, 37 elsewhere at noted companies, 787 before the
+company's first annual report on file, 4 after its last, and 115 at 84 companies between annual
+reports. Those 84 (classified with the body before the 10-KT rule, 251 changes; a company can be
+in two): a shell's change (25), a one-off (6), labels right (2), or no change at all: no annual
+report for that year (34 filed none, 10 only an NT 10-K, a late one or an amendment; 8 gave the
+filing date as the period of report, which 175's 14 days drop).
+
+Read time only: no stored rows, no rules version, no catch-up. The Query API reads it for one
+company's notes (`Store.fiscal_year_changes`, `[]` before 223); the web words it
+(`company/notes.ts`). Tests: services/query-api/tests/test_fiscal_year_changes_db.py (made-up
+filings on L3Harris' report dates, and each rule), test_notes_api.py (rows recorded on hermes).
+
 ### 224_wrong_scale.sql
 
 A report in the wrong scale, found on hermes on 2026-12-04 (the sixth re-survey) and measured with
