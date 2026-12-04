@@ -110,7 +110,8 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    it to make a failing test pass: a failure means gold disagrees with the filing.
 4. The fixtures are the same companies' companyfacts payloads as stored in
    `bronze.company_facts.raw_gzip`, trimmed by [`trim_facts.py`](trim_facts.py) to the mapped
-   us-gaap tags and to periods ending in the two fiscal years up to year-end. Facts filed after
+   us-gaap tags (and, since 217, the mapped ifrs-full tags) and to periods ending in the two fiscal
+   years up to year-end. Facts filed after
    the 10-K (later 10-Qs, proxy statements) are kept: they are what the pipeline really sees.
    Mapping a new tag doesn't re-trim them: re-running `trim_facts.py` on today's payloads would also
    bring every comparative filed since. For 038 only the tags its fix needs were added, from the
@@ -177,7 +178,8 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    stays, GE Capital's revenues rank after GE's sales, FVCBankcorp's fee income isn't its
    revenue, Bravo Multinational's balance sheet dated after its filing isn't read);
    [`test_industry_revenue.py`](test_industry_revenue.py) for 217 (`fixtures/industry_revenue/`:
-   ONE Gas's total revenues, not its gas line, and Moelis' investment banking revenue). Until
+   nine companies whose revenue is under a tag mapped for them only, ONE Gas's total not its gas
+   line, five 20-F filers' years among them). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

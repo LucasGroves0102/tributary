@@ -2617,11 +2617,8 @@ catch-up kind `releases` re-reads only the 164 (about 10 seconds: on 2026-11-26 
 
 ### 217_industry_revenue.sql
 
-Of the 23 companies whose latest 10-K or 10-Q has a revenue line gold has never read (statement
-lines against gold, on hermes 2026-12-03), 14 are pre-revenue (the line reads 0 or nothing) and 7
-are BDCs and mortgage REITs, whose income is investment income and no revenue in gold (the
-statement reader takes some of their gains on investments sold for a sales line; nothing compares
-it with gold). Two have revenue gold never read, because each tags it only under an industry tag:
+Nine companies' revenue was never read: each tags its whole revenue, its income statement's top
+line, only under a tag gold doesn't map.
 
 - ONE Gas prints "Total revenues" (Q3 2026: 391,313 thousand) and tags them
   RegulatedOperatingRevenue since 2018, equal to its 10-Ks' Revenues (which it gave for the years
@@ -2630,12 +2627,36 @@ it with gold). Two have revenue gold never read, because each tags it only under
   line, about 99% of the total).
 - Moelis prints "Revenues" (Q3 2026: 425,577 thousand) and tags them only InvestmentBankingRevenue,
   2012 to 2026.
+- Werewolf Therapeutics (collaboration revenue), Aprea (grant revenue, under
+  RevenueNotFromContractWithCustomer), and five 20-F filers: Volaris (transport services, the total
+  of its passenger, non-passenger and cargo lines), StoneCo (RevenueAndOperatingIncome, "total
+  revenue and income"), Nyxoah (sales of goods), Vinci Compass (services) and Telefonica Brasil
+  (telecommunication services). Each was checked against the lines under it (Nyxoah's and
+  Telefonica Brasil's less cost of sales are their gross profit).
 
-080's bar keeps both tags out of the general mapping, measured again on the documents that print
-them: InvestmentBankingRevenue is a part of the company's revenue in 1,055 of 1,057 periods at 27
-companies (Moelis' periods are the others: it has no other revenue tag); RegulatedOperatingRevenue
-is equal in 197 periods, a part in 318 and above in 32 at 23 companies (Southwest Gas's is a part).
-So each is mapped for its company only, through `silver.metric_tags.company_id` as 084's net
-sales rows are: ONE Gas's two after every other revenue tag, the total before the gas line, and
-Moelis' one. Rules version 217: the catch-up re-projects the stored companyfacts with the new tags,
-in the one rebuild the owner starts for 172 to 217. Test: `tests/golden/test_industry_revenue.py`.
+They came from two sweeps on hermes (2026-12-03). The statement reader's revenue lines against
+gold found 23 companies with none in gold: these two, 14 pre-revenue and 7 BDCs and mortgage
+REITs (investment income, no revenue in gold). The printed facts of the latest 10-K, 10-Q, 20-F or
+40-F of every listed company with figures and no revenue in gold found 29 printing a revenue line
+under a tag gold doesn't read: Moelis, the seven above, and 21 that wait on the owner with
+`ops.coverage` rows (218): Novartis and Sanofi (net sales plus other revenues, a sum
+`silver.metric_sums` can't scope to a company), 12 IFRS banks (no bank revenue sum in IFRS tags),
+Telkom Indonesia (the telecommunication tag is Telefonica Brasil's: a tag is keyed once), Abivax
+and Oculis (income with grants), Samfine, BW LPG (its total is its own tag), Safe Bulkers and
+Immatics (own tags only).
+
+080's bar keeps every one of the tags out of the general mapping, measured on the latest annual
+reports' printed facts against a mapped total of the same period (equal / a part / above):
+InvestmentBankingRevenue 0 / 1,055 / 2 (2012-2026 documents), RegulatedOperatingRevenue 197 / 318
+/ 32, collaboration revenue 1 / 19 / 0, RevenueNotFromContractWithCustomer 7 / 260 / 9, transport
+services 0 / 5 / 0, RevenueAndOperatingIncome 20 / 22 / 41, sales of goods 25 / 86 / 10, services
+8 / 101 / 0, telecommunication services 0 / 12 / 0. So each is mapped for its company only, through
+`silver.metric_tags.company_id` as 084's net sales rows are, after every other revenue tag (ONE
+Gas's total before its gas line). The projection stores a company-scoped tag's facts for every
+company and gold reads them for its company only: about 38,000 silver rows (17 MB; the stored
+documents print 16,451 facts under the ten tags). Rules version 217: the catch-up re-projects the
+stored companyfacts, in the one rebuild the owner starts for 172 to 217. Before it,
+facts-fetcher-filings' extras read the four US filers' 107 stored 10-K and 10-Qs (they have their
+own tags now) and rebuild those four companies' gold in its next daily run. Test:
+`tests/golden/test_industry_revenue.py` (nine companies' stored companyfacts; `trim_facts.py` now
+keeps mapped ifrs-full tags too).
