@@ -3518,6 +3518,23 @@ SharkNinja 18, Curaleaf 18, DEFSEC 15, Granite 12, Mesoblast, Sangoma, Real 2 ea
 other 17 gold serves today from releases-1's reads, which releases-2 lost), and the 23 total assets
 above out; no served quarter changes.
 
+Served order (finding 153). index.served_tables ordered a 6-K's tables by their section's start,
+then table number, for "document order"; every section of a 6-K is its own document starting at
+character 0, so the order was table number across documents (7,853 of the 16,196 interleave). The
+reader links a "(Continued)" table to the one before it only within one section (rule 8's
+statement): a statement continued over two tables stood apart when another document's table fell
+between. Tables are now served section by section, the 6-K's own document first, then exhibits by
+number (EX-99.2 before EX-99.10), each section's by table number; the fixtures are kept in that
+order (test_releases.py checks it). Read both ways by the final reader, 3 of the 16,196 differ.
+TSMC's Q1 2023 and Q1 2025: the statement of comprehensive income's second page (net income, the
+owners' share) joins its first (revenue), so the owners' line is read where the total was:
+206,949,036K to 206,986,561K and 360,732,661K to 361,564,128K, two quarters gold serves, now on the
+basis of TSMC's XBRL years (owners'). Lithium Argentina's Q2 2026 owners' net income (1,385K) is
+left out: it has no revenue, and its candidates (1.3 million, 1,278K, 1,385K) agree only measured
+against the first one in the list (rule 8's agreement compares each to the first); not in gold.
+Rejected: ordering by the section's position in the filing, which silver doesn't store for a 6-K's
+documents.
+
 Dropped in review. An unscaled figure standing for a named "twin" elsewhere in the release (Avino's
 earnings-per-share note, Organigram's MD&A): a figure's scale comes from its own table, and
 Aeromexico's statement (revenue 1,619, net income 41, no scale named) reads as releases-2 read it,
@@ -3532,9 +3549,9 @@ owners' logic is releases-2's. Which basis gold serves, owners' or total, is a p
 PLDT's net income stays unread: no table gives its revenue, and its owners' line (10,641M) disagrees
 with the total its two statements print alike (10,708M); its total assets read, in millions of PHP.
 
-Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only): 2,651 change at
-410 filers, 7,357 figures. 2,136 are gained; 1,472 the same cell now scaled; 3,604 the same value
-with its currency read; 30 another value; 12 a total now the owners' line releases-2 already
+Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only): 2,652 change at
+411 filers, 7,358 figures. 2,135 are gained; 1,472 the same cell now scaled; 3,604 the same value
+with its currency read; 30 another value; 14 a total now the owners' line releases-2 already
 preferred; 103 lost (44 another entity's, 16 convenience translations, 10 a joint venture's, 4
 unscaled beside a scaled revenue, 29 now ambiguous or unanchored). Each of stage 1's rules (findings
 148, 155, 156) against that stage's reader without it: the currency merge 607 6-Ks at 101 filers
@@ -3574,8 +3591,10 @@ The catch-up re-reads every 6-K whose reader isn't the current one. A text scope
 7,388 of them at 635 of the 981 release filers, each rewritten with a new `read_at`: those filers'
 gold due and their histories replayed. Instead parser-index keeps a read whose figures an earlier
 reader read alike: relabelled, `read_at` kept, nothing due. The catch-up then reads all 16,196
-(16-18 minutes over four hourly runs) and rewrites only the 2,653 whose figure rows change (1,368 of
-them only for a currency now named): 411 filers' gold due. It ships paused. On hermes gold and known
+(16-18 minutes over four hourly runs) and rewrites only the 2,654 whose figure rows change from
+releases-2's (1,368 of them only for a currency now named): 412 filers' gold due; about 2,667 at 415
+against hermes' stored rows, which still hold 164 releases-1 reads (BrasilAgro's 4Q18 and 3Q20 among
+them, served at the wrong quarter until this re-read). It ships paused. On hermes gold and known
 are paused at 165 while gold's rules are at 225, so every company is rebuilt anyway: the owner
 unpauses `releases` before that rebuild, which then takes releases-3's figures in one pass. The
 budget is in the migration's header. Tests: `services/parser/tests/test_releases.py`

@@ -466,8 +466,9 @@ header). A rule change bumps `READER`: the catch-up re-reads every filing.
 
 ### Release figures (migration 165)
 
-For each 6-K it indexes, section-index reads the results release's own tables with
-`filing_parser/releases.py` (its docstring is the spec; `READER`): revenue, net income (the owners'
+For each 6-K it indexes, section-index reads the results release's own tables, section by section
+(the 6-K's own document, then its exhibits by number, each section's tables by number:
+`index.served_tables`), with `filing_parser/releases.py` (its docstring is the spec; `READER`): revenue, net income (the owners'
 share first), operating income and total assets of the release's own period ("3Q26", "Three months
 ended September 30, 2026", a 6-K dated by its filing reads the quarter it reports; one whose period
 of report is after its filing date is read as of its filing, migration 216), times the scale the

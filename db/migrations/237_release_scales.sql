@@ -4,8 +4,8 @@
 -- reached gold. It read another entity's statements as the company's: Westport served its joint
 -- venture Cummins Westport's revenue and net income as its own. And it read no currency a table's
 -- head or the lines before it name apart from its scale: gold served Canadian-dollar statements as
--- US dollars. Findings 148, 152, 155 and 156; db/DESIGN.md "237". Measured on hermes 2026-12-04 and
--- 2026-12-05, read-only.
+-- US dollars. Findings 148, 152, 153, 155 and 156; db/DESIGN.md "237". Measured on hermes
+-- 2026-12-04 and 2026-12-05, read-only.
 --
 -- releases.py rule 4 refused any scale text naming shares, so "(US dollars and shares in thousands,
 -- except per share amounts)" (Wheaton, Tower, Amdocs, Atlassian, IGT) named none, and it read no
@@ -39,8 +39,8 @@
 -- which basis gold serves is finding 154's.
 --
 -- Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only) by releases-2
--- and releases-3: 2,651 change at 410 filers, 7,357 figures: 2,136 gained, 1,472 the same cell now
--- scaled, 3,604 the same value with its currency, 30 another value, 12 a total now the owners' line
+-- and releases-3: 2,652 change at 411 filers, 7,358 figures: 2,135 gained, 1,472 the same cell now
+-- scaled, 3,604 the same value with its currency, 30 another value, 14 a total now the owners' line
 -- read, 103 lost (44 another entity's: Westport's CWI, TRX's subsidiary summary, Brookfield
 -- Renewable's investees; 16 convenience translations; 10 a joint venture's; 4 unscaled beside a
 -- scaled revenue; 29 now ambiguous or unanchored). By rule, the final reader against itself without
@@ -71,23 +71,33 @@
 -- 18, DEFSEC 15, Granite 12, Mesoblast, Sangoma, Real 2 each) and 32 total assets (15 at ends gold
 -- has none: Curaleaf 9, Shopify, Xanadu 2 each, Bullish, New Found Gold; Shopify's other 17 gold
 -- serves today from releases-1's reads, which releases-2 lost), and takes out the 23 total assets
--- above; no served quarter changes. Net income on two bases (finding 154): 19 derived quarters
--- subtract a nine months on the other basis than the year (Methanex 9, IGT 5, Pan American 3, ATS
--- 2) and 70 reported quarters are the other basis than the company's XBRL years.
+-- above; no served quarter changes. Finding 153: section-index served a 6-K's tables by character
+-- offset then table number, and every section of a 6-K starts at 0, so its documents' tables
+-- interleaved; a statement continued over two tables stood apart when another document's table fell
+-- between. Served section by section (the 6-K's own document, then exhibits by number), 3 of the
+-- 16,196 read otherwise (7,853 interleave): TSMC's Q1 2023 and Q1 2025 net income, which gold
+-- serves, become the owners' line its years use (206,949,036K to 206,986,561K, 360,732,661K to
+-- 361,564,128K); Lithium Argentina's Q2 2026 owners' net income (no revenue, not in gold) is left
+-- out. Net income on two bases (finding 154): 19 derived quarters subtract a nine months on the
+-- other basis than the year (Methanex 9, IGT 5, Pan American 3, ATS 2) and 70 reported quarters are
+-- the other basis than the company's XBRL years.
 --
 -- parser-index keeps a read whose figures an earlier reader read alike (relabelled, read_at kept:
 -- nothing becomes due), so the catch-up kind 'releases' reads all 16,196 again but rewrites only
--- the 2,653 whose figure rows change (finding 152 adds 1,446, 1,368 of them only for a currency now
--- named). It stays paused for the owner (216 paused it):
+-- the 2,654 whose figure rows change from releases-2's (finding 152 adds 1,446, 1,368 of them only
+-- for a currency now named); hermes also still stores 164 releases-1 reads (the kind paused since
+-- 2026-12-04, BrasilAgro's 4Q18 and 3Q20 among them, served at the wrong quarter), so a count
+-- against its stored rows gives about 2,667 at 415 filers. It stays paused for the owner (216
+-- paused it):
 --   UPDATE ops.catchup SET paused = false WHERE kind = 'releases';
 -- On hermes the gold and known kinds are paused too, every company built at 165 while
 -- gold.rules_version() is 225, so the owner rebuilds every company (8,142) anyway: unpause
 -- 'releases' BEFORE that rebuild and let it finish (16,196 6-Ks at 17 a second: 16,182 took 949 s
 -- of four hourly runs on 2026-11-26, so about 16-18 minutes over four hourly runs), and the rebuild
--- takes releases-3's figures in one pass. Unpaused after the rebuild, the 411 filers' gold is
+-- takes releases-3's figures in one pass. Unpaused after the rebuild, the 412 filers' gold is
 -- rebuilt and its history replayed a second time (3.6 s a company for gold, about 25 minutes; the
--- replay ~80 s a company since 161, about 9 hours). Writes: 2,653 reads rewritten, 6,898 figure
--- rows deleted and 8,931 inserted (~3 MB). No SEC requests.
+-- replay ~80 s a company since 161, about 9 hours). Writes: 2,654 reads rewritten, 6,903 figure
+-- rows deleted and 8,935 inserted (~3 MB). No SEC requests.
 --
 -- Locks: one ops.catchup row. No backout. The catch-up re-reads nothing while paused, but
 -- section-index reads new and re-parsed 6-Ks with releases-3. Back on releases-2's image with the

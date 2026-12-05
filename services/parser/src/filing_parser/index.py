@@ -233,7 +233,10 @@ def write_statements(conn: psycopg.Connection, accessions: list[str]) -> int:
 
 def served_tables(conn: psycopg.Connection, ids: list[str]) -> dict[str, list]:
     """Each filing's tables as gold serves its sections (rust's when it has any, else python's),
-    in document order: (section key, table number, rows, the 600 characters of text before)."""
+    section by section: the filing's own document first, then its exhibits by number (EX-99.2
+    before EX-99.10), each section's tables by number: (section key, table number, rows, the 600
+    characters of text before). Every section of a 6-K starts at character 0 (each is its own
+    document), so ordering by char_start interleaved the exhibits' tables (finding 153)."""
     tables: dict[tuple[str, str], list] = {}
     for acc, parser, key, n, rows, before in conn.execute(
             "SELECT t.accession_no, t.parser, t.section_key, t.table_no, t.rows,"
@@ -241,7 +244,9 @@ def served_tables(conn: psycopg.Connection, ids: list[str]) -> dict[str, list]:
             " FROM silver.filing_tables t"
             " JOIN silver.filing_sections s USING (accession_no, section_key, parser)"
             " WHERE t.accession_no = ANY(%s)"
-            " ORDER BY t.accession_no, t.parser, s.char_start, t.table_no", (ids,)):
+            " ORDER BY t.accession_no, t.parser, s.section_key LIKE 'EX-%%',"
+            " substring(s.section_key from '\\.(\\d+)$')::int NULLS LAST, s.section_key,"
+            " t.table_no", (ids,)):
         tables.setdefault((acc, parser), []).append((key, n, rows, before))
     return {acc: tables.get((acc, "rust")) or tables.get((acc, "python")) or [] for acc in ids}
 

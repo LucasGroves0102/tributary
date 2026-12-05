@@ -1,9 +1,11 @@
 """The release reader (filing_parser/releases.py, migration 165) on real 6-K tables: stored rows
-exported from silver.filing_tables and trimmed to the tables that matter (fixtures/releases). Where
-the 6-K carries XBRL (the fixture's `xbrl`), every figure read equals the filing's own fact."""
+exported from silver.filing_tables and trimmed to the tables that matter (fixtures/releases), in
+the order index.served_tables serves them. Where the 6-K carries XBRL (the fixture's `xbrl`), every
+figure read equals the filing's own fact."""
 
 import gzip
 import json
+import re
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -355,6 +357,38 @@ def test_dr_reddys_a_convenience_translation_column_holds_no_figure():
     got = figures(r)
     assert got[("revenue", "2018-09-30", 3)] == Decimal("37978000000")
     assert got[("revenue", "2018-09-30", 6)] == Decimal("75185000000")
+
+
+def served_order(table: dict) -> tuple:
+    """index.served_tables' order: the 6-K's own document, then exhibits by number, each
+    section's tables by number."""
+    key = table["section_key"]
+    number = re.search(r"\.(\d+)$", key)
+    return (key.startswith("EX-"), int(number.group(1)) if number else 10**9, key,
+            table["table_no"])
+
+
+@pytest.mark.parametrize("name", sorted(p.name[:-8] for p in FIXTURES.glob("*.json.gz")))
+def test_every_fixture_lists_its_tables_as_they_are_served(name):
+    tables = load(name)["tables"]
+    assert tables == sorted(tables, key=served_order)
+
+
+def test_tsmc_a_statement_continued_over_two_tables_reads_its_owners_line():
+    """TSMC's 1Q23 6-K (0001628280-23-017752): EX-99.1's statement of comprehensive income runs
+    over two tables, revenue on the first, net income and the owners' share on the second (its
+    continuation). Served section by section, the second continues the first, so the owners' line
+    is anchored to the revenue and read, as TSMC's XBRL years are. Served interleaved with the
+    6-K's own tables (6-K 2 between EX-99.1 1 and 2), the second stood alone and the total was
+    read: gold serves that total for the quarter (finding 153)."""
+    r, fx = read("tsmc-1q23-continued")
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.value, ni.attributable, ni.table_no) == (Decimal("206986561000"), True, 2)
+    tables = [(t["section_key"], t["table_no"], t["rows"], t["before"]) for t in fx["tables"]]
+    interleaved = [tables[i] for i in (0, 1, 3, 2, 4)]
+    day = releases.reading_day(date(2023, 3, 31), date(2023, 5, 12))
+    ni = next(f for f in releases.read(interleaved, day, 12).figures if f.metric == "net_income")
+    assert (ni.value, ni.attributable) == (Decimal("206949036000"), False)
 
 
 def test_sigma_a_currency_named_on_the_line_after_the_scale():

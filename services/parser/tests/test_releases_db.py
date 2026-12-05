@@ -154,6 +154,52 @@ def test_a_release_dated_after_its_filing_is_read_as_of_its_filing(conn):
     }
 
 
+TSMC_1Q23_ACC = "0001628280-23-017752"
+TSMC_1Q23_FIXTURE = FIXTURE.parent / "tsmc-1q23-continued.json.gz"
+
+
+def test_a_6ks_tables_are_read_section_by_section(conn):
+    """TSMC's 1Q23 6-K (fixtures/releases): its own document's tables 0-2, then EX-99.1's 1 and 2,
+    an income statement continued over two tables (net income and the owners' share on the
+    second). Every section starts at character 0, so served_tables ordered by char_start then table
+    number interleaved them (6-K 2 between EX-99.1 1 and 2), the continuation stood alone, its
+    owners' line wasn't anchored to the revenue and the total was stored (finding 153)."""
+    stored(conn, TSMC_1Q23_ACC, TSMC_1Q23_FIXTURE)
+    served = index.served_tables(conn, [TSMC_1Q23_ACC])[TSMC_1Q23_ACC]
+    assert [(key, n) for key, n, _, _ in served] == [
+        ("6-K", 0), ("6-K", 1), ("6-K", 2), ("EX-99.1", 1), ("EX-99.1", 2)]
+    assert index.write_releases(conn, [TSMC_1Q23_ACC]) == 3
+    assert conn.execute(
+        "SELECT value, attributable, section_key, table_no, label FROM silver.release_figures"
+        " WHERE accession_no = %s AND metric = 'net_income'", (TSMC_1Q23_ACC,)).fetchone() == (
+        Decimal("206986561000"), True, "EX-99.1", 2, "Shareholders of the parent")
+
+
+def test_exhibits_are_served_by_number(conn):
+    """The 6-K's own document first, then EX-99.2 before EX-99.10 (37 stored 6-Ks have ten
+    exhibits or more), whatever order the sections were stored in."""
+    acc = "0001046179-26-000999"
+    conn.execute(
+        "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, period_of_report,"
+        " document_name, url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES"
+        " (%s, %s, '6-K', '2026-10-15', '2026-09-30', 'd.htm', %s, '\\x00', 'x', 1,"
+        " '2026-10-15')", (acc, CO, f"https://e/{acc}"))
+    for key in ("EX-99.10", "EX-99.2", "6-K", "EX-99.1"):
+        conn.execute(
+            "INSERT INTO silver.filing_sections (accession_no, section_key, parser, parser_version,"
+            " item, title, text, char_start, char_end) VALUES (%s, %s, 'rust', 'rust-8', %s, %s,"
+            " 'x', 0, 1)", (acc, key, key, key))
+        for n in (1, 0):
+            conn.execute(
+                "INSERT INTO silver.filing_tables (accession_no, section_key, parser, table_no,"
+                " char_start, char_end, rows) VALUES (%s, %s, 'rust', %s, 0, 1, '[]')",
+                (acc, key, n))
+    served = index.served_tables(conn, [acc])[acc]
+    assert [(key, n) for key, n, _, _ in served] == [
+        ("6-K", 0), ("6-K", 1), ("EX-99.1", 0), ("EX-99.1", 1), ("EX-99.2", 0), ("EX-99.2", 1),
+        ("EX-99.10", 0), ("EX-99.10", 1)]
+
+
 WHEATON = "0001323404"
 WHEATON_ACC = "0001193125-26-338641"
 WHEATON_FIXTURE = FIXTURE.parent / "wheaton-q2-2026.json.gz"
