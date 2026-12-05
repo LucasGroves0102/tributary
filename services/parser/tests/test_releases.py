@@ -357,6 +357,74 @@ def test_dr_reddys_a_convenience_translation_column_holds_no_figure():
     assert got[("revenue", "2018-09-30", 6)] == Decimal("75185000000")
 
 
+def test_sigma_a_currency_named_on_the_line_after_the_scale():
+    """Sigma Lithium's Q3 2024 6-K (0001104659-24-119452) heads its statements "(Expressed in
+    thousands of" / "Canadian dollars)" over two lines: the scale's line names no currency, the next
+    one does. Read in no currency, gold served its total assets as US dollars (finding 152)."""
+    r, _ = read("sigma-q3-2024")
+    got = {(f.metric, f.months): (f.value, f.currency)
+           for f in r.figures if f.section_key == "EX-99.2"}
+    assert got[("total_assets", None)] == (Decimal("498447000"), "CAD")
+    assert got[("net_income", 3)] == (Decimal("-34246000"), "CAD")
+
+
+def test_integra_a_table_naming_no_scale_reads_the_currency_before_it():
+    """Integra Resources' Q2 2020 6-K (0001062993-20-003946): statements in whole dollars, a "$"
+    over each column and "(Expressed in Canadian Dollars)" just before the table. The "$" is that
+    dollar, whether or not the table names a scale (gold served it as US dollars, finding 152)."""
+    r, _ = read("integra-q2-2020")
+    got = {(f.metric, f.months): (f.value, f.scale_named, f.currency) for f in r.figures}
+    assert got[("total_assets", None)] == (Decimal("105854990"), False, "CAD")
+    assert got[("net_income", 6)] == (Decimal("-8351575"), False, "CAD")
+
+
+@pytest.mark.parametrize("line, currency", [
+    # lines just before release tables (hermes' stored 6-Ks): stating the amounts' currency
+    ("(Expressed in Canadian Dollars)", "CAD"),
+    ("Canadian dollars)", "CAD"),  # Sigma's head, its scale on the line before
+    ("(Unaudited - Expressed in Canadian Dollars Unless Otherwise Noted)", "CAD"),
+    ("(Amounts in US$, except otherwise indicated)", "USD"),
+    ("and December 31, 2022 (in CHF)", "CHF"),
+    ("(In Argentine Pesos (\u201c$\u201d) \u2013 unless otherwise stated)", "ARS"),
+    ("These amounts are expressed in thousands of Canadian Dollars,", "CAD"),
+    ("eight most recently completed fiscal quarters, stated in Canadian dollars in accordance with"
+     " IFRS:", "CAD"),
+    ("Unaudited results, unless otherwise stated, all results are in U.S. dollars.", "USD"),
+    ("in Canadian Dollars (unaudited)", "CAD"),
+    ("Israeli Shekels in thousands)", "ILS"),
+    ("U.S. dollars", "USD"),
+    ("Table 1 - Turnagain Project 2020 PEA Life-of-Mine Results and Assumptions (US$)", "USD"),
+    # naming a currency's word, not stating the amounts' currency
+    ("THE REAL BROKERAGE INC.", None),
+    ("Real estate", None),
+    ("REAL", None),  # Real Brokerage's name, not reais
+    ("CAD/USD average exchange rate", None),
+    ("could be converted into U.S. dollars at the rate indicated", None),
+    ("held in USD, expressed in Canadian dollars is as follows:", None),
+    ("dollar (\u201cAUD\u201d), which would impact the Company\u2019s net income.", None),
+    ("the Canadian dollar (C$) to the United States dollar (US$). The change in", None),
+    ("Conversion price (USD) $ 0.05000 $ 0.05000", None),
+    ("in the foreign exchange rate of the U.S. dollar against the Canadian dollar would affect",
+     None),
+    ("(Expressed in thousands of", None),
+])
+def test_a_line_before_a_table_states_its_currency_or_names_none(line, currency):
+    assert releases._line_currency(line) == currency
+
+
+def test_genius_a_bare_dollar_beside_none_named_is_read_as_dollars():
+    """Genius Sports' Q3 2024 6-K (0000950170-24-124544): its statements "(Amounts in thousands,
+    ...)" name no currency, its results of operations "(dollars, in thousands)" a bare "$", both
+    printing the same figures. They agree: "$" is read (gold reads "$" and none alike for a dollar
+    reporter), where they were left out as two currencies."""
+    r, _ = read("genius-q3-2024")
+    got = {(f.metric, f.months): (f.value, f.currency, f.section_key, f.table_no)
+           for f in r.figures}
+    assert got[("revenue", 3)] == (Decimal("120198000"), "$", "EX-99.1", 1)
+    assert got[("net_income", 9)] == (Decimal("-34828000"), "$", "EX-99.1", 1)
+    assert "ambiguous" not in r.left
+
+
 def test_sify_a_convenience_translation_head_names_neither_scale_nor_currency():
     """Sify's Q2 FY2019 balance sheet (0001575872-18-000243) heads its last column "Convenience
     translation into US$ (In thousands)": the rupee columns' scale and currency come from "(In
@@ -556,6 +624,15 @@ def test_enel_chile_figures_in_million_ch_dollars_are_chilean_pesos():
     read_as = [(f.metric, f.value, f.scale, f.currency, f.section_key, f.table_no)
                for f in r.figures]
     assert read_as == [("total_assets", Decimal("11399462000000"), 1_000_000, "CLP", "6-K", 9)]
+
+
+def test_andina_thch_dollar_units_row_is_chilean_pesos_not_a_bare_dollar():
+    """Andina's Q1 2023 release (0001104659-23-055876), 6-K table 2: a units row "ThCh$ | ThCh$"
+    under the dates names Chilean pesos (rule 5's heading or units row), not a bare "$"; rule 4
+    reads "Th" only before "$", "US$", "€" or "£", so the figure is as printed and flagged."""
+    r, _ = read("andina-q1-2023")
+    read_as = [(f.metric, f.value, f.scale_named, f.currency) for f in r.figures]
+    assert read_as == [("total_assets", Decimal("2834908825"), False, "CLP")]
 
 
 def test_m_euro_is_millions_in_a_release_naming_chilean_pesos_too():

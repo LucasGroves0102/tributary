@@ -51,11 +51,20 @@ re-reads every stored 6-K):
    checks out against the company's 20-F/40-F, the check every release's revenue and total assets
    pass.
 5. Currency: the one the scale's own text names; else, for a scale a row's label, units cell,
-   heading or units row names, the one the table's scale named; else one named in the table's head
-   (Orion's "Revenue (million)" under "In EUR (except where noted)") when it names one
-   (Materialise's "U.S.$ | € | € | € | €" names none): an ISO code or a currency word or sign (NT$
-   TWD, US$ USD, RMB CNY, € EUR, £ GBP, C$ CAD, R$ BRL, Ch$ CLP, R ZAR, ...). A bare "$" or
-   "dollars" is "$"; ¥ alone (yen or yuan) and none named are None. Gold reads "$" as the
+   heading or units row names, the one the table's scale named; else, whether or not the table
+   names a scale, one named in the table's head (Orion's "Revenue (million)" under "In EUR (except
+   where noted)") when it names one (Materialise's "U.S.$ | € | € | € | €" names none), and where
+   the head names none or a bare "$", the nearest of the short lines before the table stating one
+   (for "$", one written with "$") and naming nothing else but amounts, figures, expressed,
+   presented, stated or reported in, unaudited or a scale, once a tail "except ...", "unless ..."
+   or "in accordance with ..." is dropped: in a parenthetical holding no number ("(Expressed in
+   Canadian Dollars)", Sigma's "(Expressed in thousands of" / "Canadian dollars)"), after
+   "expressed, presented, stated or reported in" or "are in", or the whole line ("U.S. dollars");
+   never a line printing an amount ("US$0.6 million"), prose or a name holding a currency's word
+   ("could be converted into U.S. dollars", "The Real Brokerage Inc.", "CAD/USD average exchange
+   rate") nor a convenience translation's line. A currency is an ISO code or a currency word or
+   sign (NT$ TWD, US$ USD, RMB CNY, € EUR, £ GBP, C$ CAD, R$ BRL, Ch$ CLP, R ZAR, ...). A bare
+   "$" or "dollars" is "$"; ¥ alone (yen or yuan) and none named are None. Gold reads "$" as the
    company's currency only when that is a dollar currency, None as the company's currency.
 6. Lines, by label (statements.py's label_key; dashes read alike; a printed scale, "reported" and a
    footnote digit run into the last word dropped):
@@ -104,7 +113,9 @@ re-reads every stored 6-K):
    one's last printed digit (one figure in two scales: the most precise is read). Disagreeing ones
    are left out (ambiguous), as are ones in two currencies, but for none named or a bare "$" beside
    one currency (for "$", one written with "$": US, Canadian... dollars, reais, pesos): that one is
-   read (NexGen's "$000s" quarterly table beside its "thousands of Canadian dollars" statements).
+   read (NexGen's "$000s" quarterly table beside its "thousands of Canadian dollars" statements),
+   and a bare "$" beside none named, which is read as "$" (Genius Sports' statements "in
+   thousands" beside its results of operations "(dollars, in thousands)").
    Net income or operating income read with no scale named beside the period's revenue read with one
    is left out (unscaled_beside_scaled), unless its own table prints that revenue as read (a
    statement in whole units): its scale is unknown.
@@ -133,9 +144,10 @@ from filing_parser.statements import (
     number,
 )
 
-READER = "releases-3"  # 237: rule 4's scale forms, rule 5's head currency, rule 7's joint ventures,
-#                         other entities and convenience translations, rule 8's currency merges
-#                         and unscaled_beside_scaled
+READER = "releases-3"  # 237: rule 4's scale forms, rule 5's head currency (and the line before a
+#                         table naming one), rule 7's joint ventures, other entities and
+#                         convenience translations, rule 8's currency merges and
+#                         unscaled_beside_scaled
 
 METRICS = ("revenue", "net_income", "operating_income", "total_assets")
 INSTANT = frozenset({"total_assets"})
@@ -244,6 +256,7 @@ _CURRENCIES = [
     (r"\$|\bdollars?\b", "$"),
 ]
 _CURRENCY = [(re.compile(p, re.I), code) for p, code in _CURRENCIES]
+_CURRENCY_OF = {code: p for p, code in _CURRENCY}
 DOLLAR = "$"
 # currencies written with a "$" (rule 8: a bare "$" beside one of them is that one)
 _DOLLAR_SIGNED = frozenset({"TWD", "USD", "HKD", "CAD", "AUD", "NZD", "SGD", "BRL", "MXN", "CLP",
@@ -607,6 +620,61 @@ def _one_currency(named: Iterable[str | None]) -> str | None:
     return next(iter(found)) if len(found) == 1 else None
 
 
+# rule 5: a short line before a table stating its amounts' currency, the currency with none but
+# these words (all, amounts, figures, currency, expressed, presented, stated, reported, are, is, in,
+# of, the, and, unaudited, a scale, a nationality: "Israeli Shekels") once a tail "except ...",
+# "unless ...", "other than ...", "excluding ..." or "in accordance with ..." is dropped: in a
+# parenthetical holding no number ("(Expressed in Canadian Dollars)", "(Amounts in US$, except
+# otherwise indicated)", one that runs on or ends the line before's: "Canadian dollars)"; one naming
+# the currency alone only at the line's end: "... Assumptions (US$)"), after "expressed, presented,
+# stated or reported in" or "are/is in" ("These amounts are expressed in thousands of Canadian
+# Dollars,"), or the whole line ("U.S. dollars", "in Canadian Dollars (unaudited)"). Never a line
+# printing an amount ("US$0.6 million", "Conversion price (USD) $ 0.05"), a definition ('dollar
+# ("AUD"), which would'), nor prose or a name holding a currency's word ("The Real Brokerage Inc.",
+# "Real estate", "REAL", "CAD/USD average exchange rate", "could be converted into U.S. dollars at
+# the rate indicated")
+_PARENTHETICAL = re.compile(r"[(\[]([^()\[\]]*)(?:[)\]]|$)|^([^()\[\]]*)[)\]]")
+_STATED_IN = re.compile(r"\b(?:expressed|presented|stated|reported|are|is)\s+in\b", re.I)
+_STATED_TAIL = re.compile(r"(?:[,;]|\s[-–—])?\s*\b(?:except|unless|other\s+than|excluding|"
+                          r"in\s+accordance\s+with)\b.*", re.I | re.S)
+_STATED_WORDS = re.compile(r"\b(?:all|amounts?|figures|currency|expressed|presented|stated|"
+                           r"reported|are|is|in|of|the|and|unaudited|thousands?|millions?|billions?|"
+                           r"thous|mn|bn|m|k|th|thch|mch|new|israeli|chinese|brazilian|japanese|"
+                           r"korean|indian|british|south|african)\b|['’]?\b000['’]?s?\b", re.I)
+_AMOUNT = re.compile(r"\d[\d,]*\.\d|\d,\d{3}|[$€£¥₹]\s?(?!['’]?000(?:['’]?s)?\b)\d")
+_DEFINITION = re.compile(r"^\s*[“\"‘']")
+
+
+def _stated(text: str) -> tuple[str | None, bool]:
+    """Rule 5: the currency a text states naming nothing else but rule 5's words, and whether it
+    has any of those words."""
+    text = _STATED_TAIL.sub("", text).lower()
+    code = _currency(text)
+    if code is None or code == "BRL" and not re.search(r"r\$|reais|brl|brazilian", text):
+        return None, False  # "Real" alone is a name more often than the currency ("REAL")
+    rest = _CURRENCY_OF[code].sub(" ", text)
+    words = _STATED_WORDS.search(rest) is not None
+    return (None if re.search(r"[^\W_]", _STATED_WORDS.sub(" ", rest)) else code), words
+
+
+def _line_currency(text: str) -> str | None:
+    """Rule 5: the currency a line before a table states for its amounts, or None."""
+    if _AMOUNT.search(text):
+        return None
+    for m in _PARENTHETICAL.finditer(text):
+        part = m.group(1) if m.group(1) is not None else m.group(2)
+        if re.search(r"\d", part) or _DEFINITION.match(part):
+            continue
+        code, words = _stated(part)
+        if code and (words or not re.search(r"[^\W_]", text[m.end():])):
+            return code
+    m = _STATED_IN.search(text)
+    tail = re.split(r"[;(]|\.(?:\s+[A-Z]|$)", text[m.end():], maxsplit=1)[0] if m else ""
+    if m and (code := _stated(tail)[0]):
+        return code
+    return _stated(text)[0]
+
+
 def _currency(text: str) -> str | None:
     """Rule 5: the currency a text names; ¥ alone (yen or yuan) names none."""
     low = text.lower()
@@ -701,8 +769,17 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
     # translation into US$ (In thousands)" beside its rupee columns)
     money_heads = [t for t in head_texts if not _CONVENIENCE.search(t)]
     table_scale = scaled([*money_heads, *reversed(near)])
+    # rule 5: else the one currency the head names, else the nearest short line before the table
+    # naming one (for a bare "$" in the head, one written with "$"): Integra's "(Expressed in
+    # Canadian Dollars)", Sigma's "(expressed in thousands of" / "Canadian dollars)"
     head_currency = _one_currency(_currency(t) for t in money_heads)
-    if table_scale[0] is not None and table_scale[1] is None:  # rule 5: else the head's currency
+    if head_currency in (None, DOLLAR):
+        line = next((c for x in reversed(near) if len(x) <= TITLE_CHARS
+                     and not _CONVENIENCE.search(x) and (c := _line_currency(x)) and c != DOLLAR),
+                    None)
+        if line is not None and (head_currency is None or line in _DOLLAR_SIGNED):
+            head_currency = line
+    if table_scale[1] is None:
         table_scale = (table_scale[0], head_currency)
     # rule 2: columns a head marks as a change or a percentage hold no figure
     changes = [(c.first, c.last) for g in head for c in g if c.text.strip()
@@ -839,6 +916,8 @@ def choose(candidates: list[Figure], read: Read) -> list[Figure]:
                 and (DOLLAR not in currencies or codes <= _DOLLAR_SIGNED):
             currencies = codes  # none named, or a bare "$" beside the dollar (or peso) another
             #                     table names: that one
+        elif currencies == {DOLLAR, None}:
+            currencies = {DOLLAR}  # a bare "$" beside none named: "$" (gold reads both alike)
         if len(currencies) > 1 or not _agree(pool):
             read.leave("ambiguous", len(cands))
             continue

@@ -472,8 +472,9 @@ share first), operating income and total assets of the release's own period ("3Q
 ended September 30, 2026", a 6-K dated by its filing reads the quarter it reports; one whose period
 of report is after its filing date is read as of its filing, migration 216), times the scale the
 table names (or the row's own units cell: "Revenue | M$ | 861.6"), in the currency it names (else
-the head's, when it names one; none named or a bare "$" beside one currency is that one), one figure
-per metric and period or none. A joint venture's, a share basis's or another entity's figures are
+the head's, when it names one, else the one the nearest short line before the table states, such as
+"(Expressed in Canadian Dollars)"; none named or a bare "$" beside one currency is that one, and a
+bare "$" beside none named is "$"), one figure per metric and period or none. A joint venture's, a share basis's or another entity's figures are
 never the company's (an investee's results, a note on an investment in one), nor a convenience
 translation (a table titled one; a column headed one); a net income or operating income with no
 scale named beside a revenue read with one is left out (`unscaled_beside_scaled`). Figures go to
