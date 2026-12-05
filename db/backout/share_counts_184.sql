@@ -19,13 +19,13 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: release_net_income_240.sql,
--- release_bases_239.sql, release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql,
--- scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql,
--- shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql,
--- share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql,
--- cash_194.sql, cet1_193.sql) and this one hasn't, and unless the login owns the functions (the
--- migrate login; header).
+-- nothing, unless every newer backout has run (newest first: q4_as_filed_241.sql,
+-- release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql, sign_twins_225.sql,
+-- wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql,
+-- industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql,
+-- coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql,
+-- balance_sheet_198.sql, cash_194.sql, cet1_193.sql) and this one hasn't, and unless the login owns
+-- the functions (the migrate login; header).
 DO $guard$
 DECLARE
     w record;
@@ -103,7 +103,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql');
+                'changed.', w.fn, 'q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql');
         END IF;
     END LOOP;
 END

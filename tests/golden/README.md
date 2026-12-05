@@ -211,11 +211,16 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    (`fixtures/release_net_income/`: Methanex's owners' share of 2020 beside its ProfitLoss years,
    Grab's and Magna's totals beside their owners' years, left out with no quarter derived across
    the bases and each period named by the check; Pan American's owners' share, its interests 0.2%,
-   and Teekay's, on its years' basis, kept as 225 read them) and
+   and Teekay's, on its years' basis, kept as 225 read them);
    [`test_minority_evidence.py`](test_minority_evidence.py) for 240's evidence
    (`fixtures/minority_evidence/`: GFL's 2020, whose 20-F and 40-F figures never pair; Grupo
    Simec's 2020, whose sign-slipped pair is not evidence; KNOT Offshore's 2017, its NetIncomeLoss
-   year the total by value; their release net income kept as 225 read it). Until
+   year the total by value; their release net income kept as 225 read it) and
+   [`test_q4_as_filed.py`](test_q4_as_filed.py) for 241 (`fixtures/q4_as_filed/`: GSK's
+   companyfacts to 2021 and its 6-K release reads, its fiscal Q4s the 20-F's year as first filed
+   less the releases' quarters, equal to its Q4 releases, the year and TTM still the restated
+   year, 239's body as a temporary copy reading 109M; Pediatrix to 2023, its quarters recast after
+   the year, unchanged from 239's). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

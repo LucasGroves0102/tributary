@@ -52,7 +52,8 @@ def test_versions_live_with_their_rules():
         # naming no currency only beside a report in it, 239 no fiscal Q4 from a year and a
         # release's nine months on another basis, 240 no release net income on another basis
         # than the years where non-controlling interests are material (all three scoped:
-        # companies outside their sets stamped as built); 095 the
+        # companies outside their sets stamped as built), 241 a fiscal Q4 from three quarters on
+        # the year as filed beside them (every company); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -61,10 +62,10 @@ def test_versions_live_with_their_rules():
         # negative (every company re-checked); 200 the negative segment
         # quarter, 231 a segment above revenue and a derived one far above its others (every
         # company re-checked, not paused), 239 a release_basis gap, 240 a release_net_income gap
-        # (each scoped like its rules)
+        # (each scoped like its rules); 241 changes gold's rules only (the check stays 240's)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (240, 240, 231, 95)
+                         ).fetchone() == (241, 240, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

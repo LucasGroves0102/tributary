@@ -25,6 +25,9 @@ _spec.loader.exec_module(guards)
 # What each file must put back: the function's body as an older migration created it (None: the
 # function is gone). Independent of the guards, which are measured from the files themselves.
 RESTORES = {
+    "q4_as_filed_241.sql": {
+        "gold.quarterly_rows(text[],date)": "239_release_bases.sql",
+    },
     "release_net_income_240.sql": {
         "gold.best_facts(text[],date)": "225_sign_twins.sql",
         "ops.check_financials(text[])": "239_release_bases.sql",

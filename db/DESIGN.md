@@ -3810,3 +3810,44 @@ fixtures' TTM sums equal their stated years, so none of the seven changes is in 
 sign slip, no evidence; KNOT Offshore's 2017, its year's basis read from its value: all their
 release net income kept), `test_release_bases.py` (Grab's Q4 2024 net income now absent) and
 `test_reference_set.py` (no change without release figures).
+
+### 241_q4_as_filed.sql
+
+A fiscal Q4 from three quarters took the latest year (finding 160, the final re-survey,
+2026-12-05). Where a company's nine months are three quarters (6-K releases, or quarters with no
+year-to-date), gold's fiscal Q4 is the year less them, and the year was the latest filing's. A year
+a later annual report restated is on another basis than quarters filed before it. GSK's 2023 20-F
+restated 2021 for the Consumer Healthcare demerger (revenue 24,696M where its 2022 20-F gave
+34,114M) while its releases' quarters hold Consumer Healthcare: Q4 2021 read 109M of revenue and
+-949M of operating income; its Q4 release prints 9,527M and 895M.
+
+`gold.quarterly_rows` now takes, for such a Q4, the year as the first annual report gave it
+(221's per-tag `year_versions`, the annual forms first), when no version of the year was given on
+or before the latest of the three quarters' filing dates and that version is not 0, not the
+year negated, and leaves no negative Q4 of a metric that can't be negative where the latest year
+left none. Otherwise 172's rule stands: a year whose quarters were recast after it (Pediatrix's
+2023 SG&A, recast in its 2024 10-Qs, would read 224.9M on two bases from the year as filed) keeps
+the latest year. The year itself, and the TTM at its end, stay the latest filing's: only the
+quarter's arithmetic is on one basis. The Q4 cites the annual report whose year it used. A year
+re-tagged rather than restated has no versions (221's are per tag; ASML's IFRS 15 revenue, finding
+162) and keeps 172's Q4.
+
+Measured on hermes (2026-12-05, read-only, the body inline beside 239's over 240's `best_facts`,
+every company with a release read, 838, and 400 others drawn at random): 15 quarters at 7
+companies change, 12 in value and 3 appear, none goes, none of the 400 others. GSK's four equal
+its releases' printed Q4 and Nexa's Q4 2023 operating income (-78.36M) its release's -78.4M; the
+rest are the first annual report's year less quarters on its basis (Televisa's Q4 2020 revenue
+27,782.6M MXN for 1,101.2M, ASML's Q4 2016 and 2017 net income 523.9M and 643.5M for 609.8M and
+591.7M, Brightstar Lottery's Q4 2023 revenue 1,130M and operating income 256M for 7M, Edenor's Q4
+2017 revenue 6,763.6M ARS for 43,321.0M, Entree Resources' Q4 2015 D&A). `gold.derived_rows` over
+both: 47 rows change value, 20 appear, none goes, 36 change provenance only. Timed inline: no
+measurable cost.
+
+Rules version 241, the check unchanged (240). Not scoped: a safe set (a release read, or a year a
+later filing changed with no nine months beside it) holds 4,442 of 8,147 companies, so every
+company built at 240 rebuilds (on hermes the 72 the 238-240 chain stamps 240; gold about 1 min,
+known about 1.6 h); the rest wait at 165 for the owner's full rebuild. Backout
+`db/backout/q4_as_filed_241.sql` (239's `quarterly_rows`). Tests: `tests/golden/test_q4_as_filed.py`
+(GSK's Q4 2020 and 2021 revenue and operating income equal its releases', cited to the 20-F that
+gave the year first, the year and its TTM the restated 24,696M, 239's body as a temporary copy
+reading 109M; Pediatrix's recast quarters unchanged from 239's).
