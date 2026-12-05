@@ -128,6 +128,294 @@ def test_descartes_a_share_count_heading_does_not_scale_money():
     assert figures(r)[("total_assets", "2025-01-31", None)] == Decimal("1647400000.0")
 
 
+def test_wheaton_us_dollars_and_shares_in_thousands_scale_the_money():
+    """Wheaton's Q2 2026 release (0001193125-26-338641): its statement of earnings' head reads "(US
+    dollars and shares in thousands, except per share amounts - unaudited)". releases-2 read no
+    scale there (a scale naming shares) and stored Sales as 929,201 dollars, which gold's size
+    check then dropped: no revenue or net income quarter after 2025-06-30."""
+    r, _ = read("wheaton-q2-2026")
+    assert figures(r) == {
+        ("net_income", "2026-06-30", 3): Decimal("543236000"),
+        ("net_income", "2026-06-30", 6): Decimal("1125280000"),
+        ("revenue", "2026-06-30", 3): Decimal("929201000"),
+        ("revenue", "2026-06-30", 6): Decimal("1830670000"),
+        ("total_assets", "2026-06-30", None): Decimal("12161186000"),
+    }
+    assert {(f.scale, f.scale_named, f.currency) for f in r.figures} == {(1000, True, "USD")}
+    rev = next(f for f in r.figures if f.metric == "revenue" and f.months == 3)
+    assert (rev.section_key, rev.table_no, rev.label) == ("EX-99.1", 3, "Sales")
+
+
+def test_tower_dollars_and_shares_in_thousands_in_the_line_before():
+    """Tower's Q2 2026 statements (0001178913-26-004158): "(dollars and shares in thousands, except
+    per share data)" in the line before the statement of operations scales its money."""
+    r, _ = read("tower-q2-2026")
+    got = figures(r)
+    assert got[("revenue", "2026-06-30", 3)] == Decimal("460079000")
+    assert got[("revenue", "2026-06-30", 6)] == Decimal("873710000")
+    assert got[("operating_income", "2026-06-30", 3)] == Decimal("90290000")
+    assert got[("total_assets", "2026-06-30", None)] == Decimal("3771436000")
+    assert all(f.scale == 1000 and f.scale_named for f in r.figures)
+
+
+def test_descartes_other_than_per_share_amounts_in_millions_and_shares_alone_in_thousands():
+    """Descartes' Q4 FY24 release (0001104659-24-031634): "(unaudited; dollar amounts, other than
+    per share amounts, in millions)" scales its five quarters' money (releases-2 read no scale:
+    a share word), while "WEIGHTED AVERAGE SHARES OUTSTANDING (thousands)", a heading naming
+    shares alone, still scales none of the money below it (total assets 1,474.3 million)."""
+    r, _ = read("descartes-q4-fy2024")
+    assert figures(r) == {
+        ("net_income", "2024-01-31", 3): Decimal("31800000.0"),
+        ("operating_income", "2024-01-31", 3): Decimal("37000000.0"),
+        ("revenue", "2024-01-31", 3): Decimal("148200000.0"),
+        ("total_assets", "2024-01-31", None): Decimal("1474300000.0"),
+    }
+    assert {f.scale for f in r.figures} == {1_000_000}
+
+
+def test_nexgen_a_bare_dollar_beside_canadian_dollars_is_canadian():
+    """NexGen's Q2 2026 release (0001062993-26-004014): its MD&A's quarterly table heads "$000s
+    except per share amounts" (now a scale, currency "$"), its statements "thousands of Canadian
+    dollars". The same net income in both is one figure in Canadian dollars, not two currencies
+    (ambiguous: the quarter's net income lost)."""
+    r, _ = read("nexgen-q2-2026")
+    assert figures(r) == {
+        ("net_income", "2026-06-30", 3): Decimal("74545000"),
+        ("net_income", "2026-06-30", 6): Decimal("-81486000"),
+        ("total_assets", "2026-06-30", None): Decimal("2528326000"),
+    }
+    assert {f.currency for f in r.figures} == {"CAD"}
+    assert releases.scale_and_currency(["$000s except per share amounts"]) == (1000, "$")
+
+
+def test_equinox_a_units_cell_scales_its_row():
+    """Equinox's Q1 2026 MD&A highlights (0001628280-26-031369, EX-99.2 table 3) print a "Unit"
+    column: "Revenue | M$ | 861.6". The row's own units cell scales it, so the highlights agree
+    with "Selected financial results" ("$ amounts in millions", table 10), whose net income and
+    operating income then stand beside the revenue."""
+    r, _ = read("equinox-q1-2026")
+    assert figures(r) == {
+        ("net_income", "2026-03-31", 3): Decimal("310100000.0"),
+        ("operating_income", "2026-03-31", 3): Decimal("390200000.0"),
+        ("revenue", "2026-03-31", 3): Decimal("861600000.0"),
+        ("total_assets", "2026-03-31", None): Decimal("9656055000"),
+    }
+    rev = next(f for f in r.figures if f.metric == "revenue")
+    assert (rev.section_key, rev.table_no, rev.scale, rev.currency) == ("EX-99.2", 3, 10**6, "$")
+
+
+
+def test_galiano_a_joint_ventures_results_are_not_the_companys():
+    """Galiano's Q4 2023 6-K (0001062993-24-003346), before it bought out its partner: the
+    Asanko Gold Mine joint venture's statements ("100% basis") and the MD&A's JV rows give
+    revenue and operating income that aren't Galiano's (releases-2 read the JV's 256.5 million
+    revenue as Galiano's). Galiano's own net income and balance sheet still read."""
+    r, _ = read("galiano-q4-2023")
+    assert figures(r) == {
+        ("net_income", "2023-12-31", 3): Decimal("-5758000"),
+        ("net_income", "2023-12-31", 12): Decimal("26085000"),
+        ("total_assets", "2023-12-31", None): Decimal("213302000"),
+    }
+
+
+def test_aeromexico_a_mislabelled_thousands_table_gives_no_net_income():
+    """Aeromexico's 3Q26 release (0001561861-26-000081): the statement of profit or loss names no
+    scale (revenue 1,619, net income 41: millions of dollars); the earnings-per-share table heads
+    "(In thousands of U.S. dollars ...)" over the same 41. No net income of 41,000 is read: the
+    figures stand as releases-2 read them, as printed and flagged unscaled, so gold's size band
+    leaves the revenue out and the net income with it (no sized revenue in the 6-K)."""
+    r, _ = read("aeromexico-3q26")
+    got = figures(r)
+    assert got[("net_income", "2026-09-30", 3)] == Decimal("41")
+    assert got[("revenue", "2026-09-30", 3)] == Decimal("1619")
+    assert Decimal("41000") not in got.values()
+    assert all(not f.scale_named for f in r.figures if f.metric != "total_assets")
+
+
+def test_parazero_whole_dollars_read_as_releases_2_read_them():
+    """ParaZero's H1 2025 release (0001213900-25-081754) prints whole US dollars with no scale: read
+    as printed, unchanged from releases-2."""
+    r, _ = read("parazero-h1-2025")
+    assert figures(r) == {
+        ("net_income", "2025-06-30", 6): Decimal("-2295955"),
+        ("operating_income", "2025-06-30", 6): Decimal("-3652278"),
+        ("revenue", "2025-06-30", 6): Decimal("357979"),
+    }
+    assert {(f.scale, f.scale_named) for f in r.figures} == {(1, False)}
+
+
+def test_kamada_unscaled_statements_beside_a_segment_table_in_thousands():
+    """Kamada's Q3 2025 release (0001213900-25-107836): the statements name no scale (revenue
+    47,010), a segment table "in thousands" prints the same total. Read as releases-2 read it, all
+    unscaled: no revenue in thousands beside an unscaled net income."""
+    r, _ = read("kamada-q3-2025")
+    got = figures(r)
+    assert got[("revenue", "2025-09-30", 3)] == Decimal("47010")
+    assert got[("net_income", "2025-09-30", 3)] == Decimal("5296")
+    assert not any(f.scale_named for f in r.figures)
+
+
+def test_ssr_an_unscaled_net_income_beside_revenue_in_thousands_is_left_out():
+    """SSR Mining's Q4 2015 6-K (0000921638-16-000086): the MD&A's revenue table names thousands
+    (90,592), its quarterly summary names none ("Net loss for the period (66,722)", thousands
+    named only pages earlier). releases-2 read a net loss of 66,722 dollars, served by gold; now
+    the quarter's net income and operating income are left out (unscaled_beside_scaled)."""
+    r, _ = read("ssr-q4-2015")
+    got = figures(r)
+    assert got[("revenue", "2015-12-31", 3)] == Decimal("90592000")
+    assert ("net_income", "2015-12-31", 3) not in got
+    assert ("operating_income", "2015-12-31", 3) not in got
+    assert r.left["unscaled_beside_scaled"] >= 2
+
+
+def test_foresight_an_exhibit_naming_no_currency_beside_us_dollars_is_us_dollars():
+    """Foresight's H1 2022 6-K (0001213900-22-049684): the release's statements say "U.S. dollars
+    in thousands", the financial statements exhibit's table only "thousands". The same revenue (213)
+    in both is one figure in US dollars, not two currencies (releases-2: ambiguous)."""
+    r, _ = read("foresight-h1-2022")
+    got = figures(r)
+    assert got[("revenue", "2022-06-30", 3)] == Decimal("213000")
+    assert got[("net_income", "2022-06-30", 3)] == Decimal("-10116000")
+    assert {f.currency for f in r.figures} == {"USD"}
+
+
+def test_xchange_a_convenience_translation_beside_renminbi_is_left_out():
+    """XChange TEC's H1 2026 6-K (0001213900-26-078731) prints RMB columns and a USD column
+    "solely for the convenience of the readers". Two named currencies (and tables naming none) are
+    never merged: every figure is left out, as under releases-2."""
+    r, _ = read("xchange-h1-2026")
+    assert r.figures == [] and r.left["ambiguous"] > 0
+
+
+def candidates(name: str) -> dict[tuple[str, int], list[releases.Figure]]:
+    """Rules 1-7 over each table of a fixture: its candidates, by (section, table)."""
+    fx = load(name)
+    tables = [(t["section_key"], t["table_no"], t["rows"], t["before"]) for t in fx["tables"]]
+    fye = releases.fye_month(fx["fiscal_year_end"])
+    day = releases.reading_day(date.fromisoformat(fx["period"]), date.fromisoformat(fx["filed"]))
+    period = releases.own_period(tables, day, fye)
+    others = releases.investees("\n".join(before for _, _, _, before in tables))
+    return {(k, n): releases.read_table(rows, before, period, fye, section_key=k, table_no=n,
+                                        others=others) for k, n, rows, before in tables}
+
+
+def test_westport_another_entitys_results_are_not_the_companys():
+    """Westport's Q3 2018 6-K (0001370416-18-000024): the MD&A's "a summary of the financial
+    results of CWI" ("Selected CWI Statements of Operations Data") and note 8's "Assets,
+    liabilities, revenue and expenses of CWI" are Cummins Westport Inc.'s, a joint venture the
+    release names ('Cummins Westport Inc. ("CWI")', "our 50% interest in CWI"). releases-2 read
+    CWI's 86.2 million revenue and 15.4 million net income as Westport's, and gold served them."""
+    r, fx = read("westport-q3-2018")
+    assert figures(r) == {("total_assets", "2018-09-30", None): Decimal("276600000.0")}
+    assert {"cwi", "cummins westport inc"} <= releases.investees(
+        "\n".join(t["before"] for t in fx["tables"]))
+    got = candidates("westport-q3-2018")
+    assert got[("EX-99.1", 2)] == [] and got[("EX-99.2", 24)] == [] and got[("EX-99.2", 26)] == []
+
+
+def test_lithium_argentina_a_note_on_an_investment_in_another_entity_is_not_read():
+    """Lithium Argentina's 2024 annual 6-K (0000950170-25-040632): note 7, "INVESTMENT IN
+    CAUCHARI-OLAROZ PROJECT", prints the project's sales (197.7 million) and net loss, and note 6,
+    "SAL DE LA PUNA JOINT VENTURE", its joint venture's expenses and net loss: neither is the
+    company's. Its own net loss (the owners' share) and balance sheet read."""
+    r, _ = read("lithium-argentina-fy2024")
+    assert figures(r) == {
+        ("net_income", "2024-12-31", 12): Decimal("-15234000"),
+        ("total_assets", "2024-12-31", None): Decimal("1131223000"),
+    }
+    got = candidates("lithium-argentina-fy2024")
+    assert got[("EX-99.1", 13)] == [] and got[("EX-99.1", 16)] == []
+
+
+def test_galiano_the_companys_own_statements_naming_a_joint_venture_still_read():
+    """Galiano's Q3 2018 MD&A (0001062993-18-004424) introduces "the Condensed Consolidated
+    Interim Statements of Operations ... of the Company", which "includes 100% of the results for
+    the AGM" until it stopped controlling it, a joint venture since: the company's own table."""
+    r, _ = read("galiano-q3-2018")
+    got = figures(r)
+    assert got[("revenue", "2018-09-30", 3)] == Decimal("30665000")
+    assert got[("operating_income", "2018-09-30", 3)] == Decimal("-5000000")
+
+
+def test_harmony_a_convenience_translation_table_is_not_read():
+    """Harmony's FY2022 results (0001628280-22-023862) print US$ statements titled "(CONVENIENCE
+    TRANSLATION)" beside the rand ones: not read. The rand statement's "Figures in million" scales
+    its operating loss (releases-2 read it as 755 rand)."""
+    got = candidates("harmony-fy2022")
+    assert got[("6-K", 50)] == [] and got[("6-K", 51)] == []
+    oi = next(f for f in got[("6-K", 16)] if f.metric == "operating_income")
+    assert (oi.value, oi.scale, oi.scale_named) == (Decimal("-755000000"), 10**6, True)
+
+
+def test_dr_reddys_a_convenience_translation_column_holds_no_figure():
+    """Dr. Reddy's Q2 FY2019 statements (0001575872-18-000220) head their first column
+    "Convenience translation (See Note 2(d))", in U.S.$, beside the rupee ones: that column holds
+    no figure, so the six months' rupee figures read (releases-2: ambiguous)."""
+    r, _ = read("dr-reddys-q2-fy2019")
+    got = figures(r)
+    assert got[("revenue", "2018-09-30", 3)] == Decimal("37978000000")
+    assert got[("revenue", "2018-09-30", 6)] == Decimal("75185000000")
+
+
+def test_sify_a_convenience_translation_head_names_neither_scale_nor_currency():
+    """Sify's Q2 FY2019 balance sheet (0001575872-18-000243) heads its last column "Convenience
+    translation into US$ (In thousands)": the rupee columns' scale and currency come from "(In
+    thousands of Rupees ...)" before the table, not from that head (US dollars would make the
+    statement's total assets disagree in currency with the IFRS 15 note's)."""
+    r, _ = read("sify-q2-fy2019")
+    ta = next(f for f in r.figures if f.metric == "total_assets")
+    assert (ta.value, ta.currency, ta.section_key, ta.table_no) == (
+        Decimal("27313284000"), "INR", "6-K", 2)
+
+
+def test_ellomay_a_footnote_naming_a_convenience_translation_is_not_a_title():
+    """Ellomay's Q2 2026 release (0001213900-26-091219): the balance sheet's footnote "* Convenience
+    translation into US$" stands just above the income statement, whose euro columns still read
+    (its US$ column, headed "Convenience Translation into US$*", holds no figure)."""
+    r, _ = read("ellomay-q2-2026")
+    got = figures(r)
+    assert got[("revenue", "2026-06-30", 3)] == Decimal("12419000")
+    assert {f.currency for f in r.figures} == {"EUR"}
+
+
+def test_pldt_in_million_pesos():
+    """PLDT's Q3 2022 statements (0000950170-22-021521) head "(in million pesos)" (releases-2 read
+    641,634 pesos of total assets). "Pesos" alone names no currency: gold reads it as PLDT's own.
+    Its net income is printed alike in two statements, but its owners' share beside them differs
+    and no revenue total is labelled: left out (unanchored)."""
+    r, _ = read("pldt-q3-2022")
+    ta = next(f for f in r.figures if f.metric == "total_assets")
+    assert (ta.value, ta.scale, ta.scale_named, ta.currency) == (
+        Decimal("641634000000"), 10**6, True, None)
+    assert r.left["unanchored"] > 0
+
+
+def test_tc_energy_millions_of_canadian_dollars_written_with_a_dollar_sign():
+    """TC Energy's Q4 2023 release (0001232384-24-000013): "(unaudited - millions of Canadian $,
+    except per share amounts)" over its statement of income (releases-2 read 1,615 dollars)."""
+    r, _ = read("tc-energy-q4-2023")
+    ni = next(f for f in r.figures if f.metric == "net_income" and f.months == 3)
+    assert (ni.value, ni.scale, ni.currency) == (Decimal("1615000000"), 10**6, "CAD")
+
+
+def test_materialise_in_000_under_a_head_naming_two_currencies():
+    """Materialise's Q3 2018 income statement (0001193125-18-312903) heads "(in 000, except per
+    share amounts)" over a "U.S.$ | € | € | € | €" row: thousands, and a head naming two
+    currencies names none (gold reads the company's own, euros)."""
+    r, _ = read("materialise-q3-2018")
+    rev = next(f for f in r.figures if f.metric == "revenue")
+    assert (rev.months, rev.value, rev.scale, rev.currency) == (9, Decimal("135707000"), 1000, None)
+
+
+def test_gh_research_a_curly_apostrophe_in_a_rows_scale():
+    """GH Research's Q2 2023 6-K (0001140361-23-040961): "(Loss)/profit attributable to
+    shareholders (in $’000)" is in thousands (releases-2 read -7,729 dollars), and agrees with the
+    statements' loss for the period."""
+    r, _ = read("gh-research-q2-2023")
+    ni = next(f for f in r.figures if f.metric == "net_income" and f.months == 3)
+    assert (ni.value, ni.scale) == (Decimal("-7729000"), 1000)
+
+
 def test_a_6k_dated_by_its_filing_reads_the_quarter_it_reports():
     r, fx = read("filed-dated-q4-2025")
     assert fx["period"] == "2026-03-03" and r.period == date(2025, 12, 31)
@@ -185,9 +473,113 @@ def test_period_start_and_fiscal_year_end():
     ("(in $ millions)", 1_000_000, "$"),
     ("Shares (thousands)", None, None),
     ("in thousands, except share and per share data", 1_000, None),
+    # money and shares under one scale, or money's beside the shares' own (rule 4)
+    ("(US dollars and shares in thousands, except per share amounts - unaudited)", 1_000, "USD"),
+    ("(dollar and share amounts in thousands, except per share data)", 1_000, "$"),
+    ("(Unaudited, $ and shares in millions, except per share amounts)", 1_000_000, "$"),
+    ("$ in millions and shares in thousands", 1_000_000, "$"),
+    ("(Unaudited, $ in millions and shares in thousands, except per share amounts)", 1_000_000,
+     "$"),
+    ("(in millions of U.S. dollars and shares, except per share amounts)", 1_000_000, "USD"),
+    ("Unaudited tabular amounts are in millions of U.S. dollars and thousands of shares,",
+     1_000_000, "USD"),
+    ("Expressed in thousands / 000's of U.S. dollars and shares (except per share information)",
+     1_000, "USD"),
+    ("(unaudited; dollar amounts, other than per share amounts, in millions of US dollars)",
+     1_000_000, "USD"),
+    # a scale of shares alone still isn't money's
+    ("Weighted average shares outstanding (in thousands)", None, None),
+    ("Number of shares (millions)", None, None),
+    ("Options and shares (thousands)", None, None),
+    ("tonnes 000", None, None),
+    # units
+    ("(M$)(a)", 1_000_000, "$"),
+    ("M$", 1_000_000, "$"),
+    ("ThUS$", 1_000, "USD"),
+    ("k€", 1_000, "EUR"),
+    ("($000s, except per share amounts)", 1_000, "$"),
+    ("(€ in '000s, except for shares and (loss) / profit per share)", 1_000, "EUR"),
+    ("Figures in '000 except per share", 1_000, None),
+    ("(in USD and thousands, except per share data, unaudited)", 1_000, "USD"),
+    ("(in million USD, except EPS & LPS)", 1_000_000, "USD"),
+    ("($ United States millions, except per share amounts)", 1_000_000, "$"),
+    ("Statements of Profit and Other Comprehensive Income (million)", 1_000_000, None),
+    ("MUS$", None, None),  # SQM's millions, Chile's thousands: not read
+    ("ThCh$", None, None),
+    # quantities, not money, standing nearest a table (Azul, Jumia, Santander, XP, GDEV, BrasilAgro)
+    ("ASK (million)", None, None),
+    ("RPK (million)", None, None),
+    ("RPKs (million)", None, None),
+    ("Orders (million)", None, None),
+    ("Quarterly Active Consumers (million)", None, None),
+    ("Number of cards (million)4", None, None),
+    ("Active Clients (in '000s)", None, None),
+    ("MPU (thousand)", None, None),
+    ("Volume (thousand)", None, None),
+    ("NTD (thousand)", 1_000, None),  # UMC's New Taiwan dollars: money
+    ("(in million pesos)", 1_000_000, None),  # PLDT's: "pesos" alone names no currency
+    ("In million Chilean pesos", 1_000_000, "CLP"),
+    ("ASSETS (Figures in million Ch$)", 1_000_000, "CLP"),  # Enel Chile's: Ch$ before "$"
+    ("in thousands of Ch$", 1_000, "CLP"),
+    ("(in million euros)", 1_000_000, "EUR"),
+    ("Figures in million", 1_000_000, None),  # Harmony's
+    ("(millions of $)", 1_000_000, "$"),  # TC Energy's
+    ("(millions of Canadian $, except per share amounts)", 1_000_000, "CAD"),
+    ("(in 000, except per share amounts)", 1_000, None),  # Materialise's
+    ("(in $’000)", 1_000, "$"),  # GH Research's curly apostrophe
+    ("(Loss)/profit attributable to shareholders (in $’000)", 1_000, "$"),  # not a share scale
+    ("in 000,000", None, None),
 ])
 def test_scale_and_currency(text, scale, currency):
     assert releases.scale_and_currency([text]) == (scale, currency)
+
+
+def test_m_dollar_is_chiles_thousands_in_a_release_naming_chilean_pesos():
+    """Enel Chile's and CCU's "M$" are thousands of pesos (miles), TotalEnergies' and Equinox's
+    millions of dollars: a release whose tables name Chilean pesos reads no scale from M$."""
+    assert releases.scale_and_currency(["M$"], m_dollar=False) == (None, None)
+    rows = table([["Consolidated Income Statement", "M$", "M$"],
+                  ["", "Three months ended March 31, 2026", "Three months ended March 31, 2025"]],
+                 [["Revenues", "580,580,787", "440,780,570"]])
+    usd = releases.read([("6-K", 0, rows, "")], date(2026, 3, 31))
+    assert [(f.value, f.scale_named) for f in usd.figures] == [(Decimal("580580787000000"), True)]
+    clp = releases.read([("6-K", 0, rows, "Revenues were Ch$ 580,581 million in the quarter.\n")],
+                        date(2026, 3, 31))
+    assert [(f.value, f.scale_named) for f in clp.figures] == [(Decimal("580580787"), False)]
+
+
+def test_enel_chile_figures_in_million_ch_dollars_are_chilean_pesos():
+    """Enel Chile's Q1 2023 release (0001292814-23-001862), 6-K table 9, "ASSETS (Figures in million
+    Ch$)": rule 5 reads "Ch$" as Chilean pesos ahead of a bare "$" (the first form of releases-3
+    stored it as "$", which gold reads as a dollar company's currency)."""
+    r, _ = read("enel-chile-q1-2023")
+    read_as = [(f.metric, f.value, f.scale, f.currency, f.section_key, f.table_no)
+               for f in r.figures]
+    assert read_as == [("total_assets", Decimal("11399462000000"), 1_000_000, "CLP", "6-K", 9)]
+
+
+def test_m_euro_is_millions_in_a_release_naming_chilean_pesos_too():
+    """Only "M$" is Chile's thousands: "M€" and "M£" stay millions where a release names CLP."""
+    assert releases.scale_and_currency(["M€"], m_dollar=False) == (1_000_000, "EUR")
+    assert releases.scale_and_currency(["(M£)"], m_dollar=False) == (1_000_000, "GBP")
+
+
+def test_orion_a_scale_in_the_row_label_takes_the_heads_currency():
+    """Orion's Q4 2016 release (0001609804-17-000005), EX-99.1 table 0: the head reads "In EUR
+    (except where noted)", the row "Revenue (million) | 276.3": rule 5, the scale's own text names
+    no currency, so the table's head does (releases-3 first stored it with none)."""
+    r, _ = read("orion-q4-2016")
+    rev = next(f for f in r.figures if f.metric == "revenue" and f.months == 3)
+    assert (rev.value, rev.scale, rev.currency) == (Decimal("276300000.0"), 1_000_000, "EUR")
+
+
+def test_a_units_cell_scales_only_its_own_row():
+    rows = table([["", "Unit", "Three months ended March 31, 2026"]],
+                 [["Revenue", "M$", "861.6"], ["Gold sold", "oz", "200,000"],
+                  ["Total assets", "$", "9,656,055"]])
+    got = releases.read_table(rows, "", date(2026, 3, 31), 12)
+    assert [(f.metric, f.value, f.scale_named) for f in got] == [
+        ("revenue", Decimal("861600000.0"), True), ("total_assets", Decimal("9656055"), False)]
 
 
 @pytest.mark.parametrize("label, metric", [
@@ -197,6 +589,8 @@ def test_scale_and_currency(text, scale, currency):
     ("Revenue ($ millions)", "revenue"),
     ("Net income attributable to equity holders of the Bank", "net_income"),
     ("Net income attributable to non-controlling interests", None),
+    ("Net income attributable to the JV", None),
+    ("Joint venture net income", None),
     ("Net income available to common shareholders", None),
     ("Profit for the period", "net_income"),
     ("Income", None),

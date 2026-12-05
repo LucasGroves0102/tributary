@@ -3429,6 +3429,128 @@ rebuilds its gold. Tests: `services/facts-fetcher/tests/test_filings.py` (the 10
 through `run()`: total assets 4,582.7M and Q3 operating income 206.6M in gold, Cinemark USA's
 figures never). No backout file: undo is in the header.
 
+### 237_release_scales.sql
+
+The release reader's rule 4 (releases.py, migration 165) reads a table's money scale from its heads,
+the lines before it, a units row or the row's label, and refuses a scale that names shares or tonnes
+(a "Shares (thousands)" head). It refused one naming money and shares together too: "(US dollars and
+shares in thousands, except per share amounts)" (Wheaton, Tower, Amdocs, Atlassian, IGT), "in
+millions of U.S. dollars and shares" (Franco-Nevada). It read no units cell between a row's label
+and its numbers ("Revenue | M$ | 861.6", Equinox's highlights, the titled table rule 8 prefers), and
+no "(M$)" (TotalEnergies), "ThUS$", "$000s" (SNDL), "in USD and thousands" (Viking), "other than
+per share amounts, in millions" (Descartes), "millions of Canadian $" (TC Energy), "in million
+pesos" (PLDT), "Figures in million" (Harmony), "(in 000, ...)" (Materialise) or "(in $’000)" beside
+"shareholders" (GH Research: a word naming shares). Those figures were stored as printed (scale 1,
+not named), and 165's size check dropped them: on hermes, 156 three-month revenues filed since 2024
+had no gold quarter, 126 of them at 32 companies the size of the XBRL year at x1,000 or x1,000,000.
+
+releases-3 (the rules: releases.py's docstring). Rule 4 reads money's scale in a combined head (the
+shares' words dropped: "$ in millions and shares in thousands" is millions; shares, tonnes, ASKs,
+orders, active clients, a number of cards or a volume alone still scale nothing, nor anything after
+"except" or "other than"), a units cell for its own row, and the forms above. "M$" is millions
+(French and Canadian filers) except in a release whose tables or the text before them name Chilean
+pesos, where it is thousands ("miles": Enel Chile, CCU, Andina) and reads no scale; "M€" and "M£"
+are millions everywhere; "MUS$" and "MCh$" are never read (SQM prints MUS$ as millions beside ThUS$
+statements). Rule 5: the currency the scale's own text names, else the table's scale's, else the one
+the head names (Orion's "Revenue (million)" under "In EUR (except where noted)"); a head naming two
+names none (Materialise's "U.S.$ | € | € | € | €": gold reads the company's own). "Ch$" ("ThCh$",
+"MCh$") is Chilean pesos ahead of a bare "$": Enel Chile's "(Figures in million Ch$)".
+
+Rule 7, other entities. A joint venture's or a share basis's figures are never the company's: a "%
+basis" in a table's head or short lines, "the results of the JV" or a share basis in the 3 lines
+before it, or a heading row naming one ("Asanko Gold Mine (100% basis)") ends what is read; "JV"
+and "joint venture" labels are never a line (Galiano's equity-accounted Asanko mine). Nor is
+another entity's table: one whose head or 3 lines before name the results, statements or financial
+information "of" an entity the release calls a joint venture, an associate, equity-accounted or
+part-owned ('Cummins Westport Inc. ("CWI") Joint Venture', "our 50% interest in CWI": "a summary of
+the financial results of CWI", "Selected CWI Statements of Operations Data"), unless the lines
+before it name the company's own statements (Galiano's 2018 MD&A: "Statements of Operations ... of
+the Company ... includes 100% of the results for the AGM", while it controlled the mine);
+"summarised financial information of" another (TRX's 55%-owned Buckreef, Brookfield Renewable's
+investees); and a table under a numbered note on an investment in another entity or on a joint
+venture or an associate, with no statement title after it ("7. INVESTMENT IN CAUCHARI-OLAROZ
+PROJECT", "8. Long-term investments"). Westport served CWI's figures as its own: revenue for four
+quarters, net income for two, and the fiscal Q4s derived from them. A convenience translation is
+not read: a table titled one in the 3 lines before it (Harmony's "(CONVENIENCE TRANSLATION)" US$
+statements), never a footnote naming one (Ellomay's "* Convenience translation into US$" above its
+income statement); a column headed one holds no figure (Dr. Reddy's U.S.$ column), and its head
+names neither the table's scale nor its currency (Sify's "Convenience translation into US$ (In
+thousands)" beside its rupee columns).
+
+Rule 8, currencies and the guard. Figures that agree in value with none named or a bare "$" beside
+one currency (for "$", a dollar or peso) are that currency, where two currencies were ambiguous: the
+new "$000s" head would otherwise have cost NexGen its figures beside its "thousands of Canadian
+dollars" statements. Two named currencies are never merged: XChange's RMB statements with a USD
+column "solely for the convenience of the readers" stay left out. A net income or operating income
+with no scale named, beside the period's revenue read with one, is left out (unscaled_beside_scaled)
+unless its own table prints that revenue as read: SSR Mining's Q4 2015 quarterly summary printed its
+net loss as (66,722) under no scale (thousands, named pages earlier), which gold served as dollars.
+
+Dropped in review. An unscaled figure standing for a named "twin" elsewhere in the release (Avino's
+earnings-per-share note, Organigram's MD&A): a figure's scale comes from its own table, and
+Aeromexico's statement (revenue 1,619, net income 41, no scale named) reads as releases-2 read it,
+gold's size band leaving both out. Round 3's owners' forms (net income "attributable to" the
+company, the parent or the issuer by name; "Net (loss) income attributable to:" headings; a total
+printed alike in two tables letting its owners' lines read): they took owners' lines from
+earnings-per-share notes with no scale (GH Research, PagSeguro, Oculis, Telefonica Brasil: 1,000
+times too small), one Bradesco share class, Westport's CWI table, and Colliers' and FirstService's
+owners' share after the redemption increment while their gold years are ProfitLoss. Rules 6-8's
+owners' logic is releases-2's. Which basis gold serves, owners' or total, is a per-company question
+(finding 154): the reader is to keep both and gold to pick the basis of the company's XBRL year.
+PLDT's net income stays unread: no table gives its revenue, and its owners' line (10,641M) disagrees
+with the total its two statements print alike (10,708M); its total assets read, in millions of PHP.
+
+Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only): 1,205 change at
+161 filers, 3,721 figures. 1,941 are gained; 1,472 the same cell now scaled; 163 the same value with
+its currency read; 30 another value; 12 a total now the owners' line releases-2 already preferred;
+103 lost (44 another entity's, 16 convenience translations, 10 a joint venture's, 4 unscaled beside
+a scaled revenue, 29 now ambiguous or unanchored). Each rule against the final reader without it:
+the currency merge 607 6-Ks at 101 filers (1,589 figures); the head's currency 135 at 32 (431; one
+currency only rather than the first named, 8 at 3); this round's scale forms 133 at 14 (279);
+another entity 43 at 10 (137); convenience translations 44 at 9 (133); joint ventures 33 at 6 (59);
+unscaled_beside_scaled 2 at 1 (4). Three-month revenues filed since 2024 with no scale named go from
+323 at 78 filers to 183 at 50; the rest print no scale the reader sees on the lines it reads
+(Eldorado's and Agnico's highlights and notes, XP's "(in R$ / mn)" split over two lines,
+Aeromexico's and Kamada's statements).
+
+Gold, simulated over both reads with 165's rules (the currency, an open period, the size band with
+hermes' XBRL ends and references, a net income or operating income only beside the same 6-K's sized
+revenue), then gold.quarterly_rows' derivations over best_facts exported from hermes (year-to-date
+chains, fiscal Q4s as the year less nine months or, by 172, less three quarters; one row per end).
+releases-2's simulation gives all 1,748 release facts best_facts reads for the 90 companies touched
+and all 2,493 of their gold quarters; it makes 34 more, 172 Q4s gold hasn't rebuilt since its
+catch-up was paused. 1,901 release facts change. Quarters gained at 66 companies: 890 reported, 235
+derived from year-to-dates, 10 fiscal Q4s from three quarters; total assets 255 at 49. Changed:
+SSR's Q3 2017 net income (1,066K, derived, to the printed 1,067K), Silvercorp's Q3 FY2022 (12.758M
+to the owners' 9.393M, gold's years being the owners') and so its Q4 (601K to 3.966M), NACG's Q3
+2016 operating loss (342K derived from two releases' year-to-dates to the printed "(0.3)" million),
+Ero's Q3 2024 net income (40.698M derived across an owners' and a total line to the printed
+40.857M). Lost: Westport's 9 CWI rows; SSR's Q4 2015 net loss and operating loss.
+
+Net income's basis (finding 154). More release net incomes now reach gold on the other basis than
+the company's XBRL years (releases-2's owners-first rule, or a total beside an owners' line it
+doesn't take): 19 quarters gold would derive subtract nine months on the other basis than the year
+(Methanex 9: an owners' nine months from a ProfitLoss year, its Q4 2025 -23.8M where the totals give
+-74.2M; IGT 5: total nine months from NetIncomeLoss years, "attributable to IGT PLC" not read; Pan
+American 3; ATS 2), and 70 reported quarters are on the other basis than the company's XBRL years
+(Methanex 31, IGT 22, Pan American 7, Granite, Viking 3 each, Amdocs 2, Eldorado, Tower 1). Gold
+already serves the same today: 116 owners' release quarters at 13 companies whose years are
+ProfitLoss (Methanex's 2020, and its Q4 2020 derived across the two).
+
+The catch-up re-reads every 6-K whose reader isn't the current one. A text scope like 216's (the
+6-Ks whose tables or text hold a new form, tried as a function) took 121 s over the 16,196 and named
+7,388 of them at 635 of the 981 release filers, each rewritten with a new `read_at`: those filers'
+gold due and their histories replayed. Instead parser-index keeps a read whose figures an earlier
+reader read alike: relabelled, `read_at` kept, nothing due. The catch-up then reads all 16,196
+(16-18 minutes over four hourly runs) and rewrites only the 1,207 whose figure rows change: 162
+filers' gold due. It ships paused. On hermes gold and known are paused at 165 while gold's rules are
+at 225, so every company is rebuilt anyway: the owner unpauses `releases` before that rebuild, which
+then takes releases-3's figures in one pass. The budget is in the migration's header. Tests:
+`services/parser/tests/test_releases.py` (fixtures/releases, as stored on hermes: Wheaton, Tower,
+Equinox, Descartes, NexGen, Orion, Galiano, Aeromexico, ParaZero, Kamada, SSR Mining, Foresight,
+XChange, Westport, Lithium Argentina, Harmony, Dr. Reddy's, Ellomay, Sify, PLDT, TC Energy,
+Materialise, GH Research) and `test_releases_db.py` (Wheaton through the catch-up as hermes stores
+it under releases-2).
 ### 238_release_currency.sql
 
 A results release read in a currency the company had left (finding 152, the final re-survey,

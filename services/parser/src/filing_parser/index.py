@@ -269,8 +269,9 @@ def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
     """Read and store these filings' release figures (the 6-Ks among them; a 6-K without a period
     of report, or with one after its filing date, reads from its filing date, rule 3): every 6-K a
     silver.release_reads row, figures or none, with what was left out and why. The company's gold
-    is then due (ops.company_backlog). A 6-K this READER read to the same figures before (a re-parse
-    that changed no table) keeps its rows and read_at: nothing becomes due, no history replays."""
+    is then due (ops.company_backlog). A 6-K read to the same figures before (a re-parse that
+    changed no table, or an earlier READER: 237) keeps its rows and read_at, an earlier reader's
+    read relabelled: nothing becomes due, no history replays."""
     docs = conn.execute(
         "SELECT d.accession_no, d.cik, d.form, d.period_of_report, d.filed,"
         " (SELECT c.fiscal_year_end FROM silver.company_ciks k"
@@ -297,8 +298,13 @@ def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
                  f.months, f.value, f.currency, f.scale, f.scale_named, f.label, f.section_key,
                  f.table_no, f.row_no, f.col_no, f.titled, f.attributable) for f in r.figures]
         total += len(rows)
-        if stored.get(acc) == (releases.READER, set(rows)):
-            continue  # read to the same figures before: kept as they were
+        before = stored.get(acc)
+        if before is not None and before[1] == set(rows):  # the same figures: kept as they were
+            if before[0] != releases.READER:
+                conn.execute(
+                    "UPDATE silver.release_reads SET reader = %s, period = %s, left_out = %s"
+                    " WHERE accession_no = %s", (releases.READER, r.period, Jsonb(r.left), acc))
+            continue
         conn.execute("DELETE FROM silver.release_reads WHERE accession_no = %s", (acc,))
         conn.execute(
             "INSERT INTO silver.release_reads (accession_no, cik, form, period, filed, reader,"

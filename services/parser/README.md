@@ -467,20 +467,27 @@ header). A rule change bumps `READER`: the catch-up re-reads every filing.
 ### Release figures (migration 165)
 
 For each 6-K it indexes, section-index reads the results release's own tables with
-`filing_parser/releases.py` (its docstring is the spec; `READER`): revenue, net income (the
-owners' share first), operating income and total assets of the release's own period ("3Q26",
-"Three months ended September 30, 2026", a 6-K dated by its filing reads the quarter it reports;
-one whose period of report is after its filing date is read as of its filing, migration 216),
-times the scale the table names, in the currency it names, one figure per metric and period or none
-(`silver.release_figures` with the section, table, row and column; one `silver.release_reads` row per
-6-K with what was left out and why). Gold reads them after every XBRL tag, only where no XBRL figure
+`filing_parser/releases.py` (its docstring is the spec; `READER`): revenue, net income (the owners'
+share first), operating income and total assets of the release's own period ("3Q26", "Three months
+ended September 30, 2026", a 6-K dated by its filing reads the quarter it reports; one whose period
+of report is after its filing date is read as of its filing, migration 216), times the scale the
+table names (or the row's own units cell: "Revenue | M$ | 861.6"), in the currency it names (else
+the head's, when it names one; none named or a bare "$" beside one currency is that one), one figure
+per metric and period or none. A joint venture's, a share basis's or another entity's figures are
+never the company's (an investee's results, a note on an investment in one), nor a convenience
+translation (a table titled one; a column headed one); a net income or operating income with no
+scale named beside a revenue read with one is left out (`unscaled_beside_scaled`). Figures go to
+`silver.release_figures` with the section, table, row and column; one `silver.release_reads` row per
+6-K with what was left out and why. Gold reads them after every XBRL tag, only where no XBRL figure
 of the metric ends near the period (migration 165); a read makes the company's gold due, so the
-facts-fetcher catch-up rebuilds it within the hour. A re-read with the same figures keeps its rows (a
-re-parse makes nothing due). Measured against the XBRL ~470 companies' 6-Ks carry: 99.3% of the
-figures gold would read equal the filing's own facts (migration 165's header). A rule change bumps
-`READER`: the catch-up kind `releases` re-reads every stored 6-K (and each company's history replays
-from its first release), unless its migration relabels the reads the change can't touch (216:
-releases-2 re-reads only the 164 6-Ks dated after their filing).
+facts-fetcher catch-up rebuilds it within the hour. A re-read with the same figures keeps its rows
+and `read_at`, by this reader or an earlier one (relabelled, migration 237): a re-parse or a
+`READER` bump makes nothing due where no figure changed. Measured against the XBRL ~470 companies'
+6-Ks carry: 99.3% of the figures gold would read equal the filing's own facts (migration 165's
+header). A rule change bumps `READER`: the catch-up kind `releases` re-reads every stored 6-K (~16
+minutes) and rewrites only those whose figures change (their companies' gold due, each history
+replayed from its first release). 216: releases-2 (a 6-K dated after its filing); 237: releases-3
+(scales, currencies, joint ventures and other entities).
 
 ### Search without page furniture (migration 068)
 
@@ -524,7 +531,8 @@ diffs (`diff.ALGORITHM`) needs nothing run by hand (migration 071, `filing_parse
    (kind `statements`, `ops.statement_backlog`);
 4. reads the release figures (165) of every stored 6-K with tables that the current
    `releases.READER` hasn't read, oldest filing first, 100 a transaction, for up to 5 minutes (kind
-   `releases`, `ops.release_backlog`); each read makes its company's gold due;
+   `releases`, `ops.release_backlog`); each read that changes figures makes its company's gold
+   due; one with the same figures is relabelled (237);
 5. gates every filing with printed facts (rule 14) and no current gate (migration 167:
    `ops.gate_backlog`, `silver.gate_facts`), newest filing first, 200 a transaction, for up to 5
    minutes (kind `gate`): each silver fact of the filing against the number the filing prints at
