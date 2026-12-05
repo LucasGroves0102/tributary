@@ -798,6 +798,51 @@ def test_thomson_reuters_segments_below_a_non_ifrs_heading_are_not_the_companys_
     assert all(f.row_no < 7 for f in r.figures if f.section_key == "EX-99.1" and f.table_no == 2)
 
 
+def test_stmicro_net_revenues_not_the_net_sales_above_them():
+    """STMicroelectronics' Q2 2026 report (0000932787-26-000058), 6-K table 6: "Net sales" 3,481,
+    "Other revenues" 6, "Net revenues" 3,487. They agree within 0.5%, and the first was read; its
+    20-F's revenue is net revenues (2025: 11,754 + 46 = 11,800). Rule 6 reads the total (finding
+    166)."""
+    r, _ = read("stmicro-q2-2026-report")
+    rev = next(f for f in r.figures if f.metric == "revenue")
+    assert (rev.period_end, rev.months, rev.value, rev.label) == (
+        date(2026, 6, 27), 3, Decimal("3487000000"), "Net revenues")
+
+
+def test_coca_cola_femsa_total_revenues_settle_the_quarter():
+    """Coca-Cola FEMSA's Q1 2020 release (0001292814-20-001535), 6-K table 8, its consolidated
+    income statement: "Net revenues" 44,958, "Other operating revenues" 390, "Total revenues"
+    45,348, 0.9% apart, left the quarter's revenue ambiguous and its operating and net income
+    unanchored. The total is its 20-F's revenue (2023's release: 244,264 + 824 = 245,088)."""
+    r, _ = read("coca-cola-femsa-q1-2020")
+    assert figures(r) == {
+        ("revenue", "2020-03-31", 3): Decimal("45348000000"),
+        ("operating_income", "2020-03-31", 3): Decimal("5729000000"),
+        ("net_income", "2020-03-31", 3): Decimal("2552000000"),
+    }
+
+
+def test_alcon_net_sales_and_other_revenues_is_the_revenue():
+    """Alcon's Q2 2026 release (0001167379-26-000030), EX-99.2 table 6: "Net sales" 2,782,
+    "Other revenues" 41, "Net sales and other revenues" 2,823 (the 20-F's revenue: 2025's
+    10,401). The two disagreed and the quarter's revenue was left out (ambiguous); the total now
+    reads, for the six months too."""
+    r, _ = read("alcon-q2-2026")
+    got = {k: v for k, v in figures(r).items() if k[0] == "revenue"}
+    assert got == {("revenue", "2026-06-30", 3): Decimal("2823000000"),
+                   ("revenue", "2026-06-30", 6): Decimal("5529000000")}
+
+
+def test_equinor_other_income_between_does_not_make_a_total():
+    """Equinor's Q1 2016 release (0001140625-16-000109), 6-K table 5: "Revenues" 10,087, then
+    "Net income from equity accounted investments" and "Other income" above "Total revenues and
+    other income" 10,115. Not other revenue lines: rule 6 leaves both candidates, and rule 8 reads
+    the first as before."""
+    r, _ = read("equinor-q1-2016")
+    rev = next(f for f in r.figures if f.metric == "revenue")
+    assert (rev.value, rev.row_no) == (Decimal("10087000000"), 2)
+
+
 def test_lithium_argentina_candidates_agree_or_not_whatever_their_order():
     """Lithium Argentina's Q2 2026 release (0001628280-26-055476): the quarter's net income is
     printed as 1,278 and the owners' 1,385 (thousands, EX-99.1 table 2) and as 1.3 (millions,

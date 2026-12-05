@@ -95,7 +95,14 @@ re-reads every stored 6-K):
    minority or non-controlling interests, preferred, class, common or average
    holders, "available to", or a joint venture ("JV"). Signs: a label naming only a loss ("net
    loss", "total operating loss") reads every number as a loss; a row printing one both ways is left
-   out (sign). Revenue and total assets are never zero or less (not_positive).
+   out (sign). Revenue and total assets are never zero or less (not_positive). A revenue line
+   followed only by other revenue lines ("other revenue(s)", "other sales", "other operating
+   revenue(s)") and then by a revenue line is a part of that total: the total is read in the periods
+   it gives, as the 20-F's revenue is (STMicroelectronics' "Net sales | Other revenues | Net
+   revenues", Coca-Cola FEMSA's "Net revenues | Other operating revenues | Total revenues", Alcon's
+   "Net sales | Other revenues | Net sales and other revenues"). A line between naming anything else
+   leaves both (Equinor's "Revenues | Net income from equity accounted investments | Other income |
+   Total revenues and other income").
 7. Tables not read: a part of the company (a parent's, separate or stand-alone statements,
    guarantors, issuers, subsidiaries, segments, joint ventures, associates; "intercompany" rows),
    adjusted, pro forma or reconciliation views, and movements (opening and closing balances), by the
@@ -459,6 +466,9 @@ _REPORTED = re.compile(r"\s*(?:-\s*|,\s*|\()?(?:as\s+)?reported\)?$"
 _ROW_SCALE = re.compile(r"\s*(?:\(|-|,)\s*(?:in\s+)?(?:[$€£¥]|[a-z]{1,3}\$?)?\s*(?:in\s+)?"
                         r"(?:thousands?|millions?|billions?|['’‘]000|000|m|mn|bn)\)?$")
 _NUMBER_CELL = re.compile(r"\d")
+# rule 6: a revenue line followed only by these, then a revenue line: that one is its total
+# (STMicroelectronics' "Net sales | Other revenues | Net revenues")
+_OTHER_REVENUE = re.compile(r"^other (?:operating )?(?:revenues?|sales)$")
 
 
 @dataclass(frozen=True)
@@ -854,6 +864,8 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
     heading, above, last = "", None, None  # last: the metric of the data row before
     row_scale = table_scale
     over = ""  # the heading row just above (rule 3)
+    chain: tuple[int, bool] | None = None  # rule 6: a revenue row; other revenue rows below it?
+    totals: list[tuple[int, int]] = []  # rule 6: (a part's row, its total's row)
     for i, (cells, lab) in enumerate(zip(grid, labels, strict=True)):
         texts = [c.text for c in cells if c.text.strip()]
         if lab is None and i >= first_data and texts and _JV_HEADING.search(texts[0]):
@@ -865,6 +877,8 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                 and _reheads(cells, [periods[k] for k in current], period, fye_month, over):
             break  # rule 3: a head inside the table naming another period: the rows below are its
         over = texts[0] if lab is None and len(texts) == 1 else ""
+        if lab is None and texts:
+            chain = None
         if i >= first_data and len(texts) > 1 \
                 and all(_UNIT_CELL.match(t.strip()) for t in texts[1:]):
             # rule 4: a units row inside the table ("Balance sheet | £bn | £bn") scales the rows
@@ -889,6 +903,14 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
             key = heading if heading.startswith("total ") else f"total {heading}"
         metric, attributable = line_of(key, heading, above)
         last = metric
+        if metric == "revenue":
+            if chain is not None and chain[1]:
+                totals.append((chain[0], i))
+            chain = (i, False)
+        elif chain is not None and _OTHER_REVENUE.match(key):
+            chain = (chain[0], True)
+        else:
+            chain = None
         if metric is None:
             continue
         scale, currency = row_scale
@@ -939,6 +961,9 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                               months,
                               raw[:500], section_key, table_no, i, j, titled, attributable,
                               table_no if statement is None else statement, p.labelled))
+    for part, total in totals:  # rule 6: the total, not its part above it, in the periods it gives
+        given = {(f.period_end, f.months) for f in out if f.row_no == total}
+        out = [f for f in out if f.row_no != part or (f.period_end, f.months) not in given]
     return out
 
 
