@@ -3657,9 +3657,8 @@ MKDWELL's half-year revenue its own (1,541,909 dollars, where its subsidiary Lan
 132,102,832, an exhibit's, was read). BBVA's net income stays out: no revenue line, and its owners'
 2,649M and total 3,230M, each printed alike in two tables, disagree (rule 8's unanchored test comes
 before its owners' preference: releases-2's order). CCU's balance sheet ("Net equity attributable to
-parent company shareholders") now reads, its 2014 total assets (1,768,901M) as December 2015's: a
-head misread, finding 167; gold serves 1,823,357M at that end from a later 6-K. Gold, simulated: 41
-quarters gained, STMicroelectronics 37 (revenue, operating and net income for 12 quarters of
+parent company shareholders") now reads (its total assets right since finding 167). Gold, simulated:
+41 quarters gained, STMicroelectronics 37 (revenue, operating and net income for 12 quarters of
 2021-2026 and the fiscal Q4s of 2024 and 2025 from three quarters: Q4 2025's 3,330M, 125M and -30M
 what its release prints, revenue 3,329M; Q4 2024's 3,321M, 369M and 340M, no Q4 2024 release stored)
 and Brookfield 4 (Q1 2016 revenue 1,677M and owners' net income -5M, its 2016 year's basis, and Q4
@@ -3671,6 +3670,31 @@ on another basis than the year); 5 moved to the statements' dates (STMicroelectr
 quarters); 2 total assets (Brookfield's 8,055M at March 2016, Eco Wave Power's at June 2026).
 Against hermes' gold, STMicroelectronics' Q2 2026 operating and net income go from the non-GAAP 269M
 and 291M at June 30 to the U.S. GAAP 187M and 222M at June 27.
+
+Finding 167. A cell of a month and two digits alone is that month in that year ("Sep 26", "Dec-21"),
+and so was "December 31": December 2031. CCU's balance sheets head "December 31 | December 31" over
+"2015 | 2014", the year row a cell narrower and so set one column right (rule 1's narrow row); the
+month row, read as two periods like the year row and first, headed the table, its second "December
+31" completed by "2015" over 2014's column: total assets 1,768,901M at December 2015 (printed
+1,823,357M) and 1,872,027M at December 2017 (1,976,229M). Two digits after a month are now its day
+where their year is after the release's: the year row heads, its two periods over two numbers, read
+in order. 1,057 6-Ks at 170 filers read such a year after their filing ("December 31" in 469 of
+them, "June 30" 327, "Dec 31" 129, "Dec-31" 45); at only CCU's two did it move a figure. The misread
+had also ended tables at heads inside them: NexGen's eight quarters print a second block, "Jun 30 |
+Mar 31 | Dec 31 | Sep 30" over "2024 | 2024 | 2023 | 2023", and its month row alone, read as
+2030-2031, ended the table; as days, neither row alone names another period, and Q2 2024's 13,196
+stood against Q2 2025's -86,693 (unanchored). So rule 3 reads a head inside a table as the table's
+head is read, the row and those below it before the next data row together. Against the reader
+before: 30 6-Ks at 4 filers, 42 figures gained (GreenPower 25, Gentor 16, Algonquin 1: inner heads
+"June 30, | March 31," over "2019 | 2019" and "4th Quarter | ... | 3rd Quarter" over "2024 | 2025 |
+..." no row alone had named), CCU's 2 another value; none lost. Gold, simulated: 6 quarters gained
+(GreenPower's revenue and net income for Q1 FY2021, Q1 FY2022 and Q2 FY2023, as its releases print
+them; later MD&As print June 2020's revenue restated, 2,660,188 for 2,272,255), 7 total assets
+(GreenPower 6; Algonquin's 14,093.4M at September 2026, its quarters' table agreeing with the 40-F
+at December 2025, 14,136.2M), none changed or lost; CCU's December 2015 now agrees with the
+1,823,357M gold serves from a later 6-K, its December 2017 with the 20-F gold serves. Gentor's net
+incomes reach no gold (no revenue line). Rejected: the day rule alone (NexGen's Q2 2025 net income
+left out); keeping the 2030 reading for heads inside a table (a misread holding a rule up).
 
 Dropped in review. An unscaled figure standing for a named "twin" elsewhere in the release (Avino's
 earnings-per-share note, Organigram's MD&A): a figure's scale comes from its own table, and
@@ -3687,26 +3711,27 @@ PLDT's net income stays unread: no table gives its revenue, and its owners' line
 with the total its two statements print alike (10,708M); its total assets read, in millions of PHP.
 
 Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only; each company's
-fiscal year end as silver holds it on 2026-12-05): 2,854 change at 429 filers, 7,766 figures. 2,367
-are gained; 1,486 the same cell now scaled; 3,589 the same value with its currency read; 110 another
+fiscal year end as silver holds it on 2026-12-05): 2,862 change at 429 filers, 7,809 figures. 2,409
+are gained; 1,486 the same cell now scaled; 3,589 the same value with its currency read; 111 another
 value (36 of them CAE's quarters, finding 163; 43 a total read over its part, finding 166; MKDWELL's
-half-year revenue, finding 165); 14 a total now the owners' line releases-2 already preferred; 19
-moved to the date the release's statements give the quarter (ASML 8, Luxfer 6, STMicroelectronics
-5); 78 a label's figure giving way to the same quarter's dated one (ASML 38, Gildan 19, Maxeon 17,
-Canada Goose 4); 103 lost (44 another entity's, 16 convenience translations, 10 a joint venture's, 4
-unscaled beside a scaled revenue, 29 now ambiguous or unanchored). Each of stage 1's rules (findings
-148, 155, 156) against that stage's reader without it: the currency merge 607 6-Ks at 101 filers
-(1,589 figures); the head's currency 135 at 32 (431; one currency only rather than the first named,
-8 at 3); this round's scale forms 133 at 14 (279); another entity 43 at 10 (137); convenience
-translations 44 at 9 (133); joint ventures 33 at 6 (59); unscaled_beside_scaled 2 at 1 (4); rule 3's
-fiscal quarters, heads inside a table and dated ends (finding 163) 137 at 22 (159 gained, 14 moved,
-78 giving way); finding 164's scale forms 11 at 4 (14 scaled); finding 159's non-GAAP heads 8 at 2
-(12 gained, 2 lost); finding 166's totals 61 at 5 (39 gained, 43 another value); finding 165's
-owners' line attributable to the parent company 22 at 5 (68 gained, 5 giving way to the statements'
-dates, 1 another value). Three-month revenues filed since 2024 with no scale named go from 323 at 78
-filers to 183 at 50; the rest print no scale the reader sees on the lines it reads (Eldorado's and
-Agnico's highlights and notes, XP's "(in R$ / mn)" split over two lines, Aeromexico's and Kamada's
-statements).
+half-year revenue, finding 165; CCU's Q4 2017 total assets, finding 167); 14 a total now the owners'
+line releases-2 already preferred; 19 moved to the date the release's statements give the quarter
+(ASML 8, Luxfer 6, STMicroelectronics 5); 78 a label's figure giving way to the same quarter's dated
+one (ASML 38, Gildan 19, Maxeon 17, Canada Goose 4); 103 lost (44 another entity's, 16 convenience
+translations, 10 a joint venture's, 4 unscaled beside a scaled revenue, 29 now ambiguous or
+unanchored). Each of stage 1's rules (findings 148, 155, 156) against that stage's reader without
+it: the currency merge 607 6-Ks at 101 filers (1,589 figures); the head's currency 135 at 32 (431;
+one currency only rather than the first named, 8 at 3); this round's scale forms 133 at 14 (279);
+another entity 43 at 10 (137); convenience translations 44 at 9 (133); joint ventures 33 at 6 (59);
+unscaled_beside_scaled 2 at 1 (4); rule 3's fiscal quarters, heads inside a table and dated ends
+(finding 163) 137 at 22 (159 gained, 14 moved, 78 giving way); finding 164's scale forms 11 at 4 (14
+scaled); finding 159's non-GAAP heads 8 at 2 (12 gained, 2 lost); finding 166's totals 61 at 5 (39
+gained, 43 another value); finding 165's owners' line attributable to the parent company 22 at 5 (68
+gained, 5 giving way to the statements' dates, 1 another value); finding 167's day for a year and
+heads inside a table read whole 30 at 4 (42 gained, 2 another value). Three-month revenues filed
+since 2024 with no scale named go from 323 at 78 filers to 183 at 50; the rest print no scale the
+reader sees on the lines it reads (Eldorado's and Agnico's highlights and notes, XP's "(in R$ / mn)"
+split over two lines, Aeromexico's and Kamada's statements).
 
 Gold, simulated over both reads with 165's rules (the currency, an open period, the size band with
 hermes' XBRL ends and references, a net income or operating income only beside the same 6-K's sized
@@ -3714,21 +3739,21 @@ revenue), then gold.quarterly_rows' derivations over best_facts exported from he
 chains, fiscal Q4s as the year less nine months or, by 172, less three quarters; one row per end).
 releases-2's simulation gives all 1,748 release facts best_facts reads for the 90 companies touched
 and all 2,493 of their gold quarters; it makes 34 more, 172 Q4s gold hasn't rebuilt since its
-catch-up was paused. With the 20 companies findings 159, 163, 164, 165 and 166 add (CAE, Algonquin,
-Ballard, HIVE, BioHarvest, ASML, Gildan, Maxeon; Andina, Enbridge, CCU; STMicroelectronics, Thomson
-Reuters; Coca-Cola FEMSA, Alcon, Coincheck, EDAP; Brookfield Business Partners, Eco Wave Power,
-MKDWELL): 2,642 of 2,643 facts and 3,668 of 3,710 quarters, most of the rest ASML's and Gildan's a
-day or two from gold's where a label's month end and a 52-53 week date both stand. 1,901 release
-facts change (stage 1). Quarters gained at 66 companies: 890 reported, 235 derived from
+catch-up was paused. With the 22 companies findings 159 and 163-167 add (CAE, Algonquin, Ballard,
+HIVE, BioHarvest, ASML, Gildan, Maxeon; Andina, Enbridge, CCU; STMicroelectronics, Thomson Reuters;
+Coca-Cola FEMSA, Alcon, Coincheck, EDAP; Brookfield Business Partners, Eco Wave Power, MKDWELL;
+GreenPower, Gentor): 2,665 of 2,666 facts and 3,718 of 3,761 quarters, most of the rest ASML's and
+Gildan's a day or two from gold's where a label's month end and a 52-53 week date both stand. 1,901
+release facts change (stage 1). Quarters gained at 66 companies: 890 reported, 235 derived from
 year-to-dates, 10 fiscal Q4s from three quarters; total assets 255 at 49. Changed: SSR's Q3 2017 net
 income (1,066K, derived, to the printed 1,067K), Silvercorp's Q3 FY2022 (12.758M to the owners'
 9.393M, gold's years being the owners') and so its Q4 (601K to 3.966M), NACG's Q3 2016 operating
 loss (342K derived from two releases' year-to-dates to the printed "(0.3)" million), Ero's Q3 2024
 net income (40.698M derived across an owners' and a total line to the printed 40.857M). Lost:
-Westport's 9 CWI rows; SSR's Q4 2015 net loss and operating loss. With findings 152, 153, 159, 163,
-164, 165 and 166, against releases-2: 1,369 quarters gained at 81 companies (1,071 reported, 268
-derived from year-to-dates, 30 fiscal Q4s from three quarters), 300 total assets at 59, 56 served
-quarters changed, 27 moved to their statements' dates, 11 lost, 23 total assets out.
+Westport's 9 CWI rows; SSR's Q4 2015 net loss and operating loss. With findings 152, 153, 159 and
+163-167, against releases-2: 1,375 quarters gained at 82 companies (1,077 reported, 268 derived from
+year-to-dates, 30 fiscal Q4s from three quarters), 307 total assets at 60, 56 served quarters
+changed, 27 moved to their statements' dates, 11 lost, 23 total assets out.
 
 Net income's basis (finding 154). More release net incomes now reach gold on the other basis than
 the company's XBRL years (releases-2's owners-first rule, or a total beside an owners' line it
@@ -3745,8 +3770,8 @@ The catch-up re-reads every 6-K whose reader isn't the current one. A text scope
 7,388 of them at 635 of the 981 release filers, each rewritten with a new `read_at`: those filers'
 gold due and their histories replayed. Instead parser-index keeps a read whose figures an earlier
 reader read alike: relabelled, `read_at` kept, nothing due. The catch-up then reads all 16,196
-(16-18 minutes over four hourly runs) and rewrites only the 2,861 whose figure rows change from
-releases-2's (1,368 of them only for a currency now named): 430 filers' gold due; about 2,875 at 433
+(16-18 minutes over four hourly runs) and rewrites only the 2,869 whose figure rows change from
+releases-2's (1,368 of them only for a currency now named): 430 filers' gold due; about 2,883 at 433
 against hermes' stored rows, which still hold 164 releases-1 reads (BrasilAgro's 4Q18 and 3Q20 among
 them, served at the wrong quarter until this re-read). It ships paused. On hermes gold and known are
 paused at 165 while gold's rules are at 225, so every company is rebuilt anyway: the owner unpauses
@@ -3756,8 +3781,8 @@ stored on hermes: Wheaton, Tower, Equinox, Descartes, NexGen, Orion, Galiano, Ae
 Kamada, SSR Mining, Foresight, XChange, Westport, Lithium Argentina, Harmony, Dr. Reddy's, Ellomay,
 Sify, PLDT, TC Energy, Materialise, GH Research, Sigma Lithium, Integra, Genius Sports, CAE, ATS,
 ASML, Andina, Enbridge, Algonquin, STMicroelectronics, Thomson Reuters, Coca-Cola FEMSA, Alcon,
-Equinor, Brookfield Business Partners, BBVA) and `test_releases_db.py` (Wheaton through the catch-up
-as hermes stores it under releases-2).
+Equinor, Brookfield Business Partners, BBVA, CCU, GreenPower) and `test_releases_db.py` (Wheaton
+through the catch-up as hermes stores it under releases-2).
 
 ### 238_release_currency.sql
 

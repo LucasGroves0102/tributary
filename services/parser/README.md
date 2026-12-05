@@ -495,7 +495,8 @@ header). A rule change bumps `READER`: the catch-up kind `releases` re-reads eve
 minutes) and rewrites only those whose figures change (their companies' gold due, each history
 replayed from its first release). 216: releases-2 (a 6-K dated after its filing); 237: releases-3
 (scales, currencies, joint ventures and other entities, fiscal quarters, non-GAAP heads, revenue
-totals, net income attributable to the parent company).
+totals, net income attributable to the parent company, a month's day never a year after the
+release's, heads inside a table read on all their rows).
 
 ### Search without page furniture (migration 068)
 

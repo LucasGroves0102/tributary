@@ -872,6 +872,47 @@ def test_bbva_profit_attributable_to_parent_company_is_a_candidate():
     assert r.left == {"unanchored": 4}
 
 
+def test_a_month_and_two_digits_after_the_releases_year_are_a_day():
+    """Rule 2 (finding 167): "Sep 26" is September 2026, "Dec-21" December 2021, but in a release
+    of 2015 "December 31" is no December 2031: the digits are its day."""
+    assert releases._all_dates("sep 26", 2026) == [date(2026, 9, 30)]
+    assert releases._all_dates("dec-21", 2026) == [date(2021, 12, 31)]
+    assert releases._all_dates("december 31", 2015) == []
+    assert releases._all_dates("december 31 2015", 2015) == [date(2015, 12, 31)]
+
+
+def test_ccu_december_31_over_its_years_is_the_balance_sheets_day():
+    """CCU's Q4 2015 release (0001292814-16-003448), 6-K table 14, its balance sheet: "December 31
+    | December 31" over "2015 | 2014", the year row one cell narrower. "December 31" alone read as
+    December 2031, so that row was the head, and 2014's total assets (1,768,901) stood at December
+    2015. Its digits are the day (finding 167): the year row heads the table, 2015's 1,823,357."""
+    r, _ = read("ccu-q4-2015")
+    assert figures(r)[("total_assets", "2015-12-31", None)] == Decimal("1823357000000")
+
+
+def test_nexgen_a_month_row_over_a_year_row_inside_a_table_ends_it():
+    """NexGen's Q2 2025 report (0001062993-25-013662), EX-99.2 table 6, eight quarters in two
+    blocks: "Jun 30 | Mar 31 | Dec 31 | Sep 30" over "2025 | 2025 | 2024 | 2024", then the same
+    months over "2024 | 2024 | 2023 | 2023". Read as one head, as the table's head is (finding
+    167), the second block ends the table: Q2 2024's 13,196 is never Q2 2025's."""
+    r, _ = read("nexgen-q2-2025")
+    ni = [f for f in r.figures if f.metric == "net_income" and f.months == 3]
+    assert [(f.value, f.table_no) for f in ni] == [(Decimal("-86693000"), 6)]
+
+
+def test_greenpower_a_head_inside_a_table_on_two_rows_ends_it():
+    """GreenPower's Q1 FY2021 report (0001062993-20-004262), EX-99.2 table 0: "June 30, | March 31,
+    | ..." over "2020 | 2020 | 2019 | 2019", then "June 30, | March 31, | ..." over "2019 | 2019 |
+    2018 | 2018". Neither inner row alone names a period, so 2019's rows read as 2020's and
+    disagreed (ambiguous); read as one head (finding 167), they end the table."""
+    r, _ = read("greenpower-q1-fy2021")
+    assert figures(r) == {
+        ("revenue", "2020-06-30", 3): Decimal("2272255"),
+        ("net_income", "2020-06-30", 3): Decimal("-1429337"),
+        ("total_assets", "2020-06-30", None): Decimal("14473657"),
+    }
+
+
 def test_equinor_other_income_between_does_not_make_a_total():
     """Equinor's Q1 2016 release (0001140625-16-000109), 6-K table 5: "Revenues" 10,087, then
     "Net income from equity accounted investments" and "Other income" above "Total revenues and

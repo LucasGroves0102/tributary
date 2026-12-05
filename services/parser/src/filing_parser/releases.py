@@ -12,30 +12,35 @@ re-reads every stored 6-K):
 
 1. Cells and numbers: statements.py rule 1. A data row's label is its first non-empty cell.
 2. Periods. A period cell is a head cell naming a date (statements.py's; a numeric one only when it
-   reads one way: "9/30/2026", "30.09.2026", "2026-09-30"), one year, or a quarter, half or nine
-   months by label ("Q3 2026", "3Q26", "Q3'26", "Q3 FY26", "third quarter 2026", "H1 2026", "1H26",
-   "first half 2026", "9M26"); head cells above it naming at most one year complete it
-   (statements.py rule 2). Its length: statements.py's words, a quarter label 3, "half year" or a
-   half label 6, a nine-month label 9, "full year" / "FY26" / "twelve months" 12. Columns a head
-   marks as a change, a percentage, a variance, constant currency or a convenience translation (Dr.
-   Reddy's U.S.$ column) hold no figure. A row whose other numbers aren't each under a period isn't
-   read (misaligned), unless it has exactly as many numbers as periods (read in order).
-3. Current. The release's period is its period of report, unless no table of figures states a
-   period ending within 7 days of it (a 6-K dated by its filing): then the latest such period
-   ending on or before it, within 135 days. A 6-K with no period of report, or one after its
-   filing date (BrasilAgro's release of 2020-05-07 says 2020-09-30), is dated by its filing. Only
-   periods ending within 7 days of the release's period are read: comparatives are other releases'
-   figures. A label ends at its fiscal quarter's end (the company's fiscal year end month; "Q3
-   FY26" of a March year is December 2025) or at its calendar quarter's (a March year's "Q3 2025"
-   as September 2025), whichever is the release's; in a table where one label is the release's
-   period by its fiscal quarter, another is not by its calendar one (CAE's "Q4-2022 | Q3-2022 |
-   Q2-2022 | Q1-2022" of a March year: Q4-2022 is January-March 2022, Q1-2022 isn't). A head row
-   inside a table naming another length or period over a current column ends the table (CAE's
-   "FY2022 | FY2021" below its "Q4-2022 | Q4-2021" rows: the rows below are the year's), and so
-   does one under a heading row naming another length ("FISCAL 2022 YEAR TO DATE" over "Q3-2022 |
-   Q3-2021": nine months). A figure read at a label's month end takes the date the release's other
-   figures give that period, within 7 days (ATS's "Q2 2025" is September 29, 2024, a 52-53 week
-   quarter), and gives way to the same metric read at that date if they agree.
+   reads one way: "9/30/2026", "30.09.2026", "2026-09-30"; a cell of a month and two digits alone,
+   "Sep 26", "Dec-21", "Mar '22", that month's end in that year, unless the year is after the
+   release's: then the digits are the month's day, its year a head row's below: "December 31" over
+   "2015 | 2014" is no December 2031), one year, or a quarter, half or nine months by label ("Q3
+   2026", "3Q26", "Q3'26", "Q3 FY26", "third quarter 2026", "H1 2026", "1H26", "first half 2026",
+   "9M26"); head cells above it naming at most one year complete it (statements.py rule 2). Its
+   length: statements.py's words, a quarter label 3, "half year" or a half label 6, a nine-month
+   label 9, "full year" / "FY26" / "twelve months" 12. Columns a head marks as a change, a
+   percentage, a variance, constant currency or a convenience translation (Dr. Reddy's U.S.$ column)
+   hold no figure. A row whose other numbers aren't each under a period isn't read (misaligned),
+   unless it has exactly as many numbers as periods (read in order).
+3. Current. The release's period is its period of report, unless no table of figures states a period
+   ending within 7 days of it (a 6-K dated by its filing): then the latest such period ending on or
+   before it, within 135 days. A 6-K with no period of report, or one after its filing date
+   (BrasilAgro's release of 2020-05-07 says 2020-09-30), is dated by its filing. Only periods ending
+   within 7 days of the release's period are read: comparatives are other releases' figures. A label
+   ends at its fiscal quarter's end (the company's fiscal year end month; "Q3 FY26" of a March year
+   is December 2025) or at its calendar quarter's (a March year's "Q3 2025" as September 2025),
+   whichever is the release's; in a table where one label is the release's period by its fiscal
+   quarter, another is not by its calendar one (CAE's "Q4-2022 | Q3-2022 | Q2-2022 | Q1-2022" of a
+   March year: Q4-2022 is January-March 2022, Q1-2022 isn't). A head inside a table (a row and the
+   rows below it before the next data row, read as the table's head is) naming another length or
+   period over a current column ends the table (CAE's "FY2022 | FY2021" below its "Q4-2022 |
+   Q4-2021" rows: the rows below are the year's; GreenPower's "June 30, | March 31, | ..." over
+   "2019 | 2019 | ..." below its 2020 quarters), and so does one under a heading row naming another
+   length ("FISCAL 2022 YEAR TO DATE" over "Q3-2022 | Q3-2021": nine months). A figure read at a
+   label's month end takes the date the release's other figures give that period, within 7 days
+   (ATS's "Q2 2025" is September 29, 2024, a 52-53 week quarter), and gives way to the same metric
+   read at that date if they agree.
 4. Scale, from the table's head, the 8 short lines before it, a heading or units row inside it
    ("Financial position (billions of Canadian dollars)", "Balance sheet | £bn | £bn" scale the rows
    below), the row's own label ("Revenue ($ millions)", "Revenue – R million") or a units cell
@@ -514,9 +519,11 @@ _MONTH_YEAR = re.compile(r"^\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)
 _ISO_DATE = re.compile(r"(?<!\d)((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)")
 
 
-def _all_dates(text: str) -> list[date]:
+def _all_dates(text: str, latest: int | None = None) -> list[date]:
     """statements.py's dates, and numeric ones read one way only ("9/30/2026", "30.09.2026",
-    "2026-09-30"; "6/7/2026" could be either and isn't read)."""
+    "2026-09-30"; "6/7/2026" could be either and isn't read). A whole cell of a month and two
+    digits is that month's end in that year, unless the year is after `latest` (the release's):
+    then the digits are its day ("December 31" over "2015 | 2014" is no December 2031)."""
     out = _dates(text)
     for a, b, y in _NUMERIC_DATE.findall(text):
         year = int(y) + (2000 if len(y) == 2 else 0)
@@ -534,7 +541,7 @@ def _all_dates(text: str) -> list[date]:
         except ValueError:
             pass
     m = _MONTH_YEAR.match(text)  # a whole cell "Sep 26": the month's end, 2026
-    if m and not out:
+    if m and not out and (latest is None or 2000 + int(m.group(2)) <= latest):
         out.append(_month_end(2000 + int(m.group(2)), _MONTHS[m.group(1).lower()[:3]]))
     return out
 
@@ -599,13 +606,14 @@ def _length(text: str) -> int | None:
     return _months(text)
 
 
-def _periods(head: list[list[_Cell]], fye_month: int) -> list[_Period]:
-    """Rule 2's period cells, left to right, each with its possible ends and length."""
+def _periods(head: list[list[_Cell]], fye_month: int, latest: int | None = None) -> list[_Period]:
+    """Rule 2's period cells, left to right, each with its possible ends and length; `latest`: the
+    release's year (no later year is read from a month and two digits)."""
     def is_period(c: _Cell) -> bool:
         t = c.text.lower()
         if not t.strip() or _NOT_PERIOD.search(t):
             return False
-        return bool(_all_dates(t)) or len(set(_YEARS.findall(t))) == 1 \
+        return bool(_all_dates(t, latest)) or len(set(_YEARS.findall(t))) == 1 \
             or bool(_label_ends(t, 12)[0])
 
     best = max(head, key=lambda g: sum(is_period(c) for c in g), default=[])
@@ -617,7 +625,7 @@ def _periods(head: list[list[_Cell]], fye_month: int) -> list[_Period]:
                         if h.text.strip() and h.first < c.last and c.first < h.last
                         and (h is c or g is not best
                              and len(set(_YEARS.findall(h.text.lower()))) <= 1)).lower()
-        dates = _all_dates(text) or _all_dates(c.text.lower())
+        dates = _all_dates(text, latest) or _all_dates(c.text.lower(), latest)
         calendar: tuple[date, ...] = ()
         if dates:
             ends, length = list(dict.fromkeys(dates)), _length(text)
@@ -774,17 +782,17 @@ def _labels(grid: list[list[_Cell]], rows: Sequence[dict]) -> list[tuple[int, st
 _YEAR_TO_DATE = re.compile(r"\bytd\b|\byear[\s-]+to[\s-]+date\b", re.I)
 
 
-def _reheads(cells: list[_Cell], current: list[_Period], period: date, fye_month: int,
+def _reheads(head: list[list[_Cell]], current: list[_Period], period: date, fye_month: int,
              over: str = "") -> bool:
-    """Rule 3: a row inside a table heading a current column anew with another length, or with
-    ends none of which is the release's period (CAE's "FY2022 | FY2021" below its "Q4-2022 |
-    Q4-2021" rows), or under a heading row (`over`) naming another length ("FISCAL 2022 YEAR TO
-    DATE" over "Q3-2022 | Q3-2021": nine months)."""
+    """Rule 3: head rows inside a table (a row and those below it before the next data row) heading
+    a current column anew with another length, or with ends none of which is the release's period
+    (CAE's "FY2022 | FY2021" below its "Q4-2022 | Q4-2021" rows), or under a heading row (`over`)
+    naming another length ("FISCAL 2022 YEAR TO DATE" over "Q3-2022 | Q3-2021": nine months)."""
     if _YEAR_TO_DATE.search(over):
         span: int | None = (period.month - fye_month - 1) % 12 + 1  # the fiscal year's months
     else:
         span = _length(over.lower()) if over else None
-    for q in _periods([cells], fye_month):
+    for q in _periods(head, fye_month, period.year):
         for p in current:
             if q.first < p.last and p.first < q.last and p.months is not None and (
                     q.months is not None and q.months != p.months
@@ -855,7 +863,7 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                and not _YEARS.search(c.text)]
     changes += [(c.first, c.last) for g in head for c in g if _CONVENIENCE.search(c.text)]
     titled = _titled(head_texts, before)
-    periods = _periods(head, fye_month)
+    periods = _periods(head, fye_month, period.year)
     reach = {k: [e for e in p.ends if abs((e - period).days) <= CURRENT_DAYS]
              for k, p in enumerate(periods)}
     current = {k for k, ends in reach.items() if ends}
@@ -877,11 +885,15 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
         if lab is None and i >= first_data and texts and _JV_HEADING.search(texts[0]):
             break  # rule 7: a heading row naming a joint venture: the rows below are its own
         if lab is None and i >= first_data and texts and _NON_GAAP_HEADING.search(texts[0]) \
-                and (len(texts) == 1 or _periods([cells], fye_month)):
+                and (len(texts) == 1 or _periods([cells], fye_month, period.year)):
             break  # rule 7: a head or heading row naming a non-GAAP view: the rows below are its
-        if lab is None and i > first_data \
-                and _reheads(cells, [periods[k] for k in current], period, fye_month, over):
-            break  # rule 3: a head inside the table naming another period: the rows below are its
+        if lab is None and i > first_data:
+            # rule 3: a head inside the table (this row and the rows below it before the next data
+            # row, read as the table's head is) naming another period: the rows below are its
+            end = next((k for k in range(i + 1, len(labels)) if labels[k] is not None), len(labels))
+            if _reheads(_head(grid[i:end], rows[i:end], end - i), [periods[k] for k in current],
+                        period, fye_month, over):
+                break
         over = texts[0] if lab is None and len(texts) == 1 else ""
         if lab is None and texts:
             chain = None
@@ -1114,7 +1126,7 @@ def own_period(tables: Sequence[tuple[str, int, Sequence[dict], str]], period: d
         first = next((i for i, lab in enumerate(labels) if lab is not None), None)
         if first is None:
             continue
-        for p in _periods(_head(grid, rows, first), fye_month):
+        for p in _periods(_head(grid, rows, first), fye_month, period.year):
             ends.update(p.ends)
     if any(abs((e - period).days) <= CURRENT_DAYS for e in ends):
         return period
