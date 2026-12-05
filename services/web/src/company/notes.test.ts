@@ -220,6 +220,23 @@ it("says when the same quarter is missing year after year", () => {
   expect(e.text).toContain("the 10-K tags the year in a way the 10-Qs don't");
 });
 
+it("words a fiscal Q4 left out because a release proves another basis (239)", () => {
+  const filings = [
+    { accession_no: "0001628280-26-010153", role: "source" as const, form: "6-K", filed: "2026-02-20", filing_url: null },
+    { accession_no: "0001628280-26-022120", role: "annual" as const, form: "40-F", filed: "2026-03-31", filing_url: null },
+  ];
+  const detail = { reason: "release_basis", missing_from: "2025-10-01", missing_to: "2025-12-31", tag: "ifrs-full:Revenue", ratio: 0.6598 };
+  const e = explain(note("series_gap", detail, { severity: "info", period_end: "2025-12-31", filings }));
+  expect(e.title).toBe("Revenue: fourth quarter left out");
+  expect(e.text).toContain("from Oct 1, 2025 to Dec 31, 2025 would be the year in the 40-F filed Mar 31, 2026 less nine months");
+  expect(e.text).toContain("but the 6-K filed Feb 20, 2026 prints the year and the quarter, which leave nine months 66% of the earlier release's");
+  expect(e.text).not.toContain("same release");
+  const other = explain(note("series_gap", { ...detail, basis_metric: "revenue" }, { metric: "net_income", filings }));
+  expect(other.title).toBe("Net income: fourth quarter left out");
+  expect(other.text).toContain("prints the year and the quarter of revenue");
+  expect(other.text).toContain("This quarter's nine months come from the same release.");
+});
+
 it("says a computed gross profit is revenue less cost", () => {
   const e = explain(note("derived_quarters", { quarters: 12, first_period_end: "2023-12-31", latest_period_end: "2026-09-30", computed: true }, { metric: "gross_profit" }));
   expect(e.title).toBe("Gross profit: revenue less cost of revenue");

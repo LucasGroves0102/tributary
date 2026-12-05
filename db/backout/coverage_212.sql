@@ -14,10 +14,11 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: release_currency_238.sql,
--- sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql,
--- industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql) and this
--- one hasn't, and unless the login owns the functions (the migrate login; header).
+-- nothing, unless every newer backout has run (newest first: release_bases_239.sql,
+-- release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql,
+-- q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql,
+-- acquired_statements_214.sql, coverage_213.sql) and this one hasn't, and unless the login owns the
+-- functions (the migrate login; header).
 DO $guard$
 DECLARE
     w record;
@@ -65,6 +66,8 @@ BEGIN
         ('gold.refresh_financials(text[])', 'b3f53c9f634d1d1383ec72d363982a61'),
         ('gold.refresh_known(text[])', '4e601c1d2eab3b6f283829ea2c4774fc'),
         ('gold.refresh_quarterly_financials(text[])', '4cf929c3db5e1b7830220b9b3574bfe2'),
+        ('gold.release_basis_ratio(numeric,numeric,numeric,bigint,boolean,numeric,bigint,boolean)', NULL),
+        ('gold.release_years(text[],date)', NULL),
         ('gold.replay_companies(text[],boolean)', 'a88eba6b35d5504daf597ad643fe35a0'),
         ('gold.replay_known(text,date)', '39c0339c527f6718a084b2bc4c656f29'),
         ('gold.restatements(text,date)', '7097e219996f52c772e678e98917ef29'),
@@ -92,7 +95,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql');
+                'changed.', w.fn, 'release_bases_239.sql, release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql');
         END IF;
     END LOOP;
 END

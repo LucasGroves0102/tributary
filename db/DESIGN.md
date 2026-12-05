@@ -3464,3 +3464,71 @@ dates). Backout `db/backout/release_currency_238.sql` (194's `usable_facts`). Te
 `tests/golden/test_release_currency.py` (stored companyfacts and release reads of Integra, Sigma,
 OR Royalties, Aduro and Pembina through `refresh_gold`) and `test_reference_set.py` (no change
 without release figures).
+
+### 239_release_bases.sql
+
+A fiscal Q4 across two bases (finding 151, the final re-survey, 2026-12-04). Where a company's nine
+months are a release's figure, gold's fiscal Q4 was the annual report's year less them. Equinox
+Gold's 40-F states 2025 revenue for its continuing operations, 1,817.2M; its Q3 release's nine
+months, 1,721.4M, hold operations it sold since, so Q4 read 95.8M where its Q4 release prints
+681.4M. A release that prints a metric's year and fourth quarter in one table proves which nine
+months belong to that year. `gold.release_years` lists those tables (filed by the day asked; any
+currency: a year in another currency or scale never matches), each figure with its scale and whether
+the table names it, and `gold.release_basis_ratio` says how far the nine months they imply (year
+less quarter) are from those gold subtracts, each side at its own scale: a figure whose table names
+its scale is in units already, one that names none is at its pair's named scale, and where neither
+names one both are at the scale that makes the table's year gold's within 0.5%. Past 2%,
+`gold.quarterly_rows` derives no Q4 there, from a year-to-date or from three release quarters
+(172's path). Another metric of that company-year whose nine months are the same release's has the
+same problem with nothing of its own to show it, so its Q4 goes too where no release table gives
+that metric's year and quarter; one a table gives is tested by that table alone. The quarter is a
+gap; the year stands. Two shortcuts were refused: Q4 as the year less the release's implied nine
+months (a figure no filing prints), and the release's own Q4 where XBRL has the year (it isn't on
+the 40-F's basis either).
+
+Measured on hermes (2026-12-04, read-only, the bodies inline beside 238's `usable_facts` and 225's
+`quarterly_rows` over all 836 companies with a release figure, on releases-2's figures): 14
+quarters at 6 companies become gaps, none is added or changed, each wrong against what the company
+prints: Equinox's 2025 revenue, operating income (127.8M; its 40-F 292.5M) and net income (187.5M;
+197.5M) and its 2020 net income (65.3M; 89.7M) and operating income (19.4M; 48.2M); Jumia's 2023
+revenue (46.7M; 59.4M) and operating income (-0.6M; -4.5M); Riskified's 2021 net and operating
+income; Teekay Tankers' 2024 net income, revenue (351.1M; 258.4M) and operating income;
+MakeMyTrip's Q4 fiscal 2016 revenue (98.0M; 88.0M); Maxeon's Q4 2024 net income (-151.9M from three
+quarters; -106.0M). Unchanged: Jumia's 2023 net income (its own table agrees), Equinox's 2020
+revenue, Agnico, Pembina, Grab (its release's net income for the year is all holders', so no scale
+makes it the 20-F's and nothing is tested; finding 10 decides that quarter's value), CAE, MindWalk,
+TSMC, Nexa. Withholding every metric of such a company-year was measured and not shipped: it also
+took MakeMyTrip's fiscal 2016 operating income, right as its release prints (the reader lost that
+table's sign, so it proves nothing). Today all 882 same-table pairs are named alike (781 both, 101
+neither) and at one scale, so reading each side at its own scale changes nothing against one scale
+for the pair; it matters once 237's re-read names a scale on one side of a pair only, where trying
+every scale on a figure already in units would make a wrong proof.
+
+`ops.check_financials` names each such quarter: `series_gap`, info, detail `reason:
+'release_basis'`, the quarter, the year's tag and the report gold would subtract from (221's
+version of the year, as `quarterly_rows` picks it: Equinox's 2020 operating income cites its 40-F
+filed in 2021, 0001193125-21-092795, and Riskified's 2021 its 20-F of 2022, 0001851112-22-000006,
+not the later reports `gold.best_facts` reads), the release (`accession_no`), the ratio and, where
+another metric's table proved it, `basis_metric` (never values). It finds them as `quarterly_rows`
+does, with its tests (a quarter that can't be negative below zero; a year and nine months, or three
+quarters, of opposite signs; 172's shape), so a hole another rule leaves is never named
+`release_basis` and never silences 196's finding; 196's contiguity `series_gap` leaves the hole it
+explains to it (226's named Jumia's 2023 Q4 revenue and operating income at Q1 2024). Simulated over
+239's rows at the 113 companies with a same-table pair: exactly the 14 quarters, with those
+accessions. query-api groups the reason apart (`notes.py`); the web words it ("fourth quarter left
+out", `company/notes.ts`; the screener's `series_gap` label).
+
+The counts are on releases-2's figures. 237's paused re-read (releases-3, 1,761 6-Ks) reads "M$"
+units cells, so Equinox's tables become named, and more scales and owners' shares besides: it
+shifts them; re-measure once its catch-up has run.
+
+Rules and check version 239, scoped like 165: a company built at 238 or checked at 226 is stamped
+239 unless it has a release table giving a year and a quarter (113 of 8,142, every changed company
+among them). On hermes no company is built at 238 yet (gold and known at 165), so the owner's one
+rebuild takes this too (gold ~8.1 h, known ~82-101 h); the set alone is gold ~7 min, known ~1.2-1.5
+h (3,566 replay dates), and its check. `quarterly_rows` timed inline on hermes: 8.6-9.2 s over 8
+large US filers (225's 9.3-9.4 s), 1.75 s over 8 release filers (225's 1.67 s). Backout
+`db/backout/release_bases_239.sql` (225's `quarterly_rows`, 226's check; the two helpers dropped).
+Tests: `tests/golden/test_release_bases.py` (stored companyfacts and release reads of Equinox,
+Jumia, Pembina and Grab through `refresh_gold` and `rebuild_known`; 226's check as a temporary copy
+beside 239's on Jumia's hole) and `test_reference_set.py` (no change without release figures).

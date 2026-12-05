@@ -238,6 +238,23 @@ function explainOne(n: DataNote, now: number): Explained {
       };
     }
     case "series_gap": {
+      if (str(d.reason) === "release_basis") {
+        // 239: Equinox Gold's Q4 2025 revenue, its 40-F's year less a release's nine months that
+        // held operations sold since; its Q4 release prints the year and the quarter
+        const ratio = num(d.ratio);
+        const basis = str(d.basis_metric);
+        return {
+          title: `${m}: fourth quarter left out`,
+          text:
+            `The quarter from ${date(d.missing_from)} to ${date(d.missing_to)} would be the year in ${filingPhrase(n, "annual")} less nine months from an earlier results release, ` +
+            `but ${filingPhrase(n, "source")} prints the year and the quarter` +
+            (basis ? ` of ${metricLabel(basis).toLowerCase()}` : "") +
+            (ratio ? `, which leave nine months ${Math.round(ratio * 100)}% of the earlier release's` : "") +
+            ": the year is on another basis (a restatement, or operations sold since), so the difference isn't the quarter. " +
+            (basis ? `This quarter's nine months come from the same release. ` : "") +
+            "It's left out rather than guessed; the year is shown as stated.",
+        };
+      }
       const years = num(d.repeated);
       return {
         title: years ? `${m}: the same quarter missing in ${years} years` : `${m}: missing quarter`,

@@ -1745,9 +1745,13 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   `factor`); `net_debt_gap` is
   the latest balance sheet with debt and cash but no net debt (`investments_end` when an investments
   series stopped, else debt that can't carry its interest); a `series_gap` with `repeated` is the same
-  quarter missing that many years. Since migration 070 a `segment_sum_*` finding means no set of the
-  axis's members makes the consolidated figure within 0.5%: members that overlap (a parent beside its
-  children, two cuts of one revenue) are no longer a finding.
+  quarter missing that many years, one with `reason` `release_basis` (migration 239) a fiscal Q4
+  gold leaves out because a results release's table proves its nine months on another basis than
+  the year (`accession_no` the release, `annual_accession` the year's report, `ratio` the nine
+  months the release implies over those gold would subtract, `basis_metric` when another metric's
+  table proved it); it groups apart from the other gaps. Since migration 070 a `segment_sum_*`
+  finding means no set of the axis's members makes the consolidated figure within 0.5%: members that
+  overlap (a parent beside its children, two cuts of one revenue) are no longer a finding.
 - `derived_quarters` (company route only): per metric, how many quarters are derived from
   year-to-date differences, the period range and the latest one's filing; `computed: true` when
   they're gross profit as revenue less cost of revenue (migration 039), not a year-to-date difference.

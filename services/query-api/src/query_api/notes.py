@@ -106,9 +106,9 @@ Ranked, grouped and summarised (F7a, M2: the notes cried wolf; on hermes 2026-11
 company had 34 findings, the 90th percentile 114, Vertiv 24 segment-sum findings for one revenue
 series). No finding is dropped; what changes is how many notes they make and which come first:
 - Repeats are one note: findings of one company, kind, metric (and segment axis, rule, unit
-  change, possible split, season) are one note per series, dated by its newest, with `repeats`,
-  the first and last period and up to MAX_PERIODS period ends in `detail`, and the newest filings
-  (MAX_FILINGS).
+  change, possible split, season, a series gap's reason) are one note per series, dated by its
+  newest, with `repeats`, the first and last period and up to MAX_PERIODS period ends in
+  `detail`, and the newest filings (MAX_FILINGS).
 - Each note has a `rank`: `attention`, `note` or `minor`, from a score (`_score`): severity
   (error 2, warning 1, info 0) + materiality (1: a restatement or annual mismatch of
   MATERIAL_CHANGE or more, any 10x spike, an impossible value) + recency (+1 within RECENT_YEARS
@@ -892,8 +892,9 @@ def _group_key(n: dict) -> tuple | None:
     if n["kind"] in (BEHIND, SPLIT, DERIVED, FISCAL_YEAR):
         return None  # already one note each
     d = n["detail"]
+    # 239: a series_gap's reason (release_basis) is worded apart from 196's contiguity gaps
     return (n["company_id"], n["kind"], n["metric"], d.get("axis"), d.get("rule"),
-            d.get("unit_change"), d.get("may_be_split"), d.get("seasonal"))
+            d.get("unit_change"), d.get("may_be_split"), d.get("seasonal"), d.get("reason"))
 
 
 def group_repeats(notes: list[dict]) -> list[dict]:

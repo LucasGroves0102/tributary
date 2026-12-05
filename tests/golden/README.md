@@ -200,7 +200,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    [`test_release_currency.py`](test_release_currency.py) for 238 (`fixtures/release_currency/`:
    companyfacts and 6-K release reads as hermes holds them: Integra's and Sigma Lithium's releases
    naming no currency read only beside a report in the company's currency, OR Royalties' bare `$`
-   only beside no other dollar's, Aduro and Pembina as before). Until
+   only beside no other dollar's, Aduro and Pembina as before);
+   [`test_release_bases.py`](test_release_bases.py) for 239 (`fixtures/release_bases/`: Equinox
+   Gold's fiscal Q4s its releases prove on another basis than the 40-F's year left out and named by
+   the check, Jumia's 2023 revenue and operating income too while its net income stays, and the
+   hole named once where 226's check named it at Q1 2024; Grab's and Pembina's releases changing
+   nothing, Grab's Q4 2024 net income only as 225 gave it, its value not asserted; Equinox's history
+   never knows the Q4). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

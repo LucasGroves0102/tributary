@@ -223,20 +223,23 @@ def test_165_changes_nothing_without_release_figures(gold, day):
 
 
 @pytest.mark.parametrize("day", [None, "2024-12-31"])
-def test_238_changes_nothing_without_release_figures(gold, day):
-    """The scope of 238's rules bump (its header, 3): with no release figures, 238's
-    gold.usable_facts gives exactly 194's rows for every reference company, today and as of a
-    past day (the fixtures' facts were filed from 2024), so a company built at 225 is built at 238
-    (tests/golden/test_release_currency.py compares them where release figures exist). Each side
-    runs once."""
+def test_238_and_239_change_nothing_without_release_figures(gold, day):
+    """The scope of 238's and 239's rules bumps (their headers, 3 and 5): with no release figures,
+    238's gold.usable_facts gives exactly 194's rows and 239's gold.quarterly_rows 225's for every
+    reference company, today and as of a past day (the fixtures' facts were filed from 2024), so a
+    company built at 225 is built at 238 and 239 (tests/golden/test_release_currency.py and
+    test_release_bases.py compare them where release figures exist). Each side runs once."""
     gold.execute(temp_copy("194_cash_restricted.sql", "gold.usable_facts", "usable_facts_194"))
+    gold.execute(temp_copy("225_sign_twins.sql", "gold.quarterly_rows", "quarterly_rows_225"))
     assert gold.execute("SELECT count(*) FROM silver.release_figures").fetchone()[0] == 0
     ids = [c["company_id"] for c in COMPANIES if c["ciks"]]
-    rows, differ = gold.execute(
-        "WITH n AS MATERIALIZED (SELECT * FROM gold.usable_facts(%(ids)s, %(day)s::date)),"
-        " o AS MATERIALIZED (SELECT * FROM pg_temp.usable_facts_194(%(ids)s, %(day)s::date))"
-        " SELECT (SELECT count(*) FROM n), (SELECT count(*) FROM ("
-        "  (SELECT * FROM n EXCEPT ALL SELECT * FROM o)"
-        "  UNION ALL (SELECT * FROM o EXCEPT ALL SELECT * FROM n)) x)",
-        {"ids": ids, "day": day}).fetchone()
-    assert rows > 1_000 and differ == 0
+    for new, old, least in (("gold.usable_facts", "pg_temp.usable_facts_194", 1_000),
+                            ("gold.quarterly_rows", "pg_temp.quarterly_rows_225", 100)):
+        rows, differ = gold.execute(
+            f"WITH n AS MATERIALIZED (SELECT * FROM {new}(%(ids)s, %(day)s::date)),"
+            f" o AS MATERIALIZED (SELECT * FROM {old}(%(ids)s, %(day)s::date))"
+            " SELECT (SELECT count(*) FROM n), (SELECT count(*) FROM ("
+            "  (SELECT * FROM n EXCEPT ALL SELECT * FROM o)"
+            "  UNION ALL (SELECT * FROM o EXCEPT ALL SELECT * FROM n)) x)",
+            {"ids": ids, "day": day}).fetchone()
+        assert rows > least and differ == 0, new

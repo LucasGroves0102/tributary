@@ -421,6 +421,31 @@ def test_different_rules_or_metrics_stay_apart():
     assert len(notes) == 3 and all("repeats" not in n["detail"] for n in notes)
 
 
+def test_a_q4_left_out_for_its_basis_is_its_own_note():
+    """239: a fiscal Q4 left out because a release proves another basis (reason release_basis)
+    isn't grouped with 196's contiguity gaps of the metric; two such years are one note, citing
+    the release and the year's report."""
+    basis = {"reason": "release_basis", "tag": "ifrs-full:Revenue", "ratio": 0.6598}
+    notes = shape([
+        finding("series_gap", "revenue", date(2025, 12, 31), "info", **basis,
+                missing_from="2025-10-01", missing_to="2025-12-31", accession_no="r-2025",
+                annual_accession="a-2025"),
+        finding("series_gap", "revenue", date(2020, 12, 31), "info", **basis,
+                missing_from="2020-10-01", missing_to="2020-12-31", accession_no="r-2020",
+                annual_accession="a-2020"),
+        finding("series_gap", "revenue", date(2023, 3, 31), "info",
+                missing_from="2022-10-01", missing_to="2022-12-31"),
+    ], [], [], {}, now=NOW)
+    gaps = sorted((n for n in notes if n["kind"] == "series_gap"),
+                  key=lambda n: n["detail"].get("reason") or "")
+    assert [n["detail"].get("reason") for n in gaps] == [None, "release_basis"]
+    assert "repeats" not in gaps[0]["detail"]
+    grouped = gaps[1]
+    assert grouped["detail"]["repeats"] == 2 and grouped["period_end"] == date(2025, 12, 31)
+    assert [(f["role"], f["accession_no"]) for f in grouped["filings"]] == [
+        ("source", "r-2025"), ("annual", "a-2025"), ("source", "r-2020"), ("annual", "a-2020")]
+
+
 def test_what_matters_comes_first_whatever_its_date():
     notes = shape([
         restated("revenue", date(2026, 6, 30), 0.003, filed="2026-10-30"),       # small: minor
