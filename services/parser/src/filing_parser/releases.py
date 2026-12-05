@@ -84,9 +84,10 @@ re-reads every stored 6-K):
      net_income        (net) income / earnings / profit / loss, either way round with "(loss)",
                        for the period / quarter / year, and comprehensive income (loss),
                        attributable to the owners, shareholders, stockholders or equity holders
-                       (of the company, the parent ...); or a row naming them under an
-                       "attributable to" heading that follows net income (never comprehensive
-                       income)
+                       (of the company, the parent ...) or to the parent company (BBVA's "Profit
+                       attributable to parent company"); or a row naming them or the parent
+                       company under an "attributable to" heading that follows net income (never
+                       comprehensive income)
      operating_income  operating income / profit / loss, income / profit / loss from operations,
                        results from operating activities
      total_assets      total assets
@@ -104,9 +105,11 @@ re-reads every stored 6-K):
    leaves both (Equinor's "Revenues | Net income from equity accounted investments | Other income |
    Total revenues and other income").
 7. Tables not read: a part of the company (a parent's, separate or stand-alone statements,
-   guarantors, issuers, subsidiaries, segments, joint ventures, associates; "intercompany" rows),
-   adjusted, pro forma or reconciliation views, and movements (opening and closing balances), by the
-   table's head, its short lines before or, for a part of the company by name, anywhere in the 600
+   guarantors, issuers, subsidiaries, segments, joint ventures, associates; "intercompany" rows; a
+   row "attributable to parent company" is the owners' line, rule 6, not a parent's statement:
+   STMicroelectronics' "Net income (loss) attributable to parent company stockholders"), adjusted,
+   pro forma or reconciliation views, and movements (opening and closing balances), by the table's
+   head, its short lines before or, for a part of the company by name, anywhere in the 600
    characters before it. Nor the rows below a heading row (that text alone) or a head row (naming
    periods) inside a table that names a non-GAAP or non-IFRS view ("non-U.S. GAAP" too; never a
    margin row: PagSeguro's "% Margin (non-GAAP)"): STMicroelectronics' "Non-U.S. GAAP (US$ m, except
@@ -406,6 +409,8 @@ def _another(texts: Iterable[str], lead: Sequence[str], others: frozenset[str]) 
 # ... and, anywhere in the text before it or in a row's label, a part of the company by name
 _PART_OF = re.compile(r"guarantor|obligor|intercompany|inter-company|parent\s+company|"
                       r"condensed\s+consolidating|issuers?\s+and|parent\s+only", re.I)
+# ... but a row attributing to the parent company is the owners' line (rule 6), not a part
+_TO_PARENT = re.compile(r"attributable\s+to\s+(?:the\s+)?parent\s+company", re.I)
 _MOVEMENT = re.compile(r"^(?:opening|closing) balance|^balance,? (?:at|as of) (?:the )?"
                        r"(?:beginning|end)|^balance at \w+ \d", re.I)
 # a scale naming a quantity other than money ("Shares (thousands)", "tonnes 000", "ASK (million)",
@@ -448,7 +453,7 @@ _PATTERNS = {
         r"(?: (?:for|of) the (?:period|quarter|year|half[- ]year|three months|six months|"
         r"nine months|twelve months))?"
         r"(?: and (?:total )?comprehensive (?:income|loss|\(loss\) income|income \(loss\)))?"
-        rf"(?:,? attributable to (?:the )?{_OWNERS})?$"),
+        rf"(?:,? attributable to (?:the )?(?:{_OWNERS}|parent company))?$"),
     "operating_income": re.compile(
         r"^(?:total )?operating (?:income|profit|loss|\(loss\))" + _EITHER + "$"
         r"|^(?:income|profit|loss|\(loss\))" + _EITHER + r" from operations$"
@@ -460,7 +465,7 @@ _PATTERNS = {
 _NET_WORD = re.compile(r"^(?:net |profit|loss|\(loss\))|(?:for|of) the |attributable")
 _ATTRIBUTABLE_HEADING = re.compile(r"^(?:(?:net )?(?:income|earnings|profit|loss)\b.*\s)?"
                                    r"attributable to$")
-_OWNER_ROW = re.compile(rf"^{_OWNERS}$|^(?:the )?(?:company|parent|bank|group)$")
+_OWNER_ROW = re.compile(rf"^{_OWNERS}$|^(?:the )?(?:company|parent|parent company|bank|group)$")
 _REPORTED = re.compile(r"\s*(?:-\s*|,\s*|\()?(?:as\s+)?reported\)?$"
                        r"|\s*\((?:ifrs|gaap|unaudited)\)$")
 _ROW_SCALE = re.compile(r"\s*(?:\(|-|,)\s*(?:in\s+)?(?:[$€£¥]|[a-z]{1,3}\$?)?\s*(?:in\s+)?"
@@ -822,7 +827,8 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
             or any(_JV_LEAD.search(x) or _SUMMARISED_OTHER.search(x) for x in near[-JV_LINES:]) \
             or _another([*head_texts, *near[-JV_LINES:]], near, others) \
             or _investee_note(before) \
-            or any(lab and _PART_OF.search(lab[1]) for lab in labels):
+            or any(lab and _PART_OF.search(lab[1]) and not _TO_PARENT.search(lab[1])
+                   for lab in labels):
         return []  # rule 7: a part of the company, or an adjusted view
     if any(lab and _MOVEMENT.match(label_key(lab[1])) for lab in labels):
         return []  # rule 7: a movement (opening and closing balances), not the period's figures

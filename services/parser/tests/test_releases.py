@@ -833,6 +833,45 @@ def test_alcon_net_sales_and_other_revenues_is_the_revenue():
                    ("revenue", "2026-06-30", 6): Decimal("5529000000")}
 
 
+def test_stmicro_income_statement_owners_line_names_the_parent_company():
+    """STMicroelectronics' Q2 2026 release (0000932787-26-000052), table 3, its income statement:
+    "NET INCOME (LOSS) ATTRIBUTABLE TO PARENT COMPANY STOCKHOLDERS" read as a parent-only
+    statement (rule 7), so the table was never read and its U.S. GAAP operating and net income
+    (187, 222) stood nowhere. It is the owners' line (finding 165), at the statement's June 27."""
+    r, _ = read("stmicro-q2-2026-statements")
+    assert figures(r) == {
+        ("revenue", "2026-06-27", 3): Decimal("3487000000"),
+        ("operating_income", "2026-06-27", 3): Decimal("187000000"),
+        ("net_income", "2026-06-27", 3): Decimal("222000000"),
+    }
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.table_no, ni.attributable) == (3, True)
+
+
+def test_brookfield_net_income_attributable_to_parent_company_is_the_owners():
+    """Brookfield Business Partners' Q1 2016 report (0001047469-16-013281), EX-99.1 table 37:
+    "Net (loss) income" (29) and "Net (loss) income attributable to parent company" (5). The
+    table was read as a parent's; the owners' line, its 20-F years' basis, now reads."""
+    r, _ = read("brookfield-business-q1-2016")
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.value, ni.attributable) == (Decimal("-5000000"), True)
+
+
+def test_bbva_profit_attributable_to_parent_company_is_a_candidate():
+    """BBVA's first half 2018 (0000842180-18-000010), 6-K tables 1 and 37: "Profit" 3,230 and
+    "Profit attributable to parent company" 2,649, each printed alike in both. The owners' line is
+    now net income (rule 6), but with no revenue line the candidates must all agree (rule 8):
+    left out, as both tables were before."""
+    got = [f for figs in candidates("bbva-h1-2018").values() for f in figs
+           if f.metric == "net_income"]
+    assert sorted((f.value, f.attributable) for f in got) == [
+        (Decimal("2649000000"), True), (Decimal("2649000000"), True),
+        (Decimal("3230000000"), False), (Decimal("3230000000"), False)]
+    r, _ = read("bbva-h1-2018")
+    assert not [f for f in r.figures if f.metric == "net_income"]
+    assert r.left == {"unanchored": 4}
+
+
 def test_equinor_other_income_between_does_not_make_a_total():
     """Equinor's Q1 2016 release (0001140625-16-000109), 6-K table 5: "Revenues" 10,087, then
     "Net income from equity accounted investments" and "Other income" above "Total revenues and

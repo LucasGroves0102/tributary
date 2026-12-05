@@ -481,7 +481,8 @@ bare "$" beside none named is "$"), one figure per metric and period or none. A 
 never the company's (an investee's results, a note on an investment in one), nor a convenience
 translation (a table titled one; a column headed one), nor the rows below a head or heading row
 inside a table naming a non-GAAP or non-IFRS view; a revenue line followed only by other revenue
-lines, then a revenue line, is a part of that total, which is read; a net income or operating
+lines, then a revenue line, is a part of that total, which is read; a row "attributable to parent
+company" is the owners' line, not a parent company's own statement; a net income or operating
 income with no scale named beside a revenue read with one is left out (`unscaled_beside_scaled`).
 Figures go to `silver.release_figures` with the section, table, row and column; one `silver.release_reads` row per
 6-K with what was left out and why. Gold reads them after every XBRL tag, only where no XBRL figure
@@ -494,7 +495,7 @@ header). A rule change bumps `READER`: the catch-up kind `releases` re-reads eve
 minutes) and rewrites only those whose figures change (their companies' gold due, each history
 replayed from its first release). 216: releases-2 (a 6-K dated after its filing); 237: releases-3
 (scales, currencies, joint ventures and other entities, fiscal quarters, non-GAAP heads, revenue
-totals).
+totals, net income attributable to the parent company).
 
 ### Search without page furniture (migration 068)
 
