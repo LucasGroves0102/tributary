@@ -100,19 +100,23 @@ re-reads every stored 6-K):
    guarantors, issuers, subsidiaries, segments, joint ventures, associates; "intercompany" rows),
    adjusted, pro forma or reconciliation views, and movements (opening and closing balances), by the
    table's head, its short lines before or, for a part of the company by name, anywhere in the 600
-   characters before it. A joint venture's or a share basis's figures too ("Nevada Gold Mines (61.5%
-   basis)" in the head or a short line; "the financial results of the JV ... on a 100% basis" in any
-   of the 3 lines just before the table, whatever their length; and the rows below a heading row
-   naming one, "Asanko Gold Mine (100% basis)", "AGM JV"). Another entity's figures too: a table
-   whose head or 3 lines before name the results, statements, financial information, or assets,
-   liabilities, revenue and expenses of an entity the release calls a joint venture, an associate,
-   equity-accounted or part-owned ("Cummins Westport Inc. ("CWI") joint venture", "our 50% interest
-   in CWI": "a summary of the financial results of CWI", "Selected CWI Statements of Operations
-   Data"), or "summarised financial information of" another; and a table under a numbered note on an
-   investment in another entity, with no statement title after it ("7. INVESTMENT IN CAUCHARI-OLAROZ
-   PROJECT", "8. Long-term investments", "6. SAL DE LA PUNA JOINT VENTURE"). A table titled a
-   convenience translation is not read either (Harmony's "(CONVENIENCE TRANSLATION)" US$ statements
-   beside its rand ones).
+   characters before it. Nor the rows below a heading row (that text alone) or a head row (naming
+   periods) inside a table that names a non-GAAP or non-IFRS view ("non-U.S. GAAP" too; never a
+   margin row: PagSeguro's "% Margin (non-GAAP)"): STMicroelectronics' "Non-U.S. GAAP (US$ m, except
+   per share data) | Q2 2026 | ..." below its U.S. GAAP rows, Thomson Reuters' "Non-IFRS Financial
+   Measures" above its segments' revenue. A joint venture's or a share basis's figures too ("Nevada
+   Gold Mines (61.5% basis)" in the head or a short line; "the financial results of the JV ... on a
+   100% basis" in any of the 3 lines just before the table, whatever their length; and the rows
+   below a heading row naming one, "Asanko Gold Mine (100% basis)", "AGM JV"). Another entity's
+   figures too: a table whose head or 3 lines before name the results, statements, financial
+   information, or assets, liabilities, revenue and expenses of an entity the release calls a joint
+   venture, an associate, equity-accounted or part-owned ("Cummins Westport Inc. ("CWI") joint
+   venture", "our 50% interest in CWI": "a summary of the financial results of CWI", "Selected CWI
+   Statements of Operations Data"), or "summarised financial information of" another; and a table
+   under a numbered note on an investment in another entity, with no statement title after it ("7.
+   INVESTMENT IN CAUCHARI-OLAROZ PROJECT", "8. Long-term investments", "6. SAL DE LA PUNA JOINT
+   VENTURE"). A table titled a convenience translation is not read either (Harmony's "(CONVENIENCE
+   TRANSLATION)" US$ statements beside its rand ones).
 8. One figure per metric and period (end, length). Net income and operating income only from a table
    that gives the period's revenue as read (a segment's or a subsidiary's table gives another), else
    printed alike in two tables or more (unanchored). Then net income attributable to the parent's
@@ -300,6 +304,9 @@ _JV_HEADING = re.compile(r"\d\s?%\s+(?:jv\s+)?basis"
 _JV_LEAD = re.compile(r"\d\s?%\s+(?:jv\s+)?basis|(?:results|statements?|information|figures)\s+"
                       r"(?:of|for)\s+the\s+(?:\w+\s+)?(?:jv|joint\s+venture)\b", re.I)
 JV_LINES = 3
+# ... and the rows below a head or heading row inside the table naming a non-GAAP view
+# (STMicroelectronics' "Non-U.S. GAAP (US$ m, except per share data) | Q2 2026 | ...")
+_NON_GAAP_HEADING = re.compile(r"non-?(?:u\.?\s?s\.?\s+)?gaap|non-?ifrs", re.I)
 # a convenience translation: a table titled one in a line just before it isn't read (not a
 # footnote's "* Convenience translation into US$"), a column headed one holds no figure
 _CONVENIENCE = re.compile(r"\(?\s*(?:[a-z ]{0,40}\(\s*)?convenience\s+translat", re.I)
@@ -851,6 +858,9 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
         texts = [c.text for c in cells if c.text.strip()]
         if lab is None and i >= first_data and texts and _JV_HEADING.search(texts[0]):
             break  # rule 7: a heading row naming a joint venture: the rows below are its own
+        if lab is None and i >= first_data and texts and _NON_GAAP_HEADING.search(texts[0]) \
+                and (len(texts) == 1 or _periods([cells], fye_month)):
+            break  # rule 7: a head or heading row naming a non-GAAP view: the rows below are its
         if lab is None and i > first_data \
                 and _reheads(cells, [periods[k] for k in current], period, fye_month, over):
             break  # rule 3: a head inside the table naming another period: the rows below are its

@@ -6,8 +6,10 @@
 -- table's head or the lines before it name apart from its scale: gold served Canadian-dollar
 -- statements as US dollars. And it read a March year's quarter labels as calendar quarters: gold
 -- serves CAE's April-June 2021 revenue as 704.7M, the figure its release prints for Q2-2021
--- (July-September 2020); its Q1-2022 is 752.7M. Findings 148, 152, 153, 155, 156, 163 and 164;
--- db/DESIGN.md "237". Measured on hermes 2026-12-04 and 2026-12-05, read-only.
+-- (July-September 2020); its Q1-2022 is 752.7M. And it read a non-GAAP block inside a summary table
+-- as the quarter's: gold serves STMicroelectronics' Q2 2026 operating income as 269M and net income
+-- as 291M, its non-U.S. GAAP figures (U.S. GAAP: 187M, 222M). Findings 148, 152, 153, 155, 156,
+-- 159, 163 and 164; db/DESIGN.md "237". Measured on hermes 2026-12-04 and 2026-12-05, read-only.
 --
 -- releases.py rule 4 refused any scale text naming shares, so "(US dollars and shares in thousands,
 -- except per share amounts)" (Wheaton, Tower, Amdocs, Atlassian, IGT) named none, and it read no
@@ -43,93 +45,102 @@
 -- Enel Chile), never a bare "$". Rule 7: a joint venture's, a share basis's or another entity's
 -- figures are never the company's (its results "of" an investee the release names, "summarised
 -- financial information of" another, a numbered note on an investment in one), nor a convenience
--- translation (a table titled one, a column headed one). Rule 8: candidates agree when the largest
--- less the smallest is within the margin, whatever their order; none named or a bare "$" beside one
--- currency is that currency, a bare "$" beside none named is "$"; a net income or operating income
--- with no scale named beside the period's revenue read with one is left out
--- (unscaled_beside_scaled). Rules 6-8's owners' logic is releases-2's: which basis gold serves is
--- finding 154's.
+-- translation (a table titled one, a column headed one), nor the rows below a head or heading row
+-- inside a table naming a non-GAAP or non-IFRS view ("Non-U.S. GAAP (US$ m, ...) | Q2 2026 | ...").
+-- Rule 8: candidates agree when the largest less the smallest is within the margin, whatever their
+-- order; none named or a bare "$" beside one currency is that currency, a bare "$" beside none
+-- named is "$"; a net income or operating income with no scale named beside the period's revenue
+-- read with one is left out (unscaled_beside_scaled). Rules 6-8's owners' logic is releases-2's:
+-- which basis gold serves is finding 154's.
 --
 -- Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only) by releases-2
 -- and releases-3, each company's fiscal year end as silver holds it on 2026-12-05 (CAE's was NULL
--- when releases-2 read it): 2,771 change at 422 filers, 7,606 figures: 2,255 gained, 1,486 the same
+-- when releases-2 read it): 2,779 change at 424 filers, 7,620 figures: 2,267 gained, 1,486 the same
 -- cell now scaled, 3,590 the same value with its currency, 66 another value (36 CAE's quarters), 14
 -- a total now the owners' line read, 14 moved to the date the release's statements give the quarter
 -- (ASML, Luxfer), 78 a label's figure giving way to the same quarter's dated one (ASML 38, Gildan
--- 19, Maxeon 17, Canada Goose 4), 103 lost (44 another entity's: Westport's CWI, TRX's subsidiary
+-- 19, Maxeon 17, Canada Goose 4), 105 lost (44 another entity's: Westport's CWI, TRX's subsidiary
 -- summary, Brookfield Renewable's investees; 16 convenience translations; 10 a joint venture's; 4
--- unscaled beside a scaled revenue; 29 now ambiguous or unanchored). By rule, the final reader
--- against itself without it: the currency merge 607 6-Ks at 101 filers (1,589 figures); the head's
--- currency 135 at 32 (431); this round's scale forms 133 at 14 (279); another entity 43 at 10
--- (137); convenience translations 44 at 9 (133); joint ventures 33 at 6 (59);
--- unscaled_beside_scaled 2 at 1 (4); rule 3's fiscal quarters, heads inside a table and dated ends
--- (finding 163) 137 at 22 (159 gained, 14 moved, 78 giving way; the head rows alone lose nothing);
--- finding 164's scale forms 11 at 4 (14 figures scaled: Andina 7, Algonquin 4, Enbridge 2, CCU 1),
--- its order-free agreement none (Credit Suisse AG's Q4 2015 net income stays left out, unanchored
--- where it was ambiguous). Finding 152, against the reader before it: 1,479 6-Ks at 296 filers;
--- 3,461 figures newly name a currency at 284 (148 at 20 one other than the company's XBRL currency:
--- Canadian dollars at Oncolytics, Vizsla, Integra, Standard Lithium, Sigma..., Swiss francs at
--- Altamira, reais in Vale's tables, pesos in Pampa's 2015 statements); 195 gained, none lost. The
--- line before a table alone: 1,409 6-Ks, 3,444 figures named, 20 gained, 17 lost as two currencies
--- ("$" beside none named), which the "$" merge reads again: 78 6-Ks at 20 filers, 192 gained
--- (Genius Sports, SharkNinja, Curaleaf, Shopify). Three-month revenues filed since 2024 with no
--- scale named: 323 at 78 filers before, 183 at 50.
+-- unscaled beside a scaled revenue; 2 STMicroelectronics' non-GAAP; 29 now ambiguous or
+-- unanchored). By rule, the final reader against itself without it: the currency merge 607 6-Ks at
+-- 101 filers (1,589 figures); the head's currency 135 at 32 (431); this round's scale forms 133 at
+-- 14 (279); another entity 43 at 10 (137); convenience translations 44 at 9 (133); joint ventures
+-- 33 at 6 (59); unscaled_beside_scaled 2 at 1 (4); rule 3's fiscal quarters, heads inside a table
+-- and dated ends (finding 163) 137 at 22 (159 gained, 14 moved, 78 giving way; the head rows alone
+-- lose nothing); finding 164's scale forms 11 at 4 (14 figures scaled: Andina 7, Algonquin 4,
+-- Enbridge 2, CCU 1), its order-free agreement none (Credit Suisse AG's Q4 2015 net income stays
+-- left out, unanchored where it was ambiguous); finding 159's non-GAAP heads inside a table 8 at 2
+-- (12 gained: Thomson Reuters' revenue 10, its segments' no longer beside it, and
+-- STMicroelectronics' Q3 2026 U.S. GAAP operating and net income; 2 lost: its Q2 2026 non-GAAP
+-- ones). Finding 152, against the reader before it: 1,479 6-Ks at 296 filers; 3,461 figures newly
+-- name a currency at 284 (148 at 20 one other than the company's XBRL currency: Canadian dollars at
+-- Oncolytics, Vizsla, Integra, Standard Lithium, Sigma..., Swiss francs at Altamira, reais in
+-- Vale's tables, pesos in Pampa's 2015 statements); 195 gained, none lost. The line before a table
+-- alone: 1,409 6-Ks, 3,444 figures named, 20 gained, 17 lost as two currencies ("$" beside none
+-- named), which the "$" merge reads again: 78 6-Ks at 20 filers, 192 gained (Genius Sports,
+-- SharkNinja, Curaleaf, Shopify). Three-month revenues filed since 2024 with no scale named: 323 at
+-- 78 filers before, 183 at 50.
 --
 -- Gold, simulated: 165's currency, open and size rules (hermes' XBRL ends and references), then
 -- gold.quarterly_rows' derivations over best_facts (hermes): releases-2's simulation gives all
 -- 1,748 release facts best_facts reads for the 90 companies touched and all 2,493 of their quarters
--- (34 more are 172 Q4s gold hasn't rebuilt: its catch-up is paused); with the 11 companies findings
--- 163 and 164 add, 2,449 of 2,450 facts and 3,343 of 3,384 quarters (most of the rest ASML's and
--- Gildan's, a day or two from gold's where a label's month end and a 52-53 week date both stand).
--- 1,901 release facts change; quarters gained at 66 companies: 890 reported, 245 derived (235 from
--- year-to-dates, 10 fiscal Q4s from three quarters); 255 total assets at 49. Changed: SSR's Q3 2017
--- net income 1,066K to the printed 1,067K; Silvercorp's Q3 FY2022 net income 12.758M to the owners'
--- 9.393M (gold's year is the owners') and so its Q4 601K to 3.966M; NACG's Q3 2016 operating loss
--- 342K (derived) to the printed (0.3) million; Ero's Q3 2024 net income 40.698M (derived across two
--- lines) to the printed 40.857M. Lost: Westport's 9 CWI rows, SSR's Q4 2015 net loss and operating
--- loss (66,722 and 46,819 dollars; thousands in the filing). Finding 163 gains 40 quarters (CAE 18,
--- HIVE 17, BioHarvest 3, Ballard 2) and 20 total assets (Algonquin 19, SSR), changes CAE's 20
--- served quarters to those its releases print (Q1 FY2022 revenue 704.7M to 752.7M, Q3 FY2024
--- 1,013.6M derived to the printed 1,094.5M) and ASML's 7 fiscal Q4s from three quarters by under
--- 0.1% (the statements' 0.1 million figures), and moves 22 quarters to their statements' 52-53 week
--- ends (ASML 20, Maxeon 2; 13 the same value, 9 the statements' figure where the highlights round
--- it; against hermes' gold itself, 30 of ASML's). Read with silver's fiscal year end today but
--- without 163, CAE's 18 served quarters would leave gold: its labels' fiscal and calendar readings
--- conflict. Finding 164 adds 8 total assets (Andina 7, in thousands of Chilean pesos: 2,834,908,825
--- thousand at March 2023; Enbridge's 163,441 million Canadian dollars at September 2017); no
--- quarter changes. Finding 152 adds 96 quarters at 8 companies (67 reported, 25 derived, 4 fiscal
--- Q4s from three quarters: Genius Sports 27, SharkNinja 18, Curaleaf 18, DEFSEC 15, Granite 12,
--- Mesoblast, Sangoma, Real 2 each) and 32 total assets (15 at ends gold has none: Curaleaf 9,
--- Shopify, Xanadu 2 each, Bullish, New Found Gold; Shopify's other 17 gold serves today from
--- releases-1's reads, which releases-2 lost), and takes out the 23 total assets above; no served
--- quarter changes. Finding 153: section-index served a 6-K's tables by character offset then table
--- number, and every section of a 6-K starts at 0, so its documents' tables interleaved; a statement
--- continued over two tables stood apart when another document's table fell between. Served section
--- by section (the 6-K's own document, then exhibits by number), 3 of the 16,196 read otherwise
--- (7,853 interleave): TSMC's Q1 2023 and Q1 2025 net income, which gold serves, become the owners'
--- line its years use (206,949,036K to 206,986,561K, 360,732,661K to 361,564,128K); Lithium
--- Argentina's Q2 2026 owners' net income (no revenue, not in gold) is left out, and since finding
--- 164 in either order (its candidates agree with the first, 1.3 million, not with each other). Net
--- income on two bases (finding 154): 19 derived quarters subtract a nine months on the other basis
--- than the year (Methanex 9, IGT 5, Pan American 3, ATS 2) and 70 reported quarters are the other
--- basis than the company's XBRL years.
+-- (34 more are 172 Q4s gold hasn't rebuilt: its catch-up is paused); with the 13 companies findings
+-- 159, 163 and 164 add, 2,472 of 2,473 facts and 3,374 of 3,416 quarters (most of the rest ASML's
+-- and Gildan's, a day or two from gold's where a label's month end and a 52-53 week date both
+-- stand). 1,901 release facts change; quarters gained at 66 companies: 890 reported, 245 derived
+-- (235 from year-to-dates, 10 fiscal Q4s from three quarters); 255 total assets at 49. Changed:
+-- SSR's Q3 2017 net income 1,066K to the printed 1,067K; Silvercorp's Q3 FY2022 net income 12.758M
+-- to the owners' 9.393M (gold's year is the owners') and so its Q4 601K to 3.966M; NACG's Q3 2016
+-- operating loss 342K (derived) to the printed (0.3) million; Ero's Q3 2024 net income 40.698M
+-- (derived across two lines) to the printed 40.857M. Lost: Westport's 9 CWI rows, SSR's Q4 2015 net
+-- loss and operating loss (66,722 and 46,819 dollars; thousands in the filing). Finding 163 gains
+-- 40 quarters (CAE 18, HIVE 17, BioHarvest 3, Ballard 2) and 20 total assets (Algonquin 19, SSR),
+-- changes CAE's 20 served quarters to those its releases print (Q1 FY2022 revenue 704.7M to 752.7M,
+-- Q3 FY2024 1,013.6M derived to the printed 1,094.5M) and ASML's 7 fiscal Q4s from three quarters
+-- by under 0.1% (the statements' 0.1 million figures), and moves 22 quarters to their statements'
+-- 52-53 week ends (ASML 20, Maxeon 2; 13 the same value, 9 the statements' figure where the
+-- highlights round it; against hermes' gold itself, 30 of ASML's). Read with silver's fiscal year
+-- end today but without 163, CAE's 18 served quarters would leave gold: its labels' fiscal and
+-- calendar readings conflict. Finding 164 adds 8 total assets (Andina 7, in thousands of Chilean
+-- pesos: 2,834,908,825 thousand at March 2023; Enbridge's 163,441 million Canadian dollars at
+-- September 2017); no quarter changes. Finding 159 takes out STMicroelectronics' Q2 2026 operating
+-- income (269M) and net income (291M), its non-U.S. GAAP figures, and serves none in their place
+-- (its U.S. GAAP 187M and 222M stand in no table the reader reads: its income statement names
+-- "parent company stockholders", its summary's U.S. GAAP rows print "-" under Y/Y); it adds 20
+-- quarters: Thomson Reuters' revenue, operating and net income for 6 quarters (18) and
+-- STMicroelectronics' Q3 2026 operating income (367M) and net income (291M). Finding 152 adds 96
+-- quarters at 8 companies (67 reported, 25 derived, 4 fiscal Q4s from three quarters: Genius Sports
+-- 27, SharkNinja 18, Curaleaf 18, DEFSEC 15, Granite 12, Mesoblast, Sangoma, Real 2 each) and 32
+-- total assets (15 at ends gold has none: Curaleaf 9, Shopify, Xanadu 2 each, Bullish, New Found
+-- Gold; Shopify's other 17 gold serves today from releases-1's reads, which releases-2 lost), and
+-- takes out the 23 total assets above; no served quarter changes. Finding 153: section-index served
+-- a 6-K's tables by character offset then table number, and every section of a 6-K starts at 0, so
+-- its documents' tables interleaved; a statement continued over two tables stood apart when another
+-- document's table fell between. Served section by section (the 6-K's own document, then exhibits
+-- by number), 3 of the 16,196 read otherwise (7,853 interleave): TSMC's Q1 2023 and Q1 2025 net
+-- income, which gold serves, become the owners' line its years use (206,949,036K to 206,986,561K,
+-- 360,732,661K to 361,564,128K); Lithium Argentina's Q2 2026 owners' net income (no revenue, not in
+-- gold) is left out, and since finding 164 in either order (its candidates agree with the first,
+-- 1.3 million, not with each other). Net income on two bases (finding 154): 19 derived quarters
+-- subtract a nine months on the other basis than the year (Methanex 9, IGT 5, Pan American 3, ATS
+-- 2) and 70 reported quarters are the other basis than the company's XBRL years.
 --
 -- parser-index keeps a read whose figures an earlier reader read alike (relabelled, read_at kept:
 -- nothing becomes due), so the catch-up kind 'releases' reads all 16,196 again but rewrites only
--- the 2,777 whose figure rows change from releases-2's (finding 152 adds 1,446, 1,368 of them only
--- for a currency now named; finding 163 and silver's fiscal year ends 123); hermes also still
--- stores 164 releases-1 reads (the kind paused since 2026-12-04, BrasilAgro's 4Q18 and 3Q20 among
--- them, served at the wrong quarter), so a count against its stored rows gives about 2,790 at 426
--- filers. It stays paused for the owner (216 paused it):
+-- the 2,786 whose figure rows change from releases-2's (finding 152 adds 1,446, 1,368 of them only
+-- for a currency now named; finding 163 and silver's fiscal year ends 123; finding 159 9); hermes
+-- also still stores 164 releases-1 reads (the kind paused since 2026-12-04, BrasilAgro's 4Q18 and
+-- 3Q20 among them, served at the wrong quarter), so a count against its stored rows gives about
+-- 2,800 at 428 filers. It stays paused for the owner (216 paused it):
 --   UPDATE ops.catchup SET paused = false WHERE kind = 'releases';
 -- On hermes the gold and known kinds are paused too, every company built at 165 while
 -- gold.rules_version() is 225, so the owner rebuilds every company (8,142) anyway: unpause
 -- 'releases' BEFORE that rebuild and let it finish (16,196 6-Ks at 17 a second: 16,182 took 949 s
 -- of four hourly runs on 2026-11-26, so about 16-18 minutes over four hourly runs), and the rebuild
--- takes releases-3's figures in one pass. Unpaused after the rebuild, the 423 filers' gold is
+-- takes releases-3's figures in one pass. Unpaused after the rebuild, the 425 filers' gold is
 -- rebuilt and its history replayed a second time (3.6 s a company for gold, about 25 minutes; the
--- replay ~80 s a company since 161, about 9 hours). Writes: 2,777 reads rewritten, 7,384 figure
--- rows deleted and 9,458 inserted (~3 MB). No SEC requests.
+-- replay ~80 s a company since 161, about 9 hours). Writes: 2,786 reads rewritten, 7,417 figure
+-- rows deleted and 9,501 inserted (~3 MB). No SEC requests.
 --
 -- Locks: one ops.catchup row. No backout. The catch-up re-reads nothing while paused, but
 -- section-index reads new and re-parsed 6-Ks with releases-3. Back on releases-2's image with the

@@ -479,7 +479,8 @@ the head's, when it names one, else the one the nearest short line before the ta
 "(Expressed in Canadian Dollars)"; none named or a bare "$" beside one currency is that one, and a
 bare "$" beside none named is "$"), one figure per metric and period or none. A joint venture's, a share basis's or another entity's figures are
 never the company's (an investee's results, a note on an investment in one), nor a convenience
-translation (a table titled one; a column headed one); a net income or operating income with no
+translation (a table titled one; a column headed one), nor the rows below a head or heading row
+inside a table naming a non-GAAP or non-IFRS view; a net income or operating income with no
 scale named beside a revenue read with one is left out (`unscaled_beside_scaled`). Figures go to
 `silver.release_figures` with the section, table, row and column; one `silver.release_reads` row per
 6-K with what was left out and why. Gold reads them after every XBRL tag, only where no XBRL figure
@@ -491,7 +492,7 @@ and `read_at`, by this reader or an earlier one (relabelled, migration 237): a r
 header). A rule change bumps `READER`: the catch-up kind `releases` re-reads every stored 6-K (~16
 minutes) and rewrites only those whose figures change (their companies' gold due, each history
 replayed from its first release). 216: releases-2 (a 6-K dated after its filing); 237: releases-3
-(scales, currencies, joint ventures and other entities, fiscal quarters).
+(scales, currencies, joint ventures and other entities, fiscal quarters, non-GAAP heads).
 
 ### Search without page furniture (migration 068)
 

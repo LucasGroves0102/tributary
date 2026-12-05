@@ -755,6 +755,49 @@ def test_algonquin_or_on_a_per_share_basis_is_not_a_scale_of_shares_alone():
     }
 
 
+def test_stmicro_rows_below_a_non_gaap_head_inside_the_table_are_not_read():
+    """STMicroelectronics' Q2 2026 release (0000932787-26-000052), table 0: "U.S. GAAP (US$ m,
+    except per share data) | Q2 2026 | Q1 2026 | Q2 2025 | Q/Q | Y/Y", then inside the same table
+    "Non-U.S. GAAP1 (US$ m, ...)" with the same columns. Its non-GAAP operating income (269) and
+    net income (291) were read as the quarter's (finding 159): rule 7 ends the table there. The
+    U.S. GAAP rows (187, 222) print "-" under Y/Y and stay misaligned."""
+    r, _ = read("stmicro-q2-2026")
+    assert figures(r) == {("revenue", "2026-06-30", 3): Decimal("3487000000")}
+    assert r.left == {"misaligned": 2}
+
+
+def test_stmicro_its_us_gaap_rows_read_once_the_non_gaap_ones_stop():
+    """STMicroelectronics' Q3 2026 release (0000932787-26-000086), table 0: the U.S. GAAP rows
+    (operating income 367, net income 291) were left out as ambiguous beside the non-GAAP block's
+    (429, 344) in the same table; they now read."""
+    r, _ = read("stmicro-q3-2026")
+    assert figures(r) == {
+        ("revenue", "2026-09-30", 3): Decimal("3757000000"),
+        ("operating_income", "2026-09-30", 3): Decimal("367000000"),
+        ("net_income", "2026-09-30", 3): Decimal("291000000"),
+    }
+
+
+def test_pagseguro_a_margin_row_naming_non_gaap_is_not_a_heading():
+    """PagSeguro's Q4 2024 release (0001628280-25-006745), table 1: "% Margin (non-GAAP)" prints
+    percentages, no figure, between non-GAAP earnings before tax and "Net Income (GAAP)": it is not
+    a heading row, so the GAAP net income below it still reads (rule 7)."""
+    r, _ = read("pagseguro-q4-2024")
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.value, ni.table_no, ni.label) == (Decimal("599000000"), 1, "Net Income (GAAP)")
+
+
+def test_thomson_reuters_segments_below_a_non_ifrs_heading_are_not_the_companys_revenue():
+    """Thomson Reuters' Q2 2025 MD&A (0000950170-25-105085), EX-99.1 table 2, "Consolidated
+    results": "IFRS Financial Measures" (revenues 1,785), then "Non-IFRS Financial Measures" and,
+    below it, '"Big 3" Segments' revenues 1,458, which left the quarter's revenue ambiguous."""
+    r, _ = read("thomson-reuters-q2-2025")
+    got = figures(r)
+    assert got[("revenue", "2025-06-30", 3)] == Decimal("1785000000")
+    assert got[("revenue", "2025-06-30", 6)] == Decimal("3685000000")
+    assert all(f.row_no < 7 for f in r.figures if f.section_key == "EX-99.1" and f.table_no == 2)
+
+
 def test_lithium_argentina_candidates_agree_or_not_whatever_their_order():
     """Lithium Argentina's Q2 2026 release (0001628280-26-055476): the quarter's net income is
     printed as 1,278 and the owners' 1,385 (thousands, EX-99.1 table 2) and as 1.3 (millions,
