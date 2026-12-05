@@ -471,7 +471,9 @@ For each 6-K it indexes, section-index reads the results release's own tables, s
 `index.served_tables`), with `filing_parser/releases.py` (its docstring is the spec; `READER`): revenue, net income (the owners'
 share first), operating income and total assets of the release's own period ("3Q26", "Three months
 ended September 30, 2026", a 6-K dated by its filing reads the quarter it reports; one whose period
-of report is after its filing date is read as of its filing, migration 216), times the scale the
+of report is after its filing date is read as of its filing, migration 216; a label is the
+company's fiscal quarter before its calendar one, and takes the date its statements give the
+quarter: CAE's "Q4-2022" is January-March 2022), times the scale the
 table names (or the row's own units cell: "Revenue | M$ | 861.6"), in the currency it names (else
 the head's, when it names one, else the one the nearest short line before the table states, such as
 "(Expressed in Canadian Dollars)"; none named or a bare "$" beside one currency is that one, and a
@@ -489,7 +491,7 @@ and `read_at`, by this reader or an earlier one (relabelled, migration 237): a r
 header). A rule change bumps `READER`: the catch-up kind `releases` re-reads every stored 6-K (~16
 minutes) and rewrites only those whose figures change (their companies' gold due, each history
 replayed from its first release). 216: releases-2 (a 6-K dated after its filing); 237: releases-3
-(scales, currencies, joint ventures and other entities).
+(scales, currencies, joint ventures and other entities, fiscal quarters).
 
 ### Search without page furniture (migration 068)
 

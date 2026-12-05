@@ -27,7 +27,15 @@ re-reads every stored 6-K):
    periods ending within 7 days of the release's period are read: comparatives are other releases'
    figures. A label ends at its fiscal quarter's end (the company's fiscal year end month; "Q3
    FY26" of a March year is December 2025) or at its calendar quarter's (a March year's "Q3 2025"
-   as September 2025), whichever is the release's.
+   as September 2025), whichever is the release's; in a table where one label is the release's
+   period by its fiscal quarter, another is not by its calendar one (CAE's "Q4-2022 | Q3-2022 |
+   Q2-2022 | Q1-2022" of a March year: Q4-2022 is January-March 2022, Q1-2022 isn't). A head row
+   inside a table naming another length or period over a current column ends the table (CAE's
+   "FY2022 | FY2021" below its "Q4-2022 | Q4-2021" rows: the rows below are the year's), and so
+   does one under a heading row naming another length ("FISCAL 2022 YEAR TO DATE" over "Q3-2022 |
+   Q3-2021": nine months). A figure read at a label's month end takes the date the release's other
+   figures give that period, within 7 days (ATS's "Q2 2025" is September 29, 2024, a 52-53 week
+   quarter), and gives way to the same metric read at that date if they agree.
 4. Scale, from the table's head, the 8 short lines before it, a heading or units row inside it
    ("Financial position (billions of Canadian dollars)", "Balance sheet | £bn | £bn" scale the rows
    below), the row's own label ("Revenue ($ millions)", "Revenue – R million") or a units cell
@@ -460,6 +468,7 @@ class Figure:
     attributable: bool          # net income attributable to the parent's owners
     statement: int = -1         # the first table of its statement (a table continued after a page
                                 # break is one statement with it: rule 8's anchor)
+    labelled: bool = False      # its end a label's month end (rule 3)
 
 
 @dataclass
@@ -509,6 +518,8 @@ class _Period:
     last: int
     ends: tuple[date, ...]      # the end dates it may mean (a date, or a label's two readings)
     months: int | None
+    calendar: tuple[date, ...] = ()  # the ends a label reaches only by its calendar quarter
+    labelled: bool = False      # read from a label ("Q1 2026"): a month's end, not a date
 
 
 def _month_end(y: int, m: int) -> date:
@@ -522,9 +533,10 @@ def _fiscal_end(fye_month: int, fiscal_year: int, months_in: int) -> date:
     return _month_end(k // 12, k % 12 + 1)
 
 
-def _label_ends(text: str, fye_month: int) -> tuple[list[date], int | None]:
+def _label_ends(text: str, fye_month: int, calendar: bool = True
+                ) -> tuple[list[date], int | None]:
     """Rule 3: a quarter, half or nine-month label's possible ends (its fiscal quarter's, then its
-    calendar quarter's) and its length."""
+    calendar quarter's unless `calendar` is False) and its length."""
     years = sorted({int(y) for y in _YEARS.findall(text)} | {d.year for d in _dates(text)})
     found: list[tuple[int, int, str | None]] = []  # (months into the year, length, year text)
     for m in _QUARTER_LABEL.finditer(text):
@@ -546,7 +558,8 @@ def _label_ends(text: str, fye_month: int) -> tuple[list[date], int | None]:
     ends: list[date] = []
     for y in years:
         ends.append(_fiscal_end(fye_month, y, into))
-        ends.append(_month_end(y, into))
+        if calendar:
+            ends.append(_month_end(y, into))
     return list(dict.fromkeys(ends)), length
 
 
@@ -578,13 +591,16 @@ def _periods(head: list[list[_Cell]], fye_month: int) -> list[_Period]:
                         and (h is c or g is not best
                              and len(set(_YEARS.findall(h.text.lower()))) <= 1)).lower()
         dates = _all_dates(text) or _all_dates(c.text.lower())
+        calendar: tuple[date, ...] = ()
         if dates:
             ends, length = list(dict.fromkeys(dates)), _length(text)
         else:
             ends, length = _label_ends(text, fye_month)
+            fiscal = _label_ends(text, fye_month, calendar=False)[0]
+            calendar = tuple(e for e in ends if e not in fiscal)
             if length is None:
                 length = _length(text)
-        out.append(_Period(c.first, c.last, tuple(ends), length))
+        out.append(_Period(c.first, c.last, tuple(ends), length, calendar, not dates))
     return out
 
 
@@ -728,6 +744,29 @@ def _labels(grid: list[list[_Cell]], rows: Sequence[dict]) -> list[tuple[int, st
     return out
 
 
+_YEAR_TO_DATE = re.compile(r"\bytd\b|\byear[\s-]+to[\s-]+date\b", re.I)
+
+
+def _reheads(cells: list[_Cell], current: list[_Period], period: date, fye_month: int,
+             over: str = "") -> bool:
+    """Rule 3: a row inside a table heading a current column anew with another length, or with
+    ends none of which is the release's period (CAE's "FY2022 | FY2021" below its "Q4-2022 |
+    Q4-2021" rows), or under a heading row (`over`) naming another length ("FISCAL 2022 YEAR TO
+    DATE" over "Q3-2022 | Q3-2021": nine months)."""
+    if _YEAR_TO_DATE.search(over):
+        span: int | None = (period.month - fye_month - 1) % 12 + 1  # the fiscal year's months
+    else:
+        span = _length(over.lower()) if over else None
+    for q in _periods([cells], fye_month):
+        for p in current:
+            if q.first < p.last and p.first < q.last and p.months is not None and (
+                    q.months is not None and q.months != p.months
+                    or span is not None and span != p.months
+                    or q.ends and all(abs((e - period).days) > CURRENT_DAYS for e in q.ends)):
+                return True
+    return False
+
+
 def _titled(head_texts: Sequence[str], before: str) -> bool:
     lines = [x for x in before.split("\n") if x.strip()][-TITLE_LINES:]
     return any(_TITLE.search(x)
@@ -789,17 +828,28 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
     changes += [(c.first, c.last) for g in head for c in g if _CONVENIENCE.search(c.text)]
     titled = _titled(head_texts, before)
     periods = _periods(head, fye_month)
-    current = {k for k, p in enumerate(periods)
-               if any(abs((e - period).days) <= CURRENT_DAYS for e in p.ends)}
+    reach = {k: [e for e in p.ends if abs((e - period).days) <= CURRENT_DAYS]
+             for k, p in enumerate(periods)}
+    current = {k for k, ends in reach.items() if ends}
+    # rule 3: a label that is the period by its fiscal quarter rules out one that is only by its
+    # calendar quarter (CAE's Q4-2022 over its Q1-2022 in a March year)
+    fiscal = {k for k in current if any(e not in periods[k].calendar for e in reach[k])}
+    if fiscal:
+        current = fiscal
     if not current:
         return []
     out: list[Figure] = []
     heading, above, last = "", None, None  # last: the metric of the data row before
     row_scale = table_scale
+    over = ""  # the heading row just above (rule 3)
     for i, (cells, lab) in enumerate(zip(grid, labels, strict=True)):
         texts = [c.text for c in cells if c.text.strip()]
         if lab is None and i >= first_data and texts and _JV_HEADING.search(texts[0]):
             break  # rule 7: a heading row naming a joint venture: the rows below are its own
+        if lab is None and i > first_data \
+                and _reheads(cells, [periods[k] for k in current], period, fye_month, over):
+            break  # rule 3: a head inside the table naming another period: the rows below are its
+        over = texts[0] if lab is None and len(texts) == 1 else ""
         if i >= first_data and len(texts) > 1 \
                 and all(_UNIT_CELL.match(t.strip()) for t in texts[1:]):
             # rule 4: a units row inside the table ("Balance sheet | £bn | £bn") scales the rows
@@ -873,7 +923,7 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                               Decimal(scale) / (10 ** _decimals(c.text)), named, currency, end,
                               months,
                               raw[:500], section_key, table_no, i, j, titled, attributable,
-                              table_no if statement is None else statement))
+                              table_no if statement is None else statement, p.labelled))
     return out
 
 
@@ -963,8 +1013,26 @@ def read(tables: Iterable[tuple[str, int, Sequence[dict], str]], period: date,
         candidates += read_table(rows, before, period, fye_month, section_key=key, table_no=n,
                                  statement=statement, read=r, m_dollar=m_dollar, others=others)
         previous = (key, n, rows)
-    r.figures = choose(candidates, r)
+    r.figures = _dated(choose(candidates, r))
     return r
+
+
+def _dated(figures: list[Figure]) -> list[Figure]:
+    """Rule 3: a figure read at a label's month end takes the date the release's other figures give
+    that period, within 7 days (ATS's "Q1 2026" beside its statements' three months ended June 29,
+    2025); where the same metric is read at that date, it gives way to it if they agree."""
+    dated = [f for f in figures if not f.labelled]
+    out = []
+    for f in figures:
+        near = sorted({g.period_end for g in dated if g.period_end != f.period_end
+                       and abs((g.period_end - f.period_end).days) <= CURRENT_DAYS},
+                      key=lambda d: (abs((d - f.period_end).days), d)) if f.labelled else []
+        same = [g for g in dated if g.metric == f.metric and g.months == f.months
+                and g.period_end in near]
+        if same and any(_agree([f, g]) for g in same):
+            continue
+        out.append(replace(f, period_end=near[0]) if near and not same else f)
+    return out
 
 
 _CONTINUED = re.compile(r"\((?:continued|concluded|cont'?d\.?)\)|^continued$", re.I)

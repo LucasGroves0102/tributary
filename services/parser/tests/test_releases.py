@@ -546,6 +546,63 @@ def test_fiscal_and_calendar_readings_of_a_quarter_label():
     assert releases._label_ends("1h26", 12) == ([date(2026, 6, 30)], 6)
     assert releases._label_ends("9m 2026", 12)[0][0] == date(2026, 9, 30)
     assert releases._label_ends("q1-q3 2026", 12) == ([], None)  # two labels: not read
+    assert releases._label_ends("q1-2022", 3, calendar=False) == ([date(2021, 6, 30)], 3)
+
+
+def test_cae_quarter_labels_of_a_march_year_are_its_fiscal_quarters():
+    """CAE's Q4 FY2022 release (0001173382-22-000010; fiscal year ending March 31). EX-99.3 table
+    8 heads "Q4-2022 | Q3-2022 | Q2-2022 | Q1-2022 | Q4-2021": Q4-2022 is January-March 2022 by
+    its fiscal quarter and Q1-2022 by its calendar one (releases-2, reading CAE with no fiscal year
+    end, stored Q1-2022's 752.7 as the quarter). Rule 3: the fiscal reading rules out the calendar
+    one. EX-99.3 table 1 restates its head as "FY2022 | FY2021" over the year's rows: they are not
+    the quarter's (3,371.3 was a second quarter revenue)."""
+    r, fx = read("cae-q4-fy2022")
+    assert fx["fiscal_year_end"] == "0331"
+    assert figures(r) == {
+        ("revenue", "2022-03-31", 3): Decimal("955000000.0"),
+        ("operating_income", "2022-03-31", 3): Decimal("93300000.0"),
+        ("net_income", "2022-03-31", 3): Decimal("55100000.0"),
+        ("revenue", "2022-03-31", 12): Decimal("3371300000.0"),
+        ("operating_income", "2022-03-31", 12): Decimal("284200000.0"),
+        ("net_income", "2022-03-31", 12): Decimal("141700000.0"),
+        ("total_assets", "2022-03-31", None): Decimal("9578800000.0")}
+    assert r.left == {}
+
+
+def test_cae_a_year_to_date_block_inside_a_table_is_not_the_quarter():
+    """CAE's Q3 FY2022 release (0001173382-22-000003): EX-99.2 table 1 repeats its head
+    "Q3-2022 | Q3-2021" under a heading row "FISCAL 2022 YEAR TO DATE"; the rows below are nine
+    months (revenue 2,416.3), not the quarter's 848.7. Rule 3: the table ends there."""
+    r, _ = read("cae-q3-fy2022")
+    got = figures(r)
+    assert got[("revenue", "2021-12-31", 3)] == Decimal("848700000.0")
+    assert got[("operating_income", "2021-12-31", 3)] == Decimal("65500000.0")
+    assert got[("net_income", "2021-12-31", 3)] == Decimal("26200000.0")
+    assert not any(v == Decimal("2416300000.0") for (_, _, m), v in got.items() if m == 3)
+
+
+def test_ats_a_label_gives_way_to_its_statements_dated_quarter():
+    """ATS's Q2 FY2026 release (0001394832-25-000010; a 52-53 week year): EX-99.1 table 14 heads
+    "Q2 2026 | Q1 2026 | ...", a month end (September 30, 2025), its statements the three months
+    ended September 28, 2025. Read once the calendar readings no longer conflict, the label's 728.5
+    million stood as a second quarter beside the statements' 728,456 thousand; rule 3: it gives way
+    (they agree), so the quarter keeps its statements' date and figure."""
+    r, _ = read("ats-q2-fy2026")
+    assert {k: v for k, v in figures(r).items() if k[2] == 3} == {
+        ("revenue", "2025-09-28", 3): Decimal("728456000"),
+        ("net_income", "2025-09-28", 3): Decimal("33679000")}
+
+
+def test_asml_a_labelled_figure_takes_its_releases_dated_quarter_end():
+    """ASML's Q2 2018 release (0000937966-18-000014): its highlights read net income 584 million for
+    "Q2 2018", a month end (June 30), and its statements in US GAAP and IFRS (584.0 and 622.6
+    million) leave the dated one ambiguous. Rule 3: the label's figure takes the date the
+    release's revenue gives the quarter, July 1, 2018 (gold reads a net income only beside the
+    same period's revenue)."""
+    r, _ = read("asml-q2-2018")
+    assert figures(r) == {("net_income", "2018-07-01", 3): Decimal("584000000"),
+                          ("revenue", "2018-07-01", 3): Decimal("2740400000.0"),
+                          ("revenue", "2018-07-01", 6): Decimal("5025400000.0")}
 
 
 def test_numeric_dates_read_one_way_only():
