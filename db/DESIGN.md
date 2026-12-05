@@ -3447,16 +3447,20 @@ had no gold quarter, 126 of them at 32 companies the size of the XBRL year at x1
 releases-3 (the rules: releases.py's docstring). Rule 4 reads money's scale in a combined head (the
 shares' words dropped: "$ in millions and shares in thousands" is millions; shares, tonnes, ASKs,
 orders, active clients, a number of cards or a volume alone still scale nothing, nor anything after
-"except" or "other than"), a units cell for its own row, and the forms above. "M$" is millions
-(French and Canadian filers) except in a release whose tables or the text before them name Chilean
-pesos, where it is thousands ("miles": Enel Chile, CCU, Andina) and reads no scale; "M€" and "M£"
-are millions everywhere; "MUS$" and "MCh$" are never read (SQM prints MUS$ as millions beside ThUS$
-statements). Rule 5: the currency the scale's own text names, else the table's scale's, else the one
-the head names (Orion's "Revenue (million)" under "In EUR (except where noted)"), whether or not the
-table names a scale; a head naming two names none (Materialise's "U.S.$ | € | € | € | €": gold reads
-the company's own). Where the head names none or a bare "$", the nearest short line before the table
-that states a currency (for "$", one written with "$") and nothing else (finding 152, below). "Ch$"
-("ThCh$", "MCh$") is Chilean pesos ahead of a bare "$": Enel Chile's "(Figures in million Ch$)".
+"except", "other than" or "or on a per share basis"; a shares' scale after a semicolon is dropped
+too: Enbridge's "(unaudited; millions of Canadian dollars; number of shares in millions)" is
+millions), a units cell for its own row, and the forms above. "M$" is millions (French and Canadian
+filers) except in a release whose tables or the text before them name Chilean pesos, where it is
+thousands ("miles": Enel Chile, CCU, Andina) and reads no scale; "M€" and "M£" are millions
+everywhere; "ThCh$" and "MMCh$" are thousands and millions of Chilean pesos (Andina's units row);
+"MUS$" and "MCh$" are never read (SQM prints MUS$ as millions beside ThUS$ statements, so Chile's
+"M" can't be told from it). Rule 5: the currency the scale's own text names, else the table's
+scale's, else the one the head names (Orion's "Revenue (million)" under "In EUR (except where
+noted)"), whether or not the table names a scale; a head naming two names none (Materialise's "U.S.$
+| € | € | € | €": gold reads the company's own). Where the head names none or a bare "$", the
+nearest short line before the table that states a currency (for "$", one written with "$") and
+nothing else (finding 152, below). "Ch$" ("ThCh$", "MCh$") is Chilean pesos ahead of a bare "$":
+Enel Chile's "(Figures in million Ch$)".
 
 Rule 7, other entities. A joint venture's or a share basis's figures are never the company's: a "%
 basis" in a table's head or short lines, "the results of the JV" or a share basis in the 3 lines
@@ -3530,10 +3534,10 @@ TSMC's Q1 2023 and Q1 2025: the statement of comprehensive income's second page 
 owners' share) joins its first (revenue), so the owners' line is read where the total was:
 206,949,036K to 206,986,561K and 360,732,661K to 361,564,128K, two quarters gold serves, now on the
 basis of TSMC's XBRL years (owners'). Lithium Argentina's Q2 2026 owners' net income (1,385K) is
-left out: it has no revenue, and its candidates (1.3 million, 1,278K, 1,385K) agree only measured
-against the first one in the list (rule 8's agreement compares each to the first); not in gold.
-Rejected: ordering by the section's position in the filing, which silver doesn't store for a 6-K's
-documents.
+left out: it has no revenue, and its candidates (1.3 million, 1,278K, 1,385K) agreed only measured
+against the first one in the list (rule 8's agreement compared each to the first); not in gold.
+Since finding 164 they disagree in any order, so 2 differ. Rejected: ordering by the section's
+position in the filing, which silver doesn't store for a 6-K's documents.
 
 Fiscal quarters (finding 163). A quarter label reads as the company's fiscal quarter or as the
 calendar one (rule 3), and silver had no fiscal year end for CAE when releases-2 read its 6-Ks (on
@@ -3560,6 +3564,27 @@ none otherwise lost; gold, simulated: 40 quarters gained (CAE 18, HIVE 17, BioHa
 ASML's 7 fiscal Q4s from three quarters by under 0.1%, 22 quarters moved to their statements' dates.
 Without it, read with today's fiscal year end, CAE's 18 served quarters would leave gold.
 
+Finding 164. Three scales were still unread: Andina's units row "ThCh$ | ThCh$" (Chile's thousands;
+"MMCh$" its millions), Enbridge's "(unaudited; millions of Canadian dollars; number of shares in
+millions)" (the shares' scale in a semicolon list, not after "and") and Algonquin's "In millions of
+Canadian dollars or on a per share basis unless otherwise noted" (shares after "or on a per share
+basis"): their figures were stored as printed. And rule 8's agreement compared each candidate with
+the first, so whether a pool agreed depended on the tables' order (Lithium Argentina above); it is
+now the largest less the smallest within the margin, which can only leave out more. Against the
+reader before it: 11 6-Ks at 4 filers, 14 figures now scaled (Andina 7 total assets, Algonquin's Q3
+2017 revenue and net income 4, Enbridge 2, CCU 1), none gained or lost; the agreement changes no
+figure (Credit Suisse AG's Q4 2015 net income stays left out, unanchored rather than ambiguous).
+Gold, simulated: 8 total assets gained (Andina 7, 2,834,908,825 thousand Chilean pesos at March 2023
+and on; Enbridge's 163,441 million Canadian dollars at September 2017), no quarter changes
+(Algonquin's are Canadian dollars beside its US-dollar years; CCU's is a note's year). Rejected, as
+the currency is right in all five figures where rule 5 takes an earlier table's flattened row as its
+near line (Vale's "Diluted earnings per common share (R$)", Coincheck's "(Yen)", Ads-Tec's "(in
+EUR)"): never a line that is an earlier table's data row label changes only Vale's 2 6-Ks over the
+16,196, its 6 figures losing their right currency (BRL); never one that is any earlier row's first
+cell changes 61 at 17 filers, 126 figures losing the currency they named (Western Copper's 40
+Canadian dollars, its own, to "$": its "(Expressed in Canadian dollars)" is also a row of an earlier
+table; Castor's 25 US dollars, its own, to none).
+
 Dropped in review. An unscaled figure standing for a named "twin" elsewhere in the release (Avino's
 earnings-per-share note, Organigram's MD&A): a figure's scale comes from its own table, and
 Aeromexico's statement (revenue 1,619, net income 41, no scale named) reads as releases-2 read it,
@@ -3576,7 +3601,7 @@ with the total its two statements print alike (10,708M); its total assets read, 
 
 Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only; each company's
 fiscal year end as silver holds it on 2026-12-05): 2,771 change at 422 filers, 7,606 figures. 2,255
-are gained; 1,472 the same cell now scaled; 3,604 the same value with its currency read; 66 another
+are gained; 1,486 the same cell now scaled; 3,590 the same value with its currency read; 66 another
 value (36 of them CAE's quarters, finding 163); 14 a total now the owners' line releases-2 already
 preferred; 14 moved to the date the release's statements give the quarter (ASML 8, Luxfer 6); 78 a
 label's figure giving way to the same quarter's dated one (ASML 38, Gildan 19, Maxeon 17, Canada
@@ -3587,10 +3612,10 @@ unscaled beside a scaled revenue, 29 now ambiguous or unanchored). Each of stage
 8 at 3); this round's scale forms 133 at 14 (279); another entity 43 at 10 (137); convenience
 translations 44 at 9 (133); joint ventures 33 at 6 (59); unscaled_beside_scaled 2 at 1 (4); rule 3's
 fiscal quarters, heads inside a table and dated ends (finding 163) 137 at 22 (159 gained, 14 moved,
-78 giving way). Three-month revenues filed since 2024 with no scale named go from 323 at 78 filers
-to 183 at 50; the rest print no scale the reader sees on the lines it reads (Eldorado's and Agnico's
-highlights and notes, XP's "(in R$ / mn)" split over two lines, Aeromexico's and Kamada's
-statements).
+78 giving way); finding 164's scale forms 11 at 4 (14 scaled). Three-month revenues filed since 2024
+with no scale named go from 323 at 78 filers to 183 at 50; the rest print no scale the reader sees
+on the lines it reads (Eldorado's and Agnico's highlights and notes, XP's "(in R$ / mn)" split over
+two lines, Aeromexico's and Kamada's statements).
 
 Gold, simulated over both reads with 165's rules (the currency, an open period, the size band with
 hermes' XBRL ends and references, a net income or operating income only beside the same 6-K's sized
@@ -3598,19 +3623,20 @@ revenue), then gold.quarterly_rows' derivations over best_facts exported from he
 chains, fiscal Q4s as the year less nine months or, by 172, less three quarters; one row per end).
 releases-2's simulation gives all 1,748 release facts best_facts reads for the 90 companies touched
 and all 2,493 of their gold quarters; it makes 34 more, 172 Q4s gold hasn't rebuilt since its
-catch-up was paused. With the 8 companies finding 163 adds (CAE, Algonquin, Ballard, HIVE,
-BioHarvest, ASML, Gildan, Maxeon): 2,393 of 2,394 facts and 3,149 of 3,190 quarters, most of the
-rest ASML's and Gildan's a day or two from gold's where a label's month end and a 52-53 week date
-both stand. 1,901 release facts change (stage 1). Quarters gained at 66 companies: 890 reported, 235
-derived from year-to-dates, 10 fiscal Q4s from three quarters; total assets 255 at 49. Changed:
-SSR's Q3 2017 net income (1,066K, derived, to the printed 1,067K), Silvercorp's Q3 FY2022 (12.758M
-to the owners' 9.393M, gold's years being the owners') and so its Q4 (601K to 3.966M), NACG's Q3
-2016 operating loss (342K derived from two releases' year-to-dates to the printed "(0.3)" million),
-Ero's Q3 2024 net income (40.698M derived across an owners' and a total line to the printed
-40.857M). Lost: Westport's 9 CWI rows; SSR's Q4 2015 net loss and operating loss. With findings 152,
-153 and 163, against releases-2: 1,271 quarters gained at 75 companies (993 reported, 260 derived
-from year-to-dates, 18 fiscal Q4s from three quarters), 290 total assets at 55, 34 served quarters
-changed, 22 moved to their statements' dates, 11 lost, 23 total assets out.
+catch-up was paused. With the 11 companies findings 163 and 164 add (CAE, Algonquin, Ballard, HIVE,
+BioHarvest, ASML, Gildan, Maxeon; Andina, Enbridge, CCU): 2,449 of 2,450 facts and 3,343 of 3,384
+quarters, most of the rest ASML's and Gildan's a day or two from gold's where a label's month end
+and a 52-53 week date both stand. 1,901 release facts change (stage 1). Quarters gained at 66
+companies: 890 reported, 235 derived from year-to-dates, 10 fiscal Q4s from three quarters; total
+assets 255 at 49. Changed: SSR's Q3 2017 net income (1,066K, derived, to the printed 1,067K),
+Silvercorp's Q3 FY2022 (12.758M to the owners' 9.393M, gold's years being the owners') and so its Q4
+(601K to 3.966M), NACG's Q3 2016 operating loss (342K derived from two releases' year-to-dates to
+the printed "(0.3)" million), Ero's Q3 2024 net income (40.698M derived across an owners' and a
+total line to the printed 40.857M). Lost: Westport's 9 CWI rows; SSR's Q4 2015 net loss and
+operating loss. With findings 152, 153, 163 and 164, against releases-2: 1,271 quarters gained at 75
+companies (993 reported, 260 derived from year-to-dates, 18 fiscal Q4s from three quarters), 298
+total assets at 57, 34 served quarters changed, 22 moved to their statements' dates, 11 lost, 23
+total assets out.
 
 Net income's basis (finding 154). More release net incomes now reach gold on the other basis than
 the company's XBRL years (releases-2's owners-first rule, or a total beside an owners' line it
@@ -3637,7 +3663,8 @@ the migration's header. Tests: `services/parser/tests/test_releases.py` (fixture
 stored on hermes: Wheaton, Tower, Equinox, Descartes, NexGen, Orion, Galiano, Aeromexico, ParaZero,
 Kamada, SSR Mining, Foresight, XChange, Westport, Lithium Argentina, Harmony, Dr. Reddy's, Ellomay,
 Sify, PLDT, TC Energy, Materialise, GH Research, Sigma Lithium, Integra, Genius Sports, CAE, ATS,
-ASML) and `test_releases_db.py` (Wheaton through the catch-up as hermes stores it under releases-2).
+ASML, Andina, Enbridge, Algonquin) and `test_releases_db.py` (Wheaton through the catch-up as hermes
+stores it under releases-2).
 
 ### 238_release_currency.sql
 

@@ -45,19 +45,21 @@ re-reads every stored 6-K):
    "(Unit: NT$ million)", "in € millions", "$ United States millions", "in USD and thousands") or
    before one ("in million USD", "millions of $", "millions of Canadian $", "in million pesos", "in
    million euros"); "(million)"; "figures in million(s)"; "in '000", "in 000" ("(in 000, except per
-   share amounts)"); "Th" or "K" (thousands) and "MM" (millions) before "$", "US$", "€" or "£"
-   ("ThUS$", "k€", "MM$"); "M" before "$", "€" or "£" ("M$", "(M$)", "M€") millions, except in a
-   release whose tables or the text before them name Chilean pesos (Ch$, CLP), where "M$" (not "M€"
-   or "M£") is Chile's thousands (miles) and isn't read ("MUS$" and "MCh$" are read nowhere: SQM's
-   MUS$ are millions, Chile's thousands). A scale of shares, tonnes, customers or the like alone
-   isn't money's (ASKs, orders, active clients, a number of cards, a volume); one money shares with
-   shares, or money's beside the shares' own, is ("US dollars and shares in thousands", "dollar and
-   share amounts in thousands", "$ and shares in millions", "millions of U.S. dollars and thousands
-   of shares" and "$ in millions and shares in thousands" are millions), and so is one with shares
-   only after "except" or "other than" ("other than per share amounts, in millions"). With no scale
-   named a figure is read as printed and flagged (scale_named): gold reads it only where its size
-   checks out against the company's 20-F/40-F, the check every release's revenue and total assets
-   pass.
+   share amounts)"); "Th" or "K" (thousands) and "MM" (millions) before "$", "US$", "Ch$", "€" or
+   "£" ("ThUS$", "ThCh$", "k€", "MM$", "MMCh$"); "M" before "$", "€" or "£" ("M$", "(M$)", "M€")
+   millions, except in a release whose tables or the text before them name Chilean pesos (Ch$, CLP),
+   where "M$" (not "M€" or "M£") is Chile's thousands (miles) and isn't read ("MUS$" and "MCh$" are
+   read nowhere: SQM's MUS$ are millions, Chile's M thousands). A scale of shares, tonnes, customers
+   or the like alone isn't money's (ASKs, orders, active clients, a number of cards, a volume); one
+   money shares with shares, or money's beside the shares' own, is ("US dollars and shares in
+   thousands", "dollar and share amounts in thousands", "$ and shares in millions", "millions of
+   U.S. dollars and thousands of shares", "$ in millions and shares in thousands" and "(unaudited;
+   millions of Canadian dollars; number of shares in millions)" are millions), and so is one with
+   shares only after "except", "other than" or "or on a per share basis" ("other than per share
+   amounts, in millions", "In millions of Canadian dollars or on a per share basis unless otherwise
+   noted"). With no scale named a figure is read as printed and flagged (scale_named): gold reads it
+   only where its size checks out against the company's 20-F/40-F, the check every release's revenue
+   and total assets pass.
 5. Currency: the one the scale's own text names; else, for a scale a row's label, units cell,
    heading or units row names, the one the table's scale named; else, whether or not the table
    names a scale, one named in the table's head (Orion's "Revenue (million)" under "In EUR (except
@@ -117,16 +119,16 @@ re-reads every stored 6-K):
    owners over the period's other net income figures, and a titled table (a statement of income,
    operations, profit or loss, comprehensive income, financial position or condition; a balance
    sheet; an income or earnings statement; "consolidated results", "financial highlights") over the
-   rest when it has candidates. Candidates agree when within 0.5% of the largest or the coarser
-   one's last printed digit (one figure in two scales: the most precise is read). Disagreeing ones
-   are left out (ambiguous), as are ones in two currencies, but for none named or a bare "$" beside
-   one currency (for "$", one written with "$": US, Canadian... dollars, reais, pesos): that one is
-   read (NexGen's "$000s" quarterly table beside its "thousands of Canadian dollars" statements),
-   and a bare "$" beside none named, which is read as "$" (Genius Sports' statements "in
-   thousands" beside its results of operations "(dollars, in thousands)").
-   Net income or operating income read with no scale named beside the period's revenue read with one
-   is left out (unscaled_beside_scaled), unless its own table prints that revenue as read (a
-   statement in whole units): its scale is unknown.
+   rest when it has candidates. Candidates agree when every two are within 0.5% of the largest or
+   the coarser one's last printed digit (the largest less the smallest: their order doesn't matter;
+   one figure in two scales: the most precise is read). Disagreeing ones are left out (ambiguous),
+   as are ones in two currencies, but for none named or a bare "$" beside one currency (for "$", one
+   written with "$": US, Canadian... dollars, reais, pesos): that one is read (NexGen's "$000s"
+   quarterly table beside its "thousands of Canadian dollars" statements), and a bare "$" beside
+   none named, which is read as "$" (Genius Sports' statements "in thousands" beside its results of
+   operations "(dollars, in thousands)"). Net income or operating income read with no scale named
+   beside the period's revenue read with one is left out (unscaled_beside_scaled), unless its own
+   table prints that revenue as read (a statement in whole units): its scale is unknown.
 
 Every figure keeps where it came from: section, table, row, the cell's column, its label as
 printed, the scale and currency read. `left` counts what was left out, by reason. Measured against
@@ -207,7 +209,7 @@ _SCALE_MORE = re.compile(
     r"|\bfigures\s+(?:are\s+)?(?:expressed\s+)?in\s+(thousands?|millions?|billions?)\b"
     r"|\(\s*(thousand|million|billion)\s*\)"                                       # (million)
     r"|\bin\s+['’‘]?(000)(?:['’]?s)?(?!\d|,\d)"                                 # in '000, in 000
-    r"|(?<![a-z0-9])(th|k|mm)\s?(?:us\s?)?[$€£](?![a-z0-9])",                      # ThUS$, k€, MM$
+    r"|(?<![a-z0-9])(th|k|mm)\s?(?:us\s?|ch\s?)?[$€£](?![a-z0-9])",          # ThUS$, ThCh$, k€, MM$
     re.I)
 # "M$" / "(M$)" / "M€": millions (TotalEnergies', Equinox's), but "M$" is Chile's thousands where a
 # release names Chilean pesos (rule 4)
@@ -221,10 +223,13 @@ _MONEY = (_CUR + r"|dollars?|euros?|pounds(?!\s+of)|yen|yuan|renminbi|won|rupees
 # thousands of shares"): the shares' words are dropped, money's scale stays
 _AND_SHARES = re.compile(rf"(?<![a-z])({_MONEY})\s+and\s+(?:(?:thousands?|millions?|billions?)\s+"
                          r"of\s+)?(?:(?:the\s+)?number\s+of\s+)?shares?\b", re.I)
-# ... and the shares' own scale after money's ("$ in millions and shares in thousands")
-_SHARES_IN = re.compile(r",?\s+and\s+(?:the\s+)?(?:number\s+of\s+)?shares?\s+(?:amounts?\s+)?in\s+"
-                        r"(?:thousands?|millions?|billions?)\b", re.I)
-_EXCEPT = re.compile(r"\b(?:except|other\s+than)\b.*", re.I | re.S)
+# ... and the shares' own scale after money's ("$ in millions and shares in thousands", "millions
+# of Canadian dollars; number of shares in millions")
+_SHARES_IN = re.compile(r"(?:,?\s+and|;)\s+(?:the\s+)?(?:number\s+of\s+)?shares?\s+"
+                        r"(?:amounts?\s+)?in\s+(?:thousands?|millions?|billions?)\b", re.I)
+# ... and shares only after "except", "other than" or "or on a per share basis"
+_EXCEPT = re.compile(r"\b(?:except|other\s+than|or\s+on\s+a\s+per\s+share\s+basis)\b.*",
+                     re.I | re.S)
 
 # Currency (rule 5): the first match in the scale's text wins; order matters (NT$ before $)
 _CURRENCIES = [
@@ -928,10 +933,11 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
 
 
 def _agree(pool: list[Figure]) -> bool:
-    """Rule 7: within 0.5% of the largest, or within the coarser figure's last printed digit."""
+    """Rule 8: every two within 0.5% of the largest, or within the coarser figure's last printed
+    digit (the largest less the smallest, whatever the candidates' order)."""
     top = max(abs(f.value) for f in pool)
     slack = max(AGREE * top, max(f.precision for f in pool))
-    return all(abs(f.value - pool[0].value) <= slack for f in pool)
+    return max(f.value for f in pool) - min(f.value for f in pool) <= slack
 
 
 def choose(candidates: list[Figure], read: Read) -> list[Figure]:

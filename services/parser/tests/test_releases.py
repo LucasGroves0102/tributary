@@ -4,6 +4,7 @@ the order index.served_tables serves them. Where the 6-K carries XBRL (the fixtu
 figure read equals the filing's own fact."""
 
 import gzip
+import itertools
 import json
 import re
 from datetime import date
@@ -664,7 +665,11 @@ def test_period_start_and_fiscal_year_end():
     ("($ United States millions, except per share amounts)", 1_000_000, "$"),
     ("Statements of Profit and Other Comprehensive Income (million)", 1_000_000, None),
     ("MUS$", None, None),  # SQM's millions, Chile's thousands: not read
-    ("ThCh$", None, None),
+    ("ThCh$", 1_000, "CLP"),  # Andina's units row: Chile's thousands (finding 164)
+    ("MMCh$", 1_000_000, "CLP"),
+    ("MCh$", None, None),  # Chile's M is thousands, SQM's MUS$ millions: not read
+    ("(unaudited; millions of Canadian dollars; number of shares in millions)", 1_000_000, "CAD"),
+    ("In millions of USD or on a per share basis unless otherwise noted", 1_000_000, "USD"),
     # quantities, not money, standing nearest a table (Azul, Jumia, Santander, XP, GDEV, BrasilAgro)
     ("ASK (million)", None, None),
     ("RPK (million)", None, None),
@@ -717,13 +722,53 @@ def test_enel_chile_figures_in_million_ch_dollars_are_chilean_pesos():
     assert read_as == [("total_assets", Decimal("11399462000000"), 1_000_000, "CLP", "6-K", 9)]
 
 
-def test_andina_thch_dollar_units_row_is_chilean_pesos_not_a_bare_dollar():
+def test_andina_thch_dollar_units_row_is_thousands_of_chilean_pesos():
     """Andina's Q1 2023 release (0001104659-23-055876), 6-K table 2: a units row "ThCh$ | ThCh$"
-    under the dates names Chilean pesos (rule 5's heading or units row), not a bare "$"; rule 4
-    reads "Th" only before "$", "US$", "€" or "£", so the figure is as printed and flagged."""
+    under the dates names Chilean pesos (rule 5's heading or units row), not a bare "$", and
+    their scale, thousands (rule 4: "Th" before "Ch$"; finding 164 found it read as printed)."""
     r, _ = read("andina-q1-2023")
     read_as = [(f.metric, f.value, f.scale_named, f.currency) for f in r.figures]
-    assert read_as == [("total_assets", Decimal("2834908825"), False, "CLP")]
+    assert read_as == [("total_assets", Decimal("2834908825000"), True, "CLP")]
+
+
+def test_enbridge_moneys_scale_in_a_semicolon_list_beside_the_shares_scale():
+    """Enbridge's Q3 2017 6-K (0000895728-17-000009), table 30, the statement of financial
+    position: "(unaudited; millions of Canadian dollars; number of shares in millions)". Money's
+    scale is millions; total assets were stored as printed, 163,441 (finding 164)."""
+    r, _ = read("enbridge-q3-2017")
+    ta = next(f for f in r.figures if f.metric == "total_assets")
+    assert (ta.value, ta.scale_named, ta.currency) == (Decimal("163441000000"), True, "CAD")
+
+
+def test_algonquin_or_on_a_per_share_basis_is_not_a_scale_of_shares_alone():
+    """Algonquin's Q3 2017 release (0001628280-17-011565), EX-99.5 table 0: "In millions of
+    Canadian dollars or on a per share basis unless otherwise noted (unaudited)" is money's
+    millions: shares follow "or on a per share basis", as they do "except" (finding 164)."""
+    r, _ = read("algonquin-q3-2017")
+    got = {(f.metric, f.months): (f.value, f.currency) for f in r.figures
+           if f.section_key == "EX-99.5"}
+    assert got == {
+        ("revenue", 3): (Decimal("443300000.0"), "CAD"),
+        ("revenue", 9): (Decimal("1454500000.0"), "CAD"),
+        ("net_income", 3): (Decimal("59400000.0"), "CAD"),
+        ("net_income", 9): (Decimal("133100000.0"), "CAD"),
+    }
+
+
+def test_lithium_argentina_candidates_agree_or_not_whatever_their_order():
+    """Lithium Argentina's Q2 2026 release (0001628280-26-055476): the quarter's net income is
+    printed as 1,278 and the owners' 1,385 (thousands, EX-99.1 table 2) and as 1.3 (millions,
+    EX-99.2 table 9, EX-99.5 table 0). Each is within 1.3's last digit, but 1,278 and 1,385 are
+    not within it of each other: they disagree in any order (rule 8; finding 164 found them
+    agreeing when 1.3 came first). No revenue: net income stays unanchored."""
+    got = [f for figs in candidates("lithium-argentina-q2-2026").values() for f in figs
+           if f.metric == "net_income" and f.months == 3]
+    assert sorted(f.value for f in got) == [Decimal("1278000"), Decimal("1300000.0"),
+                                            Decimal("1300000.0"), Decimal("1385000")]
+    for order in itertools.permutations(got):
+        assert not releases._agree(list(order))
+    r, _ = read("lithium-argentina-q2-2026")
+    assert not [f for f in r.figures if f.metric == "net_income"]
 
 
 def test_m_euro_is_millions_in_a_release_naming_chilean_pesos_too():
