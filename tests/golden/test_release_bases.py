@@ -14,7 +14,8 @@ the module.
   name it again.
 - Releases on the year's basis change nothing (Grab's revenue, Pembina's), nor does one whose
   year isn't the annual report's (Grab's net income: no scale makes its release's year the 20-F's,
-  so nothing tests it).
+  so nothing tests it; since 240 its release net income, all holders' beside the owners' years,
+  is left out before quarterly_rows reads it: test_release_net_income.py).
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -175,9 +176,10 @@ def test_releases_on_the_year_s_basis_change_nothing(gold):
     """Grab's Q4 2024 release (0001855612-25-000005) table gives revenue 2,797M and 764M: nine
     months 2,033M, its Q3 release's ('$', at a USD reporter). Its net income there, -158M for the
     year, is all holders' where the 20-F's year is the owners' share: no scale makes it the year
-    gold subtracts from, so nothing tests the Q4, which 225's quarterly_rows gives alike (finding
-    10 decides its value). Pembina's Q3 2024 release ('$', at a CAD reporter whose reports are
-    CAD) gives the nine months 5,239M."""
+    gold subtracts from, so nothing tests the Q4, which 225's quarterly_rows gives alike: none,
+    since 240's best_facts leaves the release's nine months out (its non-controlling interests
+    are 33.5% of 2024's net income; test_release_net_income.py). Pembina's Q3 2024 release ('$',
+    at a CAD reporter whose reports are CAD) gives the nine months 5,239M."""
     grab = row(gold, GRAB, "revenue", "2024-12-31")
     assert (grab["value"], grab["unit"], grab["value_source"]) == (764 * M, "USD", "derived")
     pba = row(gold, PBA, "revenue", "2024-12-31")
@@ -185,8 +187,8 @@ def test_releases_on_the_year_s_basis_change_nothing(gold):
     gold.execute(temp_copy("225_sign_twins.sql", "gold.quarterly_rows", "quarterly_rows_225"))
     q = ("SELECT * FROM {}(%s, NULL) WHERE metric = 'net_income' AND period_end = '2024-12-31'")
     ni = gold.execute(q.format("gold.quarterly_rows"), ([GRAB],)).fetchall()
-    assert len(ni) == 1 and ni == gold.execute(q.format("pg_temp.quarterly_rows_225"),
-                                                ([GRAB],)).fetchall()
+    assert ni == [] and ni == gold.execute(q.format("pg_temp.quarterly_rows_225"),
+                                           ([GRAB],)).fetchall()
     for company in (GRAB, PBA):
         assert not gold.execute(
             "SELECT 1 FROM ops.quality_findings WHERE company_id = %s AND check_name ="

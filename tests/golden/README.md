@@ -205,8 +205,17 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    Gold's fiscal Q4s its releases prove on another basis than the 40-F's year left out and named by
    the check, Jumia's 2023 revenue and operating income too while its net income stays, and the
    hole named once where 226's check named it at Q1 2024; Grab's and Pembina's releases changing
-   nothing, Grab's Q4 2024 net income only as 225 gave it, its value not asserted; Equinox's history
-   never knows the Q4). Until
+   nothing, Grab's Q4 2024 net income as 225's quarterly_rows gives it over 240's best_facts:
+   none; Equinox's history never knows the Q4);
+   [`test_release_net_income.py`](test_release_net_income.py) for 240
+   (`fixtures/release_net_income/`: Methanex's owners' share of 2020 beside its ProfitLoss years,
+   Grab's and Magna's totals beside their owners' years, left out with no quarter derived across
+   the bases and each period named by the check; Pan American's owners' share, its interests 0.2%,
+   and Teekay's, on its years' basis, kept as 225 read them) and
+   [`test_minority_evidence.py`](test_minority_evidence.py) for 240's evidence
+   (`fixtures/minority_evidence/`: GFL's 2020, whose 20-F and 40-F figures never pair; Grupo
+   Simec's 2020, whose sign-slipped pair is not evidence; KNOT Offshore's 2017, its NetIncomeLoss
+   year the total by value; their release net income kept as 225 read it). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

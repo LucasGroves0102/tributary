@@ -237,6 +237,48 @@ it("words a fiscal Q4 left out because a release proves another basis (239)", ()
   expect(other.text).toContain("This quarter's nine months come from the same release.");
 });
 
+it("words release net income left out on another basis than the years (240)", () => {
+  const filings = [
+    { accession_no: "0001628280-20-015001", role: "source" as const, form: "6-K", filed: "2020-10-28", filing_url: null },
+    { accession_no: "0001628280-22-005943", role: "annual" as const, form: "40-F", filed: "2022-03-04", filing_url: null },
+  ];
+  const detail = {
+    reason: "release_net_income", missing_from: "2020-07-01", missing_to: "2020-09-30", months: [3, 9], line: "owners",
+    tag: "ifrs-full:ProfitLoss", evidence: "equity", share: 0.2028,
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "net_income", period_end: "2020-09-30", filings }));
+  expect(e.title).toBe("Net income: results release left out");
+  expect(e.text).toContain("The 6-K filed Oct 28, 2020 gives net income for the quarter and the nine months to Sep 30, 2020 attributable to the company's owners");
+  expect(e.text).toContain("(ifrs-full:ProfitLoss, in the 40-F filed Mar 4, 2022) is in total, non-controlling interests included");
+  expect(e.text).toContain("their part of equity that year: 20%");
+  expect(e.text).toContain("left out rather than converted");
+  const total = explain(note("series_gap", { ...detail, line: "total", tag: "us-gaap:NetIncomeLoss", evidence: "net_income", share: 0.0794, months: [3] },
+    { metric: "net_income", filings }));
+  expect(total.text).toContain("for the quarter to Sep 30, 2020 in total, non-controlling interests included");
+  expect(total.text).toContain("is the owners' share");
+  expect(total.text).toContain("their part of net income that year: 8%");
+  const q4 = explain(note("series_gap", {
+    ...detail, missing_from: "2020-10-01", missing_to: "2020-12-31", months: undefined, derived: true, of_months: 12, less_months: 9,
+  }, { metric: "net_income", period_end: "2020-12-31", filings }));
+  expect(q4.title).toBe("Net income: fourth quarter left out");
+  expect(q4.text).toContain(
+    "from Oct 1, 2020 to Dec 31, 2020 would be the year in the 40-F filed Mar 4, 2022 (ifrs-full:ProfitLoss) less the nine months from the 6-K filed Oct 28, 2020");
+  expect(q4.text).toContain("the year is shown as stated");
+  const q2 = explain(note("series_gap", {
+    ...detail, line: "total", missing_from: "2024-04-01", missing_to: "2024-06-30", months: undefined, derived: true, of_months: 6, less_months: 3,
+  }, { metric: "net_income", period_end: "2024-06-30", filings }));
+  expect(q2.title).toBe("Net income: quarter left out");
+  expect(q2.text).toContain("would be the six months in the 40-F filed Mar 4, 2022 (ifrs-full:ProfitLoss) less the quarter from the 6-K");
+  expect(q2.text).toContain("the longer period is shown as filed");
+  const q4of3 = explain(note("series_gap", {
+    ...detail, missing_from: "2022-01-01", missing_to: "2022-03-31", months: undefined, derived: true, of_months: 12, less_months: 3,
+    share: 1.4,
+  }, { metric: "net_income", period_end: "2022-03-31", filings }));
+  expect(q4of3.title).toBe("Net income: fourth quarter left out");
+  expect(q4of3.text).toContain("less its three quarters, one of them the quarter from the 6-K filed Oct 28, 2020");
+  expect(q4of3.text).toContain("(that year its equity in total and the owners' share differ in sign)");
+});
+
 it("says a computed gross profit is revenue less cost", () => {
   const e = explain(note("derived_quarters", { quarters: 12, first_period_end: "2023-12-31", latest_period_end: "2026-09-30", computed: true }, { metric: "gross_profit" }));
   expect(e.title).toBe("Gross profit: revenue less cost of revenue");

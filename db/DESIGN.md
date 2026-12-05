@@ -3707,3 +3707,106 @@ large US filers (225's 9.3-9.4 s), 1.75 s over 8 release filers (225's 1.67 s). 
 Tests: `tests/golden/test_release_bases.py` (stored companyfacts and release reads of Equinox,
 Jumia, Pembina and Grab through `refresh_gold` and `rebuild_known`; 226's check as a temporary copy
 beside 239's on Jumia's hole) and `test_reference_set.py` (no change without release figures).
+
+### 240_release_net_income.sql
+
+A results release's net income on another basis than the company's years (finding 154, the final
+re-survey, 2026-12-05). 165 reads a release's net income whatever line it is: the reader takes the
+line "attributable to" the owners where a table prints one (`silver.release_figures.attributable`),
+else the table's net income, which is often the total. Gold's years are one basis. Mixed, a quarter
+is on the wrong basis and a fiscal Q4 (the year less nine months) on neither: Methanex's 40-Fs give
+ProfitLoss alone, its releases "Methanex Corporation shareholders", so its Q4 2020 read 4,531,000,
+2020's total (-125,327,000) less nine months of the owners' share (-129,858,000). Grab and Magna go
+the other way (Grab's Q4 2024 read 64,000,000, the owners' year less nine months in total; Magna's
+Q3 2023 417,000,000 where its release prints 394,000,000 attributable to Magna).
+
+Such a figure is left out, never converted or swapped for another line, where its basis differs
+from its year's and the company's non-controlling interests are material. The year is best's net
+income year holding the figure's end (else the nearest). The evidence is the company's own XBRL,
+`gold.minority_shares`: a total and the owners' share as one filing gives them side by side (net
+income for a year, else equity at the year's end), the latest such filing's. Two filings' figures
+never pair (GFL's 2020 owners' share changed between its 40-Fs), and a pair of one size and opposite
+signs is a sign slip, no evidence (Grupo Simec's later 20-Fs). Material is the pair more than 2%
+apart; with no pair nothing is left out. The year's basis is the side of its net income pair its
+value is (within 0.5%), else its tag's (ProfitLoss the total; NetIncomeLoss and the owners' IFRS
+tags the owners' share): KNOT Offshore's 2017 is tagged NetIncomeLoss in later 20-Fs at the value
+its first gives as ProfitLoss. A line the releases prove is kept: the same label and basis giving
+twelve months within 0.5% of best's year in a year whose pair is more than 2% apart, and never
+otherwise in one (SQM's "Net Income" sits below its minority interest and is the owners' share).
+The period becomes a gap and the year stands.
+
+Measured on hermes (2026-12-05, read-only, inline beside 238's `usable_facts`, 225's `best_facts`
+and 239's `quarterly_rows` over the 705 companies with a release net income figure, on releases-2's
+figures): 380 release figures at 70 companies leave `best_facts`, and 314 quarters at 60 companies
+leave gold (234 release quarters, 80 derived); none is added. Against what each release's tables
+print (34 figures settled by hand): 252 quarters right, 23 on the other basis but within 1% of it
+(GFL 5, Glass House 5, Magna 4, ...), 22 wrong, 17 not settled either way (one line printed:
+Adecoagro 5, Ambipar 2, Waldencast 2, ...; 3 derived quarters with no one release figure behind
+them). The wrong are two patterns. 13 at 5 companies are a line without "attributable" whose value
+is the owners' share: Telefonica's summary "Net Income" 7, Inter's "Net income" below its interests
+2, Buenaventura's "Net Income (2)" 2 (236.9M, the owners' 236,927,000 beside 244,426,000 in total),
+Eldorado's and BrasilAgro's 1 each. 9 at 6 are periods without interests in a year with them, the
+line on both bases (TOYO 3, Edenor 2, Hudbay, Galiano, Glass House, Stellantis 1 each). So 45
+quarters are a known cost, up to 17 more: the cost of judging materiality on the year and trusting
+the line's label. Neither alternative measured is clean (the interests against the sum of the
+year's quarters would serve 4 right figures again to save 5 near ones; the interests material in
+two years, 2 right ones to save TOYO's 5). Kept on another basis: 1,056 of the 3,328 release net
+income figures `best_facts` reads, 538 with evidence of 2% or less (Pan American, 0.2%), 508 with
+no XBRL pair, 10 by proof (SQM).
+
+Derived rows follow the quarters (`gold.derived_rows`, unchanged): 852 at 59 companies go
+(quarterly net margin 312 and net income growth 156; TTM net income 158, net margin 158, net income
+growth 47, ROE 21), none is added, and 30 at 6 companies change. Seven TTMs at a fiscal year end
+were a sum of four quarters, one or more now left out, and become the year as the company states
+it (040's stated year, the figure gold serves as the annual row); 23 ratios read them (net income
+growth 10, ROE 5, net margin 4, payout 4). Each moves to the printed year on the year's basis
+(table below). 88 more rows at 17 companies keep their value and change provenance as the quarters
+under them go (`source_accessions` 85, `inputs` 34, `ingested_at` 80, each earlier): Magna's 2024
+TTM payout and ROE cite its 40-Fs alone, no longer three 2024 releases beside them, and their
+`ingested_at` moves from 2026-11-26 to 2026-10-20. So 118 derived rows change in place.
+
+| TTM net income | without 240 (sum) | with 240 (stated year) | why |
+|---|---|---|---|
+| Magna 2017 | 2,206,000,000 | 2,196,000,000 | its four quarters left out; the sum held the year as first filed (0.45% off, under 221's 1%), the stated year is its 2018 40-F's |
+| Ambev 2019 | 11,867,250,000 | 11,780,000,000 | Q1's total (2,749,100,000) left out of a year of the owners' share |
+| Hudbay 2023 | 66,367,000 | 66,400,000 | Q1 left out; the quarters' rounding |
+| Telefonica 2023 | -891,000,000 | -892,000,000 | the releases' rounding |
+| United Breweries 2024 | 176,544,546,000 | 176,544,797,000 | the releases' rounding |
+| United Breweries 2025 | 137,292,706,000 | 137,292,684,000 | the releases' rounding |
+| Televisa 2019 | 6,106,832,000 | 6,106,813,000 | the releases' rounding |
+
+Releases-3 (237's paused re-read) is estimated from its survey at about 460 non-annual figures at
+51 companies, 184 of them new (Methanex's 2017-2026 releases, its Q4 2025 among them; Brightstar
+Lottery's, which only releases-3 scales; Kinross), 78 of them equal on both bases that period:
+re-measure once its catch-up has run.
+
+`ops.check_financials` names each period: `series_gap`, info, reason `release_net_income`, with
+the release, the months, the line (`owners` or `total`), the year's tag and report, the evidence
+kind and the interests' part (never values); a quarter gold can no longer derive (a longer figure
+less one left out, or 172's year less three quarters with one left out) carries `derived`,
+`of_months` and `less_months`. 196's contiguity gap leaves those holes to it. Simulated over the 70
+companies (240's `best_facts`, 239's `quarterly_rows` over it as gold): 329 findings, every one of
+the 314 quarters named at its end (73 as derived), 15 more a half-year or nine months left out with
+no quarter lost. A first draft named any quarter a longer figure ended 80-120 days after a figure
+left out; 8 of its holes had no quarter before 240 either (a Q2 inside nine months, a Q3 inside a
+year), so a derived hole now needs the figure to start with the longer one, or 172's three quarters
+all there but for it. query-api groups the reason apart (`notes.py`); the web words it
+(`company/notes.ts`; above 100%, where the total and owners' share differ in sign, it says so).
+
+Rules and check version 240, scoped like 165: a company built or checked at 239 is stamped 240
+unless it has a release net income figure and one filing gives a total and owners' share more than
+2% apart, not a sign slip (320 of 8,142, every changed company among them); gold ~20 min, known
+~3.3-4 h for the set. Hermes has applied through 236, so 238, 239 and 240 deploy together and their
+stamps chain: of the 75 companies built at 225 and checked at 226, gold ends at 240 for 72 (239,
+238 and 225 one each), the check at 240 for 72 (239 for 2, 226 for 1), none of the 72 among the 70
+240 changes; every other company stays at 165/167 until the owner's rebuild. `best_facts` timed
+inline, twice each: no measurable cost (7.98 and 8.13 s over 8 large US filers, 225's 7.99 and 7.97
+s; 1.73 and 1.65 s over 8 release filers, 225's 1.66 and 1.65 s). Backout
+`db/backout/release_net_income_240.sql` (225's `best_facts`, 239's check; `gold.minority_shares`
+dropped). Tests: `tests/golden/test_release_net_income.py` (Methanex, Grab, Magna left out and
+named; Pan American and Teekay kept; 225's `best_facts` as a temporary copy beside 240's; its
+fixtures' TTM sums equal their stated years, so none of the seven changes is in them),
+`test_minority_evidence.py` (GFL's 2020, whose 20-F and 40-F figures never pair; Grupo Simec's
+sign slip, no evidence; KNOT Offshore's 2017, its year's basis read from its value: all their
+release net income kept), `test_release_bases.py` (Grab's Q4 2024 net income now absent) and
+`test_reference_set.py` (no change without release figures).

@@ -446,6 +446,38 @@ def test_a_q4_left_out_for_its_basis_is_its_own_note():
         ("source", "r-2025"), ("annual", "a-2025"), ("source", "r-2020"), ("annual", "a-2020")]
 
 
+
+def test_release_net_income_left_out_is_its_own_note():
+    """240: release net income left out on another basis than the years (reason
+    release_net_income) is grouped apart from 239's release_basis Q4s and 196's contiguity gaps of
+    the metric, citing each release and the year's report. A regression lock: 239's grouping key
+    (the detail's reason) already does this, and 240 changes no query-api code."""
+    left = {"reason": "release_net_income", "line": "owners", "tag": "ifrs-full:ProfitLoss",
+            "evidence": "equity", "share": 0.2028, "annual_accession": "a-2020"}
+    notes = shape([
+        finding("series_gap", "net_income", date(2020, 9, 30), "info", **left,
+                missing_from="2020-07-01", missing_to="2020-09-30", months=[3, 9],
+                accession_no="r-q3"),
+        finding("series_gap", "net_income", date(2020, 12, 31), "info", **left,
+                missing_from="2020-10-01", missing_to="2020-12-31", derived=True, of_months=12,
+                less_months=9, accession_no="r-q3"),
+        finding("series_gap", "net_income", date(2025, 12, 31), "info",
+                reason="release_basis", tag="ifrs-full:ProfitLoss", ratio=0.9,
+                missing_from="2025-10-01", missing_to="2025-12-31", accession_no="r-2025",
+                annual_accession="a-2025"),
+        finding("series_gap", "net_income", date(2023, 3, 31), "info",
+                missing_from="2022-10-01", missing_to="2022-12-31"),
+    ], [], [], {}, now=NOW)
+    gaps = sorted((n for n in notes if n["kind"] == "series_gap"),
+                  key=lambda n: n["detail"].get("reason") or "")
+    assert [n["detail"].get("reason") for n in gaps] == [
+        None, "release_basis", "release_net_income"]
+    grouped = gaps[2]
+    assert grouped["detail"]["repeats"] == 2 and grouped["period_end"] == date(2020, 12, 31)
+    assert [(f["role"], f["accession_no"]) for f in grouped["filings"]] == [
+        ("source", "r-q3"), ("annual", "a-2020")]
+
+
 def test_what_matters_comes_first_whatever_its_date():
     notes = shape([
         restated("revenue", date(2026, 6, 30), 0.003, filed="2026-10-30"),       # small: minor

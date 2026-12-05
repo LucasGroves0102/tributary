@@ -255,6 +255,48 @@ function explainOne(n: DataNote, now: number): Explained {
             "It's left out rather than guessed; the year is shown as stated.",
         };
       }
+      if (str(d.reason) === "release_net_income") {
+        // 240: Methanex's releases give net income attributable to its shareholders, its 40-Fs'
+        // years (ProfitLoss) include non-controlling interests; Grab's and Magna's releases a
+        // total beside their owners' years
+        const owners = str(d.line) === "owners";
+        const share = num(d.share);
+        const releaseLine = owners ? "attributable to the company's owners" : "in total, non-controlling interests included";
+        const yearLine = owners ? "in total, non-controlling interests included" : "the owners' share";
+        const part = str(d.evidence) === "equity" ? "equity" : "net income";
+        // the share is the two figures' gap over the larger: above 1 they differ in sign
+        const interests =
+          "the company's non-controlling interests are material" +
+          (share === null
+            ? ""
+            : share > 1
+              ? ` (that year its ${part} in total and the owners' share differ in sign)`
+              : ` (their part of ${part} that year: ${Math.round(share * 100)}%)`);
+        const SPAN: Record<number, string> = { 3: "the quarter", 6: "the six months", 9: "the nine months", 12: "the year" };
+        const source = filingPhrase(n, "source");
+        if (d.derived === true) {
+          const of = num(d.of_months);
+          const less = num(d.less_months);
+          return {
+            title: `${m}: ${of === 12 ? "fourth quarter" : "quarter"} left out`,
+            text:
+              `The quarter from ${date(d.missing_from)} to ${date(d.missing_to)} would be ${(of !== null && SPAN[of]) || "a longer period"} in ${filingPhrase(n, "annual")} ` +
+              `(${str(d.tag) ?? "its tag"}) less ${of === 12 && less === 3 ? "its three quarters, one of them the quarter" : (less !== null && SPAN[less]) || "a period"} ` +
+              `from ${source}, which gives net income ${releaseLine}, ` +
+              `and ${interests}. The two aren't on one basis, so the quarter is left out rather than mixed; ` +
+              (of === 12 ? "the year is shown as stated." : "the longer period is shown as filed."),
+          };
+        }
+        const months = Array.isArray(d.months) ? d.months.filter((x): x is number => typeof x === "number") : [];
+        const spans = months.map((x) => SPAN[x]).filter(Boolean);
+        return {
+          title: `${m}: results release left out`,
+          text:
+            `${source.replace(/^the/, "The")} gives net income for ${spans.length ? spans.join(" and ") : "the period"} to ${date(d.missing_to)} ${releaseLine}, but ` +
+            `the annual reports' net income Tributary reads (${str(d.tag) ?? "their tag"}, in ${filingPhrase(n, "annual")}) is ${yearLine}, ` +
+            `and ${interests}. The two bases don't mix, so the release's figures are left out rather than converted.`,
+        };
+      }
       const years = num(d.repeated);
       return {
         title: years ? `${m}: the same quarter missing in ${years} years` : `${m}: missing quarter`,

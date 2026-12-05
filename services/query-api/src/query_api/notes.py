@@ -892,7 +892,8 @@ def _group_key(n: dict) -> tuple | None:
     if n["kind"] in (BEHIND, SPLIT, DERIVED, FISCAL_YEAR):
         return None  # already one note each
     d = n["detail"]
-    # 239: a series_gap's reason (release_basis) is worded apart from 196's contiguity gaps
+    # 239: a series_gap's reason (release_basis; 240's release_net_income) is worded apart from
+    # 196's contiguity gaps
     return (n["company_id"], n["kind"], n["metric"], d.get("axis"), d.get("rule"),
             d.get("unit_change"), d.get("may_be_split"), d.get("seasonal"), d.get("reason"))
 

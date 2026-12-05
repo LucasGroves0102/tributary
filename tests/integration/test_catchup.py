@@ -50,8 +50,9 @@ def test_versions_live_with_their_rules():
         # times apart, 224 a report in the wrong scale, 225 a line that can't be negative read
         # negative beside its positive twin (every company, paused below), 238 a release figure
         # naming no currency only beside a report in it, 239 no fiscal Q4 from a year and a
-        # release's nine months on another basis (both scoped: companies outside their sets
-        # stamped as built); 095 the
+        # release's nine months on another basis, 240 no release net income on another basis
+        # than the years where non-controlling interests are material (all three scoped:
+        # companies outside their sets stamped as built); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -59,10 +60,11 @@ def test_versions_live_with_their_rules():
         # scale, EPS pairs and gross profit, 226 every negative quarter of a line that can't be
         # negative (every company re-checked); 200 the negative segment
         # quarter, 231 a segment above revenue and a derived one far above its others (every
-        # company re-checked, not paused), 239 a release_basis gap (scoped like 239's rules)
+        # company re-checked, not paused), 239 a release_basis gap, 240 a release_net_income gap
+        # (each scoped like its rules)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (239, 239, 231, 95)
+                         ).fetchone() == (240, 240, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),
