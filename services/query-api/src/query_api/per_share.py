@@ -62,6 +62,13 @@ filing to state that quarter), the 10-K's own per-share facts by fiscal year (go
    own 10-Q says $2.48). Only a period gold has is swapped, in the same unit; without originals
    (an older caller) gold's figure stays. A derived Q4 or TTM only when all its inputs are on one
    share basis (no split between their filings), else none.
+6. Measuring units (243, IAS 29): in a currency of gold.measuring_units (Store's
+   `measuring_units`: ARS since 2018-07-01, TRY since 2022-06-30) each filing states its money
+   in the currency's unit at its own period end, so no Q4 EPS from the money of more than one
+   filing, one of them filed on or after the day (the year's EPS, Q1-Q3's, four quarters of net
+   income), nor the Q4 share count derived and checked with it; no TTM EPS of four quarters from
+   more than one filing. gold.quarterly_rows leaves out such a quarter's net income already. A
+   TTM share count adds no money but needs its window's Q4 count: only where that is reported.
 
 A derived figure says what it was made of (`derivation`: method, inputs with their periods); none is
 ever stored. Units are the company's (056: "EUR/shares" for a euro filer's EPS)."""
@@ -330,8 +337,26 @@ def _year_of(annual: list[_Figure], end: date) -> _Figure | None:
     return next((a for a in annual if a.end and abs((a.end - end).days) <= MATCH_DAYS), None)
 
 
+def _units(inputs: dict) -> dict[str, date]:
+    """Rule 6: each currency of gold.measuring_units and the day its rule applies from."""
+    return {r["currency"]: d for r in inputs.get("measuring_units") or []
+            if (d := _day(r["applies_from"])) is not None}
+
+
+def _two_units(unit: str | None, filings: Iterable[tuple[str | None, date | None]],
+               units: dict[str, date]) -> bool:
+    """Rule 6: money of more than one filing in a currency of gold.measuring_units, one of those
+    filed on or after its day: in two measuring units."""
+    since = units.get((unit or "").split("/", 1)[0])
+    if since is None:
+        return False
+    pairs = list(filings)
+    return len({a for a, _ in pairs if a}) > 1 and any(f is not None and f >= since
+                                                       for _, f in pairs)
+
+
 def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
-        basis: Basis) -> list[dict]:
+        basis: Basis, units: dict[str, date] | None = None) -> list[dict]:
     """A fiscal year's derived Q4 EPS and shares (module docstring, 3), or nothing."""
     shares_metric = SHARES[eps_metric]
     ni4 = q.get(("net_income", fy, 4))
@@ -351,6 +376,9 @@ def _q4(eps_metric: str, fy: int, q: dict, annual: dict[str, list[_Figure]],
         return []
     if basis == "as_filed" and len({f.key for f in (*firsts, *eps3, year_shares, year_eps)}) > 1:
         return []  # a split between their filings: one basis only when adjusted
+    if _two_units(year_eps.row.get("unit"), ((f.row.get("accession_no"), f.filed)
+                                             for f in (ni4, *nis, *eps3, year_eps)), units or {}):
+        return []  # rule 6: money of two filings in two measuring units
     q1 = firsts[0]
     days_year = _days(year_shares.start, year_shares.end)
     days = [_days(f.start, f.end) for f in firsts]
@@ -445,7 +473,8 @@ def _consecutive(quarters: list[dict]) -> bool:
     return TTM_DAYS[0] <= span <= TTM_DAYS[1]
 
 
-def _ttm(series: dict[str, list[dict]], basis: Basis) -> list[dict]:
+def _ttm(series: dict[str, list[dict]], basis: Basis,
+         units: dict[str, date] | None = None) -> list[dict]:
     """Twelve months to each quarter end (module docstring, 4). `series`: each metric's quarters
     (reported and derived Q4s), oldest first, each with its share basis `_key`."""
     out = []
@@ -458,6 +487,11 @@ def _ttm(series: dict[str, list[dict]], basis: Basis) -> list[dict]:
                     continue
                 if basis == "as_filed" and len({r["_key"] for r in four}) > 1:
                     continue
+                if how == "ttm_eps" and _two_units(
+                        four[-1]["unit"], ((a, _day(r["citation"]["filed"])) for r in four
+                                           for a in r["citation"]["source_accessions"]),
+                        units or {}):
+                    continue  # rule 6
                 values = [Decimal(r["value"]) for r in four]
                 if how == "ttm_eps":
                     value = _plain(sum(values, Decimal(0)))
@@ -509,6 +543,7 @@ def _cq(r):
 def compute(inputs: dict, view: View, basis: Basis = "adjusted") -> dict:
     """{splits, rows} for one company (module docstring). Rows are newest first per metric."""
     originals = _originals(inputs)
+    units = _units(inputs)
     events = _first_on_new_basis(splits(inputs.get("findings") or []),
                                  inputs.get("annual") or [], originals)
     first = originals if basis == "as_filed" else None
@@ -522,14 +557,14 @@ def compute(inputs: dict, view: View, basis: Basis = "adjusted") -> dict:
         years = sorted({fy for (_, fy, _) in q})
         for eps_metric in EPS:
             for fy in years:
-                quarter_rows += _q4(eps_metric, fy, q, annual, basis)
+                quarter_rows += _q4(eps_metric, fy, q, annual, basis, units)
         if view == "quarter":
             rows = quarter_rows
         else:
             series: dict[str, list[dict]] = {}
             for r in sorted(quarter_rows, key=lambda r: str(r["period_end"])):
                 series.setdefault(r["metric"], []).append(r)
-            rows = _ttm(series, basis)
+            rows = _ttm(series, basis, units)
         for r in quarter_rows:
             r.pop("_key", None)
     rows.sort(key=lambda r: (r["metric"], str(r["period_end"])), reverse=True)

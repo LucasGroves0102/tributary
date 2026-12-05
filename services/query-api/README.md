@@ -260,7 +260,8 @@ sectors and co-registrants: [DESIGN.md](DESIGN.md#screener).
 per-share pipeline the Statements tab reads. Split-adjusted by default (each row keeps `as_filed`
 and the `splits` applied); fiscal Q4 and TTM are derived and labelled (`derivation`; diluted EPS's
 Q4 from basic shares where a filer tags no diluted count and its diluted EPS is its basic);
-`shares=as_filed` reads each period as its own filing stated it (140). Values are exact decimal
+`shares=as_filed` reads each period as its own filing stated it (140); in a currency under IAS 29
+(`gold.measuring_units`, 243) no Q4 or TTM EPS is made from two filings' money. Values are exact decimal
 strings in plain digits (-50, never "-5E+1": the agent's verify.py reads no exponent). Gold and
 `/financials` keep every per-share figure as filed. `/annual-per-share` stays (the 10-K's own
 figures; MCP's tools read it). Rules: [DESIGN.md](DESIGN.md#per-share-figures-on-one-share-basis).
@@ -695,6 +696,13 @@ end changed and gold's fiscal labels follow today's end, so the years before it 
 reported (L3Harris' "FY2016" is the four quarters to December 2016). Read as the user
 (`gold.fiscal_year_changes`, `Store.fiscal_year_changes`); `[]` on a database before 223. The labels
 themselves are unchanged.
+`measuring_unit` (migration 243, company route only, rank `note`, no filings): the company reports in
+a currency of `gold.measuring_units` (IAS 29: ARS since mid-2018, TRY since mid-2022), so each
+filing states its figures in that currency's unit at its own period end, and gold derives nothing
+from two filings' figures (`detail`: currency, applies_from, basis, first and last period end).
+Read as the user (`gold.measuring_unit_companies`, `Store.measuring_unit_companies`); `[]` on a
+database before 243. A `series_gap` with `reason: measuring_unit` is a quarter left out for it; a
+`restatement` whose detail has `measuring_unit` is the currency's inflation (rank `minor`).
 
 ## Earnings and events
 

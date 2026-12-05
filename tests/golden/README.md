@@ -220,7 +220,11 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    companyfacts to 2021 and its 6-K release reads, its fiscal Q4s the 20-F's year as first filed
    less the releases' quarters, equal to its Q4 releases, the year and TTM still the restated
    year, 239's body as a temporary copy reading 109M; Pediatrix to 2023, its quarters recast after
-   the year, unchanged from 239's). Until
+   the year, unchanged from 239's) and [`test_measuring_units.py`](test_measuring_units.py) for 243
+   (`fixtures/measuring_units/`: Edenor's companyfacts to 2024 and its 6-K release reads, in
+   pesos under IAS 29: its Q4 2024 revenue, 630,489M from the 20-F's year and a release's nine
+   months, in `gold.quarterly_candidates` and nowhere in gold; no Edenor row of two filings; the
+   check's `measuring_unit` gap and the note's row; GSK's pounds unchanged). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

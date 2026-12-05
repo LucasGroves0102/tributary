@@ -407,6 +407,13 @@ the 10-K's per-share facts (036) and its restatement findings, under RLS after `
   diluted EPS after 2014-09-30 (2026-12-02; 93 companies had basic counts to use).
 - **TTM, derived** (`ttm_eps`, `ttm_shares`): EPS = the four quarters' EPS added (the market
   convention), shares = their day-weighted average; four quarters in a row, 350-380 days.
+- **Measuring units** (rule 6, migration 243): in a currency of `gold.measuring_units` (IAS 29:
+  ARS since 2018-07-01, TRY since 2022-06-30; Store.per_share_inputs' `measuring_units`) each
+  filing states its money in the currency's unit at its own period end. No Q4 EPS from the money
+  of more than one filing, one of them filed on or after the day, nor the Q4 count derived and
+  checked with it; no TTM EPS of four quarters from more than one filing; a TTM count needs its
+  window's Q4 count. On hermes (2026-12-05) it changes nothing served: no such company has three
+  quarterly EPS and a year in gold (tests read JPMorgan's recorded inputs as pesos).
 - On hermes (2026-12-03) the split notes establish 1,766 splits at 1,156 companies (1,357 reverse;
   1,288 since 2019; 104 companies with two or more of one ratio, which the 550-day clusters before
   2026-12-02 read as one: 1,632 splits, StoneX's four as one). Scored on every pair of consecutive
@@ -1790,6 +1797,18 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   April years under a June end). `filings`: roles `new_end`, `transition` (the 10-KT when it is the
   first report on the new end too, cited once) and `old_end`. On hermes (2026-12-04) 248 changes at
   233 companies.
+- `measuring_unit` (company route only, migration 243): the company reports in a currency of
+  `gold.measuring_units` (IAS 29: ARS for periods ending since 2018-07-01, TRY since 2022-06-30), so
+  each filing states every figure, earlier periods' included, in that currency's unit at its own
+  period end, and gold makes nothing from two filings' figures (its quarters, TTM sums, ratios and
+  growth: db/DESIGN.md 243). One note per company and currency from
+  `gold.measuring_unit_companies`, read as the user; severity info, always rank `note`, no
+  filings, dated by the last period end since the day. `detail`: `currency`, `applies_from`,
+  `basis`, `first_period_end`, `last_period_end`. The quarters left out are each a `series_gap`
+  with `reason: measuring_unit` (the filing gold would cite as `source`, the others as
+  `quarter`), grouped apart from 196's gaps; a `restatement` with `measuring_unit` (the restating
+  filing filed since the day: its change is the currency's inflation) ranks `minor` and groups
+  apart from corrections. On hermes 13 companies (11 in pesos, 2 in lira).
 - Every note has `date` (a split's first period on the new basis, else its first restating filing;
   restating or missing filing, a mistagged fact's filing, else the period end: a 2033 period mustn't
   top the list) and

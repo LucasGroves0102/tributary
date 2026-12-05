@@ -35,6 +35,7 @@ export const NOTE_GROUPS: { key: string; label: string; kinds: (k: string) => bo
   { key: "freshness", label: "Freshness", kinds: (k) => k === "companyfacts_behind" },
   { key: "splits", label: "Stock splits", kinds: (k) => k === "stock_split" },
   { key: "fiscal_year", label: "Fiscal year changes", kinds: (k) => k === "fiscal_year_changed" },
+  { key: "measuring_unit", label: "Inflation accounting", kinds: (k) => k === "measuring_unit" },
   { key: "restated", label: "Restated figures", kinds: (k) => k === "restatement" || k === "annual_sum" },
   { key: "periods", label: "Gaps and overlapping periods", kinds: (k) => ["series_gap", "overlapping_quarters", "calendar_collision", "net_debt_gap"].includes(k) },
   { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter", "segment_over_revenue", "segment_high_quarter"].includes(k) || k.startsWith("segment_sum_") },
@@ -75,6 +76,15 @@ function monthDay(v: unknown): string | null {
   const s = str(v);
   return s && /^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(s) ? day(`2000-${s.slice(0, 2)}-${s.slice(2)}`) : null;
 }
+
+/** A currency of gold.measuring_units (243) in words; the code itself for any other. */
+const MEASURING_CURRENCY: Record<string, string> = { ARS: "Argentine pesos", TRY: "Turkish lira" };
+function currencyWords(v: unknown): string {
+  const code = str(v);
+  return code ? MEASURING_CURRENCY[code] ?? code : "its currency";
+}
+/** IAS 29 in a reader's words, once per note (243). */
+const IAS29 = "IAS 29, hyperinflation accounting";
 
 /** The SEC's XBRL data usually follows a filing within this many days; past it the note says so
  * rather than promising the usual. */
@@ -181,6 +191,19 @@ function explainOne(n: DataNote, now: number): Explained {
           "Compare those figures with its filings by period end, not by fiscal label.",
       };
     }
+    case "measuring_unit": {
+      // 243: a company reporting in a hyperinflationary economy's currency since IAS 29 applies
+      // there (gold.measuring_units); the API's first and last period ends since then
+      const money = currencyWords(d.currency);
+      return {
+        title: "Inflation-adjusted figures",
+        text:
+          `It reports in ${money}, and from ${date(d.applies_from)} ${IAS29} applies to them: each annual or interim report states its figures, earlier periods' included, ` +
+          `in the purchasing power of ${money} at its own period end. So two filings' figures for the same period differ, and figures from two filings aren't in one unit. ` +
+          "Each figure here is as its filing states it, and nothing is made from two filings' figures: a fourth quarter as the year less nine months, a twelve-month total, " +
+          `a growth rate or a ratio across them is left out. This applies to its figures from ${date(d.first_period_end)} to ${date(d.last_period_end)}; compare figures from the same filing.`,
+      };
+    }
     case "stock_split": {
       const split = str(d.split) ?? "A split";
       const periods = num(d.periods) ?? 0;
@@ -207,6 +230,18 @@ function explainOne(n: DataNote, now: number): Explained {
       const unit = d.unit_change === true;
       const maybeSplit = str(d.may_be_split);
       const big = change !== null && Math.abs(change) >= BIG_CHANGE;
+      // 243: the restating filing states the currency's purchasing power at a later date (IAS 29)
+      const measuring = str(d.measuring_unit);
+      if (measuring && !unit) {
+        return {
+          title: `${m} restated for inflation`,
+          text:
+            `${m} for ${pe} was first reported in ${filingPhrase(n, "original", d.original_filed)} and ` +
+            `changed${change !== null ? ` by ${signedPct(change)}` : ""} in ${filingPhrase(n, "restated", d.restated_filed)}, which states ${currencyWords(measuring)} ` +
+            `in their purchasing power at its own period end (${IAS29}). That's the currency's inflation between the two filings' period ends, not a correction. ` +
+            "Tributary shows the latest figure; compare it with figures from the same filing.",
+        };
+      }
       return {
         title: unit ? `${m}: unit changed between filings` : `${m} restated`,
         text:
@@ -238,6 +273,18 @@ function explainOne(n: DataNote, now: number): Explained {
       };
     }
     case "series_gap": {
+      if (str(d.reason) === "measuring_unit") {
+        // 243: a quarter that would be made from two filings' figures in two measuring units
+        const others = n.filings.filter((f) => f.role === "quarter").length;
+        const from = others > 1 ? `${others} earlier filings` : filingPhrase(n, "quarter");
+        return {
+          title: `${m}: quarter left out`,
+          text:
+            `The quarter from ${date(d.missing_from)} to ${date(d.missing_to)} would be made from figures in ${filingPhrase(n, "source")} and ${from}, ` +
+            `which state ${currencyWords(d.currency)} at different dates' purchasing power (${IAS29}), so their difference isn't the quarter. ` +
+            "It's left out rather than mixed; each filing's own figures are shown as stated.",
+        };
+      }
       if (str(d.reason) === "release_basis") {
         // 239: Equinox Gold's Q4 2025 revenue, its 40-F's year less a release's nine months that
         // held operations sold since; its Q4 release prints the year and the quarter

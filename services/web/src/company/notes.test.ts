@@ -491,3 +491,71 @@ describe("a fiscal year change the labels don't follow (223)", () => {
     expect(ROLE_LABEL.new_end).toBe("first on the new year end");
   });
 });
+
+describe("inflation accounting: figures in a later measuring unit (243)", () => {
+  // the Query API's notes for Edenor (ARS) as hermes holds it on 2026-12-05: the company's
+  // gold.measuring_unit_companies row, a restatement ops.check_financials found (every 2024 balance
+  // in the 2025 20-F x1.3155) and the Q4 2024 revenue 243 leaves out
+  const edenor = { company_id: "0001395213" };
+  const unit = note("measuring_unit", {
+    currency: "ARS", applies_from: "2018-07-01",
+    basis: "Argentina's economy hyperinflationary under IAS 29 for reporting periods ending on or after 1 July 2018",
+    first_period_end: "2015-12-31", last_period_end: "2026-09-30",
+  }, { ...edenor, severity: "info", metric: null, period_end: "2026-09-30", date: "2026-09-30", rank: "note", filings: [] });
+  const restated = note("restatement", {
+    original_accession: "0001292814-25-001581", original_filed: "2025-04-22",
+    restated_accession: "0001292814-26-002270", restated_filed: "2026-04-15", change: 0.3155, measuring_unit: "ARS",
+  }, {
+    ...edenor, severity: "info", metric: "cash", period_end: "2024-12-31", date: "2026-04-15", rank: "minor",
+    filings: [
+      { role: "original", accession_no: "0001292814-25-001581", form: "20-F", filed: "2025-04-22", filing_url: null },
+      { role: "restated", accession_no: "0001292814-26-002270", form: "20-F", filed: "2026-04-15", filing_url: null },
+    ],
+  });
+  const gap = note("series_gap", {
+    reason: "measuring_unit", missing_from: "2024-10-01", missing_to: "2024-12-31", currency: "ARS",
+    accession_no: "0001292814-25-001581", quarter_accessions: ["0001292814-24-004162"],
+  }, {
+    ...edenor, severity: "info", metric: "revenue", period_end: "2024-12-31", date: "2024-12-31",
+    filings: [
+      { role: "source", accession_no: "0001292814-25-001581", form: "20-F", filed: "2025-04-22", filing_url: null },
+      { role: "quarter", accession_no: "0001292814-24-004162", form: "6-K", filed: "2024-11-12", filing_url: null },
+    ],
+  });
+
+  it("says the currency, the day and what is left out, in its own group", () => {
+    const e = explain(unit);
+    expect(e.title).toBe("Inflation-adjusted figures");
+    expect(e.text).toBe(
+      "It reports in Argentine pesos, and from Jul 1, 2018 IAS 29, hyperinflation accounting applies to them: each annual or interim report states its figures, " +
+      "earlier periods' included, in the purchasing power of Argentine pesos at its own period end. So two filings' figures for the same period differ, and figures " +
+      "from two filings aren't in one unit. Each figure here is as its filing states it, and nothing is made from two filings' figures: a fourth quarter as the year " +
+      "less nine months, a twelve-month total, a growth rate or a ratio across them is left out. This applies to its figures from Dec 31, 2015 to Sep 30, 2026; " +
+      "compare figures from the same filing.");
+    expect(groupNotes([unit, restated, gap]).map((g) => g.key).sort()).toEqual(["measuring_unit", "periods", "restated"]);
+    expect(rankOf(unit)).toBe("note");
+  });
+
+  it("words a restatement into a later measuring unit as inflation, not a correction", () => {
+    const e = explain(restated);
+    expect(e.title).toBe("Cash restated for inflation");
+    expect(e.text).toContain("changed by +32% in the 20-F filed Apr 15, 2026, which states Argentine pesos in their purchasing power at its own period end");
+    expect(e.text).toContain("That's the currency's inflation between the two filings' period ends, not a correction.");
+    expect(explain(note("restatement", { change: 0.3155 })).title).toBe("Revenue restated");
+  });
+
+  it("words a quarter left out for its measuring units, naming both filings", () => {
+    const e = explain(gap);
+    expect(e.title).toBe("Revenue: quarter left out");
+    expect(e.text).toBe(
+      "The quarter from Oct 1, 2024 to Dec 31, 2024 would be made from figures in the 20-F filed Apr 22, 2025 and the 6-K filed Nov 12, 2024, " +
+      "which state Argentine pesos at different dates' purchasing power (IAS 29, hyperinflation accounting), so their difference isn't the quarter. " +
+      "It's left out rather than mixed; each filing's own figures are shown as stated.");
+    const lira = explain(note("series_gap", { reason: "measuring_unit", currency: "TRY" }, {
+      filings: [{ role: "quarter", accession_no: "a", form: "6-K", filed: null, filing_url: null },
+        { role: "quarter", accession_no: "b", form: "6-K", filed: null, filing_url: null }],
+    }));
+    expect(lira.text).toContain("and 2 earlier filings, which state Turkish lira");
+    expect(explain(note("measuring_unit", { currency: "<b>" })).text).toContain("It reports in <b>,");
+  });
+});

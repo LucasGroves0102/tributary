@@ -20,9 +20,9 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: q4_as_filed_241.sql,
--- release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql) and this one hasn't,
--- and unless the login owns the functions (the migrate login; header).
+-- nothing, unless every newer backout has run (newest first: measuring_units_243.sql,
+-- q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql)
+-- and this one hasn't, and unless the login owns the functions (the migrate login; header).
 DO $guard$
 DECLARE
     w record;
@@ -55,6 +55,7 @@ BEGIN
         ('gold.latest_reading(text,text,text,text,date,date)', '57d405f2fb1fd44c33a77abaa962cd08'),
         ('gold.latest_row(text,text,text)', NULL),
         ('gold.latest_row(text,text,text,date)', '78b74abf479901f860df8e016ef725fb'),
+        ('gold.measuring_unit_companies(text[])', NULL),
         ('gold.minority_shares(text[],date)', NULL),
         ('gold.not_applicable_metrics(text,text)', '31aa1cba6092282684aaf6b699539359'),
         ('gold.not_computed(text,text)', 'a1d6b45f36a10d029335de6f30893f96'),
@@ -62,6 +63,7 @@ BEGIN
         ('gold.not_meaningful(text,numeric,jsonb,numeric,text)', '8a229e473bcb54c359796561d8fd2075'),
         ('gold.not_meaningful_for(text,text)', '11783b17a8285b739857e203ff81704e'),
         ('gold.per_share_originals(text,date)', '9316498f7d978e648a2c0c33e2779aae'),
+        ('gold.quarterly_candidates(text[],date)', NULL),
         ('gold.quarterly_recent(text,date)', NULL),
         ('gold.quarterly_recent(text,date,date)', 'b7e20593a6dc7b936c9a138a15fb0951'),
         ('gold.quarterly_rows(text[],date)', '2b0f437dc95164e1f5fa3796f20e8887'),
@@ -100,7 +102,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql');
+                'changed.', w.fn, 'measuring_units_243.sql, q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql');
         END IF;
     END LOOP;
 END

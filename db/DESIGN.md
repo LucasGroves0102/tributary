@@ -3913,3 +3913,72 @@ known about 1.6 h); the rest wait at 165 for the owner's full rebuild. Backout
 (GSK's Q4 2020 and 2021 revenue and operating income equal its releases', cited to the 20-F that
 gave the year first, the year and its TTM the restated 24,696M, 239's body as a temporary copy
 reading 109M; Pediatrix's recast quarters unchanged from 239's).
+
+### 243_measuring_units.sql
+
+IAS 29: no figure from two filings in different measuring units (finding 161, the final re-survey,
+2026-12-05). A company reporting in the currency of a hyperinflationary economy states every figure
+of a filing, earlier periods included, in that currency's unit at the filing's own period end. Two
+filings' figures are then in two units, and gold serves each period as its latest filing states it,
+so a series and anything derived across filings mixed them. Turkcell's 2023 revenue growth read
+116.5% (its 2025 20-F's 2023, 202.4bn December 2025 lira, over its 2023 20-F's 2022, 93.5bn December
+2023 lira; the 2023 20-F's own pair is 14.6%). Edenor's Q4 2024 revenue reads 1,275,070M: the 2025
+20-F's 2024 in December 2025 pesos less its Q3 2024 release's nine months in September 2024 pesos.
+
+`gold.measuring_units` holds the currencies and the day IAS 29 applies from: ARS for periods ending
+on or after 2018-07-01, TRY on or after 2022-06-30. 13 companies on hermes report in them. 241's
+`gold.quarterly_rows` is renamed `gold.quarterly_candidates`, unchanged. The new `gold.quarterly_rows`
+serves its rows less each one made from more than one filing in such a currency where one of those
+filings was filed on or after the day (the cited filing's date, or any of them in `silver.filings`).
+That covers a fiscal Q4, a quarter less a year-to-date, and a gross profit from two filings.
+`gold.derived_rows` (221's body) does the same to TTM sums and to the ratios, growth rates and amounts
+it computes; 176's one-filing EPS pairs stay. A figure from one filing stays, as do two filings both
+filed before the day. Nothing is converted or substituted.
+
+The cost is that two filings in one unit by chance are left out too: Telecom Argentina's 6-K/A and
+6-K of 2026-02-10 both state 2024 in September 2025 pesos (9 quarters). A filing's unit isn't in its
+data: its report date is the period's, not the unit's.
+
+The check: `ops.check_financials` (240's body) names each quarter left out as a `series_gap`, info,
+reason `measuring_unit`, with the currency, the filing gold would cite and the others
+(`quarter_accessions`). It finds them as `quarterly_rows` does, from `gold.quarterly_candidates` at the
+companies with a quarter in such a currency, and 196's contiguity finding no longer names the same
+hole. A restatement filed on or after the day carries `measuring_unit`: Turkcell's 64.77% across its
+2023 balance sheet is the size of Turkey's 2023 inflation, and Edenor's 31.55% across its 2024
+balance sheet the size of Argentina's 2025. The Query API ranks those minor and groups them apart
+from corrections.
+
+Readers get the `measuring_unit` data note: `gold.measuring_unit_companies(text[])` is read time,
+under gold's RLS, and gives each company's currency, day, and first and last period end since. It is
+on the company page only, always a note, and cites no filing. `query_api/per_share.py` rule 6 derives
+no Q4 or TTM EPS from more than one filing in such a currency. It changes nothing served today: no
+such company has three quarterly EPS and a year in gold.
+
+Measured on hermes (2026-12-05, read-only, inline: 241's quarters over 240's `best_facts` and the live
+`derived_rows` over them, against item 2's rule) over the 13 companies:
+- 61 quarters at 5 companies leave: Grupo Galicia 22, Telecom Argentina 18, IRSA 8, Edenor 7,
+  Cresud 6. 5 quarters made from two filings both filed before 2018-07-01 stay.
+- 405 derived rows go: ROE 109, revenue growth 80, net debt 76, net income growth 71, operating
+  margin 16, net margin 13, payout 12, debt to equity 10, cash and investments 10, FCF 4, FCF
+  margin 4. None is added.
+- 1,646 quarters and 3,124 derived rows stay.
+- No measurable cost, timed inline (four runs each): 12.3 s both ways for 8 US companies, 2.7 s
+  against 2.5 s for the 13.
+
+Known: the check's 239 reconstruction (the `basis_q4s` quarters path) still reads the latest year,
+not 241's year as filed. On hermes no quarter went or appeared on the basis rule, so the effect today
+is none. It is left for a check change of its own.
+
+Rules and check version 243. Scoped: a company built at 242 (gold, known) or checked at 240 is stamped
+243 unless gold holds a quarter or a year of it in such a currency (13 on hermes). The catch-ups stay
+paused for the owner's one rebuild. Backout `db/backout/measuring_units_243.sql` (241's
+`quarterly_rows`, 221's `derived_rows`, 240's check; it drops the new function and table).
+
+Tests:
+- `tests/golden/test_measuring_units.py`: Edenor's companyfacts to 2024 and its release reads as
+  hermes stores them. Q4 2024 revenue is 630,489M in `quarterly_candidates`, and absent from
+  `quarterly_rows` and gold. The releases' own quarters and the 20-F's TTM year stay. No Edenor row
+  comes from two filings. The check's finding and the note's row. GSK is unchanged.
+- `services/query-api/tests/test_measuring_units_db.py`: through Store under RLS.
+- `test_notes_api.py` and `test_per_share.py`: rule 6, on JPMorgan's recorded inputs read as pesos.
+- Web: `company/notes.test.ts`.
