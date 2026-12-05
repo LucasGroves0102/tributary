@@ -15,7 +15,8 @@ for the module.
   (its 40-Fs give no owners' net income), Grab's 2024 net income.
 - Kept: Pan American's owners' share beside its ProfitLoss years (its equity's interests 0.2%) and
   Teekay's owners' share beside its owners' years (interests 59% of 2022's net income): 225's
-  best_facts rows exactly.
+  best_facts rows exactly (Pan American's Q4 2016, the year less those nine months, 244 leaves
+  out).
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -238,13 +239,14 @@ def test_the_check_names_each_period_and_quarter_left_out(gold):
 
 def test_a_line_on_the_year_s_basis_or_without_material_interests_stays(gold):
     """Pan American's releases give "Equity holders of the Company" beside ProfitLoss years, its
-    equity 0.2% non-controlling interests: Q3 2016 42,766,000 stays, and Q4 23,517,000 (the year,
-    101,825,000, less nine months, 78,308,000). Teekay's give the shareholders of Teekay
-    Corporation's share beside NetIncomeLoss years: Q3 2022 33,133,000 and Q4 39,104,000 stay."""
+    equity 0.2% non-controlling interests: Q3 2016 42,766,000 stays. Its Q4 (the year, 101,825,000,
+    less nine months, 78,308,000: 23,517,000) 240 kept; since 244 it is left out, the Q4 release's
+    year (the owners' 100.1M) being 2.2% of the nine months off the year gold subtracts from
+    (test_release_year_change.py). Teekay's give the shareholders of Teekay Corporation's share
+    beside NetIncomeLoss years: Q3 2022 33,133,000 and Q4 39,104,000 stay."""
     q3 = row(gold, PAAS, "net_income", "2016-09-30")
     assert (q3["value"], q3["accession_no"]) == (Decimal("42766000"), "0000771992-16-000008")
-    q4 = row(gold, PAAS, "net_income", "2016-12-31")
-    assert (q4["value"], q4["value_source"]) == (Decimal("23517000"), "derived")
+    assert row(gold, PAAS, "net_income", "2016-12-31") is None  # 244
     assert row(gold, TK, "net_income", "2022-09-30")["value"] == Decimal("33133000")
     q4 = row(gold, TK, "net_income", "2022-12-31")
     assert (q4["value"], q4["value_source"]) == (Decimal("39104000"), "derived")
