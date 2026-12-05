@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`release_year_change_244.sql`](release_year_change_244.sql) | 244: `gold.quarterly_candidates` and `ops.check_financials` back to 243's bodies (a fiscal Q4 the annual report's year less a release's nine months again where the year changed after the release: SQM's Q4 2023 net income -886.3M; no `year_change` gap), `gold.release_year_change` dropped. The versions stay 244: list the companies built at 244 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 244 then this, both functions equal to 243's, the new one gone | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
 | [`measuring_units_243.sql`](measuring_units_243.sql) | 243: `gold.quarterly_rows` back to 241's body, `gold.derived_rows` to 221's and `ops.check_financials` to 240's (quarters, TTM sums and computed figures from two filings in a hyperinflationary currency's different units again: Turkcell's 2023 revenue growth 116.5%; no measuring_unit gap or restatement detail); `gold.quarterly_candidates`, `gold.measuring_unit_companies` and `gold.measuring_units` dropped (the Query API then answers no measuring_unit note and per_share.py no rule). The versions stay 243: list the companies built at 243 first (the file's header), run this, then rebuild them. Same signatures: no image needed. Tested: 243 then this, each function equal to its older migration's, the new ones gone | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
 | [`q4_as_filed_241.sql`](q4_as_filed_241.sql) | 241: `gold.quarterly_rows` back to 239's body (a fiscal Q4 from three quarters the latest year less them, whatever filing changed the year after them: GSK's Q4 2021 revenue 109M again, its release prints 9,527M). The version stays 241: list the companies built at 241 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 241 then this, the function equal to 239's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
 | [`release_net_income_240.sql`](release_net_income_240.sql) | 240: `gold.best_facts` back to 225's body (a results release's net income read whatever its basis beside the company's years: Methanex's 2020 quarters, the owners' share beside its ProfitLoss years, and its Q4 2020 the year less nine months of the owners' share, 4,531,000, again) and `ops.check_financials` to 239's (no `release_net_income` gap); `gold.minority_shares` dropped. The versions stay 240: list the companies built at 240 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 240 then this, the functions equal to 225's and 239's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
@@ -67,53 +68,54 @@ in the order they run ([Order](#order)), the two independent groups last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `measuring_units_243.sql`
-2. `q4_as_filed_241.sql`
-3. `release_net_income_240.sql`
-4. `release_bases_239.sql`
-5. `release_currency_238.sql`
-6. `sign_twins_225.sql`
-7. `wrong_scale_224.sql`
-8. `scale_pairs_222.sql`
-9. `q4_basis_221.sql`
-10. `coverage_218.sql`
-11. `industry_revenue_217.sql`
-12. `shells_215.sql`
-13. `acquired_statements_214.sql`
-14. `coverage_213.sql`
-15. `coverage_212.sql`
-16. `share_classes_209.sql`
-17. `reading_207.sql`
-18. `roe_202.sql`
-19. `coverage_201.sql`
-20. `balance_sheet_198.sql`
-21. `cash_194.sql`
-22. `cet1_193.sql`
-23. `share_counts_184.sql`
-24. `coverage_180.sql`
-25. `picks_177.sql`
-26. `share_scales_176.sql`
-27. `year_basis_172.sql`
-28. `release_figures_165.sql`
-29. `analyst_fixes_155.sql`
-30. `point_in_time_085.sql`
-31. `revenue_fallbacks_080.sql`
-32. `screener_figures_078.sql`
-33. `net_income_077.sql`
-34. `readings_069.sql`
-35. `revenue_part_064.sql`
-36. `rebuild_speed_063.sql`
-37. `currency_speed_061.sql`
-38. `annual_currency_060.sql`
-39. `banks_058.sql`
-40. `currency_readings_057.sql`
-41. `ifrs_currencies_056.sql`
-42. `filing_xbrl_facts_055.sql`
-43. `filers_debt_050.sql`
-44. `kpis_049.sql`
-45. `bank_metrics_048.sql`
-46. `interest_expense_043.sql`
-47. `gold_rules_038_041.sql`
+1. `release_year_change_244.sql`
+2. `measuring_units_243.sql`
+3. `q4_as_filed_241.sql`
+4. `release_net_income_240.sql`
+5. `release_bases_239.sql`
+6. `release_currency_238.sql`
+7. `sign_twins_225.sql`
+8. `wrong_scale_224.sql`
+9. `scale_pairs_222.sql`
+10. `q4_basis_221.sql`
+11. `coverage_218.sql`
+12. `industry_revenue_217.sql`
+13. `shells_215.sql`
+14. `acquired_statements_214.sql`
+15. `coverage_213.sql`
+16. `coverage_212.sql`
+17. `share_classes_209.sql`
+18. `reading_207.sql`
+19. `roe_202.sql`
+20. `coverage_201.sql`
+21. `balance_sheet_198.sql`
+22. `cash_194.sql`
+23. `cet1_193.sql`
+24. `share_counts_184.sql`
+25. `coverage_180.sql`
+26. `picks_177.sql`
+27. `share_scales_176.sql`
+28. `year_basis_172.sql`
+29. `release_figures_165.sql`
+30. `analyst_fixes_155.sql`
+31. `point_in_time_085.sql`
+32. `revenue_fallbacks_080.sql`
+33. `screener_figures_078.sql`
+34. `net_income_077.sql`
+35. `readings_069.sql`
+36. `revenue_part_064.sql`
+37. `rebuild_speed_063.sql`
+38. `currency_speed_061.sql`
+39. `annual_currency_060.sql`
+40. `banks_058.sql`
+41. `currency_readings_057.sql`
+42. `ifrs_currencies_056.sql`
+43. `filing_xbrl_facts_055.sql`
+44. `filers_debt_050.sql`
+45. `kpis_049.sql`
+46. `bank_metrics_048.sql`
+47. `interest_expense_043.sql`
+48. `gold_rules_038_041.sql`
 
 The checks since 072 up to 226's (`ops.check_financials`; `ops.check_segments`, last 231's) and
 073's `silver.refresh_filing_facts` have no file: 240's check goes back with

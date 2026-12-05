@@ -4042,3 +4042,49 @@ Tests:
 - `services/query-api/tests/test_measuring_units_db.py`: through Store under RLS.
 - `test_notes_api.py` and `test_per_share.py`: rule 6, on JPMorgan's recorded inputs read as pesos.
 - Web: `company/notes.test.ts`.
+
+### 244_release_year_change.sql
+
+A fiscal Q4 across a year changed after its release (finding 169, the final re-survey,
+2026-12-05). 239 leaves out a fiscal Q4, the annual report's year less a release's nine months,
+where a release table printing the year and the quarter implies other nine months. It tested only
+a table whose year is gold's within 0.5% at its scale: one whose year differs was taken for
+another currency or scale. A year the annual report changed after the release is such a table.
+SQM's Q4 2023 release prints 2023 net income 2,012.7M and the quarter 203.2M, exactly its Q3
+release's nine months, 1,809.5M; its 2023 20-F, filed after a Chilean court ruling, gives the year
+as 923.2M (a tax charge of 1,089.5M its releases put in Q1 2024), so gold's Q4 read -886.3M.
+
+`gold.release_year_change` measures, over the nine months gold subtracts, how far its year is from
+such a table's year, where the table's year less its quarter is those nine months within 2% (the
+tie makes the table comparable: it is in gold's currency and scale) and its year isn't gold's.
+Past 2%, 239's margin, `gold.quarterly_candidates` derives no Q4 there, from a year-to-date or
+from three release quarters. It proves the metric's own quarter only: 239's spread to the
+company-year's other metrics stays 239's (SQM's charge is net income's alone). The quarter is a
+gap; the year and the TTM at its end stay the annual report's; nothing is substituted.
+`ops.check_financials` names each such quarter as 239 does (`series_gap`, info, reason
+`release_basis`) with `year_change` in place of `ratio` and no `basis_metric`; the web words it
+apart ("its year isn't the annual report's: the year changed after the release").
+
+Measured on hermes (2026-12-05, read-only, 243's `quarterly_candidates` inline against 244's at the
+116 companies with a release table giving a year and a quarter, on releases-2's figures): 11
+quarters at 9 companies leave gold, none is added or changed, each a quarter of two years that
+disagreed with the company's printed Q4 by 5% to nine times. SQM's Q4 2023 net income; Ferroglobe's
+Q4 2017 operating income (-1.6M; its release 25.0M); years restated under another basis or tag
+(Celestica's 2022 net income under U.S. GAAP, Teekay Tankers' 2022 and 2023 revenue under
+us-gaap:Revenues, VTEX's 2024 net and operating income); Yalla's 2023 net income (gold's year
+another line than the release's); and a total year less owners' nine months, the smallest the
+rule takes (Pan American Silver's Q4 2016 and 2017, 2.2% and 3.5% of the nine months; Senstar's Q4
+2015, 5.6%). Kept below 2%: audit-sized changes (Gogoro, Televisa's 2019 operating income, ASML's
+2016-2017 revenue, Yalla's 2024-2025: 0.8-1.9%). The restated-under-another-tag years are finding
+162's (221's year versions are per tag): once versions span tags those Q4s come back, the year as
+first filed less the nine months. SQM's Q4 2024 net income (1,209.6M; its release 120.1M) is the
+same case with its release's year unread until releases-3 (finding 168, "Dic. 31"); 237's
+catch-up shifts these counts, so re-measure after it. Timing in the migration's header.
+
+Rules and check version 244, scoped like 239 (a company at 243 without such a table is stamped
+244). Backout `db/backout/release_year_change_244.sql` (243's bodies; the function dropped).
+Tests:
+- `tests/golden/test_release_year_change.py`: SQM's and Ferroglobe's companyfacts and release reads
+  as hermes stores them. 243's body as a temporary copy reads -886.3M and -1.6M. 244 leaves both
+  out, keeps their revenue and the TTM year, and the check names each with its year_change.
+- Web: `company/notes.test.ts`.

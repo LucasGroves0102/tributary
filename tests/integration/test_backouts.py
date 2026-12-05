@@ -25,6 +25,12 @@ _spec.loader.exec_module(guards)
 # What each file must put back: the function's body as an older migration created it (None: the
 # function is gone). Independent of the guards, which are measured from the files themselves.
 RESTORES = {
+    "release_year_change_244.sql": {
+        "gold.quarterly_candidates(text[],date)": "243_measuring_units.sql",
+        "ops.check_financials(text[])": "243_measuring_units.sql",
+        "gold.release_year_change(numeric,numeric,numeric,bigint,boolean,numeric,bigint,boolean)":
+            None,
+    },
     "measuring_units_243.sql": {
         "gold.quarterly_rows(text[],date)": "241_q4_as_filed.sql",
         "gold.derived_rows(text[],date,gold.quarter_row[])": "221_q4_basis.sql",

@@ -237,6 +237,24 @@ it("words a fiscal Q4 left out because a release proves another basis (239)", ()
   expect(other.text).toContain("This quarter's nine months come from the same release.");
 });
 
+it("words a fiscal Q4 left out because the year changed after its release (244)", () => {
+  const filings = [
+    { accession_no: "0000909037-24-000010", role: "source" as const, form: "6-K", filed: "2024-02-29", filing_url: null },
+    { accession_no: "0000909037-24-000033", role: "annual" as const, form: "20-F", filed: "2024-04-30", filing_url: null },
+  ];
+  const detail = {
+    reason: "release_basis", missing_from: "2023-10-01", missing_to: "2023-12-31",
+    tag: "ifrs-full:ProfitLossAttributableToOwnersOfParent", year_change: -0.6021,
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "net_income", period_end: "2023-12-31", filings }));
+  expect(e.title).toBe("Net income: fourth quarter left out");
+  expect(e.text).toContain("would be the year in the 20-F filed Apr 30, 2024 less nine months from an earlier results release");
+  expect(e.text).toContain("but the 6-K filed Feb 29, 2024 prints the year and the quarter, on the nine months' basis, and its year isn't the annual report's");
+  expect(e.text).toContain("the year changed after the release");
+  expect(e.text).not.toContain("operations sold since");
+  expect(e.text).not.toContain("%");
+});
+
 it("words release net income left out on another basis than the years (240)", () => {
   const filings = [
     { accession_no: "0001628280-20-015001", role: "source" as const, form: "6-K", filed: "2020-10-28", filing_url: null },

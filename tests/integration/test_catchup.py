@@ -54,7 +54,8 @@ def test_versions_live_with_their_rules():
         # than the years where non-controlling interests are material (all three scoped:
         # companies outside their sets stamped as built), 241 a fiscal Q4 from three quarters on
         # the year as filed beside them (every company), 243 no figure from two filings in a
-        # hyperinflationary currency's units (scoped like 240); 095 the
+        # hyperinflationary currency's units (scoped like 240), 244 no fiscal Q4 across a year
+        # changed after its release (scoped like 239); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -64,10 +65,11 @@ def test_versions_live_with_their_rules():
         # quarter, 231 a segment above revenue and a derived one far above its others (every
         # company re-checked, not paused), 239 a release_basis gap, 240 a release_net_income gap
         # (each scoped like its rules); 241 changes gold's rules only (the check stays 240's);
-        # 243 a measuring_unit gap and restatements' measuring_unit (scoped like its rules)
+        # 243 a measuring_unit gap and restatements' measuring_unit, 244 a release_basis gap's
+        # year_change (each scoped like its rules)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (243, 243, 231, 95)
+                         ).fetchone() == (244, 244, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

@@ -224,7 +224,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    (`fixtures/measuring_units/`: Edenor's companyfacts to 2024 and its 6-K release reads, in
    pesos under IAS 29: its Q4 2024 revenue, 630,489M from the 20-F's year and a release's nine
    months, in `gold.quarterly_candidates` and nowhere in gold; no Edenor row of two filings; the
-   check's `measuring_unit` gap and the note's row; GSK's pounds unchanged). Until
+   check's `measuring_unit` gap and the note's row; GSK's pounds unchanged) and
+   [`test_release_year_change.py`](test_release_year_change.py) for 244
+   (`fixtures/release_year_change/`: SQM's companyfacts to 2023 and Ferroglobe's to 2017 with their
+   6-K release reads, a release's year less its quarter equal to gold's nine months but the 20-F's
+   year changed after it: 243's body as a temporary copy reads -886.3M and -1.6M, 244 leaves both
+   quarters out, keeps their revenue and the TTM year, and the check names each with its
+   `year_change`). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
