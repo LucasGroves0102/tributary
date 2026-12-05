@@ -20,6 +20,15 @@ them. Sources (migration 023):
   end, the new end, the transition report, and the last fiscal Q4 the labels make in the old years
   as the reader's example. Dated by the first report on the new end, citing it; always a `note`
   in rank (no figure is wrong, but every annual column before the change reads otherwise).
+- gold.measuring_unit_companies (243, the company route only): a company reporting in a currency
+  of gold.measuring_units (IAS 29: ARS since mid-2018, TRY since mid-2022), its figures filed since
+  then (`measuring_unit`, one note per company and currency). Each filing states its figures in the
+  currency's unit at its own period end and restates earlier periods into it, so two filings'
+  figures are in two units: gold derives nothing from two filings' figures there (a quarter, a
+  TTM sum, a growth rate or ratio), and the series shows each period as its latest filing states
+  it. Always a `note`; the restatements those filings make carry `measuring_unit` (ranked minor:
+  the unit's change, not a correction) and the quarters left out are series_gaps (reason
+  `measuring_unit`).
 
 Findings are about values, so they are NOT public metadata: the company route calls
 require(financials) and the cross-company route takes the companies from readable(); then
@@ -106,9 +115,9 @@ Ranked, grouped and summarised (F7a, M2: the notes cried wolf; on hermes 2026-11
 company had 34 findings, the 90th percentile 114, Vertiv 24 segment-sum findings for one revenue
 series). No finding is dropped; what changes is how many notes they make and which come first:
 - Repeats are one note: findings of one company, kind, metric (and segment axis, rule, unit
-  change, possible split, season) are one note per series, dated by its newest, with `repeats`,
-  the first and last period and up to MAX_PERIODS period ends in `detail`, and the newest filings
-  (MAX_FILINGS).
+  change, possible split, season, a series gap's reason) are one note per series, dated by its
+  newest, with `repeats`, the first and last period and up to MAX_PERIODS period ends in
+  `detail`, and the newest filings (MAX_FILINGS).
 - Each note has a `rank`: `attention`, `note` or `minor`, from a score (`_score`): severity
   (error 2, warning 1, info 0) + materiality (1: a restatement or annual mismatch of
   MATERIAL_CHANGE or more, any 10x spike, an impossible value) + recency (+1 within RECENT_YEARS
@@ -138,6 +147,7 @@ CompanyId = Annotated[str, Path(pattern=r"^\d{10}$", description="canonical comp
 # Kinds of the notes that don't come from ops.quality_findings.
 DERIVED, BEHIND = "derived_quarters", "companyfacts_behind"
 FISCAL_YEAR = "fiscal_year_changed"  # migration 223
+MEASURING_UNIT = "measuring_unit"  # migration 243
 # Restatements of these, moving by reciprocal factors, are a stock split (or reverse split).
 SHARE_METRICS = {"weighted_shares_basic", "weighted_shares_diluted", "shares_outstanding"}
 EPS_METRICS = {"eps_basic", "eps_diluted"}
@@ -694,11 +704,14 @@ def shape(findings: list[dict], derived: list[dict], behind: list[dict],
           filings: dict[str, dict],
           series: dict[tuple[str, str], list[tuple[date, float]]] | None = None,
           now: datetime | None = None, figures: dict[tuple, dict] | None = None,
-          fiscal_years: list[dict] | None = None) -> list[dict]:
+          fiscal_years: list[dict] | None = None,
+          measuring_units: list[dict] | None = None) -> list[dict]:
     """One list of notes, most important first (module docstring, M2): findings as checked (a
     stock split's as one note, a series' repeats as one), a derived-quarters note per metric, a
-    companyfacts-behind note per company (listing every missing filing) and a fiscal-year note
-    per change (`fiscal_years`: Store.fiscal_year_changes' rows, 223), each with its `rank`.
+    companyfacts-behind note per company (listing every missing filing), a fiscal-year note
+    per change (`fiscal_years`: Store.fiscal_year_changes' rows, 223) and a measuring-unit note
+    per company and currency (`measuring_units`: Store.measuring_unit_companies' rows, 243), each
+    with its `rank`.
     `series`: (company, metric) → its quarters, oldest first, for the outliers. `figures`: the
     tag_disagreement findings' two figures (Store.disagreeing_figures), read for this reader."""
 
@@ -791,6 +804,7 @@ def shape(findings: list[dict], derived: list[dict], behind: list[dict],
                         for r in sorted(rows, key=lambda r: r["filing_date"], reverse=True)],
         })
     notes += [fiscal_year_note(r, filings) for r in fiscal_years or []]
+    notes += [measuring_unit_note(r) for r in measuring_units or []]
     today = (now or datetime.now(UTC)).date()
     for n in notes:
         n["date"] = note_date(n)
@@ -836,6 +850,22 @@ def fiscal_year_note(r: dict, filings: dict[str, dict]) -> dict:
     }
 
 
+def measuring_unit_note(r: dict) -> dict:
+    """A company whose figures are in a currency of gold.measuring_units since its rule applies
+    (gold.measuring_unit_companies, 243), as a note: the currency, the day, the rule's basis and
+    the first and last period end since. Dated by the last; cites nothing (no one filing says
+    it)."""
+    return {
+        "company_id": r["company_id"], "kind": MEASURING_UNIT, "severity": "info", "metric": None,
+        "period_end": r["last_period_end"],
+        "detail": {"currency": r["currency"], "applies_from": _iso(r["applies_from"]),
+                   "basis": r["basis"], "first_period_end": _iso(r["first_period_end"]),
+                   "last_period_end": _iso(r["last_period_end"])},
+        "checked_at": None,
+        "filings": [],
+    }
+
+
 # --- ranking and grouping (module docstring, M2) ---
 RANKS = ("attention", "note", "minor")
 HEADLINE = frozenset({
@@ -876,10 +906,12 @@ def rank(n: dict, today: date) -> str:
     kind, d = n["kind"], n["detail"]
     if kind == BEHIND:
         return "attention"
-    if kind == FISCAL_YEAR:
-        return "note"  # every annual column before the change reads otherwise; no figure is wrong
+    if kind in (FISCAL_YEAR, MEASURING_UNIT):
+        # every annual column before the change reads otherwise, or every two filings' figures
+        # are in two units: no figure is wrong
+        return "note"
     if kind in ALWAYS_MINOR or d.get("seasonal") is True or d.get("rule") == "benefit" \
-            or d.get("unit_change") is True:
+            or d.get("unit_change") is True or isinstance(d.get("measuring_unit"), str):
         return "minor"
     score = _score(n, today)
     r = "attention" if score >= 4 else "note" if score >= 3 else "minor"
@@ -889,11 +921,15 @@ def rank(n: dict, today: date) -> str:
 
 
 def _group_key(n: dict) -> tuple | None:
-    if n["kind"] in (BEHIND, SPLIT, DERIVED, FISCAL_YEAR):
+    if n["kind"] in (BEHIND, SPLIT, DERIVED, FISCAL_YEAR, MEASURING_UNIT):
         return None  # already one note each
     d = n["detail"]
+    # 239: a series_gap's reason (release_basis; 240's release_net_income; 243's measuring_unit)
+    # is worded apart from 196's contiguity gaps; 243: a restatement into a later measuring unit
+    # apart from a correction
     return (n["company_id"], n["kind"], n["metric"], d.get("axis"), d.get("rule"),
-            d.get("unit_change"), d.get("may_be_split"), d.get("seasonal"))
+            d.get("unit_change"), d.get("may_be_split"), d.get("seasonal"), d.get("reason"),
+            d.get("measuring_unit"))
 
 
 def group_repeats(notes: list[dict]) -> list[dict]:
@@ -983,6 +1019,9 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
         # 223: the company's page only, like derived quarters (standing notes, not news)
         fiscal = store.fiscal_year_changes(user_id, company_ids) if derived and company_ids \
             else []
+        # 243: the company's page only too
+        units = store.measuring_unit_companies(user_id, company_ids) if derived and company_ids \
+            else []
         accs = sorted({a for r in raw["findings"]
                        for _, a in accessions_of({"detail": r["detail"]})}
                       | {r["latest_accession"] for r in raw["derived"]}
@@ -996,7 +1035,7 @@ def add_notes_routes(app: FastAPI, *, store: Store, current_user: Callable[..., 
                            if r["check_name"] == "tag_disagreement"})
         figures = store.disagreeing_figures(user_id, disagree) if disagree else {}
         return (shape(raw["findings"], raw["derived"], raw["behind"], filings, series,
-                      figures=figures, fiscal_years=fiscal),
+                      figures=figures, fiscal_years=fiscal, measuring_units=units),
                 raw["checked_at"], len(raw["findings"]))
 
     @app.get("/v1/companies/{company_id}/data-notes", response_model=dict)

@@ -304,6 +304,27 @@ listed), 461 with a stored document; about 300 instance fetches (about 600 reque
 backfill's pace about 15 minutes) and some 50 MB of instances; their gold rebuilt as each batch
 lands.
 
+The foreign annual backfill (finding 157), once, by hand: the XBRL 20-F and 40-F filings (and their
+amendments) filed before the 400-day window. 095 added them to the gaps after the first run back to
+2019, so the job never read any filed before October 2025: 25 original 20-Fs, 15 40-Fs and 178
+amendments at 164 companies. Silver has no annual fact for the years nothing else carries (Centerra Gold's 2024,
+Canadian National Railway's 2021, Waldencast's fiscal 2022, XORTX's 2022) or has them only from the
+next report's comparatives, restated and known a year late.
+
+```bash
+kubectl -n tributary create job --from=cronjob/filing-facts filing-facts-foreign \
+  --dry-run=client -o json \
+  | jq '.spec.template.spec.containers[0].command += ["--since", "2019-01-01",
+        "--limit", "800"]' \
+  | kubectl apply -f -
+```
+
+Measured on hermes (2026-12-05, read-only): 219 filings (with one 10-K) at 164 companies, none with a
+stored extract: about 440 requests (about 11 minutes at the 10-K backfill's pace) and some 18 MB of
+instances (stored 20-F instances average 325 KB gzip, 40-Fs 111 KB, amendments 45 KB); their gold
+rebuilt as each batch lands. Some 40-Fs' XBRL holds only the cover page (Centerra's FY2025 40-F is
+6.8 KB: its statements are untagged), so a filing can be read to no fact; it is not fetched again.
+
 Config (env): `FILING_FACTS_SINCE`, `FILING_FACTS_SIX_K_SINCE`, `FILING_FACTS_AFTER_DAYS`, `FILING_FACTS_LIMIT` (500 gaps and 500 extras per
 run), `FILING_FACTS_ACCESSIONS`.
 

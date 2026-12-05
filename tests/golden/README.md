@@ -196,7 +196,41 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    and Timberland Bancorp's 10-Ks whose quarters' noninterest expense slipped negative, the 10-Qs'
    read; Southwest's Q4s from a year and quarters of opposite signs, none; Kartoon Studios' and
    Gen Digital's stock-based compensation from filings that slipped its sign, not read; and 226's
-   finding on Southwest's Q1 2008 buybacks, negative as filed). Until
+   finding on Southwest's Q1 2008 buybacks, negative as filed);
+   [`test_release_currency.py`](test_release_currency.py) for 238 (`fixtures/release_currency/`:
+   companyfacts and 6-K release reads as hermes holds them: Integra's and Sigma Lithium's releases
+   naming no currency read only beside a report in the company's currency, OR Royalties' bare `$`
+   only beside no other dollar's, Aduro and Pembina as before);
+   [`test_release_bases.py`](test_release_bases.py) for 239 (`fixtures/release_bases/`: Equinox
+   Gold's fiscal Q4s its releases prove on another basis than the 40-F's year left out and named by
+   the check, Jumia's 2023 revenue and operating income too while its net income stays, and the
+   hole named once where 226's check named it at Q1 2024; Grab's and Pembina's releases changing
+   nothing, Grab's Q4 2024 net income as 225's quarterly_rows gives it over 240's best_facts:
+   none; Equinox's history never knows the Q4);
+   [`test_release_net_income.py`](test_release_net_income.py) for 240
+   (`fixtures/release_net_income/`: Methanex's owners' share of 2020 beside its ProfitLoss years,
+   Grab's and Magna's totals beside their owners' years, left out with no quarter derived across
+   the bases and each period named by the check; Pan American's owners' share, its interests 0.2%,
+   and Teekay's, on its years' basis, kept as 225 read them);
+   [`test_minority_evidence.py`](test_minority_evidence.py) for 240's evidence
+   (`fixtures/minority_evidence/`: GFL's 2020, whose 20-F and 40-F figures never pair; Grupo
+   Simec's 2020, whose sign-slipped pair is not evidence; KNOT Offshore's 2017, its NetIncomeLoss
+   year the total by value; their release net income kept as 225 read it) and
+   [`test_q4_as_filed.py`](test_q4_as_filed.py) for 241 (`fixtures/q4_as_filed/`: GSK's
+   companyfacts to 2021 and its 6-K release reads, its fiscal Q4s the 20-F's year as first filed
+   less the releases' quarters, equal to its Q4 releases, the year and TTM still the restated
+   year, 239's body as a temporary copy reading 109M; Pediatrix to 2023, its quarters recast after
+   the year, unchanged from 239's) and [`test_measuring_units.py`](test_measuring_units.py) for 243
+   (`fixtures/measuring_units/`: Edenor's companyfacts to 2024 and its 6-K release reads, in
+   pesos under IAS 29: its Q4 2024 revenue, 630,489M from the 20-F's year and a release's nine
+   months, in `gold.quarterly_candidates` and nowhere in gold; no Edenor row of two filings; the
+   check's `measuring_unit` gap and the note's row; GSK's pounds unchanged) and
+   [`test_release_year_change.py`](test_release_year_change.py) for 244
+   (`fixtures/release_year_change/`: SQM's companyfacts to 2023 and Ferroglobe's to 2017 with their
+   6-K release reads, a release's year less its quarter equal to gold's nine months but the 20-F's
+   year changed after it: 243's body as a temporary copy reads -886.3M and -1.6M, 244 leaves both
+   quarters out, keeps their revenue and the TTM year, and the check names each with its
+   `year_change`). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

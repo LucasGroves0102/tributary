@@ -838,7 +838,8 @@ class Store:
         (gold.annual_per_share, 036: its own read rule), the company's restatement findings on
         share counts and EPS (ops.quality_findings, the split notes' source) and each period's
         figures as first filed (`originals`, gold.per_share_originals, 140: a split's first filing
-        on the new basis, and `as_filed`). One company.
+        on the new basis, and `as_filed`) and gold.measuring_units (243, rule 6; none before 243).
+        One company.
         as_of (087): gold's quarters and the 10-K figures as they stood at the end of that day,
         and only the restatements filed by then (a split first restated later isn't applied)."""
         from query_api.per_share import FINDING_METRICS, INPUT_METRICS
@@ -876,8 +877,15 @@ class Store:
             cur.execute("SELECT * FROM gold.per_share_originals(%s, %s)"
                         " ORDER BY metric, span, period_end", (company_id, as_of))
             originals = cur.fetchall()
+            cur.execute("SELECT to_regclass('gold.measuring_units') IS NOT NULL AS ok")
+            row = cur.fetchone()
+            units: list[dict] = []
+            if row and row["ok"]:
+                cur.execute("SELECT currency, applies_from FROM gold.measuring_units"
+                            " ORDER BY currency")
+                units = cur.fetchall()
         return {"quarters": quarters, "annual": annual, "findings": findings,
-                "originals": originals}
+                "originals": originals, "measuring_units": units}
 
     def model_inputs(self, user_id: str, company_id: str, metrics: list[str], quarters: int,
                      recent: int, years: int, latest: list[str]) -> dict:
@@ -1710,6 +1718,24 @@ class Store:
                 return []
             cur.execute("SELECT * FROM gold.fiscal_year_changes(%s)"
                         " ORDER BY company_id, old_period_end", (company_ids,))
+            return cur.fetchall()
+
+    def measuring_unit_companies(self, user_id: str, company_ids: list[str]) -> list[dict]:
+        """These companies' figures in a currency of gold.measuring_units filed since its rule
+        applies (migration 243, gold.measuring_unit_companies; the `measuring_unit` data note):
+        the currency, the day, its basis, the first and last period end. As the user: RLS on
+        gold's tables leaves a company the caller can't read without any. A database before 243
+        answers none."""
+        if not company_ids:
+            return []
+        with self._session(user_id) as cur:
+            cur.execute("SELECT to_regprocedure('gold.measuring_unit_companies(text[])')"
+                        " IS NOT NULL AS ok")
+            row = cur.fetchone()
+            if not row or not row["ok"]:
+                return []
+            cur.execute("SELECT * FROM gold.measuring_unit_companies(%s)"
+                        " ORDER BY company_id, currency", (company_ids,))
             return cur.fetchall()
 
     def coverage(self, user_id: str, company_id: str) -> list[dict]:

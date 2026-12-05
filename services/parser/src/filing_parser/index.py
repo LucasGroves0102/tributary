@@ -233,7 +233,10 @@ def write_statements(conn: psycopg.Connection, accessions: list[str]) -> int:
 
 def served_tables(conn: psycopg.Connection, ids: list[str]) -> dict[str, list]:
     """Each filing's tables as gold serves its sections (rust's when it has any, else python's),
-    in document order: (section key, table number, rows, the 600 characters of text before)."""
+    section by section: the filing's own document first, then its exhibits by number (EX-99.2
+    before EX-99.10), each section's tables by number: (section key, table number, rows, the 600
+    characters of text before). Every section of a 6-K starts at character 0 (each is its own
+    document), so ordering by char_start interleaved the exhibits' tables (finding 153)."""
     tables: dict[tuple[str, str], list] = {}
     for acc, parser, key, n, rows, before in conn.execute(
             "SELECT t.accession_no, t.parser, t.section_key, t.table_no, t.rows,"
@@ -241,7 +244,9 @@ def served_tables(conn: psycopg.Connection, ids: list[str]) -> dict[str, list]:
             " FROM silver.filing_tables t"
             " JOIN silver.filing_sections s USING (accession_no, section_key, parser)"
             " WHERE t.accession_no = ANY(%s)"
-            " ORDER BY t.accession_no, t.parser, s.char_start, t.table_no", (ids,)):
+            " ORDER BY t.accession_no, t.parser, s.section_key LIKE 'EX-%%',"
+            " substring(s.section_key from '\\.(\\d+)$')::int NULLS LAST, s.section_key,"
+            " t.table_no", (ids,)):
         tables.setdefault((acc, parser), []).append((key, n, rows, before))
     return {acc: tables.get((acc, "rust")) or tables.get((acc, "python")) or [] for acc in ids}
 
@@ -269,8 +274,9 @@ def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
     """Read and store these filings' release figures (the 6-Ks among them; a 6-K without a period
     of report, or with one after its filing date, reads from its filing date, rule 3): every 6-K a
     silver.release_reads row, figures or none, with what was left out and why. The company's gold
-    is then due (ops.company_backlog). A 6-K this READER read to the same figures before (a re-parse
-    that changed no table) keeps its rows and read_at: nothing becomes due, no history replays."""
+    is then due (ops.company_backlog). A 6-K read to the same figures before (a re-parse that
+    changed no table, or an earlier READER: 237) keeps its rows and read_at, an earlier reader's
+    read relabelled: nothing becomes due, no history replays."""
     docs = conn.execute(
         "SELECT d.accession_no, d.cik, d.form, d.period_of_report, d.filed,"
         " (SELECT c.fiscal_year_end FROM silver.company_ciks k"
@@ -297,8 +303,13 @@ def write_releases(conn: psycopg.Connection, accessions: list[str]) -> int:
                  f.months, f.value, f.currency, f.scale, f.scale_named, f.label, f.section_key,
                  f.table_no, f.row_no, f.col_no, f.titled, f.attributable) for f in r.figures]
         total += len(rows)
-        if stored.get(acc) == (releases.READER, set(rows)):
-            continue  # read to the same figures before: kept as they were
+        before = stored.get(acc)
+        if before is not None and before[1] == set(rows):  # the same figures: kept as they were
+            if before[0] != releases.READER:
+                conn.execute(
+                    "UPDATE silver.release_reads SET reader = %s, period = %s, left_out = %s"
+                    " WHERE accession_no = %s", (releases.READER, r.period, Jsonb(r.left), acc))
+            continue
         conn.execute("DELETE FROM silver.release_reads WHERE accession_no = %s", (acc,))
         conn.execute(
             "INSERT INTO silver.release_reads (accession_no, cik, form, period, filed, reader,"

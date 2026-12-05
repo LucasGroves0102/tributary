@@ -30,7 +30,7 @@ export const CHECKS: Record<string, string> = {
   overlapping_quarters: "A quarter starting before the previous one ended",
   calendar_collision: "Two quarters of a metric in one calendar quarter",
   annual_sum: "Four quarters differing from the reported year by more than 1%",
-  series_gap: "A quarter missing after two or more contiguous ones",
+  series_gap: "A quarter missing after two or more contiguous ones, or a fourth quarter withheld because a results release shows its year and nine months on different bases",
   sign_flip: "An expense or outflow below zero, or whose sign differs from both neighbouring quarters",
   outlier: "A one-quarter spike of 10× or more, or a drop to a thousandth: seasonal, a one-off, or a scale error in the filing",
   tag_disagreement: "Two tags of one line in one filing that can't both be right: one figure in two scales, or a total under a fifth of its own part",

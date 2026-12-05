@@ -26,8 +26,9 @@ a new filing:
 4. releases: releases.py (migration 165) on every stored 6-K with tables that the current
    releases.READER hasn't read (ops.release_backlog), oldest filing first, RELEASES_BATCH a
    transaction, for up to RELEASES_SECONDS of the budget. section-index reads what it indexes;
-   this covers the rest once per READER. Each read makes its company's gold due
-   (ops.company_backlog), so the facts-fetcher catch-up rebuilds it within the hour.
+   this covers the rest once per READER. Each read that changes figures makes its company's gold
+   due (ops.company_backlog), so the facts-fetcher catch-up rebuilds it within the hour; one with
+   the same figures is relabelled, read_at kept (237).
 5. gate: silver.gate_facts (migrations 167, 234) on every filing with printed facts (parser v9,
    rule 14) and no current gate (ops.gate_backlog: none yet, another silver.gate_version(), printed
    facts rewritten, or the filer's gold rebuilt since; at 234 only 167's gates holding a
