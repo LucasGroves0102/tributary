@@ -3696,6 +3696,24 @@ at December 2025, 14,136.2M), none changed or lost; CCU's December 2015 now agre
 incomes reach no gold (no revenue line). Rejected: the day rule alone (NexGen's Q2 2025 net income
 left out); keeping the 2030 reading for heads inside a table (a misread holding a rule up).
 
+Finding 168. Dates name English months (statements.py's), and some releases in English write Spanish
+ones: SQM's Q4 2024 (0000909037-25-000007) heads its year columns "For the twelve months ended Dic.
+31," over "2024 | 2023", so its year (net income -404.4M, revenue 4,528.8M) had no period; América
+Móvil's balance sheets head "Sep'16 | Dic'15", so each row's second number stood under no period and
+the row was left out (misaligned). Rule 2 now reads the Spanish months English doesn't share,
+abbreviated or in full ("Ene.", "Abr.", "Ago.", "Set.", "Dic."; "enero" ... "diciembre"), in the
+forms it reads English ones ("Dic. 31, 2024", "31 dic 2024", a cell "Dic'15"); "31 de diciembre de
+2024" is no English form and stays unread. Against the reader before: 25 6-Ks at 8 filers read a
+date from a Spanish month (Coca-Cola FEMSA 7, Banco Santander 6, América Móvil 4, AXIA 3, Enel Chile
+2, SQM, ...); figures move at 3 at 2 filers, 4 gained (SQM's 2024 year; América Móvil's total assets
+at September 2016, 1,466,394M, and March 2018, 1,407,964M, beside its December comparatives that
+equal its 20-F's years), none lost or changed. Gold, simulated: 2 total assets gained (América
+Móvil's), no quarter. SQM's year never reaches gold as a fact (its 20-F's year stands), but 244
+reads it: its year less the quarter (-404.4M less 120.1M) is the nine months its Q3 release ties to,
+and the 20-F's year (685.1M after moving a 1,089.5M tax charge into 2023) differs, so
+gold.quarterly_candidates (244's body over 240's best_facts, inlined on hermes, read-only) leaves
+out SQM's Q4 2024 net income, 1,209.6M derived, and changes none of its other 153 quarters.
+
 Dropped in review. An unscaled figure standing for a named "twin" elsewhere in the release (Avino's
 earnings-per-share note, Organigram's MD&A): a figure's scale comes from its own table, and
 Aeromexico's statement (revenue 1,619, net income 41, no scale named) reads as releases-2 read it,
@@ -3711,7 +3729,7 @@ PLDT's net income stays unread: no table gives its revenue, and its owners' line
 with the total its two statements print alike (10,708M); its total assets read, in millions of PHP.
 
 Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only; each company's
-fiscal year end as silver holds it on 2026-12-05): 2,862 change at 429 filers, 7,809 figures. 2,409
+fiscal year end as silver holds it on 2026-12-05): 2,865 change at 430 filers, 7,813 figures. 2,413
 are gained; 1,486 the same cell now scaled; 3,589 the same value with its currency read; 111 another
 value (36 of them CAE's quarters, finding 163; 43 a total read over its part, finding 166; MKDWELL's
 half-year revenue, finding 165; CCU's Q4 2017 total assets, finding 167); 14 a total now the owners'
@@ -3728,10 +3746,11 @@ unscaled_beside_scaled 2 at 1 (4); rule 3's fiscal quarters, heads inside a tabl
 scaled); finding 159's non-GAAP heads 8 at 2 (12 gained, 2 lost); finding 166's totals 61 at 5 (39
 gained, 43 another value); finding 165's owners' line attributable to the parent company 22 at 5 (68
 gained, 5 giving way to the statements' dates, 1 another value); finding 167's day for a year and
-heads inside a table read whole 30 at 4 (42 gained, 2 another value). Three-month revenues filed
-since 2024 with no scale named go from 323 at 78 filers to 183 at 50; the rest print no scale the
-reader sees on the lines it reads (Eldorado's and Agnico's highlights and notes, XP's "(in R$ / mn)"
-split over two lines, Aeromexico's and Kamada's statements).
+heads inside a table read whole 30 at 4 (42 gained, 2 another value); finding 168's Spanish months 3
+at 2 (4 gained). Three-month revenues filed since 2024 with no scale named go from 323 at 78 filers
+to 183 at 50; the rest print no scale the reader sees on the lines it reads (Eldorado's and Agnico's
+highlights and notes, XP's "(in R$ / mn)" split over two lines, Aeromexico's and Kamada's
+statements).
 
 Gold, simulated over both reads with 165's rules (the currency, an open period, the size band with
 hermes' XBRL ends and references, a net income or operating income only beside the same 6-K's sized
@@ -3751,9 +3770,10 @@ income (1,066K, derived, to the printed 1,067K), Silvercorp's Q3 FY2022 (12.758M
 loss (342K derived from two releases' year-to-dates to the printed "(0.3)" million), Ero's Q3 2024
 net income (40.698M derived across an owners' and a total line to the printed 40.857M). Lost:
 Westport's 9 CWI rows; SSR's Q4 2015 net loss and operating loss. With findings 152, 153, 159 and
-163-167, against releases-2: 1,375 quarters gained at 82 companies (1,077 reported, 268 derived from
-year-to-dates, 30 fiscal Q4s from three quarters), 307 total assets at 60, 56 served quarters
-changed, 27 moved to their statements' dates, 11 lost, 23 total assets out.
+163-168, against releases-2: 1,375 quarters gained at 82 companies (1,077 reported, 268 derived from
+year-to-dates, 30 fiscal Q4s from three quarters), 309 total assets at 61, 56 served quarters
+changed, 27 moved to their statements' dates, 11 lost (12 with 244: SQM's Q4 2024 net income), 23
+total assets out.
 
 Net income's basis (finding 154). More release net incomes now reach gold on the other basis than
 the company's XBRL years (releases-2's owners-first rule, or a total beside an owners' line it
@@ -3770,8 +3790,8 @@ The catch-up re-reads every 6-K whose reader isn't the current one. A text scope
 7,388 of them at 635 of the 981 release filers, each rewritten with a new `read_at`: those filers'
 gold due and their histories replayed. Instead parser-index keeps a read whose figures an earlier
 reader read alike: relabelled, `read_at` kept, nothing due. The catch-up then reads all 16,196
-(16-18 minutes over four hourly runs) and rewrites only the 2,869 whose figure rows change from
-releases-2's (1,368 of them only for a currency now named): 430 filers' gold due; about 2,883 at 433
+(16-18 minutes over four hourly runs) and rewrites only the 2,872 whose figure rows change from
+releases-2's (1,368 of them only for a currency now named): 431 filers' gold due; about 2,886 at 434
 against hermes' stored rows, which still hold 164 releases-1 reads (BrasilAgro's 4Q18 and 3Q20 among
 them, served at the wrong quarter until this re-read). It ships paused. On hermes gold and known are
 paused at 165 while gold's rules are at 225, so every company is rebuilt anyway: the owner unpauses
@@ -3781,8 +3801,8 @@ stored on hermes: Wheaton, Tower, Equinox, Descartes, NexGen, Orion, Galiano, Ae
 Kamada, SSR Mining, Foresight, XChange, Westport, Lithium Argentina, Harmony, Dr. Reddy's, Ellomay,
 Sify, PLDT, TC Energy, Materialise, GH Research, Sigma Lithium, Integra, Genius Sports, CAE, ATS,
 ASML, Andina, Enbridge, Algonquin, STMicroelectronics, Thomson Reuters, Coca-Cola FEMSA, Alcon,
-Equinor, Brookfield Business Partners, BBVA, CCU, GreenPower) and `test_releases_db.py` (Wheaton
-through the catch-up as hermes stores it under releases-2).
+Equinor, Brookfield Business Partners, BBVA, CCU, GreenPower, SQM, América Móvil) and
+`test_releases_db.py` (Wheaton through the catch-up as hermes stores it under releases-2).
 
 ### 238_release_currency.sql
 

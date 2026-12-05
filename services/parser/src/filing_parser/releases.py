@@ -11,18 +11,20 @@ a change here too. The rules; bump READER with any change (the catch-up kind 're
 re-reads every stored 6-K):
 
 1. Cells and numbers: statements.py rule 1. A data row's label is its first non-empty cell.
-2. Periods. A period cell is a head cell naming a date (statements.py's; a numeric one only when it
-   reads one way: "9/30/2026", "30.09.2026", "2026-09-30"; a cell of a month and two digits alone,
-   "Sep 26", "Dec-21", "Mar '22", that month's end in that year, unless the year is after the
-   release's: then the digits are the month's day, its year a head row's below: "December 31" over
-   "2015 | 2014" is no December 2031), one year, or a quarter, half or nine months by label ("Q3
-   2026", "3Q26", "Q3'26", "Q3 FY26", "third quarter 2026", "H1 2026", "1H26", "first half 2026",
-   "9M26"); head cells above it naming at most one year complete it (statements.py rule 2). Its
-   length: statements.py's words, a quarter label 3, "half year" or a half label 6, a nine-month
-   label 9, "full year" / "FY26" / "twelve months" 12. Columns a head marks as a change, a
-   percentage, a variance, constant currency or a convenience translation (Dr. Reddy's U.S.$ column)
-   hold no figure. A row whose other numbers aren't each under a period isn't read (misaligned),
-   unless it has exactly as many numbers as periods (read in order).
+2. Periods. A period cell is a head cell naming a date (statements.py's, or one with a Spanish month
+   English doesn't share, abbreviated or in full: "Ene.", "Abr.", "Ago.", "Set.", "Dic.",
+   "diciembre", as SQM's "For the twelve months ended Dic. 31," and América Móvil's "Sep'16 |
+   Dic'15"; a numeric one only when it reads one way: "9/30/2026", "30.09.2026", "2026-09-30"; a
+   cell of a month and two digits alone, "Sep 26", "Dec-21", "Mar '22", that month's end in that
+   year, unless the year is after the release's: then the digits are the month's day, its year a
+   head row's below: "December 31" over "2015 | 2014" is no December 2031), one year, or a quarter,
+   half or nine months by label ("Q3 2026", "3Q26", "Q3'26", "Q3 FY26", "third quarter 2026", "H1
+   2026", "1H26", "first half 2026", "9M26"); head cells above it naming at most one year complete
+   it (statements.py rule 2). Its length: statements.py's words, a quarter label 3, "half year" or a
+   half label 6, a nine-month label 9, "full year" / "FY26" / "twelve months" 12. Columns a head
+   marks as a change, a percentage, a variance, constant currency or a convenience translation (Dr.
+   Reddy's U.S.$ column) hold no figure. A row whose other numbers aren't each under a period isn't
+   read (misaligned), unless it has exactly as many numbers as periods (read in order).
 3. Current. The release's period is its period of report, unless no table of figures states a period
    ending within 7 days of it (a 6-K dated by its filing): then the latest such period ending on or
    before it, within 135 days. A 6-K with no period of report, or one after its filing date
@@ -166,6 +168,7 @@ from filing_parser.statements import (
     _MONTHS,
     _Cell,
     _cells,
+    _date,
     _dates,
     _head,
     _months,
@@ -517,13 +520,22 @@ _NUMERIC_DATE = re.compile(r"(?<![\d/.])(\d{1,2})[/.](\d{1,2})[/.]((?:19|20)?\d{
 _MONTH_YEAR = re.compile(r"^\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s'’-]*"
                          r"(\d{2})\s*$", re.I)
 _ISO_DATE = re.compile(r"(?<!\d)((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)")
+# rule 2: the Spanish months English doesn't share, abbreviated or in full, written as English dates
+# are (SQM's "For the twelve months ended Dic. 31,"); "Sept." is English's
+_SPANISH = r"(ene(?:ro)?|abr(?:il)?|ago(?:sto)?|set(?:iembre)?|dic(?:iembre)?)\.?"
+_SPANISH_MONTHS = {"ene": 1, "abr": 4, "ago": 8, "set": 9, "dic": 12}
+_SPANISH_MDY = re.compile(
+    rf"\b{_SPANISH}\s+(\d{{1,2}})(?:st|nd|rd|th)?\s*,?\s*((?:19|20)\d{{2}})\b", re.I)
+_SPANISH_DMY = re.compile(rf"\b(\d{{1,2}})\s+{_SPANISH}\s*,?\s*((?:19|20)\d{{2}})\b", re.I)
+_SPANISH_MONTH_YEAR = re.compile(rf"^\s*{_SPANISH}[\s'’-]*(\d{{2}})\s*$", re.I)
 
 
 def _all_dates(text: str, latest: int | None = None) -> list[date]:
-    """statements.py's dates, and numeric ones read one way only ("9/30/2026", "30.09.2026",
-    "2026-09-30"; "6/7/2026" could be either and isn't read). A whole cell of a month and two
-    digits is that month's end in that year, unless the year is after `latest` (the release's):
-    then the digits are its day ("December 31" over "2015 | 2014" is no December 2031)."""
+    """statements.py's dates, the same with a Spanish month ("Dic. 31, 2024", "31 dic 2024"), and
+    numeric ones read one way only ("9/30/2026", "30.09.2026", "2026-09-30"; "6/7/2026" could be
+    either and isn't read). A whole cell of a month (English or Spanish) and two digits is that
+    month's end in that year, unless the year is after `latest` (the release's): then the digits
+    are its day ("December 31" over "2015 | 2014" is no December 2031)."""
     out = _dates(text)
     for a, b, y in _NUMERIC_DATE.findall(text):
         year = int(y) + (2000 if len(y) == 2 else 0)
@@ -540,9 +552,16 @@ def _all_dates(text: str, latest: int | None = None) -> list[date]:
             out.append(date(int(y), int(mo), int(d)))
         except ValueError:
             pass
+    for mo, d, y in _SPANISH_MDY.findall(text):
+        out += _date(int(y), _SPANISH_MONTHS[mo.lower()[:3]], int(d))
+    for d, mo, y in _SPANISH_DMY.findall(text):
+        out += _date(int(y), _SPANISH_MONTHS[mo.lower()[:3]], int(d))
     m = _MONTH_YEAR.match(text)  # a whole cell "Sep 26": the month's end, 2026
     if m and not out and (latest is None or 2000 + int(m.group(2)) <= latest):
         out.append(_month_end(2000 + int(m.group(2)), _MONTHS[m.group(1).lower()[:3]]))
+    m = _SPANISH_MONTH_YEAR.match(text)
+    if m and not out and (latest is None or 2000 + int(m.group(2)) <= latest):
+        out.append(_month_end(2000 + int(m.group(2)), _SPANISH_MONTHS[m.group(1).lower()[:3]]))
     return out
 
 

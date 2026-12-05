@@ -913,6 +913,29 @@ def test_greenpower_a_head_inside_a_table_on_two_rows_ends_it():
     }
 
 
+def test_sqm_a_spanish_month_heads_its_year():
+    """SQM's Q4 2024 release (0000909037-25-000007), 6-K table 13, in English, heads its year
+    columns "For the twelve months ended Dic. 31,". "Dic." was no month, so the year (net income
+    -404.4, revenue 4,528.8) was never read (finding 168)."""
+    r, _ = read("sqm-q4-2024")
+    assert figures(r) == {
+        ("net_income", "2024-12-31", 3): Decimal("120100000.0"),
+        ("net_income", "2024-12-31", 12): Decimal("-404400000.0"),
+        ("revenue", "2024-12-31", 3): Decimal("1073800000.0"),
+        ("revenue", "2024-12-31", 12): Decimal("4528800000.0"),
+    }
+
+
+def test_america_movil_dic_beside_sep_is_a_period():
+    """América Móvil's Q3 2016 release (0001292814-16-006916), 6-K table 5, its balance sheet:
+    "Sep'16 | Dic'15". "Dic'15" named no period, so each row's second number stood under none
+    (misaligned). As December 2015 (finding 168), September's total assets read."""
+    r, _ = read("america-movil-q3-2016")
+    assert figures(r) == {("total_assets", "2016-09-30", None): Decimal("1466394000000")}
+    assert releases._all_dates("dic'15", 2016) == [date(2015, 12, 31)]
+    assert releases._all_dates("31 de diciembre de 2024", 2024) == []  # "de": not an English form
+
+
 def test_equinor_other_income_between_does_not_make_a_total():
     """Equinor's Q1 2016 release (0001140625-16-000109), 6-K table 5: "Revenues" 10,087, then
     "Net income from equity accounted investments" and "Other income" above "Total revenues and
