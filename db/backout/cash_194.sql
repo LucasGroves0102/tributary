@@ -20,8 +20,8 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: sign_twins_225.sql,
--- wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql,
+-- nothing, unless every newer backout has run (newest first: release_currency_238.sql,
+-- sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql,
 -- industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql,
 -- coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql,
 -- balance_sheet_198.sql) and this one hasn't, and unless the login owns the functions (the migrate
@@ -100,7 +100,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql');
+                'changed.', w.fn, 'release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql');
         END IF;
     END LOOP;
 END

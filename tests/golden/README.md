@@ -196,7 +196,11 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    and Timberland Bancorp's 10-Ks whose quarters' noninterest expense slipped negative, the 10-Qs'
    read; Southwest's Q4s from a year and quarters of opposite signs, none; Kartoon Studios' and
    Gen Digital's stock-based compensation from filings that slipped its sign, not read; and 226's
-   finding on Southwest's Q1 2008 buybacks, negative as filed). Until
+   finding on Southwest's Q1 2008 buybacks, negative as filed);
+   [`test_release_currency.py`](test_release_currency.py) for 238 (`fixtures/release_currency/`:
+   companyfacts and 6-K release reads as hermes holds them: Integra's and Sigma Lithium's releases
+   naming no currency read only beside a report in the company's currency, OR Royalties' bare `$`
+   only beside no other dollar's, Aduro and Pembina as before). Until
    2026-12-03 `trim_facts.py` skipped every metric with a
    digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 

@@ -220,3 +220,23 @@ def test_165_changes_nothing_without_release_figures(gold, day):
             "  EXCEPT ALL SELECT * FROM pg_temp.knowledge_facts_086(c.id))"
             " UNION ALL (SELECT * FROM pg_temp.knowledge_facts_086(c.id)"
             "  EXCEPT ALL SELECT * FROM gold.knowledge_facts(c.id))) x", args).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("day", [None, "2024-12-31"])
+def test_238_changes_nothing_without_release_figures(gold, day):
+    """The scope of 238's rules bump (its header, 3): with no release figures, 238's
+    gold.usable_facts gives exactly 194's rows for every reference company, today and as of a
+    past day (the fixtures' facts were filed from 2024), so a company built at 225 is built at 238
+    (tests/golden/test_release_currency.py compares them where release figures exist). Each side
+    runs once."""
+    gold.execute(temp_copy("194_cash_restricted.sql", "gold.usable_facts", "usable_facts_194"))
+    assert gold.execute("SELECT count(*) FROM silver.release_figures").fetchone()[0] == 0
+    ids = [c["company_id"] for c in COMPANIES if c["ciks"]]
+    rows, differ = gold.execute(
+        "WITH n AS MATERIALIZED (SELECT * FROM gold.usable_facts(%(ids)s, %(day)s::date)),"
+        " o AS MATERIALIZED (SELECT * FROM pg_temp.usable_facts_194(%(ids)s, %(day)s::date))"
+        " SELECT (SELECT count(*) FROM n), (SELECT count(*) FROM ("
+        "  (SELECT * FROM n EXCEPT ALL SELECT * FROM o)"
+        "  UNION ALL (SELECT * FROM o EXCEPT ALL SELECT * FROM n)) x)",
+        {"ids": ids, "day": day}).fetchone()
+    assert rows > 1_000 and differ == 0

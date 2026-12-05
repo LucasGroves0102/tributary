@@ -3429,3 +3429,38 @@ rebuilds its gold. Tests: `services/facts-fetcher/tests/test_filings.py` (the 10
 through `run()`: total assets 4,582.7M and Q3 operating income 206.6M in gold, Cinemark USA's
 figures never). No backout file: undo is in the header.
 
+### 238_release_currency.sql
+
+A results release read in a currency the company had left (finding 152, the final re-survey,
+2026-12-04). 165 reads a release figure naming no currency in the company's reporting currency,
+which 056 takes from its latest report, and a bare `$` at a company reporting in a dollar currency
+as that dollar. A company that changed presentation currency had its earlier releases read in the
+new one: Standard Lithium's 2022-23 total assets, printed in Canadian dollars, as USD; OR Royalties'
+2022-24 quarters (`$`, Canadian) as USD; Fresenius Medical Care's first half of 2016, in dollars, as
+EUR. `gold.usable_facts` now reads such a figure only where the company's XBRL report filed nearest
+before the release's day (none before: the first after; none at all: the company's currency) is in
+the company's currency, a report's currency being the most of its money facts (056's tie-breaks);
+a bare `$` only where that report isn't in another dollar. Nothing is converted.
+
+Measured on hermes (2026-12-04, read-only, the body inline beside 194's and 225's over all 836
+companies with a release figure, on releases-2's figures): 55 quarters at 14 companies leave gold
+and none is added or changed. By each release's own words ("expressed in ..."): no currency named,
+38 at 13, 26 wrong (Vizsla Silver, Integra, TRX Gold, Standard Lithium, Profound Medical, Sigma
+Lithium's 2024, Altamira (francs), Fresenius, Vision Marine) and 12 right (XORTX 7, Silver North 2,
+Canagold, NovaBridge, Sigma's 2025-09-30: the release in the new currency before a report says so,
+or the reports' tags in another); `$`, 17 at 2 (OR Royalties' 14 wrong, Sigma's Q1 2025 3 right).
+The survey on served gold counted 25 wrong, Fresenius among them; Vision Marine's total assets of
+2024-11-30 (CAD, as its 6-K reports were until July 2025) is the 26th here. The right ones are a
+known cost: the rule has nothing better than the nearest report until the release itself says its
+currency. 237's paused re-read (releases-3, 1,761 6-Ks) reads a figure naming no currency or a bare
+`$` beside one currency as that currency, so these counts shift once its catch-up has run:
+re-measure then.
+
+Rules version 238, scoped like 165: a company built at 225 is stamped 238 unless it has an
+undeclared release figure and XBRL reports in more than one currency (53 of 8,142, every changed
+company among them). On hermes no company is built at 225 yet (gold and known at 165), so the
+owner's one rebuild takes this too; the set alone is gold ~3 min, known ~25-30 min (1,210 replay
+dates). Backout `db/backout/release_currency_238.sql` (194's `usable_facts`). Tests:
+`tests/golden/test_release_currency.py` (stored companyfacts and release reads of Integra, Sigma,
+OR Royalties, Aduro and Pembina through `refresh_gold`) and `test_reference_set.py` (no change
+without release figures).
