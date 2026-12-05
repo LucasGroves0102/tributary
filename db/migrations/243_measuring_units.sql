@@ -2416,7 +2416,7 @@ LANGUAGE sql STABLE PARALLEL SAFE AS 'SELECT 243';
 
 UPDATE ops.catchup SET paused = true WHERE kind IN ('gold', 'known', 'check_financials');
 
--- 7. The scope (header, 6): a company built at 242 (gold, known) or checked at 240 is stamped
+-- 7. The scope (header, 6): a company built at 241 (gold, known) or checked at 240 is stamped
 -- 243 unless gold holds a quarter or a year of it in a currency of gold.measuring_units: without
 -- one, items 2-4 change nothing of it. One behind stays behind.
 WITH hyper AS (
@@ -2429,6 +2429,6 @@ WITH hyper AS (
     JOIN gold.measuring_units u ON u.currency = d.unit
 )
 UPDATE ops.company_builds b SET version = 243
-WHERE ((b.kind IN ('gold', 'known') AND b.version = 242)
+WHERE ((b.kind IN ('gold', 'known') AND b.version = 241)
        OR (b.kind = 'check_financials' AND b.version = 240))
   AND NOT EXISTS (SELECT 1 FROM hyper h WHERE h.company_id = b.company_id);
