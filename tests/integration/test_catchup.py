@@ -68,10 +68,11 @@ def test_versions_live_with_their_rules():
         # company re-checked, not paused), 239 a release_basis gap, 240 a release_net_income gap
         # (each scoped like its rules); 241 changes gold's rules only (the check stays 240's);
         # 243 a measuring_unit gap and restatements' measuring_unit, 244 a release_basis gap's
-        # year_change (each scoped like its rules), 245 a sign_slip gap (every company)
+        # year_change (each scoped like its rules), 245 a sign_slip gap (every company), 247
+        # the release-basis version across tags and annual_sum's restated year (every company)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (246, 245, 231, 95)
+                         ).fetchone() == (247, 247, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

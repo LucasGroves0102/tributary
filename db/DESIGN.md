@@ -4463,6 +4463,95 @@ or before). The check is unchanged: a quarter item 2 leaves out is a generic `se
   15,250,677M, 3,766M, 3,739M and 485M; 246 reads 11,249,894M and leaves the three quarters out.
   Q1 and Q4 2019 at Coca-Cola FEMSA, its revenue and the years stay.
 
+### 247_versions_across_tags.sql
+
+A year re-presented under another tag kept none of its versions, and 172's fiscal Q4 took a year
+restated after the nine months it subtracts (finding 162, the final re-survey, 2026-12-05). 221
+gives `gold.best_facts`' years their versions and a year-to-date its figure as first filed from a
+window per tag. A later filing that re-presents a period under another of the metric's tags (ASC
+606's revenue tag, U.S. GAAP after IFRS, the total's cash flow tag after continuing operations')
+left the new tag's figure one version, read as first filed, so a fiscal Q4 was the re-presented year
+less nine months filed on the first basis: ASML's 2018 20-F re-presents 2016 revenue under
+RevenueFromContractWithCustomerExcludingAssessedTax, 6,875.1M where its 2016 20-F gave 6,794.8M
+under SalesRevenueNet, and Q4 2016 read 1,987.1M; its release prints 1,907.4M. The window had no
+taxonomy either, so an IFRS year re-presented under the us-gaap tag of the same name was that tag's
+own version: Atlassian's FY2022 R&D Q4 read its 20-F's IFRS year less U.S. GAAP nine months, 472.7M
+(367.0M on one basis). And on 172's path (nine months a filing changed) the Q4 was the latest year
+less them, whenever that year was restated: Lowe's Q4 FY2016 SG&A read 3,035M, its FY2018 10-K's
+recast year (14,375M) less the nine months its FY2017 10-Qs gave (11,340M); its releases print
+3,789M, the FY2017 10-K's year (15,129M) less them.
+
+`gold.best_facts` (tag_latest) now reads, per period of an additive XBRL flow, each filing's one
+figure: its first tag's by priority, where its tags agree within 0.5% (none where they don't: a part
+beside a total, a note's line beside the statement's). A tag that first gave the period after
+another did takes the earlier filings' figures in its unit as its first versions: the year's
+`original_value` is the first annual report's (or an 8-K's), a year-to-date's the first filing's,
+and `year_versions` lead with them, each carrying its taxonomy, tag, the last end of a year-to-date
+that tag gave and the least and greatest figure it gave for it. A tag's own first figure and
+versions are its taxonomy's (the same name in another taxonomy is another tag). The guards keep a
+different line from passing for a re-presentation: none from a tag any filing gives beside this one
+more than 0.5% away, none from a part `ops.tag_relations` declares of the tag or a total it is a
+part of (Berkshire Hathaway's Depreciation beside its DepreciationDepletionAndAmortization); unless
+a filing gives the two alike, none under 0.2 or over 5 times the tag's own first figure (Ford's
+interest expense with Ford Credit's), except change in cash, a difference of two flows that a
+restricted cash re-presentation moves far (Credit Acceptance's 2016: 8.3M without restricted cash,
+65.6M with it), nor of another line of the same name (net income to common shareholders, revenue net
+of taxes collected, interest expense nonoperating or on debt, the common stock's buybacks; a tag of
+none of these lines, as Revenues, matches any); none zero, 1,000 or 1,000,000 times the tag's first
+or latest figure (222), of the other sign (172), or of net income's other side of the
+non-controlling interests (240). Where another tag's first figure is the latest but the tag's own
+first isn't, the tag's own stays (221's).
+
+`gold.quarterly_candidates`: on 172's path the year is the one first filed on or after the day the
+nine months were last given (one reporting cycle's two figures; none since: the latest, as before),
+on the tag's own versions too; another tag's year is a version only where that tag gave nine months
+as well, one of its figures for them within 0.5% of the nine months subtracted, or with a release's
+nine months (Enbridge's cash-only 2017 year beside nine months with restricted cash; Atlassian's
+IFRS year beside U.S. GAAP nine months). A Q4 from another tag's version cites that tag;
+`ops.check_financials`' release-basis path picks the same version, and annual_sum calls a year
+restated (info) where `original_value` differs from it by more than 0.5% (chiefly a year first filed
+under another tag).
+
+Measured on hermes (2026-12-05 and 06, read-only, inline on 246's bodies) at 1,554 companies (all
+262 with release quarters, a random 1,132 of the other 4,344 with a period two tags first gave on
+different days, 160 of the 2,062 outside them): 1,398 fiscal Q4s move at 455 companies (814 of them
+172's own quarters, 584 from another tag's version), 96 more change only their citation; ~5,090 Q4s
+at ~1,660 of the 6,668 companies with quarters. Every changed quarter a results release prints moves
+to it, 12 of 13 within 0.05%. Two independent checks against printed tables: of the first's 68 rows
+where the first draft was right, 46 stay; of the second's 62 where the second draft was right, 59
+stay; of their 12 where the old figure was right, 8 are back to it.
+
+Known limits, left as they were: on 172's path an amendment of the same restatement filed shortly
+before the nine months were last given is passed over (no case found); a derived Q4 of a higher
+priority tag outranks a reported one of the same figure (Pediatrix's Q4 2023 revenue, 923.1M, now
+derived); a guard that turns a later version away leaves the Q4 as before 247, with no fall back to
+the year's first pair (the first independent check's 14, 13 of them right with the version: Crane's
+Q4 2022 gross profit, SELLAS's Q4 2016 R&D, Pitney Bowes' Q4 2019 pretax income, Advantage
+Solutions' and Jacobs' interest expense and others); the parts rule turns away re-tags between a
+declared part and its total too (CostOfGoodsSold and CostOfGoodsAndServicesSold, Depreciation and
+DepreciationAndAmortization): 73 Q4s in the sample stay as before 247, 12 of those the checks decide
+right with the version (Abbott's Q4 2016 cost of revenue, 2,312M printed); where the second check
+found the old figure right, three keep 247's (A.O. Smith's Q4 2010 pretax income, the tag's first
+figure its operating income; Triton's Q4 2023 stock-based compensation, two tags within 0.5%; Dune
+Oil's Q4 2017 investing, a late 10-K's year); the change in cash exception reads Accel
+Entertainment's Q4 2018 on its SPAC's basis, 0; Berkshire Hathaway's Q4 2011 and 2012 D&A stay a mix
+from before 247 (its DepreciationDepletionAndAmortization years less Depreciation's nine months).
+
+Rules and check version 247, not scoped (every company rebuilds: 172's path changes companies with
+no re-presented period); timed inline on 246's bodies, 247 adds +2-4% to best_facts and +2-3% to
+quarterly_candidates on average (up to +6% and +9% a round; the second independent check measured up
+to +11% and +10%): gold ~9.0 h and known ~91-112 h at most in the owner's full rebuild. Backout
+`db/backout/versions_across_tags_247.sql` (the bodies before). Tests:
+`tests/golden/test_versions_across_tags.py` (ASML's companyfacts to 2017 and its 2016-2017 release
+reads: the bodies before as temporary copies read Q4 1,987.1M and 2,470.7M; 247 reads 1,906.752M and
+2,560.8M cited to the first 20-Fs' SalesRevenueNet, within 0.05% of the releases, and as of the day
+before the 2018 20-F no other tag's version; the years, their versions, the year-end TTMs and the
+check's annual_sum info; Murphy Oil's re-tagged nine months on 172's path, Q4 2017 operating cash
+flow 309.3M as before; Sphere Entertainment's year recast after the cycle, Q4 9.0M, not 682.1M;
+Atlassian's IFRS year without IFRS nine months, Q4 net income -90.6M, not -185.3M, and its same-name
+R&D and gross profit, 367.0M and 629.4M, not 472.7M and 616.6M); `tests/golden/test_q4_as_filed.py`
+(Pediatrix's fiscal Q4 2023 from its 10-K for 2024).
+
 ### 249_release_reads_served.sql
 
 The Earnings tab took a foreign quarter's first stored 6-K as its release (finding 177, the final

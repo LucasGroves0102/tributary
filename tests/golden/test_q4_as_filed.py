@@ -11,8 +11,11 @@ while the releases' quarters still hold Consumer Healthcare. Less the latest yea
 109M; less the year as filed beside the quarters, it is 9,527M, as the Q4 release prints.
 
 Pediatrix (its companyfacts the same way, to 2023-12-31) is the control: its 2023 quarters were
-recast in its 2024 10-Qs, after the 2023 10-K, so no year as filed is on their basis; its quarters
-stay 239's.
+recast in its 2024 10-Qs, after the 2023 10-K, so the 2023 10-K's year is on no basis of theirs;
+its quarters stay 239's. Its fiscal Q4 2023 is 172's: the nine months a filing changed (SG&A
+748.1M in the November 2023 10-Q, 602.1M recast in the November 2024 10-Q) less a year. 239 read
+the latest year (its 10-K for 2025, recast again: 512.4M, Q4 none: below zero); 247 the year first
+filed on or after the nine months were last given, its 10-K for 2024 (783.2M): Q4 181.1M.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -140,10 +143,21 @@ def test_239s_body_read_the_latest_year(gold):
     assert old == {"revenue": 109 * M, "operating_income": -949 * M}
 
 
+# Pediatrix's fiscal Q4 2023 rows 247 changes: the year first filed on or after the recast nine
+# months were last given (its 10-K for 2024) less them
+PED_10K_2024, PED_10K_2025 = "0000950170-25-027196", "0001193125-26-072523"
+PED_Q4_2023 = ("period_end = '2023-12-31' AND period_start > '2023-09-30' AND metric IN"
+               " ('cost_of_revenue', 'income_tax', 'pretax_income', 'research_and_development',"
+               " 'revenue', 'sga')")
+PRETAX = ("us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItems"
+          "NoncontrollingInterest")
+
+
 def test_quarters_given_after_the_year_keep_239s_rule(gold):
     """Pediatrix: its 2023 quarters as its 2024 10-Qs recast them (SG&A 232.0M, 230.0M, 186.4M),
     its 2023 10-K's year 873.3M on the old basis. Less that year, Q4 would read 224.9M on two
-    bases; the quarters were filed after the year, so 241's quarterly_rows equals 239's."""
+    bases; the quarters were filed after the year, so 241's quarterly_rows equals 239's, but for
+    the fiscal Q4 2023 rows 247 derives from the next annual report (below)."""
     assert gold.execute(
         "SELECT value FROM silver.financial_facts WHERE cik = %s AND metric = 'sga'"
         " AND period_start = '2023-07-01' AND period_end = '2023-09-30' ORDER BY filed",
@@ -151,5 +165,46 @@ def test_quarters_given_after_the_year_keep_239s_rule(gold):
     gold.execute(temp_copy("239_release_bases.sql", "gold.quarterly_rows", "quarterly_rows_239"))
     for a, b in (("pg_temp.quarterly_rows_239", "gold.quarterly_rows"),
                  ("gold.quarterly_rows", "pg_temp.quarterly_rows_239")):
-        assert gold.execute(f"SELECT count(*) FROM (SELECT * FROM {a}(ARRAY[%(c)s]) EXCEPT ALL"
-                            f" SELECT * FROM {b}(ARRAY[%(c)s])) x", {"c": PED}).fetchone()[0] == 0
+        assert gold.execute(f"SELECT count(*) FROM (SELECT * FROM {a}(ARRAY[%(c)s])"
+                            f" WHERE NOT ({PED_Q4_2023}) EXCEPT ALL"
+                            f" SELECT * FROM {b}(ARRAY[%(c)s]) WHERE NOT ({PED_Q4_2023})) x",
+                            {"c": PED}).fetchone()[0] == 0
+
+
+def test_q4_2023_is_the_next_years_report_less_the_recast_nine_months(gold):
+    """Pediatrix's fiscal Q4 2023 (247, 172's path): the nine months were last given in the
+    November 2024 10-Q, so Q4 is its 10-K for 2024's year less them, one cycle's two figures. SG&A
+    783.2M - 602.1M = 181.1M and cost of revenue 2,901.0M - 2,320.1M = 580.9M, where 239's latest
+    year left none (512.4M and 963.5M, below the nine months); pretax income -998.4M + 756.3M =
+    -242.1M (239: 183.3M), income tax 97.4M + 74.4M = 171.8M (154.2M), R&D 383.1M - 297.9M =
+    85.2M (20.9M). Revenue is derived too, 4,565.2M - 3,642.1M = 923.1M under the year's own tag:
+    the same figure as the reported Q4 239 kept (the 10-K for 2024's quarter under
+    RevenueFromContractWithCustomerIncludingAssessedTax), which a derived figure of a higher
+    priority tag at the same end outranks (quarterly_candidates' ranking per end)."""
+    rows = {m: (v, s, t, a) for m, v, s, t, a in gold.execute(
+        "SELECT metric, value, value_source, source_tag, accession_no"
+        f" FROM gold.quarterly_rows(ARRAY[%s]) WHERE {PED_Q4_2023}", (PED,)).fetchall()}
+    us = "us-gaap:"
+    assert rows == {
+        "cost_of_revenue": (Decimal(580_900_000), "derived", us + "CostOfRevenue", PED_10K_2024),
+        "income_tax": (Decimal(171_800_000), "derived", us + "IncomeTaxExpenseBenefit",
+                       PED_10K_2024),
+        "pretax_income": (Decimal(-242_100_000), "derived", PRETAX, PED_10K_2024),
+        "research_and_development": (Decimal(85_200_000), "derived",
+                                     us + "ResearchAndDevelopmentExpense", PED_10K_2024),
+        "revenue": (Decimal(923_100_000), "derived",
+                    us + "RevenueFromContractWithCustomerExcludingAssessedTax", PED_10K_2024),
+        "sga": (Decimal(181_100_000), "derived", us + "SellingGeneralAndAdministrativeExpense",
+                PED_10K_2024)}
+    gold.execute(temp_copy("239_release_bases.sql", "gold.quarterly_rows", "quarterly_rows_239"))
+    old = {m: (v, s, t, a) for m, v, s, t, a in gold.execute(
+        "SELECT metric, value, value_source, source_tag, accession_no"
+        f" FROM pg_temp.quarterly_rows_239(ARRAY[%s]) WHERE {PED_Q4_2023}", (PED,)).fetchall()}
+    assert old == {
+        "income_tax": (Decimal(154_200_000), "derived", us + "IncomeTaxExpenseBenefit",
+                       PED_10K_2025),
+        "pretax_income": (Decimal(183_300_000), "derived", PRETAX, PED_10K_2025),
+        "research_and_development": (Decimal(20_900_000), "derived",
+                                     us + "ResearchAndDevelopmentExpense", PED_10K_2025),
+        "revenue": (Decimal(923_100_000), "reported",
+                    us + "RevenueFromContractWithCustomerIncludingAssessedTax", PED_10K_2024)}

@@ -25,6 +25,11 @@ _spec.loader.exec_module(guards)
 # What each file must put back: the function's body as an older migration created it (None: the
 # function is gone). Independent of the guards, which are measured from the files themselves.
 RESTORES = {
+    "versions_across_tags_247.sql": {
+        "gold.best_facts(text[],date)": "246_ifrs_bases.sql",
+        "gold.quarterly_candidates(text[],date)": "246_ifrs_bases.sql",
+        "ops.check_financials(text[])": "245_sign_slips.sql",
+    },
     "coverage_successors_250.sql": {"ops.coverage_found()": "218_revenue_coverage.sql"},
     "ifrs_bases_246.sql": {
         "gold.best_facts(text[],date)": "245_sign_slips.sql",
