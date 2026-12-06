@@ -13,7 +13,11 @@ metadata:
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
   backoffLimit: 1
-  activeDeadlineSeconds: 600
+  # 60 minutes, inside the HelmRelease's 70 (deploy/flux/releases/tributary.yaml). 240's scope
+  # UPDATE runs serially (no UPDATE gets parallel workers) at about 12 s for each of 154
+  # companies, about 30 minutes on hermes; a Job cut off at 10 left it running without a client
+  # and every retry met the same deadline (2026-12-06).
+  activeDeadlineSeconds: 3600
   template:
     metadata:
       labels:
