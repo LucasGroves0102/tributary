@@ -109,10 +109,13 @@ def test_barclays_a_units_row_switches_the_scale():
 
 def test_bp_owners_under_comprehensive_income_are_not_net_income():
     """"Attributable to: bp shareholders" follows total comprehensive income (2,883), not net
-    income; the profit lines here have no revenue beside them in these tables."""
+    income. No revenue beside the profit lines: releases-3 left them out (unanchored); releases-4
+    reads the owners' line, printed alike in the highlights and the statement (rule 8)."""
     r, _ = read("bp-q2-2025")
     assert all(f.value != Decimal("2883000000") for f in r.figures)
-    assert r.left.get("unanchored")
+    ni = {f.months: f for f in r.figures if f.metric == "net_income"}
+    assert (ni[3].value, ni[6].value) == (Decimal("1629000000"), Decimal("2316000000"))
+    assert ni[3].attributable and not r.left
 
 
 def test_santander_parent_only_and_movement_tables_are_not_read():
@@ -484,13 +487,16 @@ def test_ellomay_a_footnote_naming_a_convenience_translation_is_not_a_title():
 def test_pldt_in_million_pesos():
     """PLDT's Q3 2022 statements (0000950170-22-021521) head "(in million pesos)" (releases-2 read
     641,634 pesos of total assets). "Pesos" alone names no currency: gold reads it as PLDT's own.
-    Its net income is printed alike in two statements, but its owners' share beside them differs
-    and no revenue total is labelled: left out (unanchored)."""
+    Its net income is printed alike in two statements, its owners' share beside them differs and no
+    revenue total is labelled: releases-3 left it out (unanchored); releases-4 reads the owners'
+    share of the statement whose net income the other prints alike (rule 8)."""
     r, _ = read("pldt-q3-2022")
     ta = next(f for f in r.figures if f.metric == "total_assets")
     assert (ta.value, ta.scale, ta.scale_named, ta.currency) == (
         Decimal("641634000000"), 10**6, True, None)
-    assert r.left["unanchored"] > 0
+    ni = {f.months: f for f in r.figures if f.metric == "net_income"}
+    assert (ni[3].value, ni[9].value) == (Decimal("10641000000"), Decimal("27382000000"))
+    assert (ni[9].table_no, ni[9].row_no, ni[9].attributable) == (52, 20, True)
 
 
 def test_tc_energy_millions_of_canadian_dollars_written_with_a_dollar_sign():
@@ -860,16 +866,17 @@ def test_brookfield_net_income_attributable_to_parent_company_is_the_owners():
 def test_bbva_profit_attributable_to_parent_company_is_a_candidate():
     """BBVA's first half 2018 (0000842180-18-000010), 6-K tables 1 and 37: "Profit" 3,230 and
     "Profit attributable to parent company" 2,649, each printed alike in both. The owners' line is
-    now net income (rule 6), but with no revenue line the candidates must all agree (rule 8):
-    left out, as both tables were before."""
+    net income (rule 6); with no revenue line releases-3 left both out (unanchored: the candidates
+    don't all agree); releases-4 reads the owners' line printed alike (rule 8)."""
     got = [f for figs in candidates("bbva-h1-2018").values() for f in figs
            if f.metric == "net_income"]
     assert sorted((f.value, f.attributable) for f in got) == [
         (Decimal("2649000000"), True), (Decimal("2649000000"), True),
         (Decimal("3230000000"), False), (Decimal("3230000000"), False)]
     r, _ = read("bbva-h1-2018")
-    assert not [f for f in r.figures if f.metric == "net_income"]
-    assert r.left == {"unanchored": 4}
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.value, ni.attributable, ni.table_no) == (Decimal("2649000000"), True, 1)
+    assert r.left == {}
 
 
 def test_a_month_and_two_digits_after_the_releases_year_are_a_day():
@@ -951,7 +958,9 @@ def test_lithium_argentina_candidates_agree_or_not_whatever_their_order():
     printed as 1,278 and the owners' 1,385 (thousands, EX-99.1 table 2) and as 1.3 (millions,
     EX-99.2 table 9, EX-99.5 table 0). Each is within 1.3's last digit, but 1,278 and 1,385 are
     not within it of each other: they disagree in any order (rule 8; finding 164 found them
-    agreeing when 1.3 came first). No revenue: net income stays unanchored."""
+    agreeing when 1.3 came first). No revenue: releases-3 left net income out (unanchored);
+    releases-4 anchors the statement by its whole, 1,278, printed alike as 1.3 in the others, and
+    reads its owners' line there (rule 8)."""
     got = [f for figs in candidates("lithium-argentina-q2-2026").values() for f in figs
            if f.metric == "net_income" and f.months == 3]
     assert sorted(f.value for f in got) == [Decimal("1278000"), Decimal("1300000.0"),
@@ -959,7 +968,9 @@ def test_lithium_argentina_candidates_agree_or_not_whatever_their_order():
     for order in itertools.permutations(got):
         assert not releases._agree(list(order))
     r, _ = read("lithium-argentina-q2-2026")
-    assert not [f for f in r.figures if f.metric == "net_income"]
+    ni = next(f for f in r.figures if f.metric == "net_income" and f.months == 3)
+    assert (ni.value, ni.attributable, ni.section_key, ni.table_no) == (
+        Decimal("1385000"), True, "EX-99.1", 2)
 
 
 def test_m_euro_is_millions_in_a_release_naming_chilean_pesos_too():
@@ -1062,3 +1073,412 @@ def test_a_release_dated_after_its_filing_reads_as_of_its_filing():
     stored = releases.read(tables, date(2020, 9, 30), releases.fye_month(fx["fiscal_year_end"]))
     assert {(f.metric, f.period_end.isoformat()) for f in stored.figures} == {
         ("net_income", "2020-09-30"), ("revenue", "2020-09-30")}  # what silver holds today
+
+
+# releases-4: one test per rule, each with the case it must keep
+
+
+def test_azul_a_reconciliation_reads_the_amounts_as_recorded():
+    """Azul's 4Q24 release (0001292814-25-000525): its highlights print operating income
+    "adjusted for non-recurring items" (1,238.6), and 6-K table 12 reconciles it: "4Q24
+    Non-recurring Adjustments | As recorded | Adjustments | Adjusted", 1,121.5 + 117.1. releases-3
+    read 1,238.6. Rule 7: the highlights are an adjusted view; the reconciliation's own reported
+    number is read, citing its cell. Revenue's adjustments are nil: 5,545.5 stands, from the
+    income statement as before."""
+    r, _ = read("azul-4q24")
+    oi = next(f for f in r.figures if f.metric == "operating_income")
+    assert (oi.value, oi.months, oi.currency) == (Decimal("1121500000.0"), 3, "BRL")
+    assert (oi.section_key, oi.table_no, oi.row_no, oi.col_no, oi.label) == (
+        "6-K", 12, 4, 1, "Operating income")
+    rev = next(f for f in r.figures if f.metric == "revenue")
+    assert (rev.value, rev.table_no, rev.row_no) == (Decimal("5545500000.0"), 1, 4)
+    assert r.left["adjusted"] == 2
+    assert all(f.value != Decimal("1238600000.0") for f in r.figures)
+
+
+def test_credit_suisse_bank_figures_stay_the_banks():
+    """Credit Suisse AG's Q4 2021 6-K (0001370368-22-000014), co-filed by the Group: "Selected
+    financial data – Bank". Its statements are the AG's own and read as before (the Group's
+    releases filed under the AG's CIK can't be told apart from the tables alone: not fixed)."""
+    r, _ = read("cs-bank-q4-2021")
+    assert figures(r) == {
+        ("net_income", "2021-12-31", 3): Decimal("-1359000000"),
+        ("revenue", "2021-12-31", 3): Decimal("4656000000"),
+        ("total_assets", "2021-12-31", None): Decimal("745162000000"),
+    }
+
+
+def test_hudbay_a_table_of_variances_is_not_read():
+    """Hudbay's Q4 2021 MD&A (0001062993-22-005570), EX-99.2 table 27: "Increase (decrease) in
+    components of profit or loss:" over "Revenues | 102.9 | 409.6", the change from 2020.
+    releases-3 read 102.9 million as the quarter's revenue. Rule 7: not read; the quarter's
+    revenue is the highlights' 425,170 thousand. A head's "Variance %" column beside the periods'
+    is rule 2's and its table still reads (CAE)."""
+    got = candidates("hudbay-q4-2021")
+    assert got[("EX-99.2", 27)] == []
+    r, _ = read("hudbay-q4-2021")
+    assert figures(r)[("revenue", "2021-12-31", 3)] == Decimal("425170000")
+    assert figures(r)[("revenue", "2021-12-31", 12)] == Decimal("1501998000")
+    assert figures(r)[("net_income", "2021-12-31", 12)] == Decimal("-244358000")  # "Year ended"
+    cae = candidates("cae-q3-fy2022")[("EX-99.1", 0)]
+    assert any(f.metric == "revenue" and f.value == Decimal("848700000.0") for f in cae)
+
+
+def test_cenovus_a_head_of_years_takes_its_period_from_the_line_before():
+    """Cenovus's Q4 2024 statements (0001475260-25-000004, EX-99.2 table 1) head "Three Months
+    Ended | Twelve Months Ended" over "2024 | 2023 | 2024 (1) | 2023" under "For the periods ended
+    December 31,": no period cell named a day, so releases-3 read none of it and took the
+    quarter's revenue from the U.S. Refining segment's non-GAAP table (6,574 million). Rule 2:
+    the line dates the head's bare years."""
+    r, _ = read("cenovus-q4-2024")
+    assert figures(r) == {
+        ("net_income", "2024-12-31", 3): Decimal("146000000"),
+        ("net_income", "2024-12-31", 12): Decimal("3142000000"),
+        ("revenue", "2024-12-31", 3): Decimal("12813000000"),
+        ("revenue", "2024-12-31", 12): Decimal("54277000000"),
+        ("total_assets", "2024-12-31", None): Decimal("56539000000"),
+    }
+    assert releases.period_line("For the periods ended December 31,") == (12, 31, None)
+    assert releases.period_line("For the years ended September 30") == (9, 30, 12)
+    assert releases.period_line("For the three and six months ended June 30") == (6, 30, None)
+    assert releases.period_line("Years ended December 31, 2026 and 2025") is None  # dated
+
+
+def test_brookfield_renewable_a_proportionate_basis_is_a_share_basis():
+    """Brookfield Renewable's Q1 2020 report (0001533232-20-000011), EX-99.1 table 24:
+    "HYDROELECTRIC OPERATIONS ON PROPORTIONATE BASIS" / "...for the three months ended March 31:"
+    over "2020 | 2019", its share of one technology's revenue (386 million). The period line dates
+    its bare years (rule 2), which left the quarter's revenue ambiguous beside the consolidated
+    792 (which releases-3 read: the segment's years had no date). Rule 7: a proportionate basis
+    is a share basis, as "(61.5% basis)" is; the consolidated quarter reads."""
+    got = candidates("brookfield-renewable-q1-2020")
+    assert got[("EX-99.1", 24)] == []
+    r, _ = read("brookfield-renewable-q1-2020")
+    assert figures(r)[("revenue", "2020-03-31", 3)] == Decimal("792000000")
+
+
+def test_brookfield_renewable_a_line_naming_a_part_of_the_company_dates_nothing():
+    """The same report (its tables giving a candidate under any reader, whole): "The following
+    table presents our results for corporate for the three months ended March 31:" over "2020 |
+    2019", Corporate's "Net loss | (73)" (EX-99.1 table 33; EX-99.3 table 25 reprints it). Dated
+    by the line (rule 2), it was read as the company's net income for the quarter, beside its
+    revenue of 792. A line naming a part of the company dates no table; nothing reads, as
+    releases-3 read nothing."""
+    got = candidates("brookfield-renewable-q1-2020")
+    assert got[("EX-99.1", 33)] == [] and got[("EX-99.3", 25)] == []
+    r, _ = read("brookfield-renewable-q1-2020")
+    assert ("net_income", "2020-03-31", 3) not in figures(r)
+    assert releases.period_line("The following table presents our results for corporate for the "
+                                "three months ended March 31:") is None
+    assert releases.period_line("The following table presents our proportionate results for wind "
+                                "operations for the three months ended March 31:") is None
+    assert releases.period_line("For the three months ended March 31:") == (3, 31, 3)
+
+
+def test_brookfield_renewable_a_reprinted_table_is_one_witness():
+    """Rule 8 anchors net income without the period's revenue only where two tables print it
+    alike. Brookfield Renewable's Corporate table is printed cell for cell in EX-99.1 (table 33)
+    and EX-99.3 (table 25): one table, not two. Dated by a line naming no part, each gives the
+    quarter's -73; the reprint anchors nothing."""
+    fx = load("brookfield-renewable-q1-2020")
+    tables = {(t["section_key"], t["table_no"]): t for t in fx["tables"]}
+    day = releases.reading_day(date.fromisoformat(fx["period"]), date.fromisoformat(fx["filed"]))
+    cands = [f for key in (("EX-99.1", 33), ("EX-99.3", 25)) for f in releases.read_table(
+        tables[key]["rows"], "For the three months ended March 31:", day, 12,
+        section_key=key[0], table_no=key[1]) if f.metric == "net_income"]
+    assert [f.value for f in cands] == [Decimal("-73000000")] * 2
+    assert [f.value for f in releases.choose(cands, releases.Read())] == [Decimal("-73000000")]
+    reprints = {("EX-99.3", 25): ("EX-99.1", 33)}
+    r = releases.Read()
+    assert releases.choose(cands, r, reprints) == [] and r.left == {"unanchored": 2}
+
+
+def test_mindwalk_a_fiscal_label_is_not_a_bare_year():
+    """MindWalk's FQ1 2027 release (0001193125-26-390719; a year ending April): "Quarter ended
+    July 31" over "FQ1 2027 | FQ1 2026". The labels name fiscal years, not the quarter's calendar
+    year: the line doesn't date them (dated July 31, 2026, "FQ1 2026" would be the year before's
+    quarter, 3,161). The statement's 3,834 reads, as releases-3 read it."""
+    r, _ = read("mindwalk-fq1-2027")
+    assert figures(r)[("revenue", "2026-07-31", 3)] == Decimal("3834000")
+    assert candidates("mindwalk-fq1-2027")[("EX-99.1", 0)] == []
+
+
+def test_telefonica_brasil_the_consolidated_column_over_the_parent_companys():
+    """Telefônica Brasil's Q3 2019 statements (0001292814-19-003688, 6-K table 1): "Company |
+    Consolidated" over each's three- and nine-month columns. Net income (965,113 thousand) is the
+    same in both, and releases-4 as first reviewed cited the Company column, the first. Rule 8: of
+    agreeing figures in a table, the consolidated column's reads. Where the two disagree (revenue,
+    10,855,208 against 11,046,748) nothing changes: ambiguous, as before."""
+    r, _ = read("telefonica-brasil-q3-2019")
+    ni = next(f for f in r.figures if f.metric == "net_income" and f.months == 3)
+    assert (ni.value, ni.col_no, ni.parent) == (Decimal("965113000"), 11, False)
+    assert ("revenue", "2019-09-30", 3) not in figures(r)
+    parent = [f for f in candidates("telefonica-brasil-q3-2019")[("6-K", 1)] if f.parent]
+    assert parent and all(f.col_no < 11 for f in parent)
+
+
+def test_makemytrip_parentheses_in_cells_of_their_own():
+    """MakeMyTrip's Q4 FY2016 summary (0001193125-16-593876, EX-99.1 table 0): "Results from
+    Operating Activities | ($ | 34,498.0 | )". releases-3 read a profit of 34,498 thousand. Rule 6:
+    the parentheses around the number are its sign. "Revenue | $ | 88,000.0" stays positive."""
+    r, _ = read("makemytrip-q4-fy2016")
+    got = figures(r)
+    assert got[("operating_income", "2016-03-31", 3)] == Decimal("-34498000.0")
+    assert got[("operating_income", "2016-03-31", 12)] == Decimal("-66827000.0")
+    assert got[("revenue", "2016-03-31", 3)] == Decimal("88000000.0")
+
+
+def test_fortis_a_year_to_date_is_the_fiscal_years_months():
+    """Fortis's Q3 2018 statements (0001666175-18-000029), EX-99.2 table 8: "Year-to-Date" over
+    "September 30 | 2018": nine months. releases-3 read its revenue 6,213 million as twelve.
+    Rule 2: a year to date runs from the fiscal year's start; "Year ended" is still twelve."""
+    r, _ = read("fortis-q3-2018")
+    got = figures(r)
+    assert got[("revenue", "2018-09-30", 9)] == Decimal("6213000000")
+    assert ("revenue", "2018-09-30", 12) not in got
+    assert releases._length("year-to-date", date(2018, 9, 30), 12) == 9
+    assert releases._length("ytd", date(2024, 6, 30), 3) == 3  # a March year's first quarter
+    assert releases._length("year to date", date(2025, 10, 3), 12) == 9  # a 52-53 week end
+    assert releases._length("years ended december 31") == 12
+    assert releases._length("accumulated previous year 2019-01-01 - 2019-12-31") == 12
+
+
+def test_bbva_argentina_the_same_periods_of_previous_fiscal_years_name_no_length():
+    """BBVA Argentina's Q2 2026 statements (0001292814-26-004838), EX-99.1 table 205:
+    "COMPARATIVE WITH THE SAME PERIODS OF PREVIOUS FISCAL YEARS" over "06.30.26 | 06.30.25 | ...".
+    releases-3 read its six months' net income (222,551 million pesos) as twelve. Rule 2: no
+    length: not read (no_length). The quarter's net income now reads from the statement, its
+    owners' line (rule 8)."""
+    r, _ = read("bbva-argentina-q2-2026")
+    got = figures(r)
+    assert not [k for k in got if k[2] == 12]
+    assert got[("net_income", "2026-06-30", 3)] == Decimal("126621467000")
+    assert r.left["no_length"] > 0
+
+
+def test_westport_a_restated_comparative_is_not_an_adjusted_view():
+    """Westport's Q3 2018 MD&A (0001370416-18-000024), EX-99.1 table 0: "Selected Consolidated
+    Statements of Operations Data" marks its 2017 columns "(Adjusted, Note 1)". releases-3 left
+    the table out as an adjusted view. Rule 7: a mark over a comparative only; the quarter's and
+    nine months' revenue read. A bare "Adjusted" column, or one over the period, is still a view."""
+    r, _ = read("westport-q3-2018-selected")
+    got = figures(r)
+    assert got[("revenue", "2018-09-30", 3)] == Decimal("65500000.0")
+    assert got[("revenue", "2018-09-30", 9)] == Decimal("209800000.0")
+    assert releases._restated("(Adjusted, Note 1)", 2018)
+    assert releases._restated("IIIQ 17 (adjusted)", 2018)
+    assert releases._restated("Adjusted Three months ended 31 October 2017", 2018)
+    assert not releases._restated("Adjusted", 2018)
+    assert not releases._restated("Adjusted EBITDA", 2018)
+
+
+def test_cresud_a_roman_quarter_with_a_restated_comparative():
+    """Cresud's IIIQ FY2018 release (0001654954-18-005964), 6-K table 135, "Consolidated
+    Results": "In ARS million | IIIQ 18 | IIIQ 17 (adjusted) | YoY Var | 9M 18 | 9M 17 (adjusted)".
+    releases-3 left it out as adjusted, and read no quarter "IIIQ". Rules 2 and 7: a June year's
+    third quarter, January-March 2018; the owners' net income, as the statement prints it."""
+    r, _ = read("cresud-iiiq-fy2018")
+    got = figures(r)
+    assert got[("revenue", "2018-03-31", 3)] == Decimal("23704000000")
+    assert got[("revenue", "2018-03-31", 9)] == Decimal("69630000000")
+    assert got[("operating_income", "2018-03-31", 3)] == Decimal("3497000000")
+    assert got[("net_income", "2018-03-31", 3)] == Decimal("183000000")
+    assert releases._label_ends("ivq17", 6, calendar=False) == ([date(2017, 6, 30)], 3)
+
+
+def test_telus_net_income_attributable_to_common_shares_is_the_owners():
+    """TELUS's Q4 2017 statements (0001104659-18-007654, EX-99.2 table 9): "Net income
+    attributable to Common Shares" (281) below "Net income" (282). TELUS prints no preferred
+    dividends: rule 6 reads the common shares' line as the owners'. releases-3 read 282. TC
+    Energy prints "Preferred share dividends" above its common shares' 1,463: not the owners'."""
+    r, _ = read("telus-q4-2017")
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.value, ni.attributable, ni.row_no) == (Decimal("281000000"), True, 12)
+    tc, _ = read("tc-energy-q4-2023")
+    assert all(f.value != Decimal("1463000000") for f in tc.figures)
+
+
+def test_kinross_common_shareholders_of_net_earnings_not_of_continuing_operations():
+    """Kinross's Q3 2022 statements (0000701818-22-000009), EX-99.1 table 32: "Common
+    shareholders" under "Net earnings (loss) from continuing operations attributable to:" (65.9),
+    "...from discontinued operations..." (-1.0) and "Net earnings (loss) attributable to:" (64.9).
+    releases-3 read the whole, 64.8. Rule 6: the last is the owners'; a heading naming continuing
+    operations heads none."""
+    r, _ = read("kinross-q3-2022")
+    got = {f.months: f for f in r.figures if f.metric == "net_income"}
+    assert (got[3].value, got[3].row_no) == (Decimal("64900000.0"), 30)
+    assert got[9].value == Decimal("-499200000.0")
+    assert releases.line_of("common shareholders", "net earnings (loss) attributable to", None,
+                            common=True) == ("net_income", True)
+    assert releases.line_of("common shareholders", "net earnings (loss) from continuing "
+                            "operations attributable to", None, common=True) == (None, False)
+    assert releases.line_of("preference equity shareholders", "net earnings attributable to",
+                            None, common=True) == (None, False)
+
+
+def test_seanergy_a_common_shares_line_its_whole_doesnt_prove_is_not_the_owners():
+    """Seanergy's Q2 2026 release (0001140361-26-031674; its tables giving a candidate under any
+    reader, whole), EX-99.1 table 9: "Net income / (loss) | 26,243 | ... | 35,894", then "Net
+    income / (loss) attributable to common shareholders | 25,565 | ... | 35,141", no row between
+    them, none naming non-controlling interests anywhere. Read as the owners', it took the
+    preferred dividends off (finding 181). Rule 6: a common shares' line stands only where the
+    whole less it is nothing or a number the release prints on a non-controlling interests'
+    row: here the whole reads, as releases-3 read it."""
+    r, _ = read("seanergy-q2-2026")
+    got = {f.months: f for f in r.figures if f.metric == "net_income"}
+    assert (got[3].value, got[3].row_no) == (Decimal("26243000"), 22)
+    assert got[6].value == Decimal("35894000")
+    assert r.left["common_unproven"] == 2
+
+
+def test_united_maritime_a_common_shares_line_the_minority_proves():
+    """United Maritime's H1 2025 release (0001140361-25-029857), EX-99.1 table 9: "Net income /
+    (loss) | ... | (3,507)", "Net income / (loss) attributable to common shareholders | ... |
+    (3,501)"; its statement's "Less: Net loss attributable to non-controlling interest | ... |
+    (6)". The whole less the common shares' line is the minority's 6: the owners' line reads."""
+    r, _ = read("united-maritime-h1-2025")
+    got = {f.months: f for f in r.figures if f.metric == "net_income"}
+    assert (got[6].value, got[6].attributable, got[6].row_no) == (Decimal("-3501000"), True, 21)
+
+
+def test_galiano_a_common_shares_line_proven_across_the_release():
+    """Galiano's Q3 2025 release (0001062993-25-016543): its highlights (EX-99.5 tables 1 and 2)
+    print only "Net (loss) income attributable to common shareholders" ((38,636), (46,116)); its
+    statement (EX-99.1 table 3) the whole (42,020), (49,858) and "Non-controlling interest |
+    (3,384) | ... | (3,742)". The release proves the highlights' line: the owners' read."""
+    r, _ = read("galiano-q3-2025")
+    f = figures(r)
+    assert f[("net_income", "2025-09-30", 3)] == Decimal("-38636000")
+    assert f[("net_income", "2025-09-30", 9)] == Decimal("-46116000")
+
+
+def test_hydro_one_a_common_shares_line_alone_is_not_read():
+    """Hydro One's Q1 2019 release (0001712356-19-000017, all its tables): its highlights print
+    only "Net income attributable to common shareholders | 171", which leaves out about 4 million
+    of preferred dividends the release never names; no whole net income anywhere. Unproven, it
+    isn't read (releases-3 read nothing)."""
+    r, _ = read("hydro-one-q1-2019")
+    assert not [f for f in r.figures if f.metric == "net_income"]
+    assert r.left["common_unproven"] == 1
+
+
+def test_algonquin_preferred_named_only_in_a_later_cell():
+    """Algonquin's Q4 2025 release (0001174169-26-000014, all its tables): its own document lists
+    "99.2 | Q1 2026 Common Share & Preferred Share Dividend Press Release", preferred in a later
+    cell, so the release-wide check (first cells) finds none; its digest prints "Net earnings
+    (loss) attributable to common shareholders | 29.4 | ... | 208.0", continuing operations' (the
+    year's owners' figure is 180.8), and no whole. Unproven: nothing reads."""
+    r, _ = read("algonquin-q4-2025")
+    assert not [f for f in r.figures if f.metric == "net_income"]
+    assert r.left["common_unproven"] == 4
+
+
+def test_irsa_its_tenants_sales_are_not_its_revenue():
+    """IRSA's IIQ FY2026 release (0000933267-26-000014; a June year), 6-K table 59: "Quarterly and
+    cumulative tenants' sales as of December 31, 2025" over "(ARS million) | IIQ 26 | IIQ 25 | YoY
+    Var", its shopping malls' sales and their "Total sales" (956,341). Dated by rule 2's Roman
+    quarter, that total would leave the quarter's revenue ambiguous beside the statement's 152,667
+    (and its operating and net income unanchored). Rule 7: its tenants' sales are not the
+    company's; the statement reads, as releases-3 read it."""
+    got = candidates("irsa-iiq-fy2026")
+    assert got[("6-K", 59)] == []
+    r, _ = read("irsa-iiq-fy2026")
+    f = figures(r)
+    assert f[("revenue", "2025-12-31", 3)] == Decimal("152667000000")
+    assert f[("operating_income", "2025-12-31", 3)] == Decimal("25434000000")
+    assert f[("net_income", "2025-12-31", 3)] == Decimal("69553000000")
+    assert releases._label_ends("iiq 26", 6, calendar=False) == ([date(2025, 12, 31)], 3)
+
+
+def test_galiano_a_per_share_amount_under_the_owners_words():
+    """Galiano's Q1 2024 highlights (0001062993-24-009282, EX-99.5 table 2, "in 000's of US
+    dollars, except per share amounts"): "Net (loss) income | (4,759)", then "Net (loss) income
+    attributable to common shareholders | (0.02)", a per-share amount. Rule 6 makes the common
+    shareholders' line the owners'; rule 8 doesn't take one under a thousandth of the whole its
+    table prints (it would read -20 dollars): the whole, as releases-3 read it."""
+    r, _ = read("galiano-q1-2024")
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.value, ni.attributable) == (Decimal("-4759000"), False)
+
+
+def test_stellantis_owners_lines_alike_with_no_scale_beside_the_statements():
+    """Stellantis' (FCA's) Q3 2019 report (0001605484-19-000088): its earnings-per-share notes
+    (EX-99.1 tables 75 and 78) print "Net (loss)/profit attributable to owners of the parent |
+    million | € | (179)", read with no scale; its statements print "Net (loss)/profit" (179)
+    million, its income statement by activity financial services' 77 beside it, and the quarter's
+    revenue is ambiguous (its activities' columns). Rule 8
+    anchors net income by the owners' lines alike, but not with no scale named beside lines read
+    in a named one that their tables don't print: left out (unscaled_beside_scaled), as releases-3
+    left it (unanchored). The nine months' read by their revenue, 5,092 million."""
+    r, _ = read("stellantis-q3-2019")
+    got = figures(r)
+    assert ("net_income", "2019-09-30", 3) not in got
+    assert got[("net_income", "2019-09-30", 9)] == Decimal("5092000000")
+    assert r.left["unscaled_beside_scaled"] > 0
+
+
+def test_galiano_another_entitys_initials():
+    """Galiano's Q4 2018 MD&A (0001062993-19-000792), EX-99.2 table 10: "a summary of selected
+    financial information of the AGM", the Asanko Gold Mine joint venture the notes name in full.
+    releases-3 read its revenue (74.2 million) as Galiano's. Rule 7: a name's initials are the
+    name. Galiano's own balance sheet still reads."""
+    got = candidates("galiano-q4-2018")
+    assert got[("EX-99.2", 10)] == []
+    r, fx = read("galiano-q4-2018")
+    assert figures(r) == {("total_assets", "2018-12-31", None): Decimal("312615000")}
+    assert "agm" in releases.investees("\n".join(t["before"] for t in fx["tables"]))
+
+
+def test_aspen_the_ordinary_shareholders_share_after_preference_dividends_is_not_the_owners():
+    """Aspen's Q3 2023 release (0001267395-23-000059), EX-99.1 table 6: "NET INCOME/(LOSS)" (86.3
+    million), "Dividends paid on preference shares" (13.8), "Net income/(loss) attributable to
+    ordinary shareholders" (72.5). Rule 6: what is left after dividends taken from net income is
+    not the owners' line; net income reads (86.3; the nine months 305.2, not 269.2), as its XBRL's
+    NetIncomeLoss does. GDS's H1 2020 statement (0001104659-20-115830) the same, after a cumulative
+    dividend on its preferred shares: its net loss (193,078 thousand), not the ordinary
+    shareholders' 219,745. Kept: Weibo's "Accretion to redeemable non-controlling interests"
+    (0001104659-23-122031) takes nothing from its owners' line, which its own net income is
+    (259,368 thousand); nor does a line naming them that prints no number."""
+    r, _ = read("aspen-q3-2023")
+    got = figures(r)
+    assert got[("net_income", "2023-09-30", 3)] == Decimal("86300000.0")
+    assert got[("net_income", "2023-09-30", 9)] == Decimal("305200000.0")
+    assert r.left["after_dividends"] == 2
+    r, _ = read("gds-q2-2020")
+    assert figures(r)[("net_income", "2020-06-30", 6)] == Decimal("-193078000")
+    r, _ = read("weibo-q3-2023")
+    ni = next(f for f in r.figures if f.metric == "net_income")
+    assert (ni.value, ni.attributable) == (Decimal("259368000"), True)
+    assert "after_dividends" not in r.left
+
+
+def test_nexgen_an_owners_row_under_a_loss_heading_is_a_loss():
+    """NexGen's Q2 2020 statements (0001279569-20-001207), EX-99.1 table 4: "Loss attributable to:"
+    over "Shareholders of NexGen Energy Ltd. | 18,245,709" and "Loss for the period | 18,472,349".
+    Rule 8 anchors the quarter's net income by its wholes alike (no revenue) and takes the owners'
+    row, which rule 6 read as printed: a profit of 18.2 million. Rule 6: an owners' row under a
+    heading naming only a loss is a loss, as a label naming only one is. Kept: under "Net earnings
+    (loss) attributable to:" the printed sign stands (Kinross's 64.9 million)."""
+    r, _ = read("nexgen-q2-2020")
+    got = figures(r)
+    assert got[("net_income", "2020-06-30", 3)] == Decimal("-18245709")
+    assert got[("net_income", "2020-06-30", 6)] == Decimal("-28183174")
+
+
+def test_nexgen_an_owners_row_under_a_loss_before_its_profit_reads_the_other_way_round():
+    """NexGen's Q2 2018 statements (0001279569-18-001658), EX-99.1 table 2: "Loss (profit) and
+    comprehensive loss (profit) attributable to:" over "Shareholders of NexGen Energy Ltd. |
+    24,304,876 | ... | (5,937,322)": a loss for the quarter, a profit for the half year (its Q3
+    6-K's nine months, -13,064,983, are this half year's 5,937,322 less the quarter's 19,002,306).
+    Rule 6 reads an owners' row under such a heading the other way round. Kept: a label naming a
+    loss before its profit reads as printed, as Maxeon's "Net loss (income) attributable to the
+    stockholders | (1,509)" (0001796898-23-000053) does: a loss, its "Net (loss) income" (1,461)
+    less 48 to non-controlling interests."""
+    r, _ = read("nexgen-q2-2018")
+    got = figures(r)
+    assert got[("net_income", "2018-06-30", 3)] == Decimal("-24304876")
+    assert got[("net_income", "2018-06-30", 6)] == Decimal("5937322")
+    r, _ = read("maxeon-q2-2023")
+    got = figures(r)
+    assert got[("net_income", "2023-07-02", 3)] == Decimal("-1509000")
+    assert got[("net_income", "2023-07-02", 6)] == Decimal("18762000")

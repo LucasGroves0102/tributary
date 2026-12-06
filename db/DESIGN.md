@@ -4665,6 +4665,103 @@ filings without the EPS's own filing's figures (a restated net income beside the
 Tests: `tests/golden/test_check_rules_3.py` on the seven companies' companyfacts; web
 `company/notes.test.ts` for the wording.
 
+### 252_release_reader_4.sql
+
+The release reader (releases.py, 165; releases-3 since 237) read Azul's reconciliations' adjusted
+column wherever its tables print the adjusted figure: gold serves Azul's Q1 2023 operating income as
+462.4M, the adjusted figure, where its statement records 168.0M (finding 182). It read Hudbay's
+"Increase (decrease) in components of profit or loss" as its quarter, left Cenovus's statements
+unread (their head "2024 | 2023" dated only by the line before the table) and read its refining
+segment's non-GAAP table instead, and read MakeMyTrip's "($ | 34,498.0 | )" as positive (finding
+186). It read "Year-to-Date" and "the same periods of previous fiscal years" as twelve months
+(Fortis, UBS AG, BBVA Argentina, Silvercorp; finding 192). A restated comparative's head
+("(Adjusted, Note 1)", "IIIQ 17 (adjusted)") made it drop Westport's and IRSA's own statements as
+adjusted views (finding 194). It read TELUS's whole net income where its years are the common
+shares' line (finding 181, the reader's part). And the reader's other misreads: "selected financial
+information of the AGM" (the Asanko Gold Mine, Galiano's joint venture) as Galiano's (gold serves a
+Q1 2019 revenue of 67.0M for a company with none), NexGen's owners' loss under "Loss (profit)
+attributable to:" as a profit.
+
+releases-4 (the rules: releases.py's docstring). Rule 2: a year to date is the fiscal year's months
+to the column's end; "the same period(s) of previous (fiscal) years" names no length; Roman quarters
+("IIIQ 18") are fiscal quarters; a head of bare years takes its month and day, and its length when
+it names one, from the last of the 3 short lines before the table naming them (never a head of
+labels: MindWalk's "FQ1 2027"; never a line naming two lengths; never where one of the 3 names a
+part of the company: a segment, "our X business", "our results for corporate"). Rule 6: parentheses
+in cells of their own are the number's sign; net income attributable to common shares (or common
+shareholders "of the Company") is the owners' line where no row of the release prints preferred
+dividends or holders' share (TC Energy's stays out) and the release proves it: its whole net income
+for the period less the line is nothing or a number it prints on a non-controlling interests' row
+(TELUS: 437 less 428 is its statement's 9), or another owners' line prints it alike; unproven, the
+whole reads (`common_unproven`: Seanergy's line after preferred dividends it never prints, Hydro
+One's highlights printing the common line alone); never under a heading naming what a label never
+may (Kinross's continuing operations), never "preference" holders; no owners' line in a column
+where a line between it and net income names dividends or preferred or preference shares and prints
+a number (`after_dividends`: Aspen's ordinary shareholders after its preference dividends, GDS's
+after its preferred shares' cumulative dividend; not UBS AG's "attributable to preferred
+noteholders", nor Weibo's accretion to redeemable non-controlling interests, which its own
+NetIncomeLoss takes); an owners' row under a heading naming only a loss is a loss (NexGen's,
+Platinum Group Metals'), and under one naming a loss before its profit ("Loss (profit) attributable
+to:", NexGen alone) reads the other way round; a label naming a loss before its profit still reads
+as printed (Edenor, Maxeon print losses in parentheses under it); no line starts "other" (NatWest's
+"Other owners"). Rule 7: a comparative's head marked restated doesn't make the table an adjusted
+view; a table of variances, an investee's initials, tenants' sales (IRSA's malls) and a
+proportionate basis (Brookfield Renewable) are not the company's; a reconciliation headed "<period>
+| As recorded | Adjustments | Adjusted" makes a table printing its lines' adjusted numbers an
+adjusted view, and each such figure is the reconciliation's "As recorded" cell (nil adjustments
+keep it). Rule 8: with no revenue beside it, net income is anchored by all its candidates, else its
+wholes, else its owners' lines, alike in two tables or more, a table printed cell for cell as an
+earlier one counting once (Brookfield Renewable's Corporate segment in two exhibits; Suncor's
+segments' highlights), then the owners' line of those tables; never an owners' line under a
+thousandth of its column's whole (a per-share amount: Galiano's "(0.02)"); with no revenue read, a
+figure with no scale named is left out beside candidates naming one that its table doesn't print
+(Stellantis' "(179)"); of agreeing figures, the consolidated column's over the parent company's
+(Telefônica Brasil's "Company | Consolidated").
+
+Measured locally over the exported tables of all 16,196 stored 6-Ks, releases-3 (73193431) against
+releases-4, then releases-4 without each rule in turn over the 6-Ks that change (and those the
+reader without its guards changes), each changed figure given to the rules whose removal gives back
+releases-3's: 931 6-Ks at 140 filers, 1,251 figures gained, 205 another value, 86 the same value
+from another cell, 121 lost; by rule (what the final reader moves without it): owners' lines alike
+791 figures at 81 filers, the period line 461 at 30, common shares 171 at 17 (proven: 52 at 9, by
+name: 34 at 4), year to date 81 at 6, a reprint one witness 73 at 19, Roman quarters 60 at 2, the
+heading guard 54 at 10, after dividends 33 at 7, loss headings 31 and 9 at NexGen and Platinum Group
+Metals, the consolidated column 24 at 2, restated comparatives 21 at 2, as recorded 20 at Azul, the
+rest 17 or fewer; the part-of-company line moves nothing the reprint rule doesn't (it undates 462
+tables, Brookfield's segments); every changed figure is explained by one rule or two. A reprint one
+witness is the one rule that costs right figures: 70 releases-3 figures lost, 23 wrong (Suncor's
+segment highlights 19, Alamos's El Chanate mine 2, Santander Brasil's managerial statement 2) and 47
+right: no-revenue companies whose only statement is printed twice (Akari, MBody AI, Sol-Gel, Real
+REMAX...) and Suncor's Q3 2020 operating loss, none of which gold serves. A random 44 of the changed
+figures read by hand against their cells: 43 right; NexGen's Q2 2020 owners' loss read as a profit,
+which rule 6's loss headings now read (the same check found the "Loss (profit)" headings); the
+review's 64 hand-read figures: Brookfield's Corporate quarter no longer read, Telefônica's net
+income from its consolidated cell, UBS AG's H1 2018 still UBS Group's (253). Against gold's XBRL
+quarters for the changed filers: 140 gained figures equal them and 33 differ, each read as printed
+(restated since, another currency or basis, UBS Group's); 21 values releases-3 had wrong are now
+right, 2 the other way (Hydro One's owners' basis, finding 154).
+
+Not fixed here. The reader gets a 6-K's tables, period and fiscal year end, not whose release it
+is: Credit Suisse AG's 57 co-filed with Credit Suisse Group, UBS AG's 158 with UBS Group and
+TransCanada PipeLines' 24 with TC Energy are a parent's releases stored under its subsidiary
+(releases-4 reads 13 more of UBS Group's quarters); 253 decides whose they are in gold. Still read
+wrong, by releases-3 too: NexGen's own "Loss (profit) from operations" labels (signs the other way;
+gold serves no NexGen operating income), Kinross's discontinued operations' revenue and Sabesp's
+related-party "Total" under "Assets:" (no scale named: gold's size check keeps them out). Not read:
+Summit's unlabelled "$000s" column (ambiguous), Azul's "Operating Result" and 4Q19 revenue. The
+owners' basis where it differs from the XBRL years' ProfitLoss (Hydro One, NatWest) is finding 154.
+
+The catch-up kind 'releases' stays paused. 237's re-read never ran, so hermes stores releases-2 and
+releases-1 reads (16,238 on 2026-12-06: 16,074 and 164); one re-read covers both readers and,
+against the stored rows, rewrites 3,632 6-Ks at 498 filers (8,738 figure rows deleted, 12,121
+inserted): those filers' gold due. For the named companies and the review's filers, 33 served
+quarters move, 2 are lost (Galiano's JV revenue, Alamos's El Chanate mine), 121 are gained and 34
+derived quarters rest on a moved figure. Tests: `services/parser/tests/test_releases.py`
+(fixtures/releases, as stored on hermes: Azul, Credit Suisse, Hudbay, Cenovus, MindWalk,
+MakeMyTrip, Fortis, BBVA Argentina, Westport, Cresud, IRSA, TELUS, Kinross, Galiano, Stellantis,
+Brookfield Renewable, Aspen, GDS, Weibo, NexGen, Maxeon, Seanergy, Hydro One, Algonquin, United
+Maritime, Telefônica Brasil).
+
 ### 253_release_owners.sql
 
 A results release filed by several registrants was read as the company whose CIK stored it (finding
