@@ -4630,7 +4630,7 @@ predecessor stays the owner's (`re_registrations.csv`, with evidence). Test: fac
 ### 251_check_rules_3.sql
 
 The fourth re-survey (2026-12-06) found figures gold serves wrong, at scale, that no check named
-(findings 189-191). Each has a witness in the company's own figures, so each is a rule
+(findings 189-191 and 195). Each has a witness in the company's own figures, so each is a rule
 of an existing check (the status page and the notes word them as that check's); none changes a
 figure, and the fixes in gold belong to the rules that read them.
 
@@ -4650,8 +4650,10 @@ figure, and the fixes in gold belong to the rules that read them.
 4. EPS above net income over the weighted count (10% and 5 cents), all three as the EPS's filing
    gives them: preferred dividends and the two-class method lower EPS, nothing raises it. Business
    development companies tag net investment income per share as EPS (9 of 11 checked).
+5. 195's scale rule the other way: EPS times the count a thousandth of net income, the count in
+   thousands.
 
 Rejected: EPS above net income across
 filings without the EPS's own filing's figures (a restated net income beside the original EPS).
-Tests: `tests/golden/test_check_rules_3.py` on the four companies' companyfacts; web
+Tests: `tests/golden/test_check_rules_3.py` on the five companies' companyfacts; web
 `company/notes.test.ts` for the wording.

@@ -1,10 +1,10 @@
 -- Figures gold serves wrong that no check named: a later filing's scale or sign slip, a quarter
 -- derived across one, income tax tagged with the other sign in every filing, EPS that is another
 -- line, share counts in thousands, a revenue that is one of its parts (findings
--- 189-191, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
+-- 189-191 and 195, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
 -- none changes a figure.
 --
--- 1-4. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
+-- 1-5. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
 -- check, so readers and the status page word it as that check's (072's tiers):
 -- 1. restatement: a warning, not info, where a later filing restated the quarter by a factor of
 --    1,000 or 1,000,000 (gold's over the first filing's, to within 0.1%, the same sign) and the
@@ -39,9 +39,13 @@
 --    investment income per share as EPS: Main Street's Q1 2026 0.93 beside 48,981,000 on
 --    90,654,821 shares (0.54), Crescent Capital's 0.42 beside a loss of 15,513,000. Not where 191's
 --    sign rule or 195's scale rule (item 5 too) says why; factor is EPS over net income a share.
--- 5. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
+-- 5. impossible_value, rule 'scale' (195's), the other way too: EPS times the weighted count (or
+--    the filing's shares outstanding) a thousandth or a millionth of net income, the count tagged
+--    in thousands. BBX Capital's Q1 2020: 19,318 weighted shares beside a loss of 21,923,000 and
+--    -1.14; EyePoint, Iovance, Outset Medical. 195 looked only at 1,000 times.
+-- 6. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
 --    checks, so the status page counts them from 0.
--- 6. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
+-- 7. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
 --    catch-up stays paused (the owner's one re-check after the gold rebuild).
 --
 -- Measured on hermes (2026-12-06, read-only) over production's gold and stored findings (gold
@@ -50,6 +54,7 @@
 -- Item 2: 95 derived quarters at 38 companies.
 -- Item 3: 426 quarters at 186 companies (278 since 2015); 20 sampled, all slips.
 -- Item 4: 1,925 EPS figures at 481 companies (1,661 since 2015).
+-- Item 5: 4,239 EPS figures at 476 companies; 9 of 20 sampled item 4 candidates were these.
 --
 -- Locks on hermes: one function replaced (same signature: CREATE OR REPLACE), one view replaced
 -- (same columns), one function replaced (the version), one ops.catchup row. No SEC request.
@@ -57,7 +62,7 @@
 
 SET LOCAL lock_timeout = '3s';
 
--- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-4)
+-- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-5)
 CREATE OR REPLACE FUNCTION ops.check_financials(p_company_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -1072,15 +1077,21 @@ BEGIN
             -- quarter's weighted count, or times the shares outstanding its own filing gives for
             -- the date, is 1,000 or 1,000,000 times net income (to within 10%). One of the three
             -- is a scale slip: BridgeBio Oncology's Q2 2026 10-Q prints a loss per share of
-            -- 705.20 on a net loss of 56,454 thousand and 80,054 thousand shares
+            -- 705.20 on a net loss of 56,454 thousand and 80,054 thousand shares. 251 (header,
+            -- 5): or a thousandth or a millionth of it, the count tagged in thousands (BBX
+            -- Capital's Q1 2020: 19,318 weighted shares beside a loss of 21,923,000 and -1.14)
             ('eps_basic', 'scale',
-             (SELECT bool_or(abs(x) BETWEEN 900 AND 1100 OR abs(x) BETWEEN 900000 AND 1100000)
+             (SELECT bool_or(abs(x) BETWEEN 900 AND 1100 OR abs(x) BETWEEN 900000 AND 1100000
+                           OR abs(x) BETWEEN 0.0009 AND 0.0011
+                           OR abs(x) BETWEEN 0.0000009 AND 0.0000011)
               FROM (VALUES (eps_basic * shares_basic / nullif(net_income, 0)),
                            (CASE WHEN eps_basic_accession = shares_outstanding_accession
                                  THEN eps_basic * shares_outstanding / nullif(net_income, 0)
                             END)) v(x))),
             ('eps_diluted', 'scale',
-             (SELECT bool_or(abs(x) BETWEEN 900 AND 1100 OR abs(x) BETWEEN 900000 AND 1100000)
+             (SELECT bool_or(abs(x) BETWEEN 900 AND 1100 OR abs(x) BETWEEN 900000 AND 1100000
+                           OR abs(x) BETWEEN 0.0009 AND 0.0011
+                           OR abs(x) BETWEEN 0.0000009 AND 0.0000011)
               FROM (VALUES (eps_diluted * shares_diluted / nullif(net_income, 0)),
                            (CASE WHEN eps_diluted_accession = shares_outstanding_accession
                                  THEN eps_diluted * shares_outstanding / nullif(net_income, 0)
@@ -1651,7 +1662,7 @@ BEGIN
 END
 $$;
 
--- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 5)
+-- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 6)
 CREATE OR REPLACE VIEW ops.quality_tiers AS
 WITH found AS (
     SELECT f.check_name, f.severity, count(*) AS findings,
@@ -1697,7 +1708,7 @@ FROM checks c
 LEFT JOIN found f ON f.check_name = c.check_name AND f.severity = c.severity
 CROSS JOIN figures g;
 
--- 3. The version; the re-check waits for the owner (header, 6)
+-- 3. The version; the re-check waits for the owner (header, 7)
 CREATE OR REPLACE FUNCTION ops.check_financials_version() RETURNS integer
 LANGUAGE sql STABLE PARALLEL SAFE AS 'SELECT 251';
 

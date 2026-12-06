@@ -510,8 +510,8 @@ function explainOne(n: DataNote, now: number): Explained {
       // 195: EPS, net income and the share count a scale apart (BridgeBio Oncology prints 705.20)
       if (rule === "scale") {
         return {
-          title: `${m}: a thousand times net income per share`,
-          text: `At ${pe}, ${m} times the share count is about 1,000 (or 1,000,000) times net income, so one of the three is a scale slip, sometimes printed so in the filing itself (net income in dollars divided by shares in thousands). Each is shown as filed; check the filing before using them.`,
+          title: `${m}: net income per share at another scale`,
+          text: `At ${pe}, ${m} times the share count is about 1,000 (or 1,000,000) times net income, or about a thousandth (or a millionth) of it, so one of the three is a scale slip, sometimes printed so in the filing itself (net income in dollars divided by shares in thousands), often a share count tagged in thousands. Each is shown as filed; check the filing before using them.`,
         };
       }
       // 251 (4): EPS above net income over the count, all as one filing gives them

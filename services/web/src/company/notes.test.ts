@@ -376,8 +376,9 @@ describe("ranked and grouped notes (M2)", () => {
     expect(parts.title).toBe("Debt: left out, parts in the wrong scale");
     expect(parts.text).toContain("add up to 1,000 times the total debt");
     const eps = explain(note("impossible_value", { rule: "scale" }, { metric: "eps_basic", period_end: "2026-06-30", severity: "error" }));
-    expect(eps.title).toBe("EPS (basic): a thousand times net income per share");
+    expect(eps.title).toBe("EPS (basic): net income per share at another scale");
     expect(eps.text).toContain("one of the three is a scale slip");
+    expect(eps.text).toContain("or about a thousandth (or a millionth) of it");
     const slip = explain(note("impossible_value", { rule: "cash > cash_and_restricted_cash", accession_no: "0001855644-26-000006" }, { metric: "cash_and_restricted_cash", period_end: "2026-06-30", severity: "error" }));
     expect(slip.title).toBe("Cash exceeds cash and restricted cash");
     expect(slip.text).toContain("scale slip");
