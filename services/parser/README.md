@@ -477,13 +477,23 @@ quarter: CAE's "Q4-2022" is January-March 2022), times the scale the
 table names (or the row's own units cell: "Revenue | M$ | 861.6"), in the currency it names (else
 the head's, when it names one, else the one the nearest short line before the table states, such as
 "(Expressed in Canadian Dollars)"; none named or a bare "$" beside one currency is that one, and a
-bare "$" beside none named is "$"), one figure per metric and period or none. A joint venture's, a share basis's or another entity's figures are
-never the company's (an investee's results, a note on an investment in one), nor a convenience
-translation (a table titled one; a column headed one), nor the rows below a head or heading row
-inside a table naming a non-GAAP or non-IFRS view; a revenue line followed only by other revenue
-lines, then a revenue line, is a part of that total, which is read; a row "attributable to parent
-company" is the owners' line, not a parent company's own statement; a net income or operating
-income with no scale named beside a revenue read with one is left out (`unscaled_beside_scaled`).
+bare "$" beside none named is "$"), one figure per metric and period or none. A joint venture's, a
+share basis's (a proportionate one too) or another entity's figures are never the company's (an
+investee's results, a note on an investment in one, its initials; its tenants' sales), nor a
+convenience translation (a table titled one; a column headed one), nor a table of variances, nor the
+rows below a head or heading row inside a table naming a non-GAAP or non-IFRS view (a comparative
+marked restated, "(Adjusted, Note 1)", is no such view), nor a table printing what a
+reconciliation's "Adjusted" column gives (its "As recorded" column is read); a revenue line followed
+only by other revenue lines, then a revenue line, is a part of that total, which is read; a row
+"attributable to parent company" is the owners' line, not a parent company's own statement, and so
+is the common shares' where no preferred dividends are printed and the release's whole net income
+less it is nothing or a non-controlling interests' figure it prints (else `common_unproven`), but
+no owners' line below one naming dividends or preferred shares (`after_dividends`); a line naming a
+part of the company (a segment, "our results for corporate") dates no table; a table reprinted cell
+for cell in another exhibit is one witness, not two; of agreeing figures, the consolidated column's
+over the parent company's; a net income or operating income with no scale named beside a revenue
+read with one, or with no revenue read beside lines read with one that its table doesn't print, is
+left out (`unscaled_beside_scaled`).
 Figures go to `silver.release_figures` with the section, table, row and column; one `silver.release_reads` row per
 6-K with what was left out and why. Gold reads them after every XBRL tag, only where no XBRL figure
 of the metric ends near the period (migration 165); a read makes the company's gold due, so the
@@ -496,7 +506,14 @@ minutes) and rewrites only those whose figures change (their companies' gold due
 replayed from its first release). 216: releases-2 (a 6-K dated after its filing); 237: releases-3
 (scales, currencies, joint ventures and other entities, fiscal quarters, non-GAAP heads, revenue
 totals, net income attributable to the parent company, a month's day never a year after the
-release's, heads inside a table read on all their rows, Spanish months).
+release's, heads inside a table read on all their rows, Spanish months); 252: releases-4 (a year to
+date is the fiscal year's months, a period line dates a head of bare years unless it names a part of
+the company, Roman quarters, parentheses in cells of their own, the common shares' line where the
+release proves it, restated comparatives, variance tables, initials, tenants' sales, proportionate
+bases, reconciliations as recorded, no owners' line after dividends, an owners' row under a loss
+heading a loss (under "Loss (profit)" the other way round), net income anchored by its whole or its
+owners' lines alike, a reprint one witness, the consolidated column over the parent's, never a
+per-share amount under the owners' words).
 
 ### Search without page furniture (migration 068)
 

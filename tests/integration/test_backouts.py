@@ -25,6 +25,24 @@ _spec.loader.exec_module(guards)
 # What each file must put back: the function's body as an older migration created it (None: the
 # function is gone). Independent of the guards, which are measured from the files themselves.
 RESTORES = {
+    "after_quarter_instants_254.sql": {
+        "gold.quarterly_rows(text[],date)": "243_measuring_units.sql"},
+    "release_owners_253.sql": {
+        "gold.usable_facts(text[],date)": "238_release_currency.sql",
+        "gold.best_facts(text[],date)": "247_versions_across_tags.sql",
+        "gold.release_years(text[],date)": "239_release_bases.sql",
+        "ops.check_financials(text[])": "251_check_rules_3.sql",
+        "gold.knowledge_facts(text)": "165_release_figures.sql",
+        "ops.company_backlog(text)": "232_segment_recheck.sql",
+        "gold.release_owners(text[],date)": None,
+    },
+    "check_rules_3_251.sql": {"ops.check_financials(text[])": "248_release_quarter.sql"},
+    "release_quarter_248.sql": {"ops.check_financials(text[])": "247_versions_across_tags.sql"},
+    "versions_across_tags_247.sql": {
+        "gold.best_facts(text[],date)": "246_ifrs_bases.sql",
+        "gold.quarterly_candidates(text[],date)": "246_ifrs_bases.sql",
+        "ops.check_financials(text[])": "245_sign_slips.sql",
+    },
     "coverage_successors_250.sql": {"ops.coverage_found()": "218_revenue_coverage.sql"},
     "ifrs_bases_246.sql": {
         "gold.best_facts(text[],date)": "245_sign_slips.sql",

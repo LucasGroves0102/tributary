@@ -38,7 +38,7 @@ export const NOTE_GROUPS: { key: string; label: string; kinds: (k: string) => bo
   { key: "measuring_unit", label: "Inflation accounting", kinds: (k) => k === "measuring_unit" },
   { key: "restated", label: "Restated figures", kinds: (k) => k === "restatement" || k === "annual_sum" },
   { key: "periods", label: "Gaps and overlapping periods", kinds: (k) => ["series_gap", "overlapping_quarters", "calendar_collision", "net_debt_gap"].includes(k) },
-  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter", "segment_over_revenue", "segment_high_quarter"].includes(k) || k.startsWith("segment_sum_") },
+  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "release_quarter", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter", "segment_over_revenue", "segment_high_quarter"].includes(k) || k.startsWith("segment_sum_") },
   { key: "derived", label: "Derived quarters", kinds: (k) => k === "derived_quarters" },
 ];
 
@@ -240,6 +240,31 @@ function explainOne(n: DataNote, now: number): Explained {
             `changed${change !== null ? ` by ${signedPct(change)}` : ""} in ${filingPhrase(n, "restated", d.restated_filed)}, which states ${currencyWords(measuring)} ` +
             `in their purchasing power at its own period end (${IAS29}). That's the currency's inflation between the two filings' period ends, not a correction. ` +
             "Tributary shows the latest figure; compare it with figures from the same filing.",
+        };
+      }
+      // 251 (1): a factor of 1,000 (or 1,000,000) that leaves the figure that far from the company's
+      // other quarters: a scale slip on one side
+      if (str(d.rule) === "scale" && !unit) {
+        const x = num(d.vs_median);
+        const far = x !== null && (x > 100000 || x < 0.00001) ? "a million times" : "a thousand times";
+        return {
+          title: `${m}: restated to another scale`,
+          text:
+            `${m} for ${pe} was first reported in ${filingPhrase(n, "original", d.original_filed)} and ` +
+            `changed by a factor of ${far.replace(" times", "")} in ${filingPhrase(n, "restated", d.restated_filed)}, which is shown. ` +
+            `It sits about ${far} ${x !== null && x < 1 ? "smaller than" : "larger than"} the company's other quarters, so one side is a scale slip in the filings' XBRL ` +
+            "(thousands tagged as units, or the reverse), and figures computed from it (TTM, growth, margins) are off too. Check the filings before using it.",
+        };
+      }
+      // 251 (7): restated to the other sign at its size, which the quarter's own figures deny
+      if (str(d.rule) === "sign" && !unit) {
+        const witness = n.metric === "gross_profit" ? "revenue less cost of revenue" : "pretax (or net) income";
+        return {
+          title: `${m}: restated to the other sign`,
+          text:
+            `${m} for ${pe} was first reported in ${filingPhrase(n, "original", d.original_filed)}; ` +
+            `${filingPhrase(n, "restated", d.restated_filed)}, which is shown, gives it at the same size with the other sign, and the quarter's own ${witness} has the first sign. ` +
+            "That's most likely a sign slip in the later filing's XBRL (an expense total tagged as operating income, say), not a correction. Check the filings before using it.",
         };
       }
       return {
@@ -496,8 +521,24 @@ function explainOne(n: DataNote, now: number): Explained {
       // 195: EPS, net income and the share count a scale apart (BridgeBio Oncology prints 705.20)
       if (rule === "scale") {
         return {
-          title: `${m}: a thousand times net income per share`,
-          text: `At ${pe}, ${m} times the share count is about 1,000 (or 1,000,000) times net income, so one of the three is a scale slip, sometimes printed so in the filing itself (net income in dollars divided by shares in thousands). Each is shown as filed; check the filing before using them.`,
+          title: `${m}: net income per share at another scale`,
+          text: `At ${pe}, ${m} times the share count is about 1,000 (or 1,000,000) times net income, or about a thousandth (or a millionth) of it, so one of the three is a scale slip, sometimes printed so in the filing itself (net income in dollars divided by shares in thousands), often a share count tagged in thousands. Each is shown as filed; check the filing before using them.`,
+        };
+      }
+      // 251 (4): EPS above net income over the count, all as one filing gives them
+      if (rule === "eps_above") {
+        const x = num(d.factor);
+        return {
+          title: `${m} above net income per share`,
+          text: `At ${pe}, ${m} is ${x !== null && Math.abs(x) < 100 ? `${x.toFixed(2)} times` : "far above"} net income over the quarter's share count, all three as one filing gives them. What lowers EPS beside net income (preferred dividends, the two-class method) never raises it, so the filing tags another figure as EPS (a business development company's net investment income per share, say) or as net income or the count. Each is shown as filed; read the filing's per-share lines before using it.`,
+        };
+      }
+      // 251 (6): operating income above revenue, both from one filing
+      if (rule === "operating_income > revenue") {
+        const x = num(d.factor);
+        return {
+          title: "Operating income above revenue",
+          text: `At ${pe}, operating income is ${x !== null && x < 1000 ? `${x.toFixed(1)} times` : "far above"} revenue, both from the same filing. Revenue less operating costs can't exceed revenue, so the revenue shown may be only part of it (one line the filing tags with a standard name while its total has its own), the operating income a loss tagged as a profit, or it counts gains (a sale, a fair value change). Margins built on them may not mean much; check the filing's income statement.`,
         };
       }
       // 194: the total holds the cash; a warning when the two come from filings on different bases
@@ -558,6 +599,13 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `${m} for ${pe} is negative as filed, unlike the quarters around it: forfeited awards reversing expense booked earlier, or cash-settled awards remeasured. The filing's own year-to-date figures agree, so it isn't a slip.`,
         };
       }
+      // 251 (3): income tax whose sign the quarter's pretax and net income deny
+      if (str(d.rule) === "arithmetic") {
+        return {
+          title: `${m}: the sign its quarter denies`,
+          text: `${m} for ${pe} is shown as filed, but pretax income less it misses net income while pretax income plus it gives net income exactly: the filing's XBRL tags it with the other sign (an expense as a benefit, or the reverse), and every filing that gives it does the same. Read its sign in the filing's income statement.`,
+        };
+      }
       // 226: any quarter of a cost or outflow below zero, not only one between two of the other sign
       if (str(d.rule) === "negative") {
         return {
@@ -583,6 +631,15 @@ function explainOne(n: DataNote, now: number): Explained {
           text: up
             ? `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it, which agree with each other: one side is a scale slip in the filings' XBRL (thousands tagged as units, or the reverse). Check the filings before using either.`
             : `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it: almost always a scale slip in the filing's XBRL (thousands tagged as units), not a real change. Check the filing before using it.`,
+        };
+      }
+      // 251 (2): a derived quarter made from a filing that gave an earlier quarter at another scale
+      if (str(d.rule) === "scale" && d.side === "absorbed") {
+        const v = num(d.vs_median);
+        const slipped = str(d.slipped);
+        return {
+          title: `${m}: derived across a scale slip`,
+          text: `${m} for ${pe} is derived (a year or year-to-date less the quarters before it), and ${slipped ? `the quarter ending ${day(slipped, true)}` : "a quarter before it"}, from the same filing, is at another scale than the company's other quarters, so this one takes up the difference${v !== null ? `: about ${v >= 1 ? `${v.toFixed(1)} times` : `1/${(1 / v).toFixed(1)} of`} its usual size` : ""}. Check the filings before using it.`,
         };
       }
       if (str(d.rule) === "scale") {
@@ -658,6 +715,18 @@ function explainOne(n: DataNote, now: number): Explained {
         title: `${m}: the filing prints another number`,
         text: `${filing} prints ${m.toLowerCase()} for ${pe} at its own line as a different number from its XBRL value${ratio ? `; the XBRL value is${ratio}` : ""}. ` +
           "The line is linked so you can read it; until they agree, the figure isn't marked as stated by the filing.",
+      };
+    }
+    case "release_quarter": {
+      // 248: a derived quarter (the year less the nine months, or a year-to-date less the quarters
+      // before it) against the quarter the company's own results release prints
+      const factor = num(d.factor);
+      const filing = `The company's results release (the ${str(d.form) ?? "filing"}${d.filed ? ` filed ${date(d.filed)}` : ""})`;
+      const ratio = factor === null || factor <= 0 ? "" : factor >= 1 ? `; the figure shown is ${times(factor)} times the printed one` : `; the figure shown is 1/${times(1 / factor)} of the printed one`;
+      return {
+        title: `${m}: the results release prints another quarter`,
+        text: `${filing} prints ${m.toLowerCase()} for ${pe} as a different figure from the one shown here, which is derived from the company's other reports${ratio}. ` +
+          "The two are usually on different bases (a year restated or re-presented after the release, operations sold since, the owners' share against the total), or the release was misread; check the release.",
       };
     }
     case "segment_negative_quarter": {

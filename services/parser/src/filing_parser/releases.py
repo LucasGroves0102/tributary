@@ -19,12 +19,23 @@ re-reads every stored 6-K):
    year, unless the year is after the release's: then the digits are the month's day, its year a
    head row's below: "December 31" over "2015 | 2014" is no December 2031), one year, or a quarter,
    half or nine months by label ("Q3 2026", "3Q26", "Q3'26", "Q3 FY26", "third quarter 2026", "H1
-   2026", "1H26", "first half 2026", "9M26"); head cells above it naming at most one year complete
-   it (statements.py rule 2). Its length: statements.py's words, a quarter label 3, "half year" or a
-   half label 6, a nine-month label 9, "full year" / "FY26" / "twelve months" 12. Columns a head
-   marks as a change, a percentage, a variance, constant currency or a convenience translation (Dr.
-   Reddy's U.S.$ column) hold no figure. A row whose other numbers aren't each under a period isn't
-   read (misaligned), unless it has exactly as many numbers as periods (read in order).
+   2026", "1H26", "first half 2026", "9M26"; a quarter in Roman numerals too, "IIIQ 18"); head cells
+   above it naming at most one year complete it (statements.py rule 2); in a head whose period cells
+   are bare years ("2026", "2024 (1)"; not "FQ1 2027"), the period a short line among the 3 before
+   the table states ("For the years ended September 30", "For the six and three-month period ended
+   June 30") ends its one-year cells (CGI's and Ambev's "2026 | 2025"), unless one of the 3 names a
+   part of the company: a segment, "our X business", "our (proportionate) results for" or "for X
+   operations for the" (Brookfield Renewable's "our results for corporate for the three months ended
+   March 31:"). Its length: statements.py's words, a quarter label 3, "half year" or a half label 6,
+   a nine-month label 9, "full year" / "FY26" / "twelve months" 12; with no word of its own, a head
+   naming one year by the line before's when it names one ("For the years ended": 12; "For the three
+   and six months ended": none). "Year to date" or "YTD" is the months from the fiscal year's start
+   to the period's end (Fortis' "Year-to-Date" at June 30: 6), never twelve, and "the same periods
+   of previous fiscal years" names no length (BBVA Argentina's "COMPARATIVE WITH THE SAME PERIODS OF
+   PREVIOUS FISCAL YEARS" over its June columns: not read, no_length). Columns a head marks as a
+   change, a percentage, a variance, constant currency or a convenience translation (Dr. Reddy's
+   U.S.$ column) hold no figure. A row whose other numbers aren't each under a period isn't read
+   (misaligned), unless it has exactly as many numbers as periods (read in order).
 3. Current. The release's period is its period of report, unless no table of figures states a period
    ending within 7 days of it (a 6-K dated by its filing): then the latest such period ending on or
    before it, within 135 days. A 6-K with no period of report, or one after its filing date
@@ -94,62 +105,118 @@ re-reads every stored 6-K):
                        (of the company, the parent ...) or to the parent company (BBVA's "Profit
                        attributable to parent company"); or a row naming them or the parent
                        company under an "attributable to" heading that follows net income (never
-                       comprehensive income)
+                       comprehensive income, nor a heading naming what a label never may:
+                       Kinross's "Net earnings (loss) from continuing operations attributable
+                       to:"); in a release whose rows name no preferred (or preference)
+                       dividends or holders' share, net income attributable to common shares,
+                       shareholders, stockholders or equity holders (of the company, by name),
+                       and a row naming them under that heading, are the owners' (TELUS's "Net
+                       income attributable to Common Shares", Kinross's "Common shareholders"),
+                       where the release proves it: a whole net income it prints for the period
+                       less the line is nothing or a number printed on a non-controlling
+                       interests' row (TELUS's 437 less 428, its statement's 9; United
+                       Maritime's (3,507) less (3,501), its "(6)"), or another owners' line
+                       prints it alike; unproven, it isn't read (common_unproven: Seanergy's
+                       25,565 after its 26,243 with nothing printed between, its preferred
+                       dividends; Hydro One's highlights printing only the common line); never
+                       "available to" them, nor an owners' line below a line, between it and net
+                       income, naming dividends, or preferred or preference shares but not what is
+                       attributable to them, and printing a number in its column (after_dividends:
+                       Aspen's "Dividends paid on preference shares", GDS's "Cumulative dividend on
+                       redeemable preferred shares", then their ordinary shareholders' line; not
+                       UBS's "Net profit attributable to preferred noteholders", nor Weibo's
+                       "Accretion to redeemable non-controlling interests")
      operating_income  operating income / profit / loss, income / profit / loss from operations,
                        results from operating activities
      total_assets      total assets
    Never a label naming adjusted, underlying, core, non-GAAP or non-IFRS, normalised, recurring, pro
    forma, excluding, before, per share, margin, %, segment, continuing or discontinued operations,
-   minority or non-controlling interests, preferred, class, common or average
-   holders, "available to", or a joint venture ("JV"). Signs: a label naming only a loss ("net
-   loss", "total operating loss") reads every number as a loss; a row printing one both ways is left
-   out (sign). Revenue and total assets are never zero or less (not_positive). A revenue line
-   followed only by other revenue lines ("other revenue(s)", "other sales", "other operating
-   revenue(s)") and then by a revenue line is a part of that total: the total is read in the periods
-   it gives, as the 20-F's revenue is (STMicroelectronics' "Net sales | Other revenues | Net
-   revenues", Coca-Cola FEMSA's "Net revenues | Other operating revenues | Total revenues", Alcon's
-   "Net sales | Other revenues | Net sales and other revenues"). A line between naming anything else
-   leaves both (Equinor's "Revenues | Net income from equity accounted investments | Other income |
-   Total revenues and other income").
+   minority or non-controlling interests, preferred or preference, class, common or average holders,
+   "available to", or a joint venture ("JV"), nor one starting "other" (NatWest's "Other owners"
+   under "Attributable to:", its preference and other equity holders). Signs: a label naming only a
+   loss ("net loss", "total operating loss"), or an owners' row under a heading naming only one
+   (Platinum Group Metals' "Loss attributable to: | Shareholders of ..."), reads every number as a
+   loss; a row printing one both ways is left out (sign). An owners' row under a heading naming a
+   loss before its opposite in parentheses (NexGen's "Loss (profit) attributable to:") reads a plain
+   number as a loss and one in parentheses as a profit; a label naming them so reads as printed
+   (Edenor's "Operating loss (profit) | (41,125)", Maxeon's "Net loss (income) attributable to the
+   stockholders | (1,509)": losses). A number whose parentheses are cells of their own beside it,
+   the opening one alone or with a currency sign, is negative (MakeMyTrip's "($ | 34,498.0 | )").
+   Revenue and total assets are never zero or less (not_positive). A revenue line followed only by
+   other revenue lines ("other revenue(s)", "other sales", "other operating revenue(s)") and then by
+   a revenue line is a part of that total: the total is read in the periods it gives, as the 20-F's
+   revenue is (STMicroelectronics' "Net sales | Other revenues | Net revenues", Coca-Cola FEMSA's
+   "Net revenues | Other operating revenues | Total revenues", Alcon's "Net sales | Other revenues |
+   Net sales and other revenues"). A line between naming anything else leaves both (Equinor's
+   "Revenues | Net income from equity accounted investments | Other income | Total revenues and
+   other income").
 7. Tables not read: a part of the company (a parent's, separate or stand-alone statements,
    guarantors, issuers, subsidiaries, segments, joint ventures, associates; "intercompany" rows; a
    row "attributable to parent company" is the owners' line, rule 6, not a parent's statement:
    STMicroelectronics' "Net income (loss) attributable to parent company stockholders"), adjusted,
    pro forma or reconciliation views, and movements (opening and closing balances), by the table's
    head, its short lines before or, for a part of the company by name, anywhere in the 600
-   characters before it. Nor the rows below a heading row (that text alone) or a head row (naming
-   periods) inside a table that names a non-GAAP or non-IFRS view ("non-U.S. GAAP" too; never a
-   margin row: PagSeguro's "% Margin (non-GAAP)"): STMicroelectronics' "Non-U.S. GAAP (US$ m, except
-   per share data) | Q2 2026 | ..." below its U.S. GAAP rows, Thomson Reuters' "Non-IFRS Financial
-   Measures" above its segments' revenue. A joint venture's or a share basis's figures too ("Nevada
-   Gold Mines (61.5% basis)" in the head or a short line; "the financial results of the JV ... on a
-   100% basis" in any of the 3 lines just before the table, whatever their length; and the rows
-   below a heading row naming one, "Asanko Gold Mine (100% basis)", "AGM JV"). Another entity's
-   figures too: a table whose head or 3 lines before name the results, statements, financial
-   information, or assets, liabilities, revenue and expenses of an entity the release calls a joint
-   venture, an associate, equity-accounted or part-owned ("Cummins Westport Inc. ("CWI") joint
-   venture", "our 50% interest in CWI": "a summary of the financial results of CWI", "Selected CWI
-   Statements of Operations Data"), or "summarised financial information of" another; and a table
-   under a numbered note on an investment in another entity, with no statement title after it ("7.
-   INVESTMENT IN CAUCHARI-OLAROZ PROJECT", "8. Long-term investments", "6. SAL DE LA PUNA JOINT
-   VENTURE"). A table titled a convenience translation is not read either (Harmony's "(CONVENIENCE
-   TRANSLATION)" US$ statements beside its rand ones).
+   characters before it. A head cell marking a comparative restated is not an adjusted view, unless
+   it is over a current column: "(Adjusted, Note 1)", "(Adjusted*)", "IIIQ 17 (adjusted)", "Adjusted
+   Three months ended 31 October 2017" (Westport's, Summit's, IRSA's statements); a bare "Adjusted"
+   column is one. Nor a table of variances: a head row's label naming an increase and decrease
+   ("Increase (decrease) in components of profit or loss:", Hudbay's variance analysis) or
+   "Variance" (a head column of changes beside the periods' is rule 2's, CAE's "Variance %"). Nor
+   the rows below a heading row (that text alone) or a head row (naming periods) inside a table that
+   names a non-GAAP or non-IFRS view ("non-U.S. GAAP" too; never a margin row: PagSeguro's "% Margin
+   (non-GAAP)"): STMicroelectronics' "Non-U.S. GAAP (US$ m, except per share data) | Q2 2026 | ..."
+   below its U.S. GAAP rows, Thomson Reuters' "Non-IFRS Financial Measures" above its segments'
+   revenue. A joint venture's or a share basis's figures too ("Nevada Gold Mines (61.5% basis)",
+   Brookfield Renewable's "HYDROELECTRIC OPERATIONS ON PROPORTIONATE BASIS" in the head or a short
+   line; "the financial results of the JV ... on a 100% basis" in any of the 3 lines just before the
+   table, whatever their length; and the rows below a heading row naming one, "Asanko Gold Mine
+   (100% basis)", "AGM JV"). Another entity's figures too: a table whose head or 3 lines before name
+   the results, statements, financial information, or assets, liabilities, revenue and expenses of
+   an entity the release calls a joint venture, an associate, equity-accounted or part-owned
+   ("Cummins Westport Inc. ("CWI") joint venture", "our 50% interest in CWI": "a summary of the
+   financial results of CWI", "Selected CWI Statements of Operations Data"), or "summarised
+   financial information of" another, or its tenants' sales (IRSA's "Quarterly and cumulative
+   tenants' sales": its malls' "Total sales"); and a table under a numbered note on an investment in
+   another entity, with no statement title after it ("7. INVESTMENT IN CAUCHARI-OLAROZ PROJECT", "8.
+   Long-term investments", "6. SAL DE LA PUNA JOINT VENTURE"). A table titled a convenience
+   translation is not read either (Harmony's "(CONVENIENCE TRANSLATION)" US$ statements beside its
+   rand ones). An entity's name is also its initials (all its words' first letters, for a name of 2
+   to 5 words), which a release may print where it defines them nowhere the tables' text reaches
+   (Galiano's "Asanko Gold Mine": "selected financial information of the AGM"). A reconciliation of
+   reported amounts to adjusted ones, a head naming one current period with an "As recorded" (or "As
+   reported", "Reported") column and an "Adjusted" one (Azul's "4Q24 Non-recurring Adjustments | As
+   recorded | Adjustments | Adjusted"), makes any table printing one of its lines' adjusted number,
+   and not its reported one, an adjusted view: that table's figures are left out (adjusted) and each
+   line the reconciliation gives (revenue, net income, operating income) is read from its "As
+   recorded" column instead, in each figure's scale, currency and title (Azul's income statement
+   "adjusted for non-recurring items": its operating income is the reconciliation's 1,121.5, not
+   1,238.6). A line with nil adjustments keeps its number (revenue 5,545.5).
 8. One figure per metric and period (end, length). Net income and operating income only from a table
    that gives the period's revenue as read (a segment's or a subsidiary's table gives another), else
-   printed alike in two tables or more (unanchored). Then net income attributable to the parent's
-   owners over the period's other net income figures, and a titled table (a statement of income,
-   operations, profit or loss, comprehensive income, financial position or condition; a balance
-   sheet; an income or earnings statement; "consolidated results", "financial highlights") over the
-   rest when it has candidates. Candidates agree when every two are within 0.5% of the largest or
-   the coarser one's last printed digit (the largest less the smallest: their order doesn't matter;
-   one figure in two scales: the most precise is read). Disagreeing ones are left out (ambiguous),
-   as are ones in two currencies, but for none named or a bare "$" beside one currency (for "$", one
-   written with "$": US, Canadian... dollars, reais, pesos): that one is read (NexGen's "$000s"
-   quarterly table beside its "thousands of Canadian dollars" statements), and a bare "$" beside
-   none named, which is read as "$" (Genius Sports' statements "in thousands" beside its results of
-   operations "(dollars, in thousands)"). Net income or operating income read with no scale named
-   beside the period's revenue read with one is left out (unscaled_beside_scaled), unless its own
-   table prints that revenue as read (a statement in whole units): its scale is unknown.
+   printed alike in two tables or more (for net income, its whole or its owners' lines alike, the
+   two differing by the non-controlling interests: those tables'), a table printed cell for cell as
+   an earlier one counting as that one (Brookfield Renewable's Corporate table in EX-99.1 and
+   EX-99.3, Suncor's segments' "Financial Highlights"); else none (unanchored). Then net income
+   attributable to the parent's owners over the period's other net income figures, but not one under
+   a thousandth of the whole its column prints (Galiano's "Net (loss) income attributable to common
+   shareholders | (0.02)", a per-share amount, below its "(4,759)" thousand), and a titled table (a
+   statement of income, operations, profit or loss, comprehensive income, financial position or
+   condition; a balance sheet; an income or earnings statement; "consolidated results", "financial
+   highlights") over the rest when it has candidates, and of agreeing ones in a table, one under the
+   consolidated columns over one under the parent company's (Telefônica Brasil's "Company |
+   Consolidated": its total assets of 101,547,561 thousand, not the parent's 101,259,856, 0.3%
+   apart). Candidates agree when every two are within 0.5% of the largest or the coarser one's last
+   printed digit (the largest less the smallest: their order doesn't matter; one figure in two
+   scales: the most precise is read). Disagreeing ones are left out (ambiguous), as are ones in two
+   currencies, but for none named or a bare "$" beside one currency (for "$", one written with "$":
+   US, Canadian... dollars, reais, pesos): that one is read (NexGen's "$000s" quarterly table beside
+   its "thousands of Canadian dollars" statements), and a bare "$" beside none named, which is read
+   as "$" (Genius Sports' statements "in thousands" beside its results of operations "(dollars, in
+   thousands)"). Net income or operating income read with no scale named beside the period's revenue
+   read with one is left out (unscaled_beside_scaled), unless its own table prints that revenue as
+   read (a statement in whole units), and so is one with no scale named where no revenue is read but
+   other candidates name one and its table prints none of them as read (Stellantis' owners' lines
+   "(179)" beside its statements' (179) million): its scale is unknown.
 
 Every figure keeps where it came from: section, table, row, the cell's column, its label as
 printed, the scale and currency read. `left` counts what was left out, by reason. Measured against
@@ -176,10 +243,16 @@ from filing_parser.statements import (
     number,
 )
 
-READER = "releases-3"  # 237: rule 4's scale forms, rule 5's head currency (and the line before a
-#                         table naming one), rule 7's joint ventures, other entities and
-#                         convenience translations, rule 8's currency merges and
-#                         unscaled_beside_scaled
+READER = "releases-4"  # rule 2's year to date, Roman quarters, parent company columns and the
+#                         period line before a head of years (never one naming a part of the
+#                         company); rule 6's common shares (no preferred or preference line printed,
+#                         never under a continuing-operations heading, proven by the release's whole
+#                         and minority), no owners' line after dividends, owners' rows under a loss
+#                         heading (or a loss before its profit), parentheses in cells of their own;
+#                         rule 7's restated comparatives, variance tables, initials, tenants' sales
+#                         and reconciliations (as recorded); rule 8's owners' lines alike, a reprint
+#                         one table, never a per-share amount under the owners' words nor unscaled
+#                         beside a scaled line (237: releases-3)
 
 METRICS = ("revenue", "net_income", "operating_income", "total_assets")
 INSTANT = frozenset({"total_assets"})
@@ -195,6 +268,9 @@ _ORDINAL = {"first": 1, "second": 2, "third": 3, "fourth": 4, "1st": 1, "2nd": 2
             "4th": 4}
 _QUARTER_LABEL = re.compile(
     r"(?<![a-z0-9])(?:q([1-4])|([1-4])q)(?:\s*(?:fy|f)?\s*" + _YEAR2 + r")?(?![a-z0-9])", re.I)
+# ... and in Roman numerals ("IIIQ 18", "IVQ17": IRSA's and Cresud's)
+_ROMAN_QUARTER = re.compile(r"(?<![a-z0-9])(i{1,3}|iv)q(?:\s*" + _YEAR2 + r")?(?![a-z0-9])", re.I)
+_ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4}
 _QUARTER_WORDS = re.compile(
     r"\b(first|second|third|fourth|1st|2nd|3rd|4th)\s+(?:fiscal\s+)?quarter"
     r"(?:\s+(?:of\s+)?(?:fiscal\s+(?:year\s+)?)?(" + _YEAR4 + r"))?", re.I)
@@ -311,7 +387,8 @@ _NOT_TABLE = re.compile(
     r"parent\s+(?:company|only|entity)|\(parent\)|\bregistrant\b|guarantor|obligor|\bissuers?\b|"
     r"consolidating|(?<!and )(?<!and its )(?<!& )subsidiar|"
     r"\bseparate\b|stand-?alone|non-?consolidated|unconsolidated|company\s+only|bank\s+only|"
-    r"segment|joint\s+venture|\d\s?%\s+(?:jv\s+)?basis|associates?\b|pro\s?forma|non-?gaap|"
+    r"segment|joint\s+venture|\d\s?%\s+(?:jv\s+)?basis|proportionate\s+basis|associates?\b|"
+    r"pro\s?forma|non-?gaap|"
     r"non-?ifrs|reconcil|"
     r"adjusted|underlying|\bcore\b|by\s+(?:region|geograph|business|division|product)", re.I)
 # ... a joint venture's figures announced in the lines just before it, whatever their length ("the
@@ -328,6 +405,11 @@ _NON_GAAP_HEADING = re.compile(r"non-?(?:u\.?\s?s\.?\s+)?gaap|non-?ifrs", re.I)
 # a convenience translation: a table titled one in a line just before it isn't read (not a
 # footnote's "* Convenience translation into US$"), a column headed one holds no figure
 _CONVENIENCE = re.compile(r"\(?\s*(?:[a-z ]{0,40}\(\s*)?convenience\s+translat", re.I)
+# rule 8: the parent company's columns beside the consolidated ones (Telefônica Brasil's "Company |
+# Consolidated" over its statements' periods): agreeing figures are read from the consolidated
+_PARENT_HEAD = re.compile(r"^\s*(?:the\s+)?(?:parent(?:\s+company)?|company|controladora"
+                          r"|individual)\s*$", re.I)
+_CONSOLIDATED_HEAD = re.compile(r"^\s*consolidated\s*$", re.I)
 # ... another entity's figures: a table introduced as the results or statements of an entity the
 # release calls a joint venture, an associate or a part-owned investee ("a summary of the financial
 # results of CWI", "Selected CWI Statements of Operations Data", "Assets, liabilities, revenue and
@@ -368,6 +450,9 @@ _INVESTEE_NOTE = re.compile(
     r"(?:joint|associates|other\s+entities)|.{0,60}\b(?:joint\s+ventures?|associates?)\b)", re.I)
 _SUMMARISED_OTHER = re.compile(r"summari[sz]ed\s+financial\s+(?:information|statements|data)\s+"
                                rf"(?:of|for)\s+(?!(?:the\s+)?{_GENERIC})", re.I)
+# ... or the sales of its tenants, in the lines just before it (IRSA's "Quarterly and cumulative
+# tenants' sales as of December 31, 2025": its shopping malls' "Total sales")
+_TENANTS_SALES = re.compile(r"\btenants?['’]?\s+sales\b", re.I)
 
 
 def _norm(name: str) -> str:
@@ -388,8 +473,16 @@ def investees(text: str) -> frozenset[str]:
         a, b = _norm(m.group(1)), _norm(m.group(2))
         if a in names or b in names:
             names.update((a, b))
-    return frozenset(n for n in names if n and n not in ("the", "our", "its", "this", "other")
-                     and not re.fullmatch(r"(?:the )?" + _GENERIC, n))
+    names = {n for n in names if n and n not in ("the", "our", "its", "this", "other")
+             and not re.fullmatch(r"(?:the )?" + _GENERIC, n)}
+    # ... and a name's initials, which a release may write it as where it defines them nowhere
+    # its tables' text reaches (Galiano's "Asanko Gold Mine": "selected financial information of
+    # the AGM")
+    for n in list(names):
+        words = n.split()
+        if 2 <= len(words) <= 5:
+            names.add("".join(w[0] for w in words))
+    return frozenset(names)
 
 
 def _investee_note(before: str) -> bool:
@@ -440,7 +533,9 @@ _NOT_LINE = re.compile(
     r"excluding|\bbefore\b|per\s+(?:share|ads|unit)|margin|%|segment|continuing|discontinued|"
     r"minority|non-?controlling|available\s+to|\bebit|\bebitda|comparable|organic|constant|\bjv\b|"
     r"joint\s+venture|"
-    r"guidance|outlook|forecast|budget|\bper\b|preferred|\bclass\b|\bcommon\b|average", re.I)
+    r"guidance|outlook|forecast|budget|\bper\b|preferred|preference|\bclass\b|\bcommon\b|average|"
+    r"^other\b",
+    re.I)
 _OWNER_WORDS = (r"(?:owners?|shareholders?|stockholders?|equity\s+holders?|holders\s+of\s+"
                 r"(?:ordinary\s+)?shares|members)")
 _OWNERS = (rf"(?:[a-z][\w&.'-]*\s+){{0,4}}{_OWNER_WORDS}"
@@ -448,6 +543,9 @@ _OWNERS = (rf"(?:[a-z][\w&.'-]*\s+){{0,4}}{_OWNER_WORDS}"
 _LOSS_ONLY = re.compile(r"^(?:total )?(?:net |operating )?loss(?:es)?\b"
                         r"(?!.*\b(?:income|profit|earnings|gain)\b)"
                         r"|^loss from operations\b(?!.*\b(?:income|profit)\b)")
+# rule 6: a heading naming a loss before its opposite in parentheses ("loss (profit) attributable
+# to:")
+_LOSS_FIRST = re.compile(r"^(?:net )?loss(?:es)?\s*\((?:net )?(?:income|profit|earnings)\)")
 _EITHER = r"(?: ?(?:/|\(|or |and )? ?\(?(?:loss|income|profit|earnings)\)?)?"
 _PATTERNS = {
     "revenue": re.compile(
@@ -504,6 +602,8 @@ class Figure:
     statement: int = -1         # the first table of its statement (a table continued after a page
                                 # break is one statement with it: rule 8's anchor)
     labelled: bool = False      # its end a label's month end (rule 3)
+    common: bool = False        # a common shares' line, proven or not by `read` (rule 6)
+    parent: bool = False        # in the parent company's column beside a consolidated one (rule 8)
 
 
 @dataclass
@@ -594,6 +694,8 @@ def _label_ends(text: str, fye_month: int, calendar: bool = True
     found: list[tuple[int, int, str | None]] = []  # (months into the year, length, year text)
     for m in _QUARTER_LABEL.finditer(text):
         found.append((3 * int(m.group(1) or m.group(2)), 3, m.group(3)))
+    for m in _ROMAN_QUARTER.finditer(text):
+        found.append((3 * _ROMAN[m.group(1).lower()], 3, m.group(2)))
     for m in _QUARTER_WORDS.finditer(text):
         found.append((3 * _ORDINAL[m.group(1).lower()], 3, m.group(2)))
     for m in _HALF_LABEL.finditer(text):
@@ -616,8 +718,25 @@ def _label_ends(text: str, fye_month: int, calendar: bool = True
     return list(dict.fromkeys(ends)), length
 
 
-def _length(text: str) -> int | None:
-    """Rule 2's length named in words (statements.py's, a half year and a full year too)."""
+_YEAR_TO_DATE = re.compile(r"\bytd\b|\byear[\s-]+to[\s-]+date\b", re.I)
+# rule 2: a title comparing with "the same periods of previous fiscal years" names no length
+_OTHER_YEARS = re.compile(r"\bsame\s+periods?\s+of\s+(?:the\s+)?(?:previous|prior|preceding)\s+"
+                          r"(?:fiscal\s+|financial\s+)?years\b", re.I)
+
+
+def _to_date(end: date, fye_month: int) -> int:
+    """Rule 2: the months a year to date ending on `end` spans, from its fiscal year's start (a
+    52-53 week end in a month's first week ends the month before)."""
+    month = end.month if end.day > 7 else (end.month - 2) % 12 + 1
+    return (month - fye_month - 1) % 12 + 1
+
+
+def _length(text: str, end: date | None = None, fye_month: int = 12) -> int | None:
+    """Rule 2's length named in words (statements.py's, a half year and a full year too); a year to
+    date's is its fiscal year's months to `end` (None without one)."""
+    if _YEAR_TO_DATE.search(text):
+        return None if end is None else _to_date(end, fye_month)
+    text = _OTHER_YEARS.sub(" ", text)
     if _LENGTH.search(text):
         return 6
     if _FULL_YEAR.search(text):
@@ -625,9 +744,52 @@ def _length(text: str) -> int | None:
     return _months(text)
 
 
-def _periods(head: list[list[_Cell]], fye_month: int, latest: int | None = None) -> list[_Period]:
+# rule 3: a line just before a table naming the day its years' periods end ("For the periods ended
+# December 31," over "Three Months Ended | Twelve Months Ended" / "2024 | 2023 | 2024 | 2023")
+_PERIOD_LINE = re.compile(r"\b(?:ended|ending|as\s+(?:at|of))\s+(jan|feb|mar|apr|may|jun|jul|aug|"
+                          r"sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?![\d,]*\d)(?!\s*,?\s*(?:19|20)\d{2})",
+                          re.I)
+
+
+# ... but never among lines naming a part of the company: a segment, "our X business", "our
+# (proportionate) results for" one, "for X operations for the" period (Brookfield Renewable's "our
+# results for Corporate for the three months ended March 31:", its segments' "our proportionate
+# results for wind operations for the three months ended")
+_PART_LINE = re.compile(r"\bsegments?\b|\bour\s+[a-z&,' -]+?\s+business\b"
+                        r"|\bour\s+(?:proportionate\s+)?results\s+for\s+(?!the\b|\d|(?:three|six|nine"
+                        r"|twelve|first|second|third|fourth|full|fiscal|each|both|all)\b)"
+                        r"|\bfor\s+(?!continuing\b)(?:corporate|[a-z&' -]+?\s+operations)"
+                        r"\s+for\s+the\b", re.I)
+
+
+# ... naming two lengths ("For the three and six months ended", "the quarter and year ended")
+_TWO_LENGTHS = re.compile(r"\b(?:three|six|nine|twelve|3|6|9|12|quarters?|years?)[\s-]*(?:months?)?"
+                          r"\s*(?:and|&|,)\s*(?:the\s+)?(?:three|six|nine|twelve|3|6|9|12|quarters?"
+                          r"|years?)\b", re.I)
+
+
+_BARE_YEAR = re.compile(r"^\s*(?:19|20)\d{2}\s*(?:\(\s*[\w*]{1,3}\s*\)|[*†‡¹²³⁴]+|\d)?\s*$")
+
+
+def period_line(before: str) -> tuple[int, int, int | None] | None:
+    """Rule 2: the month and day a short line among the 3 just before a table says its periods end
+    on, with no year ("For the periods ended December 31,"), and the one length it names (None
+    for two); or None, also among lines naming a part of the company (`_PART_LINE`)."""
+    lines = [x for x in before.split("\n") if x.strip()][-JV_LINES:]
+    if any(_PART_LINE.search(x) for x in lines):
+        return None
+    for x in reversed(lines):
+        if len(x) <= TITLE_CHARS and (m := _PERIOD_LINE.search(x)):
+            return (_MONTHS[m.group(1).lower()[:3]], int(m.group(2)),
+                    None if _TWO_LENGTHS.search(x) else _length(x.lower()))
+    return None
+
+
+def _periods(head: list[list[_Cell]], fye_month: int, latest: int | None = None,
+             line: tuple[int, int, int | None] | None = None) -> list[_Period]:
     """Rule 2's period cells, left to right, each with its possible ends and length; `latest`: the
-    release's year (no later year is read from a month and two digits)."""
+    release's year (no later year is read from a month and two digits); `line`: the month and day
+    a line before the table names (`period_line`), the end of a head naming years only."""
     def is_period(c: _Cell) -> bool:
         t = c.text.lower()
         if not t.strip() or _NOT_PERIOD.search(t):
@@ -636,7 +798,7 @@ def _periods(head: list[list[_Cell]], fye_month: int, latest: int | None = None)
             or bool(_label_ends(t, 12)[0])
 
     best = max(head, key=lambda g: sum(is_period(c) for c in g), default=[])
-    out = []
+    cells = []
     for c in best:
         if not is_period(c):
             continue
@@ -644,16 +806,27 @@ def _periods(head: list[list[_Cell]], fye_month: int, latest: int | None = None)
                         if h.text.strip() and h.first < c.last and c.first < h.last
                         and (h is c or g is not best
                              and len(set(_YEARS.findall(h.text.lower()))) <= 1)).lower()
-        dates = _all_dates(text, latest) or _all_dates(c.text.lower(), latest)
+        cells.append((c, text, _all_dates(text, latest) or _all_dates(c.text.lower(), latest)))
+    # a head naming years only (each period cell a bare year: "2026", "2024 (1)", not "FQ1 2027")
+    # takes its periods' day from the line before the table
+    years_only = line is not None and all(_BARE_YEAR.match(c.text) for c, _, _ in cells) \
+        and not any(dates or _label_ends(text, fye_month)[0] for _, text, dates in cells)
+    out = []
+    for c, text, dates in cells:
         calendar: tuple[date, ...] = ()
+        if years_only and line is not None and len(years := set(_YEARS.findall(text))) == 1:
+            dates = _date(int(years.pop()), line[0], line[1])
         if dates:
-            ends, length = list(dict.fromkeys(dates)), _length(text)
+            ends = list(dict.fromkeys(dates))
+            length = _length(text, ends[0], fye_month)
+            if length is None and years_only and line is not None:
+                length = line[2]  # the head names none: the line's ("For the three months ended")
         else:
             ends, length = _label_ends(text, fye_month)
             fiscal = _label_ends(text, fye_month, calendar=False)[0]
             calendar = tuple(e for e in ends if e not in fiscal)
             if length is None:
-                length = _length(text)
+                length = _length(text, ends[0] if ends else None, fye_month)
         out.append(_Period(c.first, c.last, tuple(ends), length, calendar, not dates))
     return out
 
@@ -761,13 +934,40 @@ def key_of(label: str) -> str:
     return key.rstrip(":").strip()
 
 
-def line_of(key: str, heading: str, above: str | None) -> tuple[str | None, bool]:
+# rule 6: net income attributable to common shares is the owners' line in a release printing no
+# preferred dividends or preferred holders' share (TELUS's "Net income attributable to Common
+# Shares", Kinross's "Common shareholders" under "Net earnings (loss) attributable to:", Galiano's
+# "Common shareholders of the Company"; TC Energy's highlights print it, its statement "Preferred
+# share dividends" above it), where `read` proves it
+_TO_COMMON = re.compile(r"(?:(?<=attributable to )|^)(?:the )?common (?:shares|shareholders|"
+                        r"stockholders|share ?holders|equity holders)"
+                        r"(?: of (?:the )?[a-z][\w&.,' -]{0,60})?$")
+_PREFERRED = re.compile(r"\b(?:preferred|preference)\b.*\b(?:dividends?|(?:share|stock)?holders?)\b"
+                        r"|\bdividends?\b.*\b(?:preferred|preference)\b"
+                        r"|attributable\s+to\s+(?:the\s+)?(?:preferred|preference)\b")
+# rule 6: a line below net income taking dividends or a preferred share's due from it (Aspen's
+# "Dividends paid on preference shares", Quoin's "Deemed dividend on warrant modification", GDS's
+# "Change in redemption value of redeemable preferred shares", Webull's "Fair value of ordinary
+# shares issued to preferred shareholders"); not a share of it attributed to others (UBS's "Net
+# profit attributable to preferred noteholders", its subsidiaries' notes), nor Weibo's "Accretion
+# to redeemable non-controlling interests", which its own net income takes
+_DEDUCTED = re.compile(r"\bdividends?\b|^(?!.*\battributable\b).*\b(?:preferred|preference)\b")
+# rule 6: the non-controlling interests' share of net income, the whole less the owners' line
+_MINORITY = re.compile(r"\b(?:non-?\s?controlling|minority)\s+interests?\b")
+
+
+def line_of(key: str, heading: str, above: str | None, common: bool = False
+            ) -> tuple[str | None, bool]:
     """Rule 6: the metric a label reads as, and whether it is net income attributable to the
     parent's owners. `heading` is the label-only row above; `above` the metric of the data row
-    before that heading (an "Attributable to:" under net income)."""
+    before that heading (an "Attributable to:" under net income); `common`: the release prints no
+    preferred dividends (net income attributable to common shares is then the owners')."""
+    if common:
+        key = _TO_COMMON.sub("shareholders", key)
     if _NOT_LINE.search(key):
         return None, False
-    if _OWNER_ROW.match(key) and _ATTRIBUTABLE_HEADING.match(heading) and (
+    if _OWNER_ROW.match(key) and _ATTRIBUTABLE_HEADING.match(heading) \
+            and not _NOT_LINE.search(heading) and (
             heading != "attributable to" or above == "net_income"):
         return "net_income", True
     for name, p in _PATTERNS.items():
@@ -798,9 +998,6 @@ def _labels(grid: list[list[_Cell]], rows: Sequence[dict]) -> list[tuple[int, st
     return out
 
 
-_YEAR_TO_DATE = re.compile(r"\bytd\b|\byear[\s-]+to[\s-]+date\b", re.I)
-
-
 def _reheads(head: list[list[_Cell]], current: list[_Period], period: date, fye_month: int,
              over: str = "") -> bool:
     """Rule 3: head rows inside a table (a row and those below it before the next data row) heading
@@ -821,6 +1018,45 @@ def _reheads(head: list[list[_Cell]], current: list[_Period], period: date, fye_
     return False
 
 
+# rule 6: a number whose parentheses sit in the cells beside it is negative: "($ | 34,498.0 | )"
+_OPEN = re.compile(r"^\(\s*(?:[a-z]{0,3}\$|[€£¥₹])?$", re.I)
+
+
+def _bracketed(cells: Sequence[_Cell], j: int) -> bool:
+    """Rule 6: the cell before the `j`th opens a parenthesis (with a currency sign or none) that
+    the cell after it closes."""
+    return 0 < j < len(cells) - 1 and bool(_OPEN.match(cells[j - 1].text.strip())) \
+        and cells[j + 1].text.strip().startswith(")")
+
+
+def _signed(cells: Sequence[_Cell], j: int) -> Decimal | None:
+    """Rule 1's number of the `j`th cell, negative where rule 6's parenthesis brackets it."""
+    v = number(cells[j].text)
+    return -abs(v) if v is not None and _bracketed(cells, j) else v
+
+
+# rule 7: a head cell marking its column restated, not adjusted: "(Adjusted, Note 1)",
+# "(Adjusted*)", "IIIQ 17 (adjusted)", "Adjusted Three months ended 31 October 2017"
+_RESTATED = re.compile(r"\(\s*(?:as\s+)?adjusted\b[^()]*\)|^\s*(?:as\s+)?adjusted\b\W*"
+                       r"|\W*\badjusted\W*$", re.I)
+
+
+def _restated(text: str, latest: int) -> bool:
+    """Rule 7: a head cell whose "adjusted" marks a restated comparative, in parentheses or beside
+    a period ("2017 (Adjusted, Note 1)"; a bare "Adjusted" column is an adjusted view)."""
+    if not _RESTATED.search(text):
+        return False
+    rest = _RESTATED.sub(" ", text).strip().lower()
+    return (not rest and text.strip().startswith("(")) or bool(rest) and (
+        bool(_all_dates(rest, latest)) or len(set(_YEARS.findall(rest))) == 1
+        or bool(_label_ends(rest, 12)[0]) or _months(rest) is not None)
+
+
+# rule 7: a table of variances: a head row's label naming an increase or decrease ("Increase
+# (decrease) in components of profit or loss:"), or variances
+_VARIANCE = re.compile(r"\b(?:increase\W+decrease|decrease\W+increase)\b|^\W*variances?\b", re.I)
+
+
 def _titled(head_texts: Sequence[str], before: str) -> bool:
     lines = [x for x in before.split("\n") if x.strip()][-TITLE_LINES:]
     return any(_TITLE.search(x)
@@ -830,11 +1066,12 @@ def _titled(head_texts: Sequence[str], before: str) -> bool:
 def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, *,
                section_key: str = "", table_no: int = 0, statement: int | None = None,
                read: Read | None = None, m_dollar: bool = True,
-               others: frozenset[str] = frozenset()) -> list[Figure]:
+               others: frozenset[str] = frozenset(), common: bool = False) -> list[Figure]:
     """Rules 1-7 over one stored table and the text before it: its current candidates.
     `statement`: the table this one continues (else itself); `m_dollar`: rule 4's "M$" as millions
     (False in a release naming Chilean pesos); `others`: the entities the release calls part-owned
-    (rule 7, `investees`)."""
+    (rule 7, `investees`); `common`: the release prints no preferred dividends (rule 6: net income
+    attributable to common shares is then the owners', where `read` proves it)."""
     read = read if read is not None else Read()
 
     def scaled(texts: Iterable[str]) -> tuple[int | None, str | None]:
@@ -848,15 +1085,34 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
     head = _head(grid, rows, first_data)
     head_texts = [c.text for g in head for c in g if c.text.strip()]
     near = [x for x in before.split("\n") if x.strip()][-TITLE_LINES:]
+    periods = _periods(head, fye_month, period.year, period_line(before))
+    reach = {k: [e for e in p.ends if abs((e - period).days) <= CURRENT_DAYS]
+             for k, p in enumerate(periods)}
+    current = {k for k, ends in reach.items() if ends}
+    # rule 3: a label that is the period by its fiscal quarter rules out one that is only by its
+    # calendar quarter (CAE's Q4-2022 over its Q1-2022 in a March year)
+    fiscal = {k for k in current if any(e not in periods[k].calendar for e in reach[k])}
+    if fiscal:
+        current = fiscal
+    # rule 7: a head cell marking a prior period's column restated ("(Adjusted, Note 1)", "IIIQ 17
+    # (adjusted)") doesn't make the table an adjusted view; one over a current column does
+    restated = [c for g in head for c in g if _restated(c.text, period.year)]
+    if not any(c.first < periods[k].last and periods[k].first < c.last
+               for c in restated for k in current):
+        head_texts = [_RESTATED.sub(" ", t) if any(t == c.text for c in restated) else t
+                      for t in head_texts]
     short = [*head_texts, *(x for x in near if len(x) <= TITLE_CHARS)]
     if any(_NOT_TABLE.search(t) for t in short) or _PART_OF.search(before) \
             or any(_CONVENIENCE.match(x) for x in near[-JV_LINES:]) \
             or any(_JV_LEAD.search(x) or _SUMMARISED_OTHER.search(x) for x in near[-JV_LINES:]) \
+            or _TENANTS_SALES.search(" ".join(near[-JV_LINES:])) \
             or _another([*head_texts, *near[-JV_LINES:]], near, others) \
             or _investee_note(before) \
             or any(lab and _PART_OF.search(lab[1]) and not _TO_PARENT.search(lab[1])
-                   for lab in labels):
-        return []  # rule 7: a part of the company, or an adjusted view
+                   for lab in labels) \
+            or any(rows[i]["cells"] and _VARIANCE.search(rows[i]["cells"][0])
+                   for i in range(first_data)):
+        return []  # rule 7: a part of the company, an adjusted view or a table of variances
     if any(lab and _MOVEMENT.match(label_key(lab[1])) for lab in labels):
         return []  # rule 7: a movement (opening and closing balances), not the period's figures
     # rules 4-5: a head cell over a convenience translation names neither (Sify's "Convenience
@@ -881,20 +1137,27 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                and not _label_ends(c.text.lower(), 12)[0]
                and not _YEARS.search(c.text)]
     changes += [(c.first, c.last) for g in head for c in g if _CONVENIENCE.search(c.text)]
+    parents = [(c.first, c.last) for g in head for c in g if _PARENT_HEAD.match(c.text)] \
+        if any(_CONSOLIDATED_HEAD.match(c.text) for g in head for c in g) else []
     titled = _titled(head_texts, before)
-    periods = _periods(head, fye_month, period.year)
-    reach = {k: [e for e in p.ends if abs((e - period).days) <= CURRENT_DAYS]
-             for k, p in enumerate(periods)}
-    current = {k for k, ends in reach.items() if ends}
-    # rule 3: a label that is the period by its fiscal quarter rules out one that is only by its
-    # calendar quarter (CAE's Q4-2022 over its Q1-2022 in a March year)
-    fiscal = {k for k in current if any(e not in periods[k].calendar for e in reach[k])}
-    if fiscal:
-        current = fiscal
     if not current:
         return []
+    def aligned(cells: list[_Cell], lab: tuple[int, str]
+                ) -> tuple[list[tuple[_Cell, Decimal, int]], list[tuple[int, _Cell, Decimal, int]]]:
+        """Rule 2: a row's numbers, and each under its period (index into `periods`)."""
+        nums = [(c, v, j) for j, c in enumerate(cells)
+                if c.first >= lab[0] and (v := _signed(cells, j)) is not None
+                and not any(a <= c.first < b for a, b in changes)]
+        if len(nums) == len(periods):
+            return nums, [(k, c, v, j) for k, (c, v, j) in enumerate(nums)]
+        return nums, [(k, c, v, j) for c, v, j in nums for k, p in enumerate(periods)
+                      if p.first <= c.first < p.last]
+
     out: list[Figure] = []
     heading, above, last = "", None, None  # last: the metric of the data row before
+    # rule 6: the periods (indexes into `periods`) in which a line below the last net income line
+    # took dividends or a preferred share's due from it (None: no net income line yet)
+    deducted: set[int] | None = None
     row_scale = table_scale
     over = ""  # the heading row just above (rule 3)
     chain: tuple[int, bool] | None = None  # rule 6: a revenue row; other revenue rows below it?
@@ -938,7 +1201,13 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
         key = key_of(raw)
         if key == "total" and heading:  # statements.py rule 5: "Total" under "Revenues:"
             key = heading if heading.startswith("total ") else f"total {heading}"
-        metric, attributable = line_of(key, heading, above)
+        metric, attributable = line_of(key, heading, above, common)
+        to_common = metric == "net_income" and attributable and common \
+            and bool(_TO_COMMON.search(key))
+        if metric == "net_income" and (deducted is None or not attributable):
+            deducted = set()
+        elif metric is None and deducted is not None and _DEDUCTED.search(key):
+            deducted |= {k for k, _, v, _ in aligned(cells, lab)[1] if v}
         last = metric
         if metric == "revenue":
             if chain is not None and chain[1]:
@@ -960,26 +1229,30 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                          and not _NUMBER_CELL.search(c.text.replace("000", "")))
         if own[0] is not None:
             scale, currency = own[0], own[1] or currency or head_currency  # rule 5
-        nums = [(c, v, j) for j, c in enumerate(cells)
-                if c.first >= lab[0] and (v := number(c.text)) is not None
-                and not any(a <= c.first < b for a, b in changes)]
-        if len(nums) == len(periods):
-            hits = [(k, c, v, j) for k, (c, v, j) in enumerate(nums)]
-        else:
-            hits = [(k, c, v, j) for c, v, j in nums for k, p in enumerate(periods)
-                    if p.first <= c.first < p.last]
-            if len(hits) < len(nums):
-                if any(h[0] in current for h in hits) or not hits:
-                    read.leave("misaligned")  # rule 2: a number under no period
-                continue
+        nums, hits = aligned(cells, lab)
+        if len(hits) < len(nums):
+            if any(h[0] in current for h in hits) or not hits:
+                read.leave("misaligned")  # rule 2: a number under no period
+            continue
         hits = [h for h in hits if h[0] in current]
+        if attributable and deducted and (after := [h for h in hits if h[0] in deducted]):
+            # rule 6: the ordinary holders' share left after them is not the owners' line
+            read.leave("after_dividends", len(after))
+            hits = [h for h in hits if h[0] not in deducted]
         if not hits:
             continue
         named = scale is not None
         if not named:
             scale = 1  # rule 4: as printed; gold reads it only where its size checks out
-        loss_only = bool(_LOSS_ONLY.match(key))
-        if loss_only and len({"(" in c.text for c, v, _ in nums if v != 0}) > 1:
+        # rule 6: an owners' row under a heading naming only a loss is one too (Platinum Group
+        # Metals' "Loss attributable to: | Shareholders of Platinum Group Metals Ltd. | 542,415")
+        loss_only = bool(_LOSS_ONLY.match(key) or attributable and _OWNER_ROW.match(key)
+                         and _LOSS_ONLY.match(heading))
+        # rule 6: and one under a heading naming a loss before its opposite in parentheses prints
+        # a loss plain, a profit in parentheses (NexGen's "Loss (profit) attributable to:")
+        reverse = bool(attributable and _OWNER_ROW.match(key) and _LOSS_FIRST.match(heading))
+        if loss_only and len({"(" in c.text or _bracketed(cells, j)
+                              for c, v, j in nums if v != 0}) > 1:
             read.leave("sign", len(hits))  # rule 6: a loss line printed both ways
             continue
         for k, c, v, j in hits:
@@ -989,7 +1262,7 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                 read.leave("no_length")
                 continue
             end = next(e for e in p.ends if abs((e - period).days) <= CURRENT_DAYS)
-            value = -abs(v) if loss_only else v
+            value = -abs(v) if loss_only else -v if reverse else v
             if metric in ("revenue", "total_assets") and value <= 0:
                 read.leave("not_positive")  # rule 6: revenue and assets are never zero or less
                 continue
@@ -997,7 +1270,8 @@ def read_table(rows: Sequence[dict], before: str, period: date, fye_month: int, 
                               Decimal(scale) / (10 ** _decimals(c.text)), named, currency, end,
                               months,
                               raw[:500], section_key, table_no, i, j, titled, attributable,
-                              table_no if statement is None else statement, p.labelled))
+                              table_no if statement is None else statement, p.labelled,
+                              to_common, any(a <= c.first < b for a, b in parents)))
     for part, total in totals:  # rule 6: the total, not its part above it, in the periods it gives
         given = {(f.period_end, f.months) for f in out if f.row_no == total}
         out = [f for f in out if f.row_no != part or (f.period_end, f.months) not in given]
@@ -1012,8 +1286,11 @@ def _agree(pool: list[Figure]) -> bool:
     return max(f.value for f in pool) - min(f.value for f in pool) <= slack
 
 
-def choose(candidates: list[Figure], read: Read) -> list[Figure]:
-    """Rule 8: one figure per metric and period, or none."""
+def choose(candidates: list[Figure], read: Read,
+           reprints: dict[tuple[str, int], tuple[str, int]] | None = None) -> list[Figure]:
+    """Rule 8: one figure per metric and period, or none. `reprints`: a table printed cell for cell
+    as an earlier one, mapped to it (one witness, not two)."""
+    reprints = reprints or {}
     groups: dict[tuple, list[Figure]] = {}
     revenue: dict[tuple, set[tuple[str, int]]] = {}  # (end, months) -> tables giving it
     revenue_read: dict[tuple, Figure] = {}  # (end, months) -> the revenue read
@@ -1029,14 +1306,25 @@ def choose(candidates: list[Figure], read: Read) -> list[Figure]:
             # tables or more (a release without a revenue line)
             rev = revenue.get((end, months), set())
             pool = [f for f in cands if (f.section_key, f.statement) in rev]
-            if not pool and len({(f.section_key, f.statement) for f in cands}) > 1 \
-                    and _agree(cands):
-                pool = cands
+            # (else net income's whole or its owners' lines alike, the two differing by the
+            # non-controlling interests: those tables' figures)
+            for alike in (cands, [f for f in cands if not f.attributable],
+                          [f for f in cands if f.attributable]):
+                tables = {(f.section_key, f.statement) for f in alike}
+                if not pool and len({reprints.get(t, t) for t in tables}) > 1 and _agree(alike):
+                    pool = [f for f in cands if (f.section_key, f.statement) in tables]
             if not pool:
                 read.leave("unanchored", len(cands))
                 continue
         if metric == "net_income" and any(f.attributable for f in pool):
-            pool = [f for f in pool if f.attributable]
+            # the owners' line, but not one under a thousandth of the whole its column prints: a
+            # per-share amount under the owners' words (Galiano's "Net (loss) income attributable
+            # to common shareholders | (0.02)" below "Net (loss) income | (4,759)")
+            pool = [f for f in pool if f.attributable and not any(
+                not g.attributable and (g.section_key, g.table_no, g.col_no)
+                == (f.section_key, f.table_no, f.col_no)
+                and abs(f.value) * 1000 < abs(g.value) for g in pool)] \
+                or [f for f in pool if not f.attributable]
         pool = [f for f in pool if f.titled] or pool
         currencies = {f.currency for f in pool}
         codes = currencies - {DOLLAR, None}
@@ -1049,14 +1337,21 @@ def choose(candidates: list[Figure], read: Read) -> list[Figure]:
         if len(currencies) > 1 or not _agree(pool):
             read.leave("ambiguous", len(cands))
             continue
-        chosen = min(pool, key=lambda f: (f.precision, not f.titled, f.section_key, f.table_no,
-                                          f.row_no, f.col_no))
+        chosen = min(pool, key=lambda f: (f.precision, not f.titled, f.parent, f.section_key,
+                                          f.table_no, f.row_no, f.col_no))
         chosen = replace(chosen, currency=currencies.pop())
-        if metric in ANCHORED and not any(f.scale_named for f in pool) \
-                and (rv := revenue_read.get((end, months))) is not None and rv.scale_named \
-                and (chosen.section_key, chosen.statement) not in whole[(end, months)]:
+        rv = revenue_read.get((end, months))
+        if metric in ANCHORED and not any(f.scale_named for f in pool) and (
+                rv is not None and rv.scale_named
+                and (chosen.section_key, chosen.statement) not in whole[(end, months)]
+                or rv is None and any(f.scale_named for f in cands)
+                and not any(f.scale_named and _agree([g, f]) for f in cands for g in cands
+                            if (g.section_key, g.statement)
+                            == (chosen.section_key, chosen.statement))):
             # no scale named beside a revenue read in a named one, and its own table doesn't
-            # print that revenue as read (in the same units): its scale is unknown
+            # print that revenue as read (in the same units), or, no revenue read, beside lines
+            # read in a named one and its table prints none of them (Stellantis' owners' "(179)"
+            # beside its statements' (179) million): its scale is unknown
             read.leave("unscaled_beside_scaled", len(cands))
             continue
         out.append(chosen)
@@ -1082,6 +1377,15 @@ def read(tables: Iterable[tuple[str, int, Sequence[dict], str]], period: date,
                                                       for c in row.get("cells", []))
                       for _, _, rows, before in tables)
     others = investees("\n".join(before for _, _, _, before in tables))
+    # rule 6: no row of the release names preferred dividends or preferred holders' share
+    common = not any(_PREFERRED.search(next((c for c in row.get("cells", []) if c.strip()),
+                                            "").lower())
+                     for _, _, rows, _ in tables for row in rows)
+    # rule 6: the numbers its non-controlling interests' rows print
+    minority = frozenset(abs(v) for _, _, rows, _ in tables for row in rows
+                         if (cells := [c for c in row.get("cells", []) if c.strip()])
+                         and _MINORITY.search(key_of(cells[0]))
+                         for c in cells[1:] if (v := number(c)) is not None)
     candidates: list[Figure] = []
     previous: tuple[str, int, Sequence[dict]] | None = None
     statement = 0
@@ -1089,10 +1393,123 @@ def read(tables: Iterable[tuple[str, int, Sequence[dict], str]], period: date,
         if not (previous and previous[0] == key and _continues(previous[2], before)):
             statement = n
         candidates += read_table(rows, before, period, fye_month, section_key=key, table_no=n,
-                                 statement=statement, read=r, m_dollar=m_dollar, others=others)
+                                 statement=statement, read=r, m_dollar=m_dollar, others=others,
+                                 common=common)
         previous = (key, n, rows)
-    r.figures = _dated(choose(candidates, r))
+    candidates = as_recorded(candidates, reconciliations(tables, period, fye_month), r)
+    # rule 8: a table printed cell for cell as an earlier one (another exhibit's reprint)
+    first: dict[tuple, tuple[str, int]] = {}
+    reprints = {(key, no): first.setdefault(tuple(
+        tuple(" ".join(c.split()).lower() for c in row.get("cells", []) if c.strip())
+        for row in rows), (key, no)) for key, no, rows, _ in tables}
+    # rule 6: a common shares' line stands where the release's whole net income for its period
+    # less it is nothing or a number the release prints on a non-controlling interests' row, or
+    # where another owners' line prints it alike
+    wholes = [f for f in candidates if f.metric == "net_income" and not f.attributable]
+    owners = [f for f in candidates if f.attributable and not f.common]
+    kept = [f for f in candidates if not f.common or any(
+        (g.period_end, g.months) == (f.period_end, f.months)
+        and any(abs(abs(g.value - f.value) - n * f.scale) <= max(g.precision, f.precision)
+                for n in (Decimal(0), *minority))
+        for g in wholes) or any(
+        (g.metric, g.period_end, g.months) == (f.metric, f.period_end, f.months)
+        and abs(g.value - f.value) <= max(g.precision, f.precision) for g in owners)]
+    if len(kept) < len(candidates):
+        r.leave("common_unproven", len(candidates) - len(kept))
+    r.figures = _dated(choose(kept, r, reprints))
     return r
+
+
+# rule 7: a reconciliation of the amounts a release reports to adjusted ones ("4Q24 Non-recurring
+# Adjustments | As recorded | Adjustments | Adjusted"): its reported and adjusted columns' heads
+_RECORDED = re.compile(r"^(?:as\s+)?(?:recorded|reported)$", re.I)
+_ADJUSTED = re.compile(r"^adjusted$", re.I)
+
+
+@dataclass(frozen=True)
+class Reconciled:
+    """Rule 7: one line of a reconciliation, as printed: its reported and adjusted numbers."""
+    recorded: Decimal
+    adjusted: Decimal
+    decimals: int            # the reported number's printed decimals
+    label: str
+    section_key: str
+    table_no: int
+    row_no: int
+    col_no: int
+
+
+def reconciliations(tables: Sequence[tuple[str, int, Sequence[dict], str]], period: date,
+                    fye_month: int) -> dict[tuple, Reconciled]:
+    """Rule 7: the lines (metric, end, months) of the release's reconciliations of its reported
+    amounts to adjusted ones: a head naming one current period ("4Q24 Non-recurring Adjustments")
+    and an "As recorded" (or "As reported", "Reported") and an "Adjusted" column."""
+    out: dict[tuple, Reconciled] = {}
+    for key, n, rows, _ in tables:
+        grid = [_cells(r) for r in rows]
+        labels = _labels(grid, rows)
+        first = next((i for i, lab in enumerate(labels) if lab is not None), None)
+        if first is None:
+            continue
+        head = _head(grid, rows, first)
+        cols = [(c.first, c.last) for g in head for c in g if _RECORDED.match(label_key(c.text))]
+        adj = [(c.first, c.last) for g in head for c in g if _ADJUSTED.match(label_key(c.text))]
+        if len(cols) != 1 or len(adj) != 1:
+            continue
+        current = [p for p in _periods(head, fye_month, period.year) if p.months is not None
+                   and any(abs((e - period).days) <= CURRENT_DAYS for e in p.ends)]
+        if len(current) != 1:
+            continue
+        p = current[0]
+        end = next(e for e in p.ends if abs((e - period).days) <= CURRENT_DAYS)
+        for i, lab in enumerate(labels):
+            metric = lab and line_of(key_of(lab[1]), "", None)[0]
+            if not lab or metric not in ("revenue", *ANCHORED):
+                continue
+            row = grid[i]
+            got = {}
+            for name, (a, b) in (("recorded", cols[0]), ("adjusted", adj[0])):
+                got[name] = next(((j, v) for j, c in enumerate(row) if a <= c.first < b
+                                  and (v := _signed(row, j)) is not None), None)
+            if got["recorded"] is None or got["adjusted"] is None:
+                continue
+            (j, rec), (_, adjusted) = got["recorded"], got["adjusted"]
+            out.setdefault((metric, end, p.months), Reconciled(
+                rec, adjusted, _decimals(row[j].text), lab[1][:500], key, n, i, j))
+    return out
+
+
+def as_recorded(candidates: list[Figure], lines: dict[tuple, Reconciled], read: Read
+                ) -> list[Figure]:
+    """Rule 7: a table printing a reconciled line's adjusted number, not its reported one, is the
+    adjusted view: its figures are left out (adjusted), and each line the reconciliation gives
+    stands in their place from its reported column, in each figure's own scale, currency and
+    title (Azul's "Income statement (R$ million)¹", operating results "adjusted for non-recurring
+    items")."""
+    if not lines:
+        return candidates
+
+    def near(f: Figure, x: Decimal, r: Reconciled) -> bool:
+        return abs(f.value / f.scale - x) <= max(f.precision / f.scale, Decimal(10) ** -r.decimals)
+
+    views = {(f.section_key, f.statement) for f in candidates
+             if (r := lines.get((f.metric, f.period_end, f.months))) is not None
+             and near(f, r.adjusted, r) and not near(f, r.recorded, r)}
+    if not views:
+        return candidates
+    out = []
+    for f in candidates:
+        if (f.section_key, f.statement) not in views:
+            out.append(f)
+            continue
+        read.leave("adjusted")
+        if (r := lines.get((f.metric, f.period_end, f.months))) is not None:
+            # in the figure's own scale, currency and title: rule 8 chooses among them as before
+            out.append(replace(f, value=r.recorded * f.scale,
+                               precision=Decimal(f.scale) / (10 ** r.decimals), label=r.label,
+                               section_key=r.section_key, table_no=r.table_no, row_no=r.row_no,
+                               col_no=r.col_no, statement=r.table_no))
+    return out
 
 
 def _dated(figures: list[Figure]) -> list[Figure]:
@@ -1137,7 +1554,7 @@ def own_period(tables: Sequence[tuple[str, int, Sequence[dict], str]], period: d
     period ending within 7 days of it (a 6-K dated by its filing): then the latest period those
     tables state ending on or before it, within 135 days."""
     ends: set[date] = set()
-    for _, _, rows, _ in tables:
+    for _, _, rows, before in tables:
         grid = [_cells(r) for r in rows]
         labels = _labels(grid, rows)
         if not any(lab and line_of(key_of(lab[1]), "", None)[0] for lab in labels):
@@ -1145,7 +1562,7 @@ def own_period(tables: Sequence[tuple[str, int, Sequence[dict], str]], period: d
         first = next((i for i, lab in enumerate(labels) if lab is not None), None)
         if first is None:
             continue
-        for p in _periods(_head(grid, rows, first), fye_month, period.year):
+        for p in _periods(_head(grid, rows, first), fye_month, period.year, period_line(before)):
             ends.update(p.ends)
     if any(abs((e - period).days) <= CURRENT_DAYS for e in ends):
         return period

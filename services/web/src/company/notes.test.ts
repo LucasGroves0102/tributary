@@ -275,6 +275,19 @@ it("words a period left out for its sign (245)", () => {
   expect(alone.text).toContain("left out rather than trusted");
 });
 
+it("words a derived quarter its results release prints as another figure (248)", () => {
+  const filings = [{ accession_no: "0001104659-17-011520", role: "source" as const, form: "6-K", filed: "2017-02-22", filing_url: null }];
+  const detail = { tag: "us-gaap:OperatingIncomeLoss", factor: 0.7993, deviation: -0.2007, accession_no: "0001104659-17-011520", form: "6-K", filed: "2017-02-22", period_start: "2016-10-01", releases: 1 };
+  const e = explain(note("release_quarter", detail, { metric: "operating_income", period_end: "2016-12-31", filings }));
+  expect(e.title).toBe("Operating income: the results release prints another quarter");
+  expect(e.text).toContain("The company's results release (the 6-K filed Feb 22, 2017) prints operating income for");
+  expect(e.text).toContain("which is derived from the company's other reports; the figure shown is 1/1.3 of the printed one");
+  expect(e.text).toContain("check the release");
+  const sign = explain(note("release_quarter", { ...detail, factor: -4.36 }, { metric: "net_income" }));
+  expect(sign.text).not.toContain("times the printed one");
+  expect(sign.text).not.toContain("of the printed one");
+});
+
 it("words release net income left out on another basis than the years (240)", () => {
   const filings = [
     { accession_no: "0001628280-20-015001", role: "source" as const, form: "6-K", filed: "2020-10-28", filing_url: null },
@@ -363,8 +376,9 @@ describe("ranked and grouped notes (M2)", () => {
     expect(parts.title).toBe("Debt: left out, parts in the wrong scale");
     expect(parts.text).toContain("add up to 1,000 times the total debt");
     const eps = explain(note("impossible_value", { rule: "scale" }, { metric: "eps_basic", period_end: "2026-06-30", severity: "error" }));
-    expect(eps.title).toBe("EPS (basic): a thousand times net income per share");
+    expect(eps.title).toBe("EPS (basic): net income per share at another scale");
     expect(eps.text).toContain("one of the three is a scale slip");
+    expect(eps.text).toContain("or about a thousandth (or a millionth) of it");
     const slip = explain(note("impossible_value", { rule: "cash > cash_and_restricted_cash", accession_no: "0001855644-26-000006" }, { metric: "cash_and_restricted_cash", period_end: "2026-06-30", severity: "error" }));
     expect(slip.title).toBe("Cash exceeds cash and restricted cash");
     expect(slip.text).toContain("scale slip");
@@ -596,4 +610,53 @@ describe("inflation accounting: figures in a later measuring unit (243)", () => 
     expect(lira.text).toContain("and 2 earlier filings, which state Turkish lira");
     expect(explain(note("measuring_unit", { currency: "<b>" })).text).toContain("It reports in <b>,");
   });
+});
+
+it("words a scale slip a later filing restated (251)", () => {
+  const filings = [
+    { accession_no: "0001144204-12-029143", role: "original" as const, form: "10-Q", filed: "2012-05-14", filing_url: null },
+    { accession_no: "0001571049-15-002039", role: "restated" as const, form: "10-K", filed: "2015-03-27", filing_url: null },
+  ];
+  const detail = { change: -0.999, rule: "scale", vs_median: 0.0011, original_filed: "2012-05-14", restated_filed: "2015-03-27",
+    original_accession: "0001144204-12-029143", restated_accession: "0001571049-15-002039" };
+  const r = explain(note("restatement", detail, { metric: "net_income", period_end: "2012-03-31", filings }));
+  expect(r.title).toBe("Net income: restated to another scale");
+  expect(r.text).toContain("changed by a factor of a thousand");
+  expect(r.text).toContain("about a thousand times smaller than the company's other quarters");
+  expect(r.text).not.toContain("730");
+  const plain = explain(note("restatement", { change: 0.05 }, { metric: "net_income" }));
+  expect(plain.title).toBe("Net income restated");
+});
+
+it("words a quarter derived across a scale slip (251)", () => {
+  const a = explain(note("outlier", { rule: "scale", side: "absorbed", slipped: "2023-03-31", vs_median: 2.6063 }, { metric: "capex", period_end: "2023-06-30" }));
+  expect(a.title).toBe("Capex: derived across a scale slip");
+  expect(a.text).toContain("the quarter ending Mar 31, 2023, from the same filing, is at another scale");
+  expect(a.text).toContain("about 2.6 times its usual size");
+});
+
+it("words income tax its quarter's arithmetic denies (251)", () => {
+  const tax = explain(note("sign_flip", { rule: "arithmetic", tag: "us-gaap:IncomeTaxExpenseBenefit" }, { metric: "income_tax", period_end: "2023-06-30" }));
+  expect(tax.title).toBe("Income tax: the sign its quarter denies");
+  expect(tax.text).toContain("pretax income plus it gives net income exactly");
+});
+
+it("words EPS above net income per share (251)", () => {
+  const eps = explain(note("impossible_value", { rule: "eps_above", factor: 1.7222 }, { metric: "eps_diluted", period_end: "2026-03-31" }));
+  expect(eps.title).toBe("EPS (diluted) above net income per share");
+  expect(eps.text).toContain("1.72 times net income over the quarter's share count");
+  expect(eps.text).toContain("net investment income per share");
+});
+
+it("words operating income above revenue (251)", () => {
+  const oi = explain(note("impossible_value", { rule: "operating_income > revenue", factor: 10.8817 }, { metric: "operating_income", period_end: "2024-06-30" }));
+  expect(oi.title).toBe("Operating income above revenue");
+  expect(oi.text).toContain("operating income is 10.9 times revenue");
+  expect(oi.text).not.toContain("can't be right; one of them");
+});
+
+it("words a sign slip a later filing restated (251)", () => {
+  const sign = explain(note("restatement", { change: 2, rule: "sign", original_filed: "2015-05-12", restated_filed: "2017-03-15" }, { metric: "operating_income", period_end: "2015-03-31" }));
+  expect(sign.title).toBe("Operating income: restated to the other sign");
+  expect(sign.text).toContain("gives it at the same size with the other sign, and the quarter's own pretax (or net) income has the first sign");
 });

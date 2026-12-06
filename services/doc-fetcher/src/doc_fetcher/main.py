@@ -15,8 +15,9 @@ Which filings (`Coverage.scope`):
   ones but consents, certifications and clawback policies: index.FORTY_F; one it can't key is
   logged and counted, index.note_left_out).
 
-Everything else (amendments, the daily index's late filings, the 8-Ks left out here) is the
-document crawl's, which skips whatever this stored first; but a 6-K rules A-C reject is never the
+Everything else (the 10-K, 10-Q, 20-F and 40-F amendments, the daily index's late filings, the
+8-Ks left out here) is the document crawl's, which skips whatever this stored first; neither
+stores an 8-K/A or a 6-K/A (ops.doc_crawl_plan's forms). A 6-K rules A-C reject is never the
 crawl's (its plan reads rules A-C only): the nightly covers run (`covers.py`, Helm covers-recent)
 reads the cover of each such 6-K of the last week that nothing has decided.
 

@@ -161,7 +161,7 @@ function Body({ data, now, signedIn, readable }: { data: DataStatus; now: number
           </div>
           <div className="kv">
             <div>
-              <div className="k">10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, amendments included</div>
+              <div className="k">10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, their periodic reports' amendments included</div>
               <div className="v">{count(c.documents)}</div>
             </div>
             <div>
@@ -274,13 +274,15 @@ export const TIERS: { tier: QualityTier; label: string; meaning: string }[] = [
  * description (companies/screen.ts CHECKS). */
 const MEANING: Record<string, string> = {
   impossible_value: "Negative revenue, assets or share counts, a part larger than its total (gross profit above revenue, debt above total liabilities), or EPS whose sign contradicts net income: one of the figures is tagged wrongly in the filing",
+  "impossible_value:warning": "EPS above net income per share, operating income above revenue, or two figures of one line from filings on different bases: one of them is likely another line than its name says, or a gain counted in operating income",
   overlapping_quarters: "A quarter that starts before the previous one ends, usually a change of fiscal calendar: comparisons across it may be off",
   "tag_disagreement:warning": "The filing tags one line two ways that can't both be right (one figure in two scales, a total under a fifth of its own part, two names of a line 5× apart); the figure shown is one of them",
   "statement_mismatch:warning": "The filing's own statement table prints another revenue, net income or total assets than the figure shown, which its XBRL states: one of the two is mistagged, or the table was misread",
   "printed_mismatch:warning": "A figure's XBRL value differs from the number its own filing prints at that line (the filing's inline XBRL, read to the printed precision): the data and the page disagree, so the line is shown, not trusted",
+  "release_quarter:warning": "A quarter Tributary derives (the year less the nine months) that the company's own results release prints as another figure: the two filings are on different bases, or the release was misread",
   "outlier:warning": "A quarter 10× or more the quarters around it, or a thousandth of them: a one-off, or a scale slip in the filing",
   "outlier:info": "A 10× swing, or a thousandth, on a line that swings by nature (cash flow subtotals, the change in cash, buybacks, dividends, income tax)",
-  "sign_flip:warning": "A cost or outflow below zero, or with the opposite sign to the quarters around it: usually a sign slip in the filing",
+  "sign_flip:warning": "A cost or outflow below zero, or with the opposite sign to the quarters around it, or income tax whose sign the quarter's pretax and net income deny: usually a sign slip in the filing",
   "sign_flip:info": "Negative stock-based compensation that the filing's own year to date confirms: a benefit, not a slip",
   "annual_sum:warning": "Four quarters more than 1% off the year's reported figure, with no restatement to explain it",
   "annual_sum:info": "Four quarters off a year that a later filing restated (the year or one of its quarters): the restatement explains it",
@@ -294,6 +296,7 @@ const MEANING: Record<string, string> = {
   mistagged_fact: "A source figure the data leaves out: a period ending after its filing, debt above total liabilities and assets, or a CET1 ratio at a regulatory minimum",
   series_gap: "A quarter missing from a series (often capex, buybacks or stock compensation the 10-Qs don't tag): TTM and growth that need it are left blank",
   net_debt_gap: "Debt and cash on file but net debt left out, where investments or debt can't be told apart",
+  "restatement:warning": "A figure a later filing changed by a factor of 1,000 (or 1,000,000) that sits that far from the company's other quarters, or to the other sign where the quarter's own figures keep the first: a slip on one side; the latest is shown",
   restatement: "A figure a later filing changed by more than 0.5%: the latest is shown",
 };
 

@@ -98,7 +98,7 @@ describe("Status", () => {
     const t = text();
     expect(container.querySelector("h1")?.textContent).toBe("Data status");
     for (const s of ["3 min ago", "2 min ago", "43 s", "95% within 1.8 min", "39,000 live-feed filings, last 7 days",
-      "97.5%", "39,000 of 40,000 filings", "6,025", "265,625", "10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, amendments included", "1,780,000", "43,012", "21 days checked",
+      "97.5%", "39,000 of 40,000 filings", "6,025", "265,625", "10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, their periodic reports' amendments included", "1,780,000", "43,012", "21 days checked",
       "found on 1 of those days", "6,024 companies checked, 13,790,000 figures", "Access: 59 prompt attacks on the assistant, 0 leaked data", "4 of 4 ordinary",
       "Citations: 128 of 128 figures traced", "30 of 30 answers using data", "Figures against the filings: 149 numbers printed in 5 10-Ks",
       "2 known gaps asserted and explained", "21 of the figures", "last recorded results, not live"]) {

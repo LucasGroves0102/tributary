@@ -26,16 +26,17 @@ export const EXCHANGES = ["NYSE", "Nasdaq", "CBOE", "OTC"] as const;
  * screener's "with a finding of this check" filter, and which status-page rows link to it (the page
  * words its rows itself, by check and severity). */
 export const CHECKS: Record<string, string> = {
-  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, a part larger than its total, or EPS of the wrong sign",
+  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, a part larger than its total, EPS of the wrong sign or scale, EPS above net income per share, or operating income above revenue",
   overlapping_quarters: "A quarter starting before the previous one ended",
   calendar_collision: "Two quarters of a metric in one calendar quarter",
   annual_sum: "Four quarters differing from the reported year by more than 1%",
   series_gap: "A quarter missing after two or more contiguous ones, or a fourth quarter withheld because a results release shows its year and nine months on different bases",
-  sign_flip: "An expense or outflow below zero, or whose sign differs from both neighbouring quarters",
+  sign_flip: "An expense or outflow below zero, or whose sign differs from both neighbouring quarters, or income tax whose sign its quarter's pretax and net income deny",
   outlier: "A one-quarter spike of 10× or more, or a drop to a thousandth: seasonal, a one-off, or a scale error in the filing",
   tag_disagreement: "Two tags of one line in one filing that can't both be right: one figure in two scales, or a total under a fifth of its own part",
   statement_mismatch: "A filing's own statement table printing another revenue, net income or total assets than the figure shown",
   printed_mismatch: "A figure whose XBRL value differs from the number its filing prints at that line",
+  release_quarter: "A derived quarter its company's results release prints as another figure",
   mistagged_fact: "A figure kept out of the data: a period ending after its filing, debt above total liabilities, or a CET1 ratio at a regulatory minimum",
   net_debt_gap: "Debt and cash on file but no net debt: investments or debt can't be told apart from a gap",
   segment_sum_business_segment: "Business segments not adding up to the company total (±1%)",
@@ -44,7 +45,7 @@ export const CHECKS: Record<string, string> = {
   segment_negative_quarter: "A segment's derived quarter below zero: its year and nine months come from filings on different bases",
   segment_over_revenue: "A segment's revenue above three times the company's for the quarter: another scale or basis",
   segment_high_quarter: "A segment's derived quarter above five times its reported ones: its year and nine months come from filings on different bases",
-  restatement: "A figure a later filing changed by more than 0.5%",
+  restatement: "A figure a later filing changed by more than 0.5% (a warning where it is a scale or sign slip the company's other figures show)",
 };
 
 /** A check's description, or undefined when `check` isn't one: own keys only, so an address's

@@ -222,7 +222,9 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    companyfacts to 2021 and its 6-K release reads, its fiscal Q4s the 20-F's year as first filed
    less the releases' quarters, equal to its Q4 releases, the year and TTM still the restated
    year, 239's body as a temporary copy reading 109M; Pediatrix to 2023, its quarters recast after
-   the year, unchanged from 239's) and [`test_measuring_units.py`](test_measuring_units.py) for 243
+   the year, 239's but for its fiscal Q4 2023, which 247 derives from its 10-K for 2024's year less
+   the recast nine months: SG&A 181.1M, cost of revenue 580.9M, pretax income -242.1M, revenue
+   923.1M derived) and [`test_measuring_units.py`](test_measuring_units.py) for 243
    (`fixtures/measuring_units/`: Edenor's companyfacts to 2024 and its 6-K release reads, in
    pesos under IAS 29: its Q4 2024 revenue, 630,489M from the 20-F's year and a release's nine
    months, in `gold.quarterly_candidates` and nowhere in gold; no Edenor row of two filings; the
@@ -250,7 +252,47 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    and [`test_ifrs_bases.py`](test_ifrs_bases.py) for 246 (`fixtures/ifrs_bases/`: KEPCO's
    companyfacts to 2017, Coca-Cola FEMSA's to 2019 with its 6-K release reads, Aon's to 2020: the
    old bodies as temporary copies read KEPCO's note line, 15,250,677M, and three net income
-   quarters across bases, 246 reads the statement's 11,249,894M and leaves those quarters out).
+   quarters across bases, 246 reads the statement's 11,249,894M and leaves those quarters out)
+   and [`test_versions_across_tags.py`](test_versions_across_tags.py) for 247
+   (`fixtures/versions_across_tags/`: ASML's companyfacts to 2017 with its 6-K release reads,
+   2016-2017 revenue re-presented under ASC 606's tag by its 2018 20-F: the bodies before as
+   temporary copies read Q4 1,987.1M and 2,470.7M, 247 reads 1,906.752M and 2,560.8M cited to the
+   first 20-Fs' SalesRevenueNet, as of the day before the 2018 20-F no other tag's version, the
+   years, their versions and the year-end TTMs stay, and the check's annual_sum is info, restated
+   'year'; Murphy Oil's to 2017, its nine months re-tagged: Q4 2017 operating cash flow the year
+   first filed after them less them, 309.3M as before; Sphere Entertainment's to FY2020, a year
+   recast after the nine months' cycle: Q4 revenue 9.0M, not 682.1M; Atlassian's to FY2022, IFRS
+   years with no IFRS nine months: Q4 net income -90.6M, not -185.3M, and R&D and gross profit,
+   whose ifrs-full and us-gaap tags share a name, 367.0M and 629.4M, not 472.7M and 616.6M)
+   and [`test_release_quarter.py`](test_release_quarter.py) for 248 (`fixtures/release_quarter/`:
+   QIAGEN's, Teekay Tankers' and Costamare's companyfacts as stored in bronze, with their 6-K
+   release reads: QIAGEN's Q4 2016 net income and operating income and Costamare's Q2 2025
+   operating income named as warnings, their releases' own year or six months witnessing; Teekay
+   Tankers' Q4 2017 revenue as info, its year changed after the release within 244's 2%; every
+   other derived quarter a release prints agrees; the status page's counts)
+   and [`test_check_rules_3.py`](test_check_rules_3.py) for 251 (`fixtures/checks3/`: the companies'
+   companyfacts as stored in bronze, trimmed: Glen Burnie's 2012-2013 quarters a 10-K gave in
+   thousands as dollars, a `restatement` warning rule `scale`; BK Technologies' Q2 2023 capex
+   derived across a slipped Q1, `outlier` side `absorbed`; Eastern Co's income tax tagged with the
+   other sign beside its pretax and net income, `sign_flip` rule `arithmetic`, and Packaging
+   Corporation's none, 245's word reading the filing that gives it right; Main Street Capital's net
+   investment income per share tagged as EPS, `impossible_value` rule `eps_above`; Park Aerospace's
+   weighted shares in thousands that 176 can't scale, 195's `scale` the other way, and BBX
+   Capital's none, 176 scaling them; Triton's equipment trading
+   revenue tagged as Revenues below operating income, rule `operating_income > revenue`; Axsome's
+   2015 quarters' operating expenses given as operating income by its 10-K, `restatement` rule
+   `sign`)
+   and [`test_release_owners.py`](test_release_owners.py) for 253 (`fixtures/release_owners/`:
+   Rio Tinto plc's, Credit Suisse AG's, UBS AG's, UBS Group's and Granite REIT's companyfacts as
+   stored in bronze, with their 6-K release reads and each release's filers: the reads each
+   company owns, 238's usable_facts beside 253's losing only co-filed releases' figures, Credit
+   Suisse AG serving none of Credit Suisse Group's quarters, UBS AG keeping its own releases
+   only, Rio Tinto's and Granite's kept as one reporting group's)
+   and [`test_after_quarter_instants.py`](test_after_quarter_instants.py) for 254
+   (`fixtures/after_quarter/`: Axon's, TJX's, Plumas Bancorp's and BP's companyfacts, trimmed,
+   with their periodic reports' dates: ASC 606's and ASC 842's adoption columns, a narrative
+   total and IFRS 9's opening balance left out, the quarter's one balance sheet and its ratio
+   kept, as of a day too; nothing else changes beside 243's body).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

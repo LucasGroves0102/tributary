@@ -4463,6 +4463,137 @@ or before). The check is unchanged: a quarter item 2 leaves out is a generic `se
   15,250,677M, 3,766M, 3,739M and 485M; 246 reads 11,249,894M and leaves the three quarters out.
   Q1 and Q4 2019 at Coca-Cola FEMSA, its revenue and the years stay.
 
+### 247_versions_across_tags.sql
+
+A year re-presented under another tag kept none of its versions, and 172's fiscal Q4 took a year
+restated after the nine months it subtracts (finding 162, the final re-survey, 2026-12-05). 221
+gives `gold.best_facts`' years their versions and a year-to-date its figure as first filed from a
+window per tag. A later filing that re-presents a period under another of the metric's tags (ASC
+606's revenue tag, U.S. GAAP after IFRS, the total's cash flow tag after continuing operations')
+left the new tag's figure one version, read as first filed, so a fiscal Q4 was the re-presented year
+less nine months filed on the first basis: ASML's 2018 20-F re-presents 2016 revenue under
+RevenueFromContractWithCustomerExcludingAssessedTax, 6,875.1M where its 2016 20-F gave 6,794.8M
+under SalesRevenueNet, and Q4 2016 read 1,987.1M; its release prints 1,907.4M. The window had no
+taxonomy either, so an IFRS year re-presented under the us-gaap tag of the same name was that tag's
+own version: Atlassian's FY2022 R&D Q4 read its 20-F's IFRS year less U.S. GAAP nine months, 472.7M
+(367.0M on one basis). And on 172's path (nine months a filing changed) the Q4 was the latest year
+less them, whenever that year was restated: Lowe's Q4 FY2016 SG&A read 3,035M, its FY2018 10-K's
+recast year (14,375M) less the nine months its FY2017 10-Qs gave (11,340M); its releases print
+3,789M, the FY2017 10-K's year (15,129M) less them.
+
+`gold.best_facts` (tag_latest) now reads, per period of an additive XBRL flow, each filing's one
+figure: its first tag's by priority, where its tags agree within 0.5% (none where they don't: a part
+beside a total, a note's line beside the statement's). A tag that first gave the period after
+another did takes the earlier filings' figures in its unit as its first versions: the year's
+`original_value` is the first annual report's (or an 8-K's), a year-to-date's the first filing's,
+and `year_versions` lead with them, each carrying its taxonomy, tag, the last end of a year-to-date
+that tag gave and the least and greatest figure it gave for it. A tag's own first figure and
+versions are its taxonomy's (the same name in another taxonomy is another tag). The guards keep a
+different line from passing for a re-presentation: none from a tag any filing gives beside this one
+more than 0.5% away, none from a part `ops.tag_relations` declares of the tag or a total it is a
+part of (Berkshire Hathaway's Depreciation beside its DepreciationDepletionAndAmortization); unless
+a filing gives the two alike, none under 0.2 or over 5 times the tag's own first figure (Ford's
+interest expense with Ford Credit's), except change in cash, a difference of two flows that a
+restricted cash re-presentation moves far (Credit Acceptance's 2016: 8.3M without restricted cash,
+65.6M with it), nor of another line of the same name (net income to common shareholders, revenue net
+of taxes collected, interest expense nonoperating or on debt, the common stock's buybacks; a tag of
+none of these lines, as Revenues, matches any); none zero, 1,000 or 1,000,000 times the tag's first
+or latest figure (222), of the other sign (172), or of net income's other side of the
+non-controlling interests (240). Where another tag's first figure is the latest but the tag's own
+first isn't, the tag's own stays (221's).
+
+`gold.quarterly_candidates`: on 172's path the year is the one first filed on or after the day the
+nine months were last given (one reporting cycle's two figures; none since: the latest, as before),
+on the tag's own versions too; another tag's year is a version only where that tag gave nine months
+as well, one of its figures for them within 0.5% of the nine months subtracted, or with a release's
+nine months (Enbridge's cash-only 2017 year beside nine months with restricted cash; Atlassian's
+IFRS year beside U.S. GAAP nine months). A Q4 from another tag's version cites that tag;
+`ops.check_financials`' release-basis path picks the same version, and annual_sum calls a year
+restated (info) where `original_value` differs from it by more than 0.5% (chiefly a year first filed
+under another tag).
+
+Measured on hermes (2026-12-05 and 06, read-only, inline on 246's bodies) at 1,554 companies (all
+262 with release quarters, a random 1,132 of the other 4,344 with a period two tags first gave on
+different days, 160 of the 2,062 outside them): 1,398 fiscal Q4s move at 455 companies (814 of them
+172's own quarters, 584 from another tag's version), 96 more change only their citation; ~5,090 Q4s
+at ~1,660 of the 6,668 companies with quarters. Every changed quarter a results release prints moves
+to it, 12 of 13 within 0.05%. Two independent checks against printed tables: of the first's 68 rows
+where the first draft was right, 46 stay; of the second's 62 where the second draft was right, 59
+stay; of their 12 where the old figure was right, 8 are back to it.
+
+Known limits, left as they were: on 172's path an amendment of the same restatement filed shortly
+before the nine months were last given is passed over (no case found); a derived Q4 of a higher
+priority tag outranks a reported one of the same figure (Pediatrix's Q4 2023 revenue, 923.1M, now
+derived); a guard that turns a later version away leaves the Q4 as before 247, with no fall back to
+the year's first pair (the first independent check's 14, 13 of them right with the version: Crane's
+Q4 2022 gross profit, SELLAS's Q4 2016 R&D, Pitney Bowes' Q4 2019 pretax income, Advantage
+Solutions' and Jacobs' interest expense and others); the parts rule turns away re-tags between a
+declared part and its total too (CostOfGoodsSold and CostOfGoodsAndServicesSold, Depreciation and
+DepreciationAndAmortization): 73 Q4s in the sample stay as before 247, 12 of those the checks decide
+right with the version (Abbott's Q4 2016 cost of revenue, 2,312M printed); where the second check
+found the old figure right, three keep 247's (A.O. Smith's Q4 2010 pretax income, the tag's first
+figure its operating income; Triton's Q4 2023 stock-based compensation, two tags within 0.5%; Dune
+Oil's Q4 2017 investing, a late 10-K's year); the change in cash exception reads Accel
+Entertainment's Q4 2018 on its SPAC's basis, 0; Berkshire Hathaway's Q4 2011 and 2012 D&A stay a mix
+from before 247 (its DepreciationDepletionAndAmortization years less Depreciation's nine months).
+
+Rules and check version 247, not scoped (every company rebuilds: 172's path changes companies with
+no re-presented period); timed inline on 246's bodies, 247 adds +2-4% to best_facts and +2-3% to
+quarterly_candidates on average (up to +6% and +9% a round; the second independent check measured up
+to +11% and +10%): gold ~9.0 h and known ~91-112 h at most in the owner's full rebuild. Backout
+`db/backout/versions_across_tags_247.sql` (the bodies before). Tests:
+`tests/golden/test_versions_across_tags.py` (ASML's companyfacts to 2017 and its 2016-2017 release
+reads: the bodies before as temporary copies read Q4 1,987.1M and 2,470.7M; 247 reads 1,906.752M and
+2,560.8M cited to the first 20-Fs' SalesRevenueNet, within 0.05% of the releases, and as of the day
+before the 2018 20-F no other tag's version; the years, their versions, the year-end TTMs and the
+check's annual_sum info; Murphy Oil's re-tagged nine months on 172's path, Q4 2017 operating cash
+flow 309.3M as before; Sphere Entertainment's year recast after the cycle, Q4 9.0M, not 682.1M;
+Atlassian's IFRS year without IFRS nine months, Q4 net income -90.6M, not -185.3M, and its same-name
+R&D and gross profit, 367.0M and 629.4M, not 472.7M and 616.6M); `tests/golden/test_q4_as_filed.py`
+(Pediatrix's fiscal Q4 2023 from its 10-K for 2024).
+
+### 248_release_quarter.sql
+
+No check compared a derived quarter with the quarter the company's own results release prints, the
+one witness every basis error of this pass had (finding 173, root cause 19 of the data-engineer
+write-up, 2026-12-05). GSK's Q4 2021 revenue read 109M (its release 9,527M), ASML's Q4 2016
+1,987.1M (1,907.4M), SQM's Q4 2023 net income -886.3M (203.2M), Canadian National's Q4 2016
+operating income 1,115M (1,395M). Each was a year restated, re-presented or re-tagged after the
+nine months it was less, or one basis less the other; each fix (151, 154, 160, 161, 162, 169, 171)
+added one test to one path, and the next basis broke the next.
+
+`ops.check_financials` takes each derived quarter of revenue, operating income or net income in
+gold (value_source 'derived') beside each three-month figure a results release of the company
+prints for it (`silver.release_figures`, ending within 7 days, starting within 7), in gold's
+currency (or none named, or a bare dollar at a dollar company) and, for net income, on gold's basis
+(240's and 246's reading) or at a company whose year gives the two within 2%. A figure printed with
+no scale named is read at the power of 1,000 nearest gold's. The release must witness the quarter:
+its own year or year-to-date ending with the quarter (the longest it prints) ties gold's quarters
+over the same months within 0.5% ('year'), or its months before the quarter do ('months_before':
+the year changed after the release). A release that does neither was restated later or is on
+another basis, and witnesses nothing (Sequans' and Gogoro's audited years, ICON's 6-K/A). Where no
+witnessing release agrees within 2% (or one unit of its table's scale), the quarter is a
+`release_quarter` finding: a warning, or info where the witness is 'months_before' and the year
+moved within 244's 2% (gold serves the audited year by design). The detail has the tag, the factor
+(gold's over the printed) and its deviation, the release and the cell it prints the quarter in, the
+witness and how many releases print it; never the values. Nothing is left out or changed: the
+finding says which of the two to read, and the fix belongs in the rule that derived the quarter.
+`ops.quality_tiers` lists it with the checks; the web words it ("the results release prints
+another quarter") on the company page, the screener and the status page.
+
+Measured on hermes (2026-12-06, read-only, inline on 247's rules and releases-3's figures, over
+the 512 companies whose releases print a quarter): 67 quarters at 28 companies (revenue 23,
+operating income 21, net income 23); 111 before 247 and the witness rule, 44 gone, none new. Read
+by hand against each release: gold wrong 18 at 11 companies (findings 178-181, 184, 185: QIAGEN's
+Q4 2016 net income 10.758M for 8.623M, Coca-Cola FEMSA's and Ternium's IAS 29 subsidiaries,
+TELUS, Costamare's Q2 2025 across a spin-off, Paysafe's revenue tag); a release figure misread 12
+at 5 (releases-4 and 253: Azul's adjusted statement, Credit Suisse Group's release under Credit
+Suisse AG); the filing's own XBRL errors 8 at 4 (187: Frontline, Aurora, Versus, Yalla); the
+release restated later with gold right 11 at 4; known before 17; undetermined 2. Check version 248;
+the check_financials catch-up stays paused for the owner's re-check after the gold rebuild. Test:
+tests/golden/test_release_quarter.py (QIAGEN's, Teekay Tankers' and Costamare's companyfacts as
+stored and their 190 release reads as hermes read them).
+
 ### 249_release_reads_served.sql
 
 The Earnings tab took a foreign quarter's first stored 6-K as its release (finding 177, the final
@@ -4495,3 +4626,238 @@ On hermes exactly the two join, each one `no_figures` row, cause `successor` (20
 Jushi and KHEOBA, successors on OTC, stay out; every other row is unchanged. Linking each to its
 predecessor stays the owner's (`re_registrations.csv`, with evidence). Test: facts-fetcher
 `test_coverage_db.py` (the two, an OTC successor, a ticker with no exchange and no move).
+
+### 251_check_rules_3.sql
+
+The fourth re-survey (2026-12-06) found figures gold serves wrong, at scale, that no check named
+(findings 188-191, 193 and 195). Each has a witness in the company's own figures, so each is a rule
+of an existing check (the status page and the notes word them as that check's); none changes a
+figure, and the fixes in gold belong to the rules that read them.
+
+1. A later filing's scale slip: `restated` (072) already compared each quarter with its first
+   filing. Where the factor is 1,000 or 1,000,000 and the first filing's figure fits the company's
+   other quarters within three years (within 10 times their median) while gold's is 100 times or
+   more off, the restatement is a warning, rule `scale`. 191's outlier rule needs two right
+   neighbours and 224 leaves out a report only where its own EPS confirms the slip: Glen Burnie's
+   10-K of 2015 gives two whole years of quarters in thousands and its own year right.
+2. A derived quarter made from that filing (`source_accessions`), in the same year, 1.5 times off
+   its own quarters' median: outlier, rule `scale`, side `absorbed` (BK Technologies' Q2 2023
+   capex, H1 less a Q1 of 592).
+3. Income tax whose quarter ties only with its sign flipped (pretax plus tax is net income to
+   within 1% of the tax; pretax less tax misses it): 245's word chooses between filings that give
+   both signs, and a filer that slips every filing gives one. Exact ties only: discontinued
+   operations near twice the tax tie roughly (Baxter's Q2 2022 is no finding). Where another
+   filing gives the expense, 245 reads it at a rebuild and nothing is named (Packaging
+   Corporation); Eastern Co's Q3 2023 has one filing.
+4. EPS above net income over the weighted count (10% and 5 cents), all three as the EPS's filing
+   gives them: preferred dividends and the two-class method lower EPS, nothing raises it. Business
+   development companies tag net investment income per share as EPS (9 of 11 checked).
+5. 195's scale rule the other way: EPS times the count a thousandth of net income, the count in
+   thousands where 176's `share_scales` declines the filing (Park Aerospace's 10-K gives its
+   quarters' counts in thousands and its years' in units; BBX Capital's 10-Q, all in thousands, 176
+   scales).
+
+Measured first over hermes' stored gold, mostly built at older rules: items 3 and 5's first
+examples were figures the rebuild corrects, and CI's fresh build failed both. Over the same 654
+companies built by today's rules (hermes' `gold.quarterly_rows`, read-only): item 3 names 182
+quarters at 101 companies (426 at 186 on stored gold), item 5 758 EPS figures at 124 (4,331 at
+495). The other items' counts are of stored gold.
+6. Operating income above revenue in one filing: revenue is a part (Triton), operating income a
+   slipped loss, or it counts gains. A warning: a margin above 100% is what a reader questions.
+7. Operating income and gross profit restated to the other sign at their size where the quarter's
+   pretax (else net) income, or revenue less cost of revenue, keeps the first sign. 245 left them
+   out for want of one figure in a filing that witnesses their sign; across filings the quarter's
+   own pretax income does.
+
+Rejected: operating income near minus pretax income as a sign test (leveraged companies' interest
+puts pretax at minus operating income: Ingersoll Rand, Tenet, ADT); EPS above net income across
+filings without the EPS's own filing's figures (a restated net income beside the original EPS).
+Tests: `tests/golden/test_check_rules_3.py` on nine companies' companyfacts; web
+`company/notes.test.ts` for the wording.
+
+### 252_release_reader_4.sql
+
+The release reader (releases.py, 165; releases-3 since 237) read Azul's reconciliations' adjusted
+column wherever its tables print the adjusted figure: gold serves Azul's Q1 2023 operating income as
+462.4M, the adjusted figure, where its statement records 168.0M (finding 182). It read Hudbay's
+"Increase (decrease) in components of profit or loss" as its quarter, left Cenovus's statements
+unread (their head "2024 | 2023" dated only by the line before the table) and read its refining
+segment's non-GAAP table instead, and read MakeMyTrip's "($ | 34,498.0 | )" as positive (finding
+186). It read "Year-to-Date" and "the same periods of previous fiscal years" as twelve months
+(Fortis, UBS AG, BBVA Argentina, Silvercorp; finding 192). A restated comparative's head
+("(Adjusted, Note 1)", "IIIQ 17 (adjusted)") made it drop Westport's and IRSA's own statements as
+adjusted views (finding 194). It read TELUS's whole net income where its years are the common
+shares' line (finding 181, the reader's part). And the reader's other misreads: "selected financial
+information of the AGM" (the Asanko Gold Mine, Galiano's joint venture) as Galiano's (gold serves a
+Q1 2019 revenue of 67.0M for a company with none), NexGen's owners' loss under "Loss (profit)
+attributable to:" as a profit.
+
+releases-4 (the rules: releases.py's docstring). Rule 2: a year to date is the fiscal year's months
+to the column's end; "the same period(s) of previous (fiscal) years" names no length; Roman quarters
+("IIIQ 18") are fiscal quarters; a head of bare years takes its month and day, and its length when
+it names one, from the last of the 3 short lines before the table naming them (never a head of
+labels: MindWalk's "FQ1 2027"; never a line naming two lengths; never where one of the 3 names a
+part of the company: a segment, "our X business", "our results for corporate"). Rule 6: parentheses
+in cells of their own are the number's sign; net income attributable to common shares (or common
+shareholders "of the Company") is the owners' line where no row of the release prints preferred
+dividends or holders' share (TC Energy's stays out) and the release proves it: its whole net income
+for the period less the line is nothing or a number it prints on a non-controlling interests' row
+(TELUS: 437 less 428 is its statement's 9), or another owners' line prints it alike; unproven, the
+whole reads (`common_unproven`: Seanergy's line after preferred dividends it never prints, Hydro
+One's highlights printing the common line alone); never under a heading naming what a label never
+may (Kinross's continuing operations), never "preference" holders; no owners' line in a column
+where a line between it and net income names dividends or preferred or preference shares and prints
+a number (`after_dividends`: Aspen's ordinary shareholders after its preference dividends, GDS's
+after its preferred shares' cumulative dividend; not UBS AG's "attributable to preferred
+noteholders", nor Weibo's accretion to redeemable non-controlling interests, which its own
+NetIncomeLoss takes); an owners' row under a heading naming only a loss is a loss (NexGen's,
+Platinum Group Metals'), and under one naming a loss before its profit ("Loss (profit) attributable
+to:", NexGen alone) reads the other way round; a label naming a loss before its profit still reads
+as printed (Edenor, Maxeon print losses in parentheses under it); no line starts "other" (NatWest's
+"Other owners"). Rule 7: a comparative's head marked restated doesn't make the table an adjusted
+view; a table of variances, an investee's initials, tenants' sales (IRSA's malls) and a
+proportionate basis (Brookfield Renewable) are not the company's; a reconciliation headed "<period>
+| As recorded | Adjustments | Adjusted" makes a table printing its lines' adjusted numbers an
+adjusted view, and each such figure is the reconciliation's "As recorded" cell (nil adjustments
+keep it). Rule 8: with no revenue beside it, net income is anchored by all its candidates, else its
+wholes, else its owners' lines, alike in two tables or more, a table printed cell for cell as an
+earlier one counting once (Brookfield Renewable's Corporate segment in two exhibits; Suncor's
+segments' highlights), then the owners' line of those tables; never an owners' line under a
+thousandth of its column's whole (a per-share amount: Galiano's "(0.02)"); with no revenue read, a
+figure with no scale named is left out beside candidates naming one that its table doesn't print
+(Stellantis' "(179)"); of agreeing figures, the consolidated column's over the parent company's
+(Telefônica Brasil's "Company | Consolidated").
+
+Measured locally over the exported tables of all 16,196 stored 6-Ks, releases-3 (73193431) against
+releases-4, then releases-4 without each rule in turn over the 6-Ks that change (and those the
+reader without its guards changes), each changed figure given to the rules whose removal gives back
+releases-3's: 931 6-Ks at 140 filers, 1,251 figures gained, 205 another value, 86 the same value
+from another cell, 121 lost; by rule (what the final reader moves without it): owners' lines alike
+791 figures at 81 filers, the period line 461 at 30, common shares 171 at 17 (proven: 52 at 9, by
+name: 34 at 4), year to date 81 at 6, a reprint one witness 73 at 19, Roman quarters 60 at 2, the
+heading guard 54 at 10, after dividends 33 at 7, loss headings 31 and 9 at NexGen and Platinum Group
+Metals, the consolidated column 24 at 2, restated comparatives 21 at 2, as recorded 20 at Azul, the
+rest 17 or fewer; the part-of-company line moves nothing the reprint rule doesn't (it undates 462
+tables, Brookfield's segments); every changed figure is explained by one rule or two. A reprint one
+witness is the one rule that costs right figures: 70 releases-3 figures lost, 23 wrong (Suncor's
+segment highlights 19, Alamos's El Chanate mine 2, Santander Brasil's managerial statement 2) and 47
+right: no-revenue companies whose only statement is printed twice (Akari, MBody AI, Sol-Gel, Real
+REMAX...) and Suncor's Q3 2020 operating loss, none of which gold serves. A random 44 of the changed
+figures read by hand against their cells: 43 right; NexGen's Q2 2020 owners' loss read as a profit,
+which rule 6's loss headings now read (the same check found the "Loss (profit)" headings); the
+review's 64 hand-read figures: Brookfield's Corporate quarter no longer read, Telefônica's net
+income from its consolidated cell, UBS AG's H1 2018 still UBS Group's (253). Against gold's XBRL
+quarters for the changed filers: 140 gained figures equal them and 33 differ, each read as printed
+(restated since, another currency or basis, UBS Group's); 21 values releases-3 had wrong are now
+right, 2 the other way (Hydro One's owners' basis, finding 154).
+
+Not fixed here. The reader gets a 6-K's tables, period and fiscal year end, not whose release it
+is: Credit Suisse AG's 57 co-filed with Credit Suisse Group, UBS AG's 158 with UBS Group and
+TransCanada PipeLines' 24 with TC Energy are a parent's releases stored under its subsidiary
+(releases-4 reads 13 more of UBS Group's quarters); 253 decides whose they are in gold. Still read
+wrong, by releases-3 too: NexGen's own "Loss (profit) from operations" labels (signs the other way;
+gold serves no NexGen operating income), Kinross's discontinued operations' revenue and Sabesp's
+related-party "Total" under "Assets:" (no scale named: gold's size check keeps them out). Not read:
+Summit's unlabelled "$000s" column (ambiguous), Azul's "Operating Result" and 4Q19 revenue. The
+owners' basis where it differs from the XBRL years' ProfitLoss (Hydro One, NatWest) is finding 154.
+
+The catch-up kind 'releases' stays paused. 237's re-read never ran, so hermes stores releases-2 and
+releases-1 reads (16,238 on 2026-12-06: 16,074 and 164); one re-read covers both readers and,
+against the stored rows, rewrites 3,632 6-Ks at 498 filers (8,738 figure rows deleted, 12,121
+inserted): those filers' gold due. For the named companies and the review's filers, 33 served
+quarters move, 2 are lost (Galiano's JV revenue, Alamos's El Chanate mine), 121 are gained and 34
+derived quarters rest on a moved figure. Tests: `services/parser/tests/test_releases.py`
+(fixtures/releases, as stored on hermes: Azul, Credit Suisse, Hudbay, Cenovus, MindWalk,
+MakeMyTrip, Fortis, BBVA Argentina, Westport, Cresud, IRSA, TELUS, Kinross, Galiano, Stellantis,
+Brookfield Renewable, Aspen, GDS, Weibo, NexGen, Maxeon, Seanergy, Hydro One, Algonquin, United
+Maritime, Telefônica Brasil).
+
+### 253_release_owners.sql
+
+A results release filed by several registrants was read as the company whose CIK stored it (finding
+183, from the triage of 248's release_quarter names). EDGAR files a co-registrants' 6-K once, under
+one accession, and lists it under every filer; doc-fetcher stores it under one of them (165 reads it
+under that CIK). Where the filers are one reporting group that is right: Rio Tinto plc and Rio Tinto
+Ltd (a dual listing, one 20-F, every release filed by both), Granite REIT and Granite REIT Inc.
+(stapled units). Where they are a parent and its subsidiary it is not: Credit Suisse Group's
+releases, filed with Credit Suisse AG and stored under the AG's CIK, gave the AG its quarters. Its
+Q3 2018 net income was the Group's 424,000,000, its Q4 2018 the AG's year less the Group's nine
+months (-36,000,000). UBS Group's, filed with UBS AG, gave UBS AG its Q3 2018 total assets.
+
+`gold.release_owners(company_ids, as_of)` is the one rule for whose release a read is; every
+reader of `silver.release_reads` and `silver.release_figures` for a company goes through it
+(usable_facts' release reads and report units, best_facts' proven lines, release_years,
+check_financials' income checks, knowledge_facts), and `company_backlog`'s gold kind also
+rebuilds a company when a release filed under any of its CIKs is read. A release one company
+files alone (every filer CIK of its accession in the company's lineage) is its own, as before. A
+release filed with registrants outside the lineage is the company's only where they are one
+reporting group:
+
+- an other filer that is a company of ours reports the company's net income years: some year
+  agrees within 0.5% (any tag) and none disagrees; or it has no year of its own and files the
+  company's annual reports with it (Rio Tinto Ltd's XBRL is filed under plc's CIK);
+- where none of them is ours, that submitter's releases with those filers give a twelve-month
+  revenue, operating income or net income agreeing with the company's own year and none
+  disagreeing (Granite REIT's 2015 year).
+
+Otherwise the release is no one's: a gap, never another company's figures. A shared annual
+report alone is no evidence: Credit Suisse AG files 13 of its 20-Fs with Credit Suisse Group, one
+document with both companies' statements. As of a day, on what was filed by then. The filers come
+from the bronze tables (the feed's and the submissions' rows), never the `silver.filings` view (a
+union with an anti-join: two minutes for one batch). `SET jit = off`: the planner's estimates are
+far above the work, and compiling took 1.1 s of a 4 ms call.
+
+Measured on hermes (2026-12-06, read-only, the rule inline over the 990 companies with a release
+read, 16,238 reads): five companies change, no other read moves. Credit Suisse AG loses 59 reads
+(92 figures), UBS AG 158 (39), BHP 2 (4), TC Energy 24 (0), Barclays 5 (0). In gold: Credit Suisse
+AG's release quarters go (net income 9, revenue 10, total assets 18 and the balance sheet's other
+lines, and the quarters derived from them: net income 6, revenue 6), with their TTMs, margins and
+growth; UBS AG's Q3 2018 total assets becomes a gap; BHP's H1 2019 and H1 2020 balance sheets
+become gaps. BHP Group Ltd and Plc were one reporting group until 2022, but BHP Plc is not a
+company of ours and its releases give no twelve months: a known cost, 2 releases. Rio Tinto
+plc's and Granite's quarters stay as served. The call costs 4 ms for one company and 0.26 s for a
+batch of 56 (2.6 s for all 990). Nothing is re-read; gold.rules_version() and the check's
+version are 253, so the gold and check catch-ups rebuild the companies, paused for the owner.
+
+Test: tests/golden/test_release_owners.py (the six companies' companyfacts as stored in bronze,
+their 319 release reads and 232 figures as hermes read them, each release's filers and their
+annual reports from the submissions).
+
+### 254_after_quarter_instants.sql
+
+A balance-sheet figure dated a few days after a quarter end was served as a second balance sheet
+of the same fiscal quarter, and won its calendar quarter (finding 198, the fifth full re-survey,
+2026-12-06). Filers tag figures at a day after the quarter end with balance-sheet tags: an
+accounting standard's adoption table ("As adjusted" columns, sometimes only the lines it changes,
+their subtotals tagged as totals), a narrative figure, an opening balance after a merger,
+spin-off or fresh start. Gold kept each as an instant of its own; `gold.financials` labels an
+instant by its distance to the fiscal year end, rounded to quarters, and gives the calendar
+quarter to the later date. So the web showed two columns of one quarter, basis=calendar and the
+sheets add-in served the later figure, and ratios were computed on it. Axon's 10-K for 2018 prints
+ASC 606's "January 1, 2018 (As adjusted) ... Total impacted assets 169,376", tagged
+us-gaap:Assets: its Q4 2017 total assets read 169,376,000 (338,112,000 printed), its equity
+142,179,000 (167,444,000), its current ratio 1.17 (1.90). TJX's ASC 842 table ("Adjusted February
+3, 2019", a day after its year end) read 22,570,137,000 for 14,326,029,000; Plumas Bancorp's 10-Qs
+tag a sentence's "approximately $2.3 billion" at 2025-07-02.
+
+`gold.quarterly_rows` leaves out a figure of an instant metric dated 1 to 7 days after a day a
+quarter of the company ends that gives the same metric, on a day no quarter of the company ends.
+A quarter ends on a day gold gives a duration figure for, or on the period of one of the
+company's periodic reports (10-K, 10-Q, 20-F, 40-F, 10-KT, 10-QT and amendments, through
+`silver.report_period`) filed by the day the build is as of: a 20-F filer without quarters has its
+reports' days (BP's IFRS 9 opening balance at 2018-01-01). A metric with no figure at the quarter
+end keeps its own (an adoption's first lease liability); a day that is itself a quarter end
+stays (52/53-week years); durations are untouched. Ratios on the day go with it: derived_rows
+reads the quarters.
+
+Measured on hermes (2026-12-06, read-only, over gold's stored quarters): 4,261 figures at 1,181
+companies (1,946 days) of 6,785,916 rows; 1,394 at 695 companies differ from the quarter end's
+figure by more than 2% (the rest repeat it); 190 since 2025; 108 from an 8-K or 6-K. A random 30
+of the differing ones, by their days and filings: adoption days (ASC 606/842, IFRS 9/15/16),
+opening balances (GE Vernova's spin-off, AlTi's merger), mis-dated duplicates (NVIDIA's cash at
+2009-01-26 beside its year end of 2009-01-25). The re-survey found 1,224 of its 1,381 with no
+finding: `calendar_collision` reads durations only. Inline for 8 companies the body costs nothing
+measurable (18.2-18.4 s against 243's 17.6-18.2 s). Rules version 254, the gold and known
+catch-ups paused for the owner's rebuild. Test: tests/golden/test_after_quarter_instants.py
+(Axon's, TJX's, Plumas Bancorp's and BP's companyfacts, trimmed, with their periodic reports'
+dates).
