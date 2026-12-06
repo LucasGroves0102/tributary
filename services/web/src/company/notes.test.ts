@@ -654,3 +654,9 @@ it("words operating income above revenue (251)", () => {
   expect(oi.text).toContain("operating income is 10.9 times revenue");
   expect(oi.text).not.toContain("can't be right; one of them");
 });
+
+it("words a sign slip a later filing restated (251)", () => {
+  const sign = explain(note("restatement", { change: 2, rule: "sign", original_filed: "2015-05-12", restated_filed: "2017-03-15" }, { metric: "operating_income", period_end: "2015-03-31" }));
+  expect(sign.title).toBe("Operating income: restated to the other sign");
+  expect(sign.text).toContain("gives it at the same size with the other sign, and the quarter's own pretax (or net) income has the first sign");
+});

@@ -4630,7 +4630,7 @@ predecessor stays the owner's (`re_registrations.csv`, with evidence). Test: fac
 ### 251_check_rules_3.sql
 
 The fourth re-survey (2026-12-06) found figures gold serves wrong, at scale, that no check named
-(findings 189-191, 193 and 195). Each has a witness in the company's own figures, so each is a rule
+(findings 188-191, 193 and 195). Each has a witness in the company's own figures, so each is a rule
 of an existing check (the status page and the notes word them as that check's); none changes a
 figure, and the fixes in gold belong to the rules that read them.
 
@@ -4654,8 +4654,13 @@ figure, and the fixes in gold belong to the rules that read them.
    thousands.
 6. Operating income above revenue in one filing: revenue is a part (Triton), operating income a
    slipped loss, or it counts gains. A warning: a margin above 100% is what a reader questions.
+7. Operating income and gross profit restated to the other sign at their size where the quarter's
+   pretax (else net) income, or revenue less cost of revenue, keeps the first sign. 245 left them
+   out for want of one figure in a filing that witnesses their sign; across filings the quarter's
+   own pretax income does.
 
-Rejected: EPS above net income across
+Rejected: operating income near minus pretax income as a sign test (leveraged companies' interest
+puts pretax at minus operating income: Ingersoll Rand, Tenet, ADT); EPS above net income across
 filings without the EPS's own filing's figures (a restated net income beside the original EPS).
-Tests: `tests/golden/test_check_rules_3.py` on the six companies' companyfacts; web
+Tests: `tests/golden/test_check_rules_3.py` on the seven companies' companyfacts; web
 `company/notes.test.ts` for the wording.

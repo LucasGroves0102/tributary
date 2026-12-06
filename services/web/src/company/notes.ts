@@ -256,6 +256,17 @@ function explainOne(n: DataNote, now: number): Explained {
             "(thousands tagged as units, or the reverse), and figures computed from it (TTM, growth, margins) are off too. Check the filings before using it.",
         };
       }
+      // 251 (7): restated to the other sign at its size, which the quarter's own figures deny
+      if (str(d.rule) === "sign" && !unit) {
+        const witness = n.metric === "gross_profit" ? "revenue less cost of revenue" : "pretax (or net) income";
+        return {
+          title: `${m}: restated to the other sign`,
+          text:
+            `${m} for ${pe} was first reported in ${filingPhrase(n, "original", d.original_filed)}; ` +
+            `${filingPhrase(n, "restated", d.restated_filed)}, which is shown, gives it at the same size with the other sign, and the quarter's own ${witness} has the first sign. ` +
+            "That's most likely a sign slip in the later filing's XBRL (an expense total tagged as operating income, say), not a correction. Check the filings before using it.",
+        };
+      }
       return {
         title: unit ? `${m}: unit changed between filings` : `${m} restated`,
         text:

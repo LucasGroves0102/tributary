@@ -1,10 +1,10 @@
 -- Figures gold serves wrong that no check named: a later filing's scale or sign slip, a quarter
 -- derived across one, income tax tagged with the other sign in every filing, EPS that is another
 -- line, share counts in thousands, a revenue that is one of its parts (findings
--- 189-191, 193 and 195, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
+-- 188-191, 193 and 195, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
 -- none changes a figure.
 --
--- 1-6. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
+-- 1-7. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
 -- check, so readers and the status page word it as that check's (072's tiers):
 -- 1. restatement: a warning, not info, where a later filing restated the quarter by a factor of
 --    1,000 or 1,000,000 (gold's over the first filing's, to within 0.1%, the same sign) and the
@@ -50,9 +50,16 @@
 --    custom-tagged; every quarter since 2016), the operating income a loss tagged as a profit, or
 --    it counts gains a reader should know of (Clearway's Q2 2022 sale of its thermal business).
 --    factor is operating income over revenue.
--- 7. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
+-- 7. restatement, rule 'sign', a warning: operating income or gross profit a later filing gave
+--    at its size with the other sign (gold's over the first filing's -1, within 0.5%) where the
+--    quarter's own pretax income (else net income), or revenue less cost of revenue, has the first
+--    sign. 245 judges neither (no one figure of a filing witnesses their sign; its header, 5), so
+--    gold reads a later filing's slip: Axsome's 10-Ks give 2015-2017's quarters' total operating
+--    expenses as operating income (Q1 2015 1,933,123 beside a net loss of 2,140,134; its 10-Q
+--    -1,933,123), Abundia's 2012-2018 likewise.
+-- 8. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
 --    checks, so the status page counts them from 0.
--- 8. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
+-- 9. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
 --    catch-up stays paused (the owner's one re-check after the gold rebuild).
 --
 -- Measured on hermes (2026-12-06, read-only) over production's gold and stored findings (gold
@@ -63,6 +70,7 @@
 -- Item 4: 1,925 EPS figures at 481 companies (1,661 since 2015).
 -- Item 5: 4,239 EPS figures at 476 companies; 9 of 20 sampled item 4 candidates were these.
 -- Item 6: 432 quarters at 205 companies.
+-- Item 7: 90 quarters at about 38 companies (85 operating income, 5 gross profit).
 --
 -- Locks on hermes: one function replaced (same signature: CREATE OR REPLACE), one view replaced
 -- (same columns), one function replaced (the version), one ops.catchup row. No SEC request.
@@ -70,7 +78,7 @@
 
 SET LOCAL lock_timeout = '3s';
 
--- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-6)
+-- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-7)
 CREATE OR REPLACE FUNCTION ops.check_financials(p_company_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -1030,6 +1038,37 @@ BEGIN
           -- the first filing's figure sits within 10 times the median, gold's 100 times off it
           AND m.vs_median * r.original_scale BETWEEN 0.1 AND 10
     ),
+    -- 251 (header, 7): a quarter of operating income or gross profit a later filing restated
+    -- to the other sign at its size (gold's over the first filing's -1, to within 0.5%) whose
+    -- served sign the quarter's own figures deny: pretax income (else net income) of the other
+    -- sign (operating income), revenue less cost of revenue of the other sign (gross profit).
+    -- 245 judges neither (no one figure of a filing witnesses their sign), so gold reads a later
+    -- filing's slip:
+    -- Axsome's 10-Ks give 2015-2017's quarters' total operating expenses as operating income
+    -- (Q1 2015 1,933,123 beside net income of -2,140,134; its 10-Qs -1,933,123)
+    sign_restated AS MATERIALIZED (
+        SELECT r.company_id, r.metric, r.period_end
+        FROM restated r
+        WHERE r.metric IN ('operating_income', 'gross_profit') AND abs(r.factor + 1) <= 0.005
+          AND CASE WHEN r.metric = 'operating_income'
+                   THEN r.served * coalesce(
+                            (SELECT p.value FROM gold.quarterly_financials p
+                             WHERE p.company_id = r.company_id AND p.metric = 'pretax_income'
+                               AND p.period_start = r.period_start
+                               AND p.period_end = r.period_end),
+                            (SELECT p.value FROM gold.quarterly_financials p
+                             WHERE p.company_id = r.company_id AND p.metric = 'net_income'
+                               AND p.period_start = r.period_start
+                               AND p.period_end = r.period_end)) < 0
+                   ELSE (SELECT r.served * (v.value - c.value) < 0
+                         FROM gold.quarterly_financials v
+                         JOIN gold.quarterly_financials c
+                           ON c.company_id = v.company_id AND c.metric = 'cost_of_revenue'
+                          AND c.period_start = v.period_start AND c.period_end = v.period_end
+                         WHERE v.company_id = r.company_id AND v.metric = 'revenue'
+                           AND v.period_start = r.period_start AND v.period_end = r.period_end)
+              END
+    ),
     -- 251 (header, 2): a derived quarter of the metric made from the filing that gave such a
     -- quarter (its source_accessions), an earlier quarter of its year (within 280 days before its
     -- start), that sits more than 1.5 times off (either way) the median of its own quarters within
@@ -1532,17 +1571,21 @@ BEGIN
         UNION ALL
         -- restatement: the period's first filing (same tag, unit, dates) said something else
         -- 251 (header, 1): a warning where it is a scale slip the series shows (scale_restated),
-        -- rule 'scale', vs_median the quarter over its neighbours' median; info otherwise
+        -- rule 'scale', vs_median the quarter over its neighbours' median; (header, 7) or a sign
+        -- slip the quarter's own figures deny (sign_restated), rule 'sign'; info otherwise
         SELECT restated.company_id, 'restatement', restated.metric, restated.period_end,
-               CASE WHEN s.company_id IS NULL THEN 'info' ELSE 'warning' END,  -- 072, 251
+               CASE WHEN s.company_id IS NULL AND z.company_id IS NULL THEN 'info'
+                    ELSE 'warning' END,  -- 072, 251
                jsonb_build_object('original_accession', original_accession,
                                   'original_filed', original_filed,
                                   'restated_accession', restated.accession_no,
                                   'restated_filed', filed,
                                   'change', change)
-               || CASE WHEN s.company_id IS NULL THEN '{}'::jsonb
-                       ELSE jsonb_build_object('rule', 'scale',
+               || CASE WHEN s.company_id IS NOT NULL
+                       THEN jsonb_build_object('rule', 'scale',
                                                'vs_median', round(s.vs_median::numeric, 7))
+                       WHEN z.company_id IS NOT NULL THEN '{"rule": "sign"}'::jsonb
+                       ELSE '{}'::jsonb
                   END
                -- 243: restated into a later measuring unit (IAS 29): the currency
                || coalesce((SELECT jsonb_build_object('measuring_unit', u.currency)
@@ -1552,6 +1595,8 @@ BEGIN
         FROM restated
         LEFT JOIN scale_restated s ON s.company_id = restated.company_id
          AND s.metric = restated.metric AND s.period_end = restated.period_end
+        LEFT JOIN sign_restated z ON z.company_id = restated.company_id
+         AND z.metric = restated.metric AND z.period_end = restated.period_end
         UNION ALL
         -- 251 (header, 2): a derived quarter that subtracted a scale slip: rule 'scale', side
         -- 'absorbed', the slipped quarter's end and vs_median (never values); info on the lines
@@ -1689,7 +1734,7 @@ BEGIN
 END
 $$;
 
--- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 7)
+-- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 8)
 CREATE OR REPLACE VIEW ops.quality_tiers AS
 WITH found AS (
     SELECT f.check_name, f.severity, count(*) AS findings,
@@ -1735,7 +1780,7 @@ FROM checks c
 LEFT JOIN found f ON f.check_name = c.check_name AND f.severity = c.severity
 CROSS JOIN figures g;
 
--- 3. The version; the re-check waits for the owner (header, 8)
+-- 3. The version; the re-check waits for the owner (header, 9)
 CREATE OR REPLACE FUNCTION ops.check_financials_version() RETURNS integer
 LANGUAGE sql STABLE PARALLEL SAFE AS 'SELECT 251';
 

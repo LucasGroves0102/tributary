@@ -18,6 +18,9 @@ gold with their real SICs, once for the module; gold's refresh runs the checks.
   21,923,000 and EPS of -1.14: impossible_value, rule 'scale', an error, 195's rule the other way.
 - 193: Triton's Q2 2024 10-Q tags only its equipment trading revenues as Revenues (13,971,000)
   beside operating income of 152,030,000: impossible_value, rule 'operating_income > revenue'.
+- 188: Axsome's 10-K for 2016 (0001558370-17-001426) gives 2015's quarters' total operating
+  expenses as operating income (Q1 2015 1,933,123, its 10-Q -1,933,123) beside net losses:
+  restatement, rule 'sign', a warning.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -34,7 +37,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 
 HERE = Path(__file__).parent / "fixtures" / "checks3"
 GLBZ, BKTI, PKG, MAIN = "0000890066", "0000002186", "0000075677", "0001396440"
-BBX, TRITON = "0001814974", "0001660734"
+BBX, TRITON, AXSM = "0001814974", "0001660734", "0001579428"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (GLBZ, "GLEN BURNIE BANCORP", "6022", "1231"),
     (BKTI, "BK Technologies Corp", "3663", "1231"),
@@ -42,6 +45,7 @@ COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on her
     (MAIN, "Main Street Capital CORP", None, "1231"),
     (BBX, "BBX Capital, Inc.", "5400", "1231"),
     (TRITON, "Triton International Ltd", "7359", "1231"),
+    (AXSM, "Axsome Therapeutics, Inc.", "2834", "1231"),
 ]
 
 
@@ -145,3 +149,11 @@ def test_operating_income_above_revenue_is_a_warning(gold):
     assert severity == "warning"
     assert detail["rule"] == "operating_income > revenue"
     assert float(detail["factor"]) == pytest.approx(152_030_000 / 13_971_000, rel=1e-3)
+
+
+def test_operating_income_restated_to_the_sign_its_quarter_denies_is_a_warning(gold):
+    """251 (7): a later filing's sign slip, which 245 doesn't judge."""
+    assert served(gold, AXSM, "operating_income", "2015-03-31") == 1_933_123
+    for end in ("2015-03-31", "2015-06-30", "2015-09-30"):
+        severity, detail = findings(gold, AXSM, "restatement", end)["operating_income"]
+        assert (severity, detail["rule"]) == ("warning", "sign"), end

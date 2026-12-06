@@ -277,7 +277,9 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    with the other sign beside its pretax and net income, `sign_flip` rule `arithmetic`; Main Street
    Capital's net investment income per share tagged as EPS, `impossible_value` rule `eps_above`; BBX
    Capital's weighted shares in thousands, 195's `scale` the other way; Triton's equipment trading
-   revenue tagged as Revenues below operating income, rule `operating_income > revenue`).
+   revenue tagged as Revenues below operating income, rule `operating_income > revenue`; Axsome's
+   2015 quarters' operating expenses given as operating income by its 10-K, `restatement` rule
+   `sign`).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 
