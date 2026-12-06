@@ -11,8 +11,9 @@ Which filings (`Coverage.scope`):
   plan's rule (migration 095, ops.results_release) on the index page's period of report and the
   primary document's name and description, or else by what its cover says it carries (183,
   ops.results_cover on index.cover_material: one more request, the document; its answer is
-  recorded in ops.cover_checks, 235); a 6-K's and a 40-F's exhibits are stored (a 6-K's EX-99.x;
-  a 40-F's numbered ones but consents, certifications and clawback policies: index.FORTY_F).
+  recorded in ops.cover_checks, 235); a 6-K's and a 40-F's exhibits are stored (their numbered
+  ones but consents, certifications and clawback policies: index.FORTY_F; one it can't key is
+  logged and counted, index.note_left_out).
 
 Everything else (amendments, the daily index's late filings, the 8-Ks left out here) is the
 document crawl's, which skips whatever this stored first; but a 6-K rules A-C reject is never the
@@ -72,6 +73,7 @@ from doc_fetcher.index import (
     Exhibit,
     cover_material,
     fetch_index,
+    note_left_out,
     parse_exhibits,
     parse_index,
     parse_items,
@@ -347,6 +349,7 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
         doc_resp = client.get(index.url)
         doc_resp.raise_for_status()
     exhibits = exhibit_bodies(client, page, form, page_url)  # index.EXHIBITS
+    note_left_out(page, form, page_url, accession)  # 176: an exhibit numbered otherwise
     blob = Blob.of(doc_resp.content)
     with conn.transaction():
         insert_document(conn, accession, cik, form, index, blob)
@@ -407,7 +410,7 @@ def drain_insiders(conn: psycopg.Connection, client: httpx.Client, budget: float
 
 def exhibit_bodies(client: httpx.Client, index_html: bytes, form: str = "8-K",
                    page_url: str | None = None) -> list[tuple[Exhibit, bytes]]:
-    """Every exhibit of an index the form stores (index.EXHIBITS: an 8-K's or 6-K's EX-99.x, a
+    """Every exhibit of an index the form stores (index.EXHIBITS: an 8-K's EX-99.x, a 6-K's or
     40-F's numbered ones, a 10-K's EX-13), fetched; an HTTP error raises (nothing is stored).
     `page_url`: index.fetch_index's, for a headers page's relative links."""
     bodies = []

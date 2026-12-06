@@ -1,5 +1,6 @@
 """Parse an EDGAR filing index page (…-index.htm)."""
 
+import logging
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -7,6 +8,9 @@ from urllib.parse import urljoin
 
 import httpx
 from lxml import html
+from prometheus_client import Counter
+
+log = logging.getLogger("doc_fetcher.index")
 
 SEC_BASE = "https://www.sec.gov"
 # A press release is typed EX-99.1, EX-99.01 or plain EX-99 (Target, Pfizer, Eaton, Best Buy:
@@ -26,10 +30,24 @@ EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # as consents (EX-23), certifications (EX-31, EX-32) and clawback policies (EX-97). CIBC's
 # "EX-99.B3(A)" is no such key (left out: the owner's call; ops.check_sections' cover_only shows
 # its 40-Fs).
+# A 6-K's are numbered as freely (finding 176, the final re-survey, 2026-12-06): EX-1 and EX-2
+# (Elbit Systems, Loma Negra, Pampa Energía, Deutsche Bank), EX-12.1 and EX-13.1
+# (STMicroelectronics), as well as EX-99.x. Until then a 6-K kept EX-99.x alone, so 628 stored
+# results 6-Ks at 113 filers held only their cover (with the type's added word and plain EX-99,
+# fixed 2026-12-03): Elbit's 49 since 2016, Loma Negra's statements. A 6-K keeps FORTY_F's set.
 FORTY_F = re.compile(r"EX-(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?")
-EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": EXHIBIT,
+EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": FORTY_F,
             "40-F": FORTY_F, "40-F/A": FORTY_F,
             "10-KT": re.compile(r"EX-13(\.\d{1,2})?")}  # 204: a transition report's, as a 10-K's
+# The exhibits FORTY_F leaves out on purpose: consents, certifications, clawback policies.
+DROPPED = re.compile(r"EX-(?:23|31|32|97)(\.\d{1,3})?[A-Z]?")
+LEFT_OUT = Counter("tributary_documents_exhibits_left_out_total",
+                   "HTML exhibits a stored 6-K's or 40-F's index lists that doc-fetcher didn't"
+                   " store (not on purpose): reason type (no section key) or same_type (a second"
+                   " exhibit of a type already stored)", ["form", "reason"])
+for _form in ("6-K", "40-F"):  # at 0 from the start, so increase() sees the first
+    for _reason in ("type", "same_type"):
+        LEFT_OUT.labels(_form, _reason)
 
 
 @dataclass(frozen=True)
@@ -122,6 +140,52 @@ def parse_exhibits(raw: bytes, form: str = "8-K", page_url: str | None = None) -
                     document_name=name, url=url)
             for description, kind, name, url in _typed(_rows(raw, page_url))
             if pattern.fullmatch(kind) and name.lower().endswith((".htm", ".html"))]
+
+
+def left_out(raw: bytes, form: str, page_url: str | None = None) -> list[tuple[str, str, str]]:
+    """(type, document name, reason) of each HTML exhibit a 6-K's or 40-F's index lists that
+    parse_exhibits doesn't store, but those DROPPED on purpose: reason "type", a type that is no
+    section key (CIBC's 40-F "EX-99.B3(A)"); "same_type", a second exhibit of a type already kept
+    (bronze.filing_exhibits is keyed by type: Novartis types its two reports plain "EX-99", the
+    owner's call). None for another form: an 8-K keeps its EX-99.x alone by design."""
+    if EXHIBITS.get(form) is not FORTY_F:
+        return []
+    kept: set[str] = set()
+    left = []
+    for _, kind, name, _ in _typed(_rows(raw, page_url)):
+        if not kind.startswith("EX-") or not name.lower().endswith((".htm", ".html")):
+            continue
+        if FORTY_F.fullmatch(kind):
+            if kind in kept:
+                left.append((kind, name, "same_type"))
+            kept.add(kind)
+        elif not DROPPED.fullmatch(kind):
+            left.append((kind, name, "type"))
+    return left
+
+
+def note_left_out(raw: bytes, form: str, page_url: str | None, accession_no: str) -> int:
+    """Log and count (LEFT_OUT; alert ExhibitLeftOut) the exhibits left_out names; how many."""
+    left = left_out(raw, form, page_url)
+    for kind, name, reason in left:
+        LEFT_OUT.labels(form, reason).inc()
+        log.warning("%s %s: exhibit %s (%s) not stored: %s", form, accession_no, name, kind,
+                    reason, extra={"form": form, "accession_no": accession_no})
+    return len(left)
+
+
+HREF = re.compile(rb"""(?i)href\s*=\s*["']([^"'#?]+)["']""")
+
+
+def linked_files(document: bytes, name: str) -> list[str]:
+    """The HTML files a stored document links in its own folder (an href with no "/" or ":"), but
+    itself: a 6-K's cover links its exhibits by file name (Elbit's coveresltq320266k.htm links
+    esltq320266k.htm, its EX-1). doc-fetcher-exhibits --linked selects by them."""
+    own = name.lower()
+    return sorted({h.decode("latin-1") for h in HREF.findall(document)
+                   if b"/" not in h and b":" not in h
+                   and h.lower().endswith((b".htm", b".html"))
+                   and h.decode("latin-1").lower() != own})
 
 
 def _typed(rows: list[tuple[str, str, str, str]]) -> list[tuple[str, str, str, str]]:

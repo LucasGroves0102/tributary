@@ -277,6 +277,19 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
+        - alert: ExhibitLeftOut
+          # A stored 6-K's filing index lists an HTML exhibit doc-fetcher can't key: its type is no
+          # section key (tributary_documents_exhibits_left_out_total, reason "type", counted by the
+          # live doc-fetcher and the crawl; index.note_left_out logs the accession, file and type).
+          # Until 2026-12-03 a 6-K kept EX-99.x alone (finding 176): 628 stored results 6-Ks at 113
+          # filers held only their cover (Elbit's releases typed EX-1, Loma Negra's statements) and
+          # nothing said so. A second exhibit of a type already stored (same_type: Novartis types
+          # both its reports plain EX-99) is the owner's call and doesn't fire.
+          expr: |
+            sum(increase(tributary_documents_exhibits_left_out_total{form="6-K", reason="type"}[1d])) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "A 6-K was stored without an exhibit typed as no section key (doc-fetcher's log names the filing and the type)"
         - alert: DocCrawlStalled
           # Work left, not paused (by hand or for disk), and nothing finished for 30 minutes:
           # SEC errors, everything left in retry backoff, Postgres or a hung fetch.

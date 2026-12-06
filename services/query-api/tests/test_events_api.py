@@ -512,6 +512,11 @@ def test_a_6k_quarter_s_release_is_its_first_with_figures():
 def test_a_6k_release_is_its_exhibit_else_its_own_document():
     assert release_section(["6-K", "EX-99.1"]) == "EX-99.1"
     assert release_section(["6-K"]) == "6-K"
+    # 176: exhibits numbered otherwise, as Elbit, Deutsche Bank and STMicroelectronics type them
+    assert release_section(["6-K", "EX-1"]) == "EX-1"
+    assert release_section(["6-K", "EX-2", "EX-1"]) == "EX-1"
+    assert release_section(["6-K", "EX-13.1", "EX-12.2", "EX-12.1"]) == "EX-12.1"
+    assert release_section(["6-K", "EX-1", "EX-99.2"]) == "EX-99.2"  # an EX-99 first
     assert release_section(["2.02", "9.01"]) == "2.02"
 
 

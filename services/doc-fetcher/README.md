@@ -4,13 +4,17 @@ FR2b, week 1. Consumes `filings.raw`; for 10-K, 10-Q and 8-K filings, and foreig
 40-F and results-release 6-Ks (migration 095, [below](#foreign-filers)), fetches the filing index
 page (where EDGAR's lists no documents, its `-index-headers.html`, which does: Walmart's Q3 FY2027
 earnings 8-K, `index.fetch_index`), then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
-publishes `documents.fetched` for the [parser](../parser). For 8-Ks and 6-Ks it also stores the
+publishes `documents.fetched` for the [parser](../parser). For 8-Ks it also stores the
 EX-99 and EX-99.x exhibits (press releases; Target, Pfizer and Eaton type theirs plain `EX-99`, which
 was not stored until 2026-12-03), for 40-Fs the annual information form, MD&A and statements
 however numbered (`index.FORTY_F`: every exhibit typed like a section key, EX-1, EX-1.1, EX-13.1 or
 EX-99.1, but consents, certifications and clawback policies; until 2026-12-03 only EX-99.x, so 121
 stored 40-Fs of 22 filers, Royal Bank of Canada's and TransCanada's among them, held only their
-cover: `cover_only`, migration 211), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
+cover: `cover_only`, migration 211), for 6-Ks the same set (a release typed EX-1 at Elbit Systems,
+Loma Negra and Deutsche Bank, EX-12.1 at STMicroelectronics; until 2026-12-06 only EX-99.x, so 628
+stored results 6-Ks of 113 filers held only their cover, finding 176). An exhibit a 6-K's or
+40-F's index types as no section key, or a second one of a type already kept, is logged and counted
+(`index.note_left_out`; alert `ExhibitLeftOut` for a 6-K's), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
 others print their statements, Item 8 only pointing to it; 076), in `bronze.filing_exhibits`
 (`index.EXHIBITS`). Each accession is fetched once. Forms 3, 4
 and 5 in the same feed are queued and stored as [insider filings](#insider-filings-forms-3-4-5).
@@ -81,7 +85,7 @@ filing a minute or two.
 |---|---|
 | Input | `filings.raw` (consumer group `doc-fetcher`); tracked CIKs (`silver.companies.tracked`) and operating CIKs (companies with `gold.quarterly_financials`) via `silver.company_ciks`, re-read every 5 minutes |
 | Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.fetched`; insider filings: `bronze.ownership_documents` → `silver.insider_filings`, `silver.insider_transactions` (below) |
-| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_documents_live_failed_total{form,reason}` (first attempts that failed), `tributary_documents_live_retried_total{outcome}` (done, failed, gave_up), `tributary_documents_live_retry_queued`, `tributary_insider_filings_fetched_total{form}`, shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
+| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_documents_live_failed_total{form,reason}` (first attempts that failed), `tributary_documents_live_retried_total{outcome}` (done, failed, gave_up), `tributary_documents_live_retry_queued`, `tributary_insider_filings_fetched_total{form}`, `tributary_documents_exhibits_left_out_total{form,reason}` (a 6-K's or 40-F's exhibit not stored: `type`, no section key; `same_type`, a second of one type; the crawl counts too), shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
 | Ops tables | `ops.document_outbox` (events owed), `ops.live_fetch_failures` (every failed live attempt and its error, 187), `ops.cover_checks` (rule D's answer on each 6-K cover it read, 235), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
 
 Documents are referenced, not embedded, in `documents.fetched`: a 10-K is ~2 MB of HTML,
@@ -105,7 +109,9 @@ over Kafka's default 1 MB message limit. Event shapes are in
 8-K by default, 10-K, 6-K, 40-F) with no exhibit stored, oldest first, optionally only 8-Ks the
 submissions data lists with one of `--items` (`2.02`), filed `--since` a day, or 10-Ks an
 `ops.coverage` `statements_exhibit` gap names (`--coverage`), or (`--cover-only`) the 40-Fs an
-`ops.section_findings` `cover_only` finding names, exhibit or not, and stores the exhibits the form keeps
+`ops.section_findings` `cover_only` finding names, exhibit or not, or (`--linked`) those whose
+stored primary document links another HTML file of the filing (`index.linked_files`: a 6-K's
+cover links its exhibits by name), and stores the exhibits the form keeps
 (`index.EXHIBITS`) with a parse request in one transaction: a done crawl target with no
 `published_at` (`db.queue_parse`), so the crawl sends `documents.backfill` and parser-backfill
 re-parses it with its exhibits, behind no live filing. One index request a filing plus one per
@@ -120,6 +126,16 @@ plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filli
     doc-fetcher-exhibits --items 2.02 --since 2016-01-01
     doc-fetcher-exhibits --form 10-K --coverage
     doc-fetcher-exhibits --form 40-F --cover-only   # 211: 121 40-Fs, about 700 requests, 0.2 GB
+    doc-fetcher-exhibits --form 6-K --linked        # 176: 628 6-Ks, about 2,000 requests, 0.3 GB
+
+On 2026-12-06, 628 of the 7,318 stored 6-Ks with no exhibit linked 1,485 HTML files of their own
+filing (113 filers, 93 filed in 2026): typed EX-1 or EX-2 (Elbit, Loma Negra, Pampa, Deutsche
+Bank), EX-12.1 and EX-13.1 (STMicroelectronics), with a word after the type ("EX-99.1 CHARTER":
+Infosys, Magic, Formula) or plain EX-99 (Novartis, Credit Suisse, Lloyds), stored before
+doc-fetcher kept them; some link only certifications (Fresenius), which stay out. A stored 6-K
+exhibit is 36 KB compressed and 60 KB of parsed text with about 20 KB of tables: about 0.3 GB with
+search passages. The release reader reads them as the parser re-parses them; gold reads the new
+release figures at the company's next rebuild.
 
 ### Results 6-Ks by their covers
 

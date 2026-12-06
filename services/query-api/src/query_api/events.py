@@ -59,9 +59,9 @@ quarter's release is the first 6-K mapped to it that the release reader read fig
 announcement; the interim statements behind it come later and are listed in `other_releases`),
 else its first 6-K: ops.results_release also stores notices that only schedule the call or name
 the day, operating statistics and meeting results (ICON's Q3 2026 conference-call notice came
-before its results). Its text is the lowest-numbered EX-99 exhibit, else the 6-K's own document
-(section "6-K"). `report` is the 20-F/40-F for its fiscal year, none for an
-interim period.
+before its results). Its text is the lowest-numbered EX-99 exhibit, else the lowest-numbered other
+exhibit (Elbit's EX-1), else the 6-K's own document (section "6-K"). `report` is the 20-F/40-F
+for its fiscal year, none for an interim period.
 """
 
 import calendar
@@ -143,6 +143,7 @@ CROSS_REFERENCE = re.compile(
     r"^(?:the )?(?:information|disclosures?)\s+(?:set forth|contained|included|provided|described)"
     r"\b.{0,200}?\bincorporated\b", re.I | re.S)
 EXHIBIT_99 = re.compile(r"^EX-99(?:\.(\d{1,2}))?$")
+EXHIBIT_N = re.compile(r"^EX-(\d{1,3})(?:\.(\d{1,3}))?[A-Z]?$")
 PERIODIC = ("10-K", "10-Q", "10-KT", "10-QT")
 FOREIGN_ANNUAL = ("20-F", "40-F")  # a foreign filer's annual reports (095), originals only
 MAX_EVENTS = 25
@@ -233,11 +234,17 @@ def exhibit_rank(key: str) -> tuple[int, int] | None:
 
 
 def release_section(keys: list[str]) -> str | None:
-    """The press release of an 8-K or 6-K: its lowest-numbered EX-99 exhibit, else an 8-K's "2.02"
-    item or a 6-K's own document ("6-K", parser rule 13)."""
+    """The press release of an 8-K or 6-K: its lowest-numbered EX-99 exhibit, else a 6-K's
+    lowest-numbered other exhibit (176: Elbit types its release EX-1, STMicroelectronics EX-12.1),
+    else an 8-K's "2.02" item or a 6-K's own document ("6-K", parser rule 13)."""
     ranked = sorted((r, k) for k in keys if (r := exhibit_rank(k)) is not None)
     if ranked:
         return ranked[0][1]
+    if "6-K" in keys:
+        others = sorted((int(m.group(1)), int(m.group(2) or 0), k) for k in keys
+                        if (m := EXHIBIT_N.match(k)))
+        if others:
+            return others[0][2]
     return next((k for k in ("2.02", "6-K") if k in keys), None)
 
 

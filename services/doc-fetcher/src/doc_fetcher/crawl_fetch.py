@@ -22,6 +22,7 @@ from doc_fetcher.index import (
     FilingIndex,
     fetch_index,
     index_url,
+    note_left_out,
     parse_exhibits,
     parse_index,
 )
@@ -106,6 +107,7 @@ def fetch_target(client: httpx.Client, target: Target, max_bytes: int) -> Fetche
         except ValueError as e:
             raise Unusable(str(e)) from e
         exhibits = parse_exhibits(page, target.form, page_url)
+        note_left_out(page, target.form, page_url, target.accession_no)
     else:
         assert target.primary_document is not None
         index = FilingIndex(
