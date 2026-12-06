@@ -4626,3 +4626,23 @@ On hermes exactly the two join, each one `no_figures` row, cause `successor` (20
 Jushi and KHEOBA, successors on OTC, stay out; every other row is unchanged. Linking each to its
 predecessor stays the owner's (`re_registrations.csv`, with evidence). Test: facts-fetcher
 `test_coverage_db.py` (the two, an OTC successor, a ticker with no exchange and no move).
+
+### 251_check_rules_3.sql
+
+The fourth re-survey (2026-12-06) found figures gold serves wrong, at scale, that no check named
+(finding 189). Each has a witness in the company's own figures, so each is a rule
+of an existing check (the status page and the notes word them as that check's); none changes a
+figure, and the fixes in gold belong to the rules that read them.
+
+1. A later filing's scale slip: `restated` (072) already compared each quarter with its first
+   filing. Where the factor is 1,000 or 1,000,000 and the first filing's figure fits the company's
+   other quarters within three years (within 10 times their median) while gold's is 100 times or
+   more off, the restatement is a warning, rule `scale`. 191's outlier rule needs two right
+   neighbours and 224 leaves out a report only where its own EPS confirms the slip: Glen Burnie's
+   10-K of 2015 gives two whole years of quarters in thousands and its own year right.
+2. A derived quarter made from that filing (`source_accessions`), in the same year, 1.5 times off
+   its own quarters' median: outlier, rule `scale`, side `absorbed` (BK Technologies' Q2 2023
+   capex, H1 less a Q1 of 592).
+
+Tests: `tests/golden/test_check_rules_3.py` on the two companies' companyfacts; web
+`company/notes.test.ts` for the wording.

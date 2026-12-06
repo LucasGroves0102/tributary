@@ -269,7 +269,11 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    release reads: QIAGEN's Q4 2016 net income and operating income and Costamare's Q2 2025
    operating income named as warnings, their releases' own year or six months witnessing; Teekay
    Tankers' Q4 2017 revenue as info, its year changed after the release within 244's 2%; every
-   other derived quarter a release prints agrees; the status page's counts).
+   other derived quarter a release prints agrees; the status page's counts)
+   and [`test_check_rules_3.py`](test_check_rules_3.py) for 251 (`fixtures/checks3/`: the companies'
+   companyfacts as stored in bronze, trimmed: Glen Burnie's 2012-2013 quarters a 10-K gave in
+   thousands as dollars, a `restatement` warning rule `scale`; BK Technologies' Q2 2023 capex
+   derived across a slipped Q1, `outlier` side `absorbed`).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

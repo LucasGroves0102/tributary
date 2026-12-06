@@ -1,0 +1,97 @@
+"""Migration 251's check rules on real payloads: the companies' companyfacts as stored in bronze on
+hermes (2026-12-05), trimmed by trim_facts.py's rule (fixtures/checks3/; Glen Burnie's over the five
+years to 2015, so its two slipped years have right ones around them), through bronze -> silver ->
+gold with their real SICs, once for the module; gold's refresh runs the checks.
+
+- 189: Glen Burnie's 10-K of 2015 (0001571049-15-002039) gives 2012's and 2013's quarters in
+  thousands as dollars: Q1 2012 net income 730 where its 10-Q gave 730,000. Gold serves the latest
+  filing's figure; the restatement is a warning, rule 'scale'. BK Technologies' Q1 2024 10-Q
+  (0001654954-24-005809) gives Q1 2023 capex as 592 (its 2023 10-Q 592,000), and gold derives Q2
+  2023 as H1's 918,000 less 592: outlier, rule 'scale', side 'absorbed'.
+
+Skipped unless TEST_DATABASE_URL is set; rolled back."""
+
+import gzip
+import os
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+psycopg = pytest.importorskip("psycopg")
+pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
+                                reason="TEST_DATABASE_URL not set")
+
+HERE = Path(__file__).parent / "fixtures" / "checks3"
+GLBZ, BKTI = "0000890066", "0000002186"
+COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
+    (GLBZ, "GLEN BURNIE BANCORP", "6022", "1231"),
+    (BKTI, "BK Technologies Corp", "3663", "1231"),
+]
+
+
+@pytest.fixture(scope="module")
+def gold():
+    from facts_fetcher.db import refresh_gold, refresh_silver, store_payload
+
+    with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as conn, \
+            conn.transaction(force_rollback=True):
+        conn.execute("TRUNCATE gold.quarterly_financials, gold.derived_financials,"
+                     " gold.segment_financials, ops.quality_findings, ops.quality_companies,"
+                     " silver.financial_facts, bronze.company_facts, silver.company_aliases,"
+                     " silver.company_ciks, silver.companies")
+        for company, name, sic, year_end in COMPANIES:
+            conn.execute("INSERT INTO silver.companies (company_id, name, current_cik, tracked,"
+                         " sic, fiscal_year_end) VALUES (%s, %s, %s, true, %s, %s)",
+                         (company, name, company, sic, year_end))
+            conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
+                         (company, company))
+            store_payload(conn, company,
+                          gzip.decompress((HERE / f"CIK{company}.json.gz").read_bytes()))
+            refresh_silver(conn, [company])
+        refresh_gold(conn, [c[0] for c in COMPANIES])
+        yield conn
+
+
+def findings(conn, company: str, check: str, end: str) -> dict[str, tuple[str, dict]]:
+    return {m: (s, d) for m, s, d in conn.execute(
+        "SELECT metric, severity, detail FROM ops.quality_findings WHERE company_id = %s"
+        " AND check_name = %s AND period_end = %s", (company, check, date.fromisoformat(end)))}
+
+
+def served(conn, company: str, metric: str, end: str):
+    row = conn.execute("SELECT value FROM gold.quarterly_financials WHERE company_id = %s"
+                       " AND metric = %s AND period_end = %s",
+                       (company, metric, date.fromisoformat(end))).fetchone()
+    return row[0] if row else None
+
+
+GLBZ_QUARTERS = ("2012-03-31", "2012-06-30", "2012-09-30", "2012-12-31",
+                 "2013-03-31", "2013-06-30", "2013-09-30", "2013-12-31")
+
+
+def test_a_run_of_quarters_a_later_filing_gave_at_a_thousandth_is_a_scale_warning(gold):
+    """251 (1): gold serves the later filing's figure; 191's rule needs two right neighbours."""
+    assert served(gold, GLBZ, "net_income", "2012-03-31") == 730
+    for end in GLBZ_QUARTERS:
+        severity, detail = findings(gold, GLBZ, "restatement", end)["net_income"]
+        assert severity == "warning", end
+        assert detail["rule"] == "scale", end
+        assert float(detail["vs_median"]) < 0.01, end
+    # the right quarters either side restated nothing at a scale
+    for end in ("2011-12-31", "2014-03-31"):
+        found = findings(gold, GLBZ, "restatement", end).get("net_income")
+        assert found is None or found[0] == "info", end
+
+
+def test_a_quarter_derived_across_a_scale_slip_is_an_outlier(gold):
+    """251 (2): Q2 is H1 less a Q1 at a thousandth; Q3 used no figure of that filing."""
+    severity, detail = findings(gold, BKTI, "restatement", "2023-03-31")["capex"]
+    assert (severity, detail["rule"]) == ("warning", "scale")
+    severity, detail = findings(gold, BKTI, "outlier", "2023-06-30")["capex"]
+    assert severity == "warning"
+    assert (detail["rule"], detail["side"]) == ("scale", "absorbed")
+    assert detail["slipped"] == "2023-03-31"
+    assert float(detail["vs_median"]) > 1.5
+    found = findings(gold, BKTI, "outlier", "2023-09-30").get("capex")
+    assert found is None or found[1].get("side") != "absorbed"

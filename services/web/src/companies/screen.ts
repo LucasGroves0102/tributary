@@ -45,7 +45,7 @@ export const CHECKS: Record<string, string> = {
   segment_negative_quarter: "A segment's derived quarter below zero: its year and nine months come from filings on different bases",
   segment_over_revenue: "A segment's revenue above three times the company's for the quarter: another scale or basis",
   segment_high_quarter: "A segment's derived quarter above five times its reported ones: its year and nine months come from filings on different bases",
-  restatement: "A figure a later filing changed by more than 0.5%",
+  restatement: "A figure a later filing changed by more than 0.5% (a warning where it is a scale slip the company's other figures show)",
 };
 
 /** A check's description, or undefined when `check` isn't one: own keys only, so an address's

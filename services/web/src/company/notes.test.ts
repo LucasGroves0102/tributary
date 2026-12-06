@@ -610,3 +610,26 @@ describe("inflation accounting: figures in a later measuring unit (243)", () => 
     expect(explain(note("measuring_unit", { currency: "<b>" })).text).toContain("It reports in <b>,");
   });
 });
+
+it("words a scale slip a later filing restated (251)", () => {
+  const filings = [
+    { accession_no: "0001144204-12-029143", role: "original" as const, form: "10-Q", filed: "2012-05-14", filing_url: null },
+    { accession_no: "0001571049-15-002039", role: "restated" as const, form: "10-K", filed: "2015-03-27", filing_url: null },
+  ];
+  const detail = { change: -0.999, rule: "scale", vs_median: 0.0011, original_filed: "2012-05-14", restated_filed: "2015-03-27",
+    original_accession: "0001144204-12-029143", restated_accession: "0001571049-15-002039" };
+  const r = explain(note("restatement", detail, { metric: "net_income", period_end: "2012-03-31", filings }));
+  expect(r.title).toBe("Net income: restated to another scale");
+  expect(r.text).toContain("changed by a factor of a thousand");
+  expect(r.text).toContain("about a thousand times smaller than the company's other quarters");
+  expect(r.text).not.toContain("730");
+  const plain = explain(note("restatement", { change: 0.05 }, { metric: "net_income" }));
+  expect(plain.title).toBe("Net income restated");
+});
+
+it("words a quarter derived across a scale slip (251)", () => {
+  const a = explain(note("outlier", { rule: "scale", side: "absorbed", slipped: "2023-03-31", vs_median: 2.6063 }, { metric: "capex", period_end: "2023-06-30" }));
+  expect(a.title).toBe("Capex: derived across a scale slip");
+  expect(a.text).toContain("the quarter ending Mar 31, 2023, from the same filing, is at another scale");
+  expect(a.text).toContain("about 2.6 times its usual size");
+});

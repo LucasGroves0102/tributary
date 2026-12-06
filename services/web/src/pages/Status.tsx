@@ -295,6 +295,7 @@ const MEANING: Record<string, string> = {
   mistagged_fact: "A source figure the data leaves out: a period ending after its filing, debt above total liabilities and assets, or a CET1 ratio at a regulatory minimum",
   series_gap: "A quarter missing from a series (often capex, buybacks or stock compensation the 10-Qs don't tag): TTM and growth that need it are left blank",
   net_debt_gap: "Debt and cash on file but net debt left out, where investments or debt can't be told apart",
+  "restatement:warning": "A figure a later filing changed by a factor of 1,000 (or 1,000,000) that sits that far from the company's other quarters: a slip on one side; the latest is shown",
   restatement: "A figure a later filing changed by more than 0.5%: the latest is shown",
 };
 

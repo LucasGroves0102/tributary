@@ -242,6 +242,20 @@ function explainOne(n: DataNote, now: number): Explained {
             "Tributary shows the latest figure; compare it with figures from the same filing.",
         };
       }
+      // 251 (1): a factor of 1,000 (or 1,000,000) that leaves the figure that far from the company's
+      // other quarters: a scale slip on one side
+      if (str(d.rule) === "scale" && !unit) {
+        const x = num(d.vs_median);
+        const far = x !== null && (x > 100000 || x < 0.00001) ? "a million times" : "a thousand times";
+        return {
+          title: `${m}: restated to another scale`,
+          text:
+            `${m} for ${pe} was first reported in ${filingPhrase(n, "original", d.original_filed)} and ` +
+            `changed by a factor of ${far.replace(" times", "")} in ${filingPhrase(n, "restated", d.restated_filed)}, which is shown. ` +
+            `It sits about ${far} ${x !== null && x < 1 ? "smaller than" : "larger than"} the company's other quarters, so one side is a scale slip in the filings' XBRL ` +
+            "(thousands tagged as units, or the reverse), and figures computed from it (TTM, growth, margins) are off too. Check the filings before using it.",
+        };
+      }
       return {
         title: unit ? `${m}: unit changed between filings` : `${m} restated`,
         text:
@@ -583,6 +597,15 @@ function explainOne(n: DataNote, now: number): Explained {
           text: up
             ? `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it, which agree with each other: one side is a scale slip in the filings' XBRL (thousands tagged as units, or the reverse). Check the filings before using either.`
             : `${m} for ${pe}, the latest quarter, is ${size} the two quarters before it: almost always a scale slip in the filing's XBRL (thousands tagged as units), not a real change. Check the filing before using it.`,
+        };
+      }
+      // 251 (2): a derived quarter made from a filing that gave an earlier quarter at another scale
+      if (str(d.rule) === "scale" && d.side === "absorbed") {
+        const v = num(d.vs_median);
+        const slipped = str(d.slipped);
+        return {
+          title: `${m}: derived across a scale slip`,
+          text: `${m} for ${pe} is derived (a year or year-to-date less the quarters before it), and ${slipped ? `the quarter ending ${day(slipped, true)}` : "a quarter before it"}, from the same filing, is at another scale than the company's other quarters, so this one takes up the difference${v !== null ? `: about ${v >= 1 ? `${v.toFixed(1)} times` : `1/${(1 / v).toFixed(1)} of`} its usual size` : ""}. Check the filings before using it.`,
         };
       }
       if (str(d.rule) === "scale") {
