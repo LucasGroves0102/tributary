@@ -285,7 +285,12 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    stored in bronze, with their 6-K release reads and each release's filers: the reads each
    company owns, 238's usable_facts beside 253's losing only co-filed releases' figures, Credit
    Suisse AG serving none of Credit Suisse Group's quarters, UBS AG keeping its own releases
-   only, Rio Tinto's and Granite's kept as one reporting group's).
+   only, Rio Tinto's and Granite's kept as one reporting group's)
+   and [`test_after_quarter_instants.py`](test_after_quarter_instants.py) for 254
+   (`fixtures/after_quarter/`: Axon's, TJX's, Plumas Bancorp's and BP's companyfacts, trimmed,
+   with their periodic reports' dates: ASC 606's and ASC 842's adoption columns, a narrative
+   total and IFRS 9's opening balance left out, the quarter's one balance sheet and its ratio
+   kept, as of a day too; nothing else changes beside 243's body).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

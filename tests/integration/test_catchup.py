@@ -59,7 +59,8 @@ def test_versions_live_with_their_rules():
         # sign that its own filing contradicts (every company), 246 an IFRS filing's us-gaap
         # note line ranked last and no net income quarter across bases (every company), 247 a year
         # re-presented under another tag keeping its first versions (every company), 253 a release
-        # filed with other registrants read only within one reporting group (every company); 095 the
+        # filed with other registrants read only within one reporting group (every company), 254 no
+        # balance sheet dated days after a quarter end (every company); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -80,7 +81,7 @@ def test_versions_live_with_their_rules():
         # gold.release_owners gives the company (every company re-checked)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (253, 253, 231, 95)
+                         ).fetchone() == (254, 253, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

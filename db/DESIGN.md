@@ -4812,3 +4812,42 @@ version are 253, so the gold and check catch-ups rebuild the companies, paused f
 Test: tests/golden/test_release_owners.py (the six companies' companyfacts as stored in bronze,
 their 319 release reads and 232 figures as hermes read them, each release's filers and their
 annual reports from the submissions).
+
+### 254_after_quarter_instants.sql
+
+A balance-sheet figure dated a few days after a quarter end was served as a second balance sheet
+of the same fiscal quarter, and won its calendar quarter (finding 198, the fifth full re-survey,
+2026-12-06). Filers tag figures at a day after the quarter end with balance-sheet tags: an
+accounting standard's adoption table ("As adjusted" columns, sometimes only the lines it changes,
+their subtotals tagged as totals), a narrative figure, an opening balance after a merger,
+spin-off or fresh start. Gold kept each as an instant of its own; `gold.financials` labels an
+instant by its distance to the fiscal year end, rounded to quarters, and gives the calendar
+quarter to the later date. So the web showed two columns of one quarter, basis=calendar and the
+sheets add-in served the later figure, and ratios were computed on it. Axon's 10-K for 2018 prints
+ASC 606's "January 1, 2018 (As adjusted) ... Total impacted assets 169,376", tagged
+us-gaap:Assets: its Q4 2017 total assets read 169,376,000 (338,112,000 printed), its equity
+142,179,000 (167,444,000), its current ratio 1.17 (1.90). TJX's ASC 842 table ("Adjusted February
+3, 2019", a day after its year end) read 22,570,137,000 for 14,326,029,000; Plumas Bancorp's 10-Qs
+tag a sentence's "approximately $2.3 billion" at 2025-07-02.
+
+`gold.quarterly_rows` leaves out a figure of an instant metric dated 1 to 7 days after a day a
+quarter of the company ends that gives the same metric, on a day no quarter of the company ends.
+A quarter ends on a day gold gives a duration figure for, or on the period of one of the
+company's periodic reports (10-K, 10-Q, 20-F, 40-F, 10-KT, 10-QT and amendments, through
+`silver.report_period`) filed by the day the build is as of: a 20-F filer without quarters has its
+reports' days (BP's IFRS 9 opening balance at 2018-01-01). A metric with no figure at the quarter
+end keeps its own (an adoption's first lease liability); a day that is itself a quarter end
+stays (52/53-week years); durations are untouched. Ratios on the day go with it: derived_rows
+reads the quarters.
+
+Measured on hermes (2026-12-06, read-only, over gold's stored quarters): 4,261 figures at 1,181
+companies (1,946 days) of 6,785,916 rows; 1,394 at 695 companies differ from the quarter end's
+figure by more than 2% (the rest repeat it); 190 since 2025; 108 from an 8-K or 6-K. A random 30
+of the differing ones, by their days and filings: adoption days (ASC 606/842, IFRS 9/15/16),
+opening balances (GE Vernova's spin-off, AlTi's merger), mis-dated duplicates (NVIDIA's cash at
+2009-01-26 beside its year end of 2009-01-25). The re-survey found 1,224 of its 1,381 with no
+finding: `calendar_collision` reads durations only. Inline for 8 companies the body costs nothing
+measurable (18.2-18.4 s against 243's 17.6-18.2 s). Rules version 254, the gold and known
+catch-ups paused for the owner's rebuild. Test: tests/golden/test_after_quarter_instants.py
+(Axon's, TJX's, Plumas Bancorp's and BP's companyfacts, trimmed, with their periodic reports'
+dates).
