@@ -4480,3 +4480,18 @@ CIK. Only the owner read it before. `Store.results_6ks` carries each 6-K's `figu
 6-K not read yet, a quarter whose 6-Ks have none). Nothing is rebuilt. Tests: query-api
 `test_events_api.py` (ICON's two 6-Ks as hermes stores them) and `test_rls.py` (the policy).
 
+### 250_coverage_successors.sql
+
+Coverage measures the listed companies: those whose submissions name Nasdaq, NYSE, CBOE or TXSE
+(`silver.trading_tickers`, 197). The SEC moves a ticker in company_tickers.json days before the
+successor issuer's own submissions list its exchange, so a listed company that re-registered
+resolved to an empty successor with no coverage row and no reason (finding 175, 2026-12-06):
+Brookfield's BN to 0002161815 after its 8-K12B of 2026-12-01, Navigator's NVGS to 0002152859 after
+its 8-K12B of 2026-12-02, their history under 0001001085 and 0001581804.
+
+`ops.coverage_found`'s universe also takes a company holding a ticker whose submissions name no
+exchange at all (OTC is named, and stays out) and that filed an 8-K12B or 8-K12G3 within a year.
+On hermes exactly the two join, each one `no_figures` row, cause `successor` (201), fixable; WISeQey,
+Jushi and KHEOBA, successors on OTC, stay out; every other row is unchanged. Linking each to its
+predecessor stays the owner's (`re_registrations.csv`, with evidence). Test: facts-fetcher
+`test_coverage_db.py` (the two, an OTC successor, a ticker with no exchange and no move).

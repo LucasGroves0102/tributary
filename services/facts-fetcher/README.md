@@ -138,7 +138,9 @@ ops_reader (names companies: never public). Documents count as stored for a comp
 its own CIKs (201): a combined filing stored under a co-registrant's (Corteva's 10-Ks under EIDP's)
 is a documents gap for the other, `elsewhere` in its detail. A listed company without figures that
 took over another's registration (8-K12B, 8-K12G3) in the last 18 months is a `successor` gap,
-fixable: its business's reports are under the registration it succeeded, unlinked. A 10-KT or
+fixable: its business's reports are under the registration it succeeded, unlinked. Such a successor
+counts as listed before its own submissions name its exchange (250: a ticker, no exchange named, an
+8-K12B or 8-K12G3 within the year; the SEC moves the ticker first, and OTC is named). A 10-KT or
 10-QT counts as the report it stands for, and a company whose latest annual report (10-K or 10-KT)
 isn't stored under its own CIKs is a `latest_annual` documents gap (6 listed on hermes: five
 transition reports, Ferguson's and Starz's among them, and Consumers Energy's combined 10-K). A

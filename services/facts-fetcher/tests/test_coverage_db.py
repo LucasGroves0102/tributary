@@ -529,6 +529,35 @@ def test_a_successor_issuer_without_reports_of_its_own_is_unlinked_not_out_of_th
     assert gaps[(old, "no_figures")][:2] == ("no_sec_reports", "not_in_sec_data")
 
 
+def test_a_successor_whose_submissions_name_no_exchange_yet_is_listed(listed):
+    """250: the SEC moves a ticker in company_tickers.json days before the successor's own
+    submissions list its exchange. Brookfield Corp Ltd. (0002161815, BN) filed its 8-K12B
+    (0001104659-26-133401) on 2026-12-01 and Navigator Gas plc (0002152859, NVGS) its own
+    (0001193125-26-485212) the next day; on hermes both hold their ticker, an empty exchanges array
+    and no figures, and had no coverage row. WISeQey (0001738699), a successor on OTC, stays out;
+    so does a ticker with no exchange and no 8-K12B or 8-K12G3 within the year."""
+    def successor(company_id, name, sic, ticker, exchanges, accession=None, days=0):
+        listed.execute("INSERT INTO silver.companies (company_id, name, current_cik, sic, tickers,"
+                       " exchanges) VALUES (%s, %s, %s, %s, %s, %s)",
+                       (company_id, name, company_id, sic, [ticker], exchanges))
+        listed.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
+                       (company_id, company_id))
+        if accession:
+            filing(listed, company_id, accession, "8-K12B", TODAY - timedelta(days=days))
+
+    bn, nvgs, wise, quiet = "0002161815", "0002152859", "0001738699", "0009000098"
+    successor(bn, "Brookfield Corp Ltd.", "6512", "BN", [], "0001104659-26-133401", 5)
+    successor(nvgs, "Navigator Gas plc", "4412", "NVGS", [], "0001193125-26-485212", 4)
+    successor(wise, "WISeQey Corp.", "7374", "WSKEF", ["OTC"], "0001213900-26-106484", 65)
+    successor(quiet, "A Ticker With No Exchange", "7374", "QUIET", [])
+    gaps = found(listed)
+    for company_id, days in ((bn, 5), (nvgs, 4)):
+        moved = str(TODAY - timedelta(days=days))
+        assert gaps[(company_id, "no_figures")] == ("successor", "fixable", {
+            "moved_on": moved, "first_filing": moved}), company_id
+    assert not {k for k in gaps if k[0] in (wise, quiet)}
+
+
 def test_refresh_keeps_first_seen_and_closes_gaps(listed):
     company(listed, FUND, "Some Income Fund", "6726")
     filing(listed, FUND, "0009000001-25-000001", "N-CSR", TODAY - timedelta(days=90))
