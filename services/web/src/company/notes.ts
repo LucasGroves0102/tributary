@@ -522,6 +522,14 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `At ${pe}, ${m} is ${x !== null && Math.abs(x) < 100 ? `${x.toFixed(2)} times` : "far above"} net income over the quarter's share count, all three as one filing gives them. What lowers EPS beside net income (preferred dividends, the two-class method) never raises it, so the filing tags another figure as EPS (a business development company's net investment income per share, say) or as net income or the count. Each is shown as filed; read the filing's per-share lines before using it.`,
         };
       }
+      // 251 (6): operating income above revenue, both from one filing
+      if (rule === "operating_income > revenue") {
+        const x = num(d.factor);
+        return {
+          title: "Operating income above revenue",
+          text: `At ${pe}, operating income is ${x !== null && x < 1000 ? `${x.toFixed(1)} times` : "far above"} revenue, both from the same filing. Revenue less operating costs can't exceed revenue, so the revenue shown may be only part of it (one line the filing tags with a standard name while its total has its own), the operating income a loss tagged as a profit, or it counts gains (a sale, a fair value change). Margins built on them may not mean much; check the filing's income statement.`,
+        };
+      }
       // 194: the total holds the cash; a warning when the two come from filings on different bases
       if (rule === "cash > cash_and_restricted_cash") {
         return {

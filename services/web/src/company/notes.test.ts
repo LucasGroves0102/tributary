@@ -647,3 +647,10 @@ it("words EPS above net income per share (251)", () => {
   expect(eps.text).toContain("1.72 times net income over the quarter's share count");
   expect(eps.text).toContain("net investment income per share");
 });
+
+it("words operating income above revenue (251)", () => {
+  const oi = explain(note("impossible_value", { rule: "operating_income > revenue", factor: 10.8817 }, { metric: "operating_income", period_end: "2024-06-30" }));
+  expect(oi.title).toBe("Operating income above revenue");
+  expect(oi.text).toContain("operating income is 10.9 times revenue");
+  expect(oi.text).not.toContain("can't be right; one of them");
+});

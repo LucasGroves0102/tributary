@@ -1,10 +1,10 @@
 -- Figures gold serves wrong that no check named: a later filing's scale or sign slip, a quarter
 -- derived across one, income tax tagged with the other sign in every filing, EPS that is another
 -- line, share counts in thousands, a revenue that is one of its parts (findings
--- 189-191 and 195, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
+-- 189-191, 193 and 195, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
 -- none changes a figure.
 --
--- 1-5. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
+-- 1-6. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
 -- check, so readers and the status page word it as that check's (072's tiers):
 -- 1. restatement: a warning, not info, where a later filing restated the quarter by a factor of
 --    1,000 or 1,000,000 (gold's over the first filing's, to within 0.1%, the same sign) and the
@@ -43,9 +43,16 @@
 --    the filing's shares outstanding) a thousandth or a millionth of net income, the count tagged
 --    in thousands. BBX Capital's Q1 2020: 19,318 weighted shares beside a loss of 21,923,000 and
 --    -1.14; EyePoint, Iovance, Outset Medical. 195 looked only at 1,000 times.
--- 6. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
+-- 6. impossible_value, rule 'operating_income > revenue', a warning: operating income above
+--    revenue, both positive and from one filing. Revenue less operating costs can't exceed revenue,
+--    so gold's revenue is one of its parts (Triton tags only its equipment trading revenues as
+--    Revenues: 13,971,000 in Q2 2024 beside operating income of 152,030,000, its leasing revenues
+--    custom-tagged; every quarter since 2016), the operating income a loss tagged as a profit, or
+--    it counts gains a reader should know of (Clearway's Q2 2022 sale of its thermal business).
+--    factor is operating income over revenue.
+-- 7. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
 --    checks, so the status page counts them from 0.
--- 7. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
+-- 8. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
 --    catch-up stays paused (the owner's one re-check after the gold rebuild).
 --
 -- Measured on hermes (2026-12-06, read-only) over production's gold and stored findings (gold
@@ -55,6 +62,7 @@
 -- Item 3: 426 quarters at 186 companies (278 since 2015); 20 sampled, all slips.
 -- Item 4: 1,925 EPS figures at 481 companies (1,661 since 2015).
 -- Item 5: 4,239 EPS figures at 476 companies; 9 of 20 sampled item 4 candidates were these.
+-- Item 6: 432 quarters at 205 companies.
 --
 -- Locks on hermes: one function replaced (same signature: CREATE OR REPLACE), one view replaced
 -- (same columns), one function replaced (the version), one ops.catchup row. No SEC request.
@@ -62,7 +70,7 @@
 
 SET LOCAL lock_timeout = '3s';
 
--- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-5)
+-- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-6)
 CREATE OR REPLACE FUNCTION ops.check_financials(p_company_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -143,7 +151,11 @@ BEGIN
                max(accession_no) FILTER (WHERE metric = 'weighted_shares_basic')
                    AS shares_basic_accession,
                max(accession_no) FILTER (WHERE metric = 'weighted_shares_diluted')
-                   AS shares_diluted_accession
+                   AS shares_diluted_accession,
+               -- 254: operating income and its filing
+               max(value) FILTER (WHERE metric = 'operating_income') AS operating_income,
+               max(accession_no) FILTER (WHERE metric = 'operating_income')
+                   AS operating_income_accession
         FROM q
         GROUP BY company_id, period_end
     ),
@@ -1152,6 +1164,21 @@ BEGIN
           AND abs(r.eps * r.shares / net_income) NOT BETWEEN 0.0009 AND 0.0011
           AND abs(r.eps * r.shares / net_income) NOT BETWEEN 0.0000009 AND 0.0000011
         UNION ALL
+        -- 251 (header, 6): operating income above revenue, both positive and from one filing:
+        -- revenue less operating costs can't exceed revenue, so the figure gold reads as revenue
+        -- is one of its parts (Triton's equipment trading revenues, 13,971,000 in Q2 2024 beside
+        -- operating income of 152,030,000: its leasing revenues are custom-tagged), the operating
+        -- income a loss tagged as a profit, or it counts gains a reader should know of (Clearway's
+        -- Q2 2022 sale of its thermal business). A warning, rule 'operating_income > revenue';
+        -- factor is operating income over revenue
+        SELECT company_id, 'impossible_value', 'operating_income', period_end, 'warning',
+               jsonb_build_object('rule', 'operating_income > revenue',
+                                  'accession_no', operating_income_accession,
+                                  'factor', round(operating_income / revenue, 4))
+        FROM pairs
+        WHERE revenue > 0 AND operating_income > revenue
+          AND operating_income_accession = revenue_accession
+        UNION ALL
         -- 194: cash with restricted cash below the cash it holds (by 1%). An error within one
         -- filing or at a scale (1,000 or 1,000,000 times: Zura Bio's 10-Qs tag the total in
         -- thousands beside cash in dollars), else a warning: the two from filings on different
@@ -1662,7 +1689,7 @@ BEGIN
 END
 $$;
 
--- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 6)
+-- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 7)
 CREATE OR REPLACE VIEW ops.quality_tiers AS
 WITH found AS (
     SELECT f.check_name, f.severity, count(*) AS findings,
@@ -1708,7 +1735,7 @@ FROM checks c
 LEFT JOIN found f ON f.check_name = c.check_name AND f.severity = c.severity
 CROSS JOIN figures g;
 
--- 3. The version; the re-check waits for the owner (header, 7)
+-- 3. The version; the re-check waits for the owner (header, 8)
 CREATE OR REPLACE FUNCTION ops.check_financials_version() RETURNS integer
 LANGUAGE sql STABLE PARALLEL SAFE AS 'SELECT 251';
 
