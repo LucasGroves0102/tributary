@@ -720,7 +720,9 @@ database before 243. A `series_gap` with `reason: measuring_unit` is a quarter l
 - **Foreign filers** (migration 095): a company with no 10-Q in the window gets its 20-F/40-F
   period ends (`Store.foreign_reports`, the public filing index) and its stored 6-Ks
   (`Store.results_6ks`: doc-fetcher stores only results releases) mapped to the quarter or half
-  each reports, the first 6-K of a period as its release (its EX-99.1, else the `6-K` section);
+  each reports, the first 6-K of a period with release figures as its release, else its first (249:
+  a conference-call notice or operating statistics stored before the results don't win; its
+  EX-99.1, else the `6-K` section);
   `report` is the 20-F/40-F for a fiscal year, none for an interim period. Search and the sections
   route take `form` 20-F, 40-F and 6-K too. The agent's and MCP tools' `form` enums still list
   10-K, 10-Q and 8-K (a tool-schema change re-records the replays).

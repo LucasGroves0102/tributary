@@ -488,6 +488,27 @@ def test_foreign_periods_are_the_annual_reports_and_the_releases_quarters():
     assert [q["period_end"] for q in march] == [date(2026, 6, 30), date(2026, 3, 31)]
 
 
+def test_a_6k_quarter_s_release_is_its_first_with_figures():
+    """ICON's Q3 2026 as hermes stores it (2026-12-06): its 10-08 6-K only schedules the call
+    (0 release figures), its 10-27 6-K reports the results (7). The results are the release; a
+    quarter whose 6-Ks have no figures read (or none read yet) keeps its first, as before 249."""
+    icon = [report("0001628280-26-038487", "20-F", date(2026, 5, 27), date(2025, 12, 31))]
+    notice = {**six_k("0001628280-26-065404", date(2026, 10, 8), date(2026, 10, 8)), "figures": 0}
+    results = {**six_k("0001628280-26-067629", date(2026, 10, 27), date(2026, 10, 27)),
+               "figures": 7}
+    found = foreign_periods(icon, [results, notice])
+    assign_releases(found, [results, notice])
+    q3 = next(q for q in found if q["period_end"] == date(2026, 9, 30))
+    assert q3["release_row"]["accession_no"] == "0001628280-26-067629"
+    assert [r["accession_no"] for r in q3["others"]] == ["0001628280-26-065404"]
+    for figures in (0, None):
+        unread = [{**r, "figures": figures} for r in (results, notice)]
+        found = foreign_periods(icon, unread)
+        assign_releases(found, unread)
+        q3 = next(q for q in found if q["period_end"] == date(2026, 9, 30))
+        assert q3["release_row"]["accession_no"] == "0001628280-26-065404"
+
+
 def test_a_6k_release_is_its_exhibit_else_its_own_document():
     assert release_section(["6-K", "EX-99.1"]) == "EX-99.1"
     assert release_section(["6-K"]) == "6-K"

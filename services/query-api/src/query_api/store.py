@@ -1179,15 +1179,19 @@ class Store:
     def results_6ks(self, user_id: str, company_id: str, since: date) -> list[dict]:
         """The company's stored 6-Ks filed on or after `since`, newest first: results releases,
         the only 6-Ks doc-fetcher stores (migration 095). Read from the parsed sections under
-        RLS (the filings tier), so a 6-K not parsed yet isn't listed; no text."""
+        RLS (the filings tier), so a 6-K not parsed yet isn't listed; no text. `figures`: how many
+        figures the release reader read from it (silver.release_reads, 249; RLS the filings tier),
+        None before it was read."""
         with self._session(user_id) as cur:
             cur.execute(
                 """
-                SELECT DISTINCT ON (accession_no) accession_no, cik, form, filed AS filing_date,
-                       period_of_report AS report_date
-                FROM gold.filing_sections
-                WHERE company_id = %s AND form = '6-K' AND filed >= %s
-                ORDER BY accession_no
+                SELECT DISTINCT ON (s.accession_no) s.accession_no, s.cik, s.form,
+                       s.filed AS filing_date, s.period_of_report AS report_date,
+                       (SELECT r.figures FROM silver.release_reads r
+                        WHERE r.accession_no = s.accession_no) AS figures
+                FROM gold.filing_sections s
+                WHERE s.company_id = %s AND s.form = '6-K' AND s.filed >= %s
+                ORDER BY s.accession_no
                 """, (company_id, since))
             rows = cur.fetchall()
         return sorted(rows, key=lambda r: (r["filing_date"], r["accession_no"]), reverse=True)

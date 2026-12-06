@@ -4462,3 +4462,21 @@ or before). The check is unchanged: a quarter item 2 leaves out is a generic `se
   Coca-Cola FEMSA's release reads, as hermes stores them. The old bodies as temporary copies read
   15,250,677M, 3,766M, 3,739M and 485M; 246 reads 11,249,894M and leaves the three quarters out.
   Q1 and Q4 2019 at Coca-Cola FEMSA, its revenue and the years stay.
+
+### 249_release_reads_served.sql
+
+The Earnings tab took a foreign quarter's first stored 6-K as its release (finding 177, the final
+re-survey, 2026-12-06). ops.results_release (095, rule D 183) stores a 6-K whose name or cover says
+"results" or "earning", which includes notices that only schedule the call or name the day,
+monthly operating statistics and meeting results: ICON's Q3 2026 showed its 10-08 notice
+"ICON Schedules Third Quarter 2026 Earnings Conference Call" (no figures) over its 10-27 results
+(7 release figures). On hermes: 57 quarters at 23 companies since 2025 by a conservative count
+(ICON, Shinhan, Birkenstock, LATAM, Copa, BP and others).
+
+query_api may now read `silver.release_reads` (165: each stored 6-K the reader read and its count of
+figures) under the filings tier: RLS as `silver.filing_tables` (067), the company by the read's
+CIK. Only the owner read it before. `Store.results_6ks` carries each 6-K's `figures`, and
+`events.assign_releases` takes a quarter's first 6-K with figures, else its first as before (a
+6-K not read yet, a quarter whose 6-Ks have none). Nothing is rebuilt. Tests: query-api
+`test_events_api.py` (ICON's two 6-Ks as hermes stores them) and `test_rls.py` (the policy).
+
