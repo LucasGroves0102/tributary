@@ -4861,3 +4861,51 @@ measurable (18.2-18.4 s against 243's 17.6-18.2 s). Rules version 254, the gold 
 catch-ups paused for the owner's rebuild. Test: tests/golden/test_after_quarter_instants.py
 (Axon's, TJX's, Plumas Bancorp's and BP's companyfacts, trimmed, with their periodic reports'
 dates).
+
+### 255_basis_breaks.sql
+
+One quarter's lines on two bases, and TTM sums across a recast (findings 201 and 202, the sixth
+full re-survey, 2026-12-06). Gold serves each line as its latest filing states it
+(`gold.best_facts`), and a later filing that re-presents earlier quarters (a business sold, spun
+off or discontinued, a new presentation) often tags only some of their lines. Accendra's Q1 2026
+10-Q recasts Q1 2025's revenue to 673,884,000 and prints no gross profit: gold served the
+original 10-Q's 526,013,000 (its revenue 2,632,048,000) beside it, a gross margin of 78.1% for
+47.4%. Honeywell's Q3 2026 10-Q recasts Q3 2025 for the Aerospace separation (revenue 4,929M)
+beside the 10-K's gross profit of 3,233M (revenue there 9,437M): 65.6% for about 36%. FMC's 2019
+re-presentation for Livent gives 2017's gross profit beside revenue as first filed. And between
+fiscal year ends a TTM was the plain sum of the four quarters' latest figures (172 and 221 test a
+basis only at a year end): Honeywell's TTM revenue at 2026-09-30 read 33,614M where its Q3 2026
+10-Q states nine months of 15,004M against 23,856M served; S&P Global, Resideo, Aptiv, IFF
+likewise; Hasbro's added two quarters under Revenues to one under RevenueFromContract.... No check
+named either: `gross_identity` and `operating_income > revenue` read one filing, `annual_sum` year
+ends.
+
+`gold.basis_breaks` (one rule for gold and the check) names each gross profit, operating income or
+cost of revenue from another filing than its quarter's revenue where the two filings give the
+quarter more than 2% of its revenue apart: the line's filing gives the quarter's revenue (under
+revenue's tag, unit and dates) more than 2% off the revenue served (witness `revenue`), or
+revenue's filing gives the line more than 2% of revenue off the line served (witness `line`). A
+gross profit gold derives from a cost of revenue that breaks breaks too. `gold.derived_rows` then
+serves no gross or operating margin on such a quarter, nor a TTM margin with one in the 330 days to
+its end, and no TTM sum of revenue, net sales, cost of revenue, gross profit or operating income
+whose quarters miss the year-to-date the latest quarter's filing states (two or three quarters,
+its tag and unit, aligned to a quarter's start) by more than 2% of the larger of that
+year-to-date and the quarters' sizes, unless the filing contradicts itself (a year-to-date of a
+line that can't be negative below zero or below its own quarter); the ratios on such a sum go with
+it. The lines themselves stay, each its latest filing's figure, and `ops.check_financials` warns
+on each (`impossible_value` rule `revenue_basis`, the witness and factor, both filings). Nothing
+is substituted: a TTM on one basis needs the prior year on the new basis, which the next 10-K
+gives; the screener then reads the TTM before.
+
+Measured on hermes (2026-12-06, read-only, the rules over gold's stored quarters and derived rows,
+every company): 3,417 lines in 2,514 quarters at 815 companies (operating income 1,565, cost of
+revenue 1,346, gross profit 506), 108 quarters since 2025, and 26 derived gross profits; 2,071
+quarter and 4,188 TTM margins leave; the TTM rule leaves out 5,082 sums at 1,308 companies of
+621,796 (revenue 1,116 at 563), the current TTM revenue of 74 companies. Read by hand, the TTM
+rule's hits are recasts (Honeywell, S&P Global, Resideo, sold businesses, a reverse merger), one
+quarter's two tags of different scope (Hasbro, Verizon's cost of services) and later corrections
+the quarters don't carry. Inline for 8 companies the derived body costs nothing measurable
+(49.3-50.1 s against 243's 47.5-49.8 s). Rules and check version 255, the gold, known and
+check_financials catch-ups paused for the owner's rebuild. Test:
+tests/golden/test_basis_breaks.py (Honeywell's, Accendra's, FMC's, Hasbro's and Apple's
+companyfacts, trimmed).

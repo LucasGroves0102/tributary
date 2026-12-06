@@ -550,6 +550,20 @@ function explainOne(n: DataNote, now: number): Explained {
             : `At ${pe}, cash is larger than cash and restricted cash, which holds it, so one of the two is tagged wrongly in the filing's XBRL, often a scale slip (thousands tagged as units). Check the filing before using either.`,
         };
       }
+      // 255: a quarter's gross profit, operating income or cost of revenue and its revenue from two
+      // filings that disagree about the quarter (a later one re-presented it, tagging some lines)
+      if (rule === "revenue_basis") {
+        const x = num(d.factor);
+        const ml = m.toLowerCase();
+        const size = x === null ? "far from" : Math.abs(x) >= 1 ? `${Math.abs(x).toFixed(2)} times` : `${(Math.abs(x) * 100).toFixed(0)}% of`;
+        const witness = str(d.witness) === "line"
+          ? `the filing revenue comes from gives ${ml} ${size} the figure shown`
+          : `the filing ${ml} comes from gives revenue ${size} the figure shown`;
+        return {
+          title: `${m}: on another basis than revenue`,
+          text: `At ${pe}, ${ml} and revenue come from different filings that disagree about the quarter: ${witness}. A later filing re-presented the quarter (a business sold or discontinued, or a new presentation) and tagged only some of its lines, so the two are on different bases and no margin is shown on them. Read the later filing's income statement before comparing them.`,
+        };
+      }
       // 203: one quarter's basic and diluted EPS from two filings on two share bases
       if (rule === "basis") {
         const other = n.metric === "eps_basic" ? "diluted EPS" : "basic EPS";

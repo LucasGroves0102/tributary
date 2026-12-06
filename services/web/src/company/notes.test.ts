@@ -414,6 +414,17 @@ describe("203: the newest quarter, EPS pairs and gross profit", () => {
     const two = explain(note("impossible_value", { rule: "eps_diluted > eps_basic" }, { metric: "eps_diluted", period_end: "2026-03-31" }));
     expect(two.title).toBe("Diluted EPS above basic, from two filings");
   });
+  it("words a quarter's line on another basis than its revenue (Accendra's, Array's)", () => {
+    // Accendra's Q1 2025: gross profit from the original 10-Q, whose revenue is 3.9 times the
+    // recast 10-Q's served beside it
+    const gp = explain(note("impossible_value", { rule: "revenue_basis", witness: "revenue", factor: 3.9058 }, { metric: "gross_profit", period_end: "2025-03-31" }));
+    expect(gp.title).toBe("Gross profit: on another basis than revenue");
+    expect(gp.text).toContain("the filing gross profit comes from gives revenue 3.91 times the figure shown");
+    expect(gp.text).toContain("no margin is shown on them");
+    // the other way round: revenue's filing gives the line at a fraction of the one shown
+    const oi = explain(note("impossible_value", { rule: "revenue_basis", witness: "line", factor: 0.25 }, { metric: "operating_income", period_end: "2025-03-31" }));
+    expect(oi.text).toContain("the filing revenue comes from gives operating income 25% of the figure shown");
+  });
   it("words gross profit that isn't revenue less cost of revenue (LendingTree's segment profit)", () => {
     const g = explain(note("impossible_value", { rule: "gross_identity", factor: 0.2896 }, { metric: "gross_profit", period_end: "2026-09-30" }));
     expect(g.title).toBe("Gross profit isn't revenue less cost of revenue");
