@@ -447,10 +447,10 @@ def test_earnings_tables_respect_rls(events, client, token):
         cur.execute("RESET ROLE")
 
 
-def test_release_reads_are_the_filings_tier(events):
+def test_release_reads_are_the_filings_tier(client):
     """249: query_api reads silver.release_reads (the Earnings tab's 6-K choice) only for the
     companies whose filings the user may read, as silver.filing_tables (067)."""
-    conn = events.app_conn
+    conn = client.app_conn
     for cid in (A, B):
         conn.execute("INSERT INTO silver.release_reads (accession_no, cik, form, period, filed,"
                      " reader, figures) VALUES (%s, %s, '6-K', '2026-09-30', '2026-10-27',"
