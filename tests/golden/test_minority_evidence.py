@@ -167,14 +167,33 @@ def test_the_year_s_basis_is_read_from_its_value(gold):
 
 
 def test_nothing_is_left_out_or_named(gold):
-    """225's gold.best_facts beside 240's: the same rows at the three companies, and the check
-    names no release net income."""
-    gold.execute(temp_copy("225_sign_twins.sql", "gold.best_facts", "best_facts_225"))
+    """245's gold.best_facts beside 240's (both as their migrations wrote them, copies, so later
+    bodies don't move this): the same rows at the three companies but two years of Grupo Simec's
+    owners' share, which 245 reads from the 20-F whose EPS agrees (test_sign_slips.py:
+    -1,635,909,000 and 2,798,188,000 from its 20-F of 2021, where 240 read 1,639,858,000 and
+    -2,798,083,000 from its 20-Fs of 2022 and 2023), and KNOT's change in cash for 2015, the same
+    -7,173,000 from its 20-F of 2018 without its 20-Fs of 2016 and 2017's 7,173,000 (against their
+    own cash flows: 89,160,000 - 46,488,000 - 49,575,000) as its first version. The check names no
+    release net income."""
+    gold.execute(temp_copy("240_release_net_income.sql", "gold.best_facts", "best_facts_240"))
+    gold.execute(temp_copy("245_sign_slips.sql", "gold.best_facts", "best_facts_245"))
     ids = [c[0] for c in COMPANIES]
-    for a, b in (("pg_temp.best_facts_225", "gold.best_facts"),
-                 ("gold.best_facts", "pg_temp.best_facts_225")):
-        assert gold.execute(f"SELECT count(*) FROM (SELECT * FROM {a}(%(ids)s) EXCEPT ALL"
-                            f" SELECT * FROM {b}(%(ids)s)) x", {"ids": ids}).fetchone()[0] == 0
+    rows = gold.execute(
+        "WITH n AS MATERIALIZED (SELECT * FROM pg_temp.best_facts_245(%(ids)s)),"
+        " o AS MATERIALIZED (SELECT * FROM pg_temp.best_facts_240(%(ids)s))"
+        " SELECT 'new', company_id, metric, period_end::text, value, accession_no"
+        " FROM (SELECT * FROM n EXCEPT ALL SELECT * FROM o) x"
+        " UNION ALL SELECT 'old', company_id, metric, period_end::text, value, accession_no"
+        " FROM (SELECT * FROM o EXCEPT ALL SELECT * FROM n) x", {"ids": ids}).fetchall()
+    assert sorted(rows) == sorted([
+        ("new", SIM, "net_income", "2019-12-31", Decimal("-1635909000"), "0000891092-21-004699"),
+        ("new", SIM, "net_income", "2020-12-31", Decimal("2798188000"), "0000891092-21-004699"),
+        ("old", SIM, "net_income", "2019-12-31", Decimal("1639858000"), "0001213900-22-027975"),
+        ("old", SIM, "net_income", "2020-12-31", Decimal("-2798083000"), "0001213900-23-034743"),
+        ("new", KNOP, "change_in_cash", "2015-12-31", Decimal("-7173000"),
+         "0001193125-18-131307"),
+        ("old", KNOP, "change_in_cash", "2015-12-31", Decimal("-7173000"),
+         "0001193125-18-131307")])
     assert gold.execute(
         "SELECT count(*) FROM gold.best_facts(%s) WHERE metric = 'net_income'"
         " AND taxonomy = 'release'", (ids,)).fetchone()[0] > 0

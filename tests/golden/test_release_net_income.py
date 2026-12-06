@@ -131,18 +131,20 @@ def temp_copy(migration: str, name: str, as_name: str) -> str:
 
 def test_only_release_net_income_on_the_other_basis_leaves_best_facts(gold):
     """225's gold.best_facts beside 240's: the rows 240 leaves out are the release net income
-    figures above and nothing else; Pan American's and Teekay's rows are 225's exactly."""
+    figures above and nothing else; Pan American's and Teekay's rows are 225's exactly. (240's
+    body as its migration wrote it, a copy: later bodies judge these companies' figures too.)"""
     gold.execute(temp_copy("225_sign_twins.sql", "gold.best_facts", "best_facts_225"))
+    gold.execute(temp_copy("240_release_net_income.sql", "gold.best_facts", "best_facts_240"))
     ids = [c[0] for c in COMPANIES]
     gone = gold.execute(
         "SELECT company_id, metric, taxonomy, period_start::text, period_end::text FROM ("
         " SELECT * FROM pg_temp.best_facts_225(%(ids)s) EXCEPT ALL"
-        " SELECT * FROM gold.best_facts(%(ids)s)) x", {"ids": ids}).fetchall()
+        " SELECT * FROM pg_temp.best_facts_240(%(ids)s)) x", {"ids": ids}).fetchall()
     assert {(c, s, e) for c, _, _, s, e in gone} == LEFT_OUT
     assert {(m, t) for _, m, t, _, _ in gone} == {("net_income", "release")}
     assert len(gone) == len(LEFT_OUT)
     assert gold.execute(
-        "SELECT count(*) FROM (SELECT * FROM gold.best_facts(%(ids)s) EXCEPT ALL"
+        "SELECT count(*) FROM (SELECT * FROM pg_temp.best_facts_240(%(ids)s) EXCEPT ALL"
         " SELECT * FROM pg_temp.best_facts_225(%(ids)s)) x", {"ids": ids}).fetchone()[0] == 0
 
 

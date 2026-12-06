@@ -255,6 +255,26 @@ it("words a fiscal Q4 left out because the year changed after its release (244)"
   expect(e.text).not.toContain("%");
 });
 
+it("words a period left out for its sign (245)", () => {
+  const filings = [{ accession_no: "0001171843-19-001915", role: "source" as const, form: "10-K", filed: "2019-03-22", filing_url: null }];
+  const detail = {
+    reason: "sign_slip", missing_from: "2017-01-01", missing_to: "2017-12-31", accession_no: "0001171843-19-001915",
+    tag: "us-gaap:NetIncomeLoss", figures: 4,
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "net_income", period_end: "2017-12-31", filings }));
+  expect(e.title).toBe("Net income: left out, its sign in doubt");
+  expect(e.text).toContain("give net income for Jan 1, 2017 to Dec 31, 2017 at one size with both signs (4 figures, the latest in the 10-K filed Mar 22, 2019)");
+  expect(e.text).toContain("left out rather than guessed");
+  const equity = explain(note("series_gap", { ...detail, missing_from: "2015-02-28", missing_to: "2015-02-28", figures: 2 },
+    { metric: "stockholders_equity", period_end: "2015-02-28", filings }));
+  expect(equity.text).toContain("stockholders' equity for Feb 28, 2015 at one size with both signs (2 figures,");
+  const alone = explain(note("series_gap", { ...detail, missing_from: "2017-01-01", missing_to: "2017-03-31", figures: 1, twinned: false },
+    { metric: "net_income", period_end: "2017-03-31", filings }));
+  expect(alone.text).toContain(
+    "The filings that give net income for Jan 1, 2017 to Mar 31, 2017 (the latest: the 10-K filed Mar 22, 2019) give other periods of it with the sign slipped");
+  expect(alone.text).toContain("left out rather than trusted");
+});
+
 it("words release net income left out on another basis than the years (240)", () => {
   const filings = [
     { accession_no: "0001628280-20-015001", role: "source" as const, form: "6-K", filed: "2020-10-28", filing_url: null },

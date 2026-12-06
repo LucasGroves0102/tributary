@@ -4166,3 +4166,253 @@ Tests:
   as hermes stores them. 243's body as a temporary copy reads -886.3M and -1.6M. 244 leaves both
   out, keeps their revenue and the TTM year, and the check names each with its year_change.
 - Web: `company/notes.test.ts`.
+
+### 245_sign_slips.sql
+
+A figure that can be either sign, read from a later filing that slipped its sign (finding 158, the
+final re-survey, 2026-12-05). `gold.best_facts` reads a tag's figure from its latest filing, so a
+later filing's comparative with its sign slipped replaced the right one. Covenant's 10-K of 2013
+gives 2011's quarters with every net income sign slipped beside the right EPS (Q1 2,464,000 beside
+-0.17, Q3 11,213,000 beside -0.76); gold's 2011 quarters summed to a profit of 14,267,000
+(production's TTM, on 165's rules), the loss every 10-K prints. Bionano's 10-K of 2019 gives 2017's
+quarters positive with no EPS beside them; they summed to a profit of 23,365,364, the loss both its
+filings print. Banco Santander Chile's 20-Fs give 2021's owners' share as -842,467M beside a total
+of 852,428M and EPS of 4.47. A slip and a restatement both change a sign; what tells them apart is
+the filing's own word on the figure's sign: net income's EPS beside it, EPS's net income, the rest
+the arithmetic of the filing's own statement.
+
+The rule is `gold.best_facts`' alone (the one picker), and judges ten metrics: net income, EPS
+(basic, diluted), pretax income, income tax, the three cash flows, the change in cash and equity.
+Each figure gets its filing's word on its sign (1 its sign, -1 the other, 0 none or both; none for
+a zero or a results release figure): net income, the filing's EPS for the period (none where the
+common holders' share has the EPS's sign and the figure isn't that share: preferred dividends; none
+either where another of the filing's net income lines gives the figure at its size with the other
+sign, outside (c)'s pair: the filing says both, and such a figure is no twin in (a). PolyPid's
+20-Fs of 2022 and 2023 give 2021's net loss of 42,601,000 beside a common holders' share of
+42,601,000 and their losses per share unsigned: at the EPS's word every net loss of 2021 gave way
+to the common holders' share; none either from a filing whose EPS is unsigned: none of it negative,
+and every net income line of its own period negative beside a positive EPS (one line of the other
+sign tells nothing: Banco Santander Chile's 20-F of 2024 gives its own 2023's owners' share slipped
+beside a total 2.4% larger), and from any filing of such a company with no EPS negative. Oramed's
+10-K of 2015 gives fiscal 2014's net income, pretax income and tax slipped whole beside 0.62, and
+its own year's loss of 7,232,000 as 7,232,000 beside 0.67; its 10-Ks of 2014 and 2016 give the
+losses beside the same EPS: read as signed, the slipped figures alone had their word); EPS, the
+filing's common holders' share (its numerator) where the filing gives one of one sign that no
+filing gives at its size (within 0.5%) with the other, but never a positive share where any of the
+filing's net income lines (NetIncomeLoss, the owners' share, ProfitLoss) is a loss (preferred
+holders' claims make a profit a loss to the common holders; a positive share beside a loss is the
+loss given unsigned: Microbot's 10-Q of 2017 gives Q1 2016's as 166,000 beside a loss of 276,000
+and EPS of -0.01), else its net income (Binah Capital's 10-Q of 2026 gives H1 2025's EPS
+of -0.02 beside net income of 378,000 and a common holders' share of -385,000: by its net income
+alone that EPS was against its word, and its 10-Q of 2025's 0.02 read; Kite Realty's 10-Qs give H1
+2015's common holders' share as 9,677,000 and -9,677,000, so their net income lines say, and the
+10-Q of 2016's -0.12 gives way); pretax income and income tax, whether pretax less tax is one of
+the filing's net income lines (NetIncomeLoss, else the owners' IFRS share; or ProfitLoss), the
+figure as given and not negated (1) or negated and not as given (-1), within 0.5%; a cash flow and
+the change in cash, whether the three flows add to the change; equity, assets less liabilities
+(within 0.5% of assets). An input whose tags disagree in the filing gives no word. Then, among the
+figures of a metric, unit and period:
+
+- (a) a figure another gives at its size (within 0.5%) with the other sign is not read where its
+  own word is the other sign (Covenant), nor where it has none and some figure of the other sign
+  has its filing's word and none of its own sign has (Bionano's Q3 2017, 5,085,452 with no EPS,
+  against its 10-Q's -5,085,452 beside -1.74). A later filing that corrects a slip stays (Grupo
+  Simec's 20-F of 2024 gives 2021's owners' share beside its EPS, its 20-Fs of 2022 and 2023 the
+  other sign beside the same EPS). Both with their filings' word: the latest stands (a restatement,
+  or a slip whose EPS slipped with it: Puma Biotechnology's 10-K of 2018). Neither: the latest
+  stands too, nothing tells which. Every figure against its own word: none is read (Capstone's
+  2017 EPS).
+- (b) nor a figure of a tag from a filing that slipped the tag's sign for another period (a), where
+  its own word is the other sign or, for a period before the filing's own, where it has none and
+  another filing gives it with the other sign (the earlier stands: Aflac's 10-K of 2012 gives
+  2010's quarterly tax negative, its 10-K of 2011 positive) or none does but the filing slipped two
+  periods or more of its kind (quarter, year to date, year, balance sheet date) ending within a
+  year of it: such a table slipped whole (Bionano's 10-K of 2019 gives 2017's Q1, Q2 and Q4
+  positive too, which no other filing gives, beside its Q3 and 2018's slipped). One slip says
+  nothing of a figure no other filing contradicts: IEH's 10-K of 2024 slipped fiscal 2022's tax and
+  gives fiscal 2021's provisions rightly. The filing's own period without a word stays: a later
+  filing gives it again and (a) judges it then. A quarter left out may still be derived (Covenant's
+  Q4 2011 and Bionano's Q4 2017: the year less nine months). Measured alone (2026-12-05, 240 of the
+  companies 245 changes, with and without (b)): it changes 310 figures at 101 companies (151 left
+  out, 40 the other sign's figure, 80 the same value from another filing, 39 another value). Of 71
+  sampled against the filings' printed tables, 34 right, 3 wrong (IEH's tax for its quarter to
+  December 2020, a printed provision of 307,800, and two EPS of -0.01 printed beside them,
+  Capstone's 2018 and TotalEnergies' Q1 2020, left out), 2 neither (Abeona's Q2 2022 EPS: the first
+  filing's -2.08 for the restated -1.36; Advanced Oxygen's fiscal 2015), 32 no table tells. Leaving
+  out every earlier period without a word, as its first version did, changed 69 figures more at 42
+  companies: of 24 sampled, judged by the statements' arithmetic, about 15 wrong and 2 right (IEH's
+  fiscal 2021 provisions: pretax income less each is the net income printed; Avino's Q1 2021 pretax
+  loss, (2,244) + 426 = (1,818); Lexaria's September 2021 net loss as printed). For income tax
+  alone (the 45 companies whose tax differs between the two versions) that wider rule changes 41
+  figures at 24 companies (33 left out, 8 another value): 14 right (Medallion's 2017 benefits,
+  Invesco's half of 2012) and KBR's 2007 likely, 15 wrong (IEH's fiscal 2021, ImmuCell's half of
+  2010 beside its slipped net income), 1 neither, 10 no table decides. Tax keeps the narrower rule
+  too.
+- (c) an owners' line (NetIncomeLoss, else the IFRS owners' share) and the total (ProfitLoss) that
+  one filing gives a period with opposite signs within 2% (240's sign slip pair) are twins for (a),
+  and their words are the filing's EPS and arithmetic together, never the EPS alone: the EPS can
+  slip with the total (Forrester's 10-K of 2021 gives 2019's owners' line as -9,570,000 beside a
+  total of 9,570,000 and EPS of 0.52, a year of losses; PolyPid's 20-Fs give their losses per share
+  unsigned). Where pretax income less tax (none where the filing gives no tax) is the total as
+  given and the EPS has its sign, the owners' line slipped (Banco Santander Chile's 20-Fs of 2023
+  and 2024: 2021's owners' share -842,467M beside a total of 852,428M, pretax 1,074,092M less tax
+  221,664M, EPS 4.471); the total negated and the EPS the owners' sign, the total slipped; else
+  neither has a word. The same figure in another filing with no word of its own is the same slip
+  (Santander's 20-F of 2022, no pretax income beside it). Where no filing gives the owners' line
+  right, the year is the total (0.5-2% apart: 240's limit for interests that don't matter). An
+  unsigned EPS gives the pair no word either: EoCene's 20-F of 2025 gives 2022's total as
+  17,900,000 beside the owners' -17,866,000, pretax income 17,866,000 and EPS 127.8, its 20-F of
+  2023 every line a loss (-17,900,000 and -17,866,000) beside 0.71; the owners' line stands, as
+  before.
+
+Nothing is negated or computed; the rule runs beside 222's scale vote and 224's tag windows, and
+as of a day (`p_as_of`) on what was filed by then. The gate (167) can't tell a sign:
+`silver.printed_value` applies the inline XBRL `sign` attribute, the attribute that slips.
+
+Measured on hermes (2026-12-05, read-only, 240's body beside 245's inline, with 244's
+`quarterly_candidates` under 243's `quarterly_rows` and `derived_rows` over each, over the
+companies that can change: 2,035 with a figure of the ten metrics silver gives at one size with
+both signs, `usable_facts`' loss EPS copies and finding 172's; every company 245's first version
+changed and every other one whose EPS a common holders' share can judge, 160 of the rest as a
+control, none changing): 2,516 `best_facts` figures change at 679 companies (1,725 the other sign's
+figure, 521 left out, 221 the same value from another filing, 49 another value). Net income 274 at
+86 companies, EPS 586 and 590 at 253, income tax 786 at 249, pretax income 62, the cash flows 154,
+the change in cash 38, equity 26. Quarters: 1,623 at 508 companies (1,059 change sign, 208 another
+value, 135 provenance only, 218 go at 94 companies, 3 appear). Derived rows: 3,719 at 470 (2,309
+values, 735 provenance only, 559 go, 116 appear). The same rows, one for one, as on 239's
+`quarterly_rows` and 221's `derived_rows`.
+
+Witnesses: the period's own filing's printed line (silver's statement lines) covers 12 of the net
+income and EPS figures that change sign or are left out: 8 changes of sign right and none wrong, 2
+left out that 240 read with the wrong sign, 2 left out that were right (Capstone's 2018 EPS, -0.01,
+beside its 10-K of 2019's slipped net income). Each year's first annual filing, over 310 TTMs at
+fiscal year ends of the seven flows: 245 right 188, 240 right 6, both right 24, both wrong 15, gone
+44 (41 that equalled the first filing), 33 whose first filing gives both signs. The 6, on review:
+Innovative Industrial Properties' 2019 change in cash and ADM Tronics' fiscal 2019 tax are 245's
+right (their first filings slipped); Crown Castle's 2018 tax is wrong in both (its statement prints
+a provision of 19M; 240 read -19M, 245 9M); Enanta's fiscal 2014 tax and Del Monte's fiscal 2014
+net income change rightly quarter by quarter and miss at the year only through a Q4 that slipped in
+both bodies; USBC's fiscal 2016 net income (-1,746,495 becomes -1,736,803) is a cost. A reviewer's
+sample of 245's first version (121 changes, 84 a printed table decides): 245 right 72, 240 right 4,
+both 5, neither 3; 54 of its 57 changes of sign right, and 18 of the 19 figures it left out were
+240's wrong sign. Two costs of that version are gone: Scores Holding's 2017 tax is 240's again
+(rule (b)'s twin or two slips) and Groove Botanicals' fiscal 2015 EPS is -0.006 as printed (the
+EPS's common holders' share; 240 and that version read 0.006). The EPS's word changes these from
+240: Kite Realty's half and nine months of 2015 to 0.12 (its 10-Q of 2016 prints 0.12; its filings
+give the common holders' share both ways, so its net income says), FG Financial's Q1 2021 diluted
+to -0.06 and OneMain's Q2 2015 to -0.09 (as their 10-Qs print; OneMain's 10-K of 2017 prints 0.09
+beside the loss of 12M), Freddie Mac's half and nine months of 2020 to -0.11 (beside common
+holders' shares of -370M and -356M; no stored table prints them) and Groove Botanicals' (above);
+with a positive common holders' share beside a net loss saying nothing, Contango Silver & Gold's
+six months and quarter to December 2011 (-1.36, -0.31), Tronox's H1 2014 (-0.51) and Scinai's 2022
+(-0.01) take the loss's sign. Binah Capital's H1 2025 stays 240's -0.02, and Microbot's Q1 2016 its
+-0.01, as printed (its 10-Q of 2017 gives the common holders' share as 166,000 beside the loss of
+276,000, its note's loss unsigned; read as a profit, that share left the -0.01 out and gold read
+StemCells' -0.98 from before the merger). Finding 172's 82 filing-years (an owners' line and the
+total of one size, opposite signs): 43 at 10 companies now serve the total (Banco Santander Chile's
+2021 852,428M; Grupo Simec, Alterity, Seabridge Gold, Alarum, New Found Gold's 2023, Anghami,
+Maison, Nvni's 2021-2022, MoneyHero); 19 at 6 keep the owners' line, rightly (the EPS slipped with
+the total, Forrester, or is unsigned: EoCene, PolyPid's 2019-2020, Maris, AXIM, Microbot); 20 at 9
+stay wrong (below).
+
+`ops.check_financials` names each period the rule leaves out where gold serves nothing for it (no
+quarter or balance sheet date in `gold.quarterly_financials`, no year's TTM): `series_gap`, info,
+reason `sign_slip`, with the latest filing, its tag, how many figures and whether they give both
+signs (`twinned`), never values. A half-year or nine months is never served itself, so never named
+(a quarter it costs is 196's contiguity gap, which leaves a hole inside a named period to it); an
+EPS year never is either (`derived_financials` holds no EPS TTM: per share is derived at read
+time), so an EPS year left out is always named. The periods are found from best's own input, the
+words being best's alone: `gold.usable_facts`' figures of the ten metrics (gold lines; a loss's
+basic EPS as its diluted too; none an annual report's quarter it gives as its year, which best
+drops before it judges: Powerfleet's Q4 2019 tax) at the companies whose silver facts give one a
+figure of the other sign at its size (a superset: any tag, EPS basic and diluted as one, within
+2%), each with whether its period gives such a twin (within 0.5%; rule (c)'s pair within 2%), and
+the figures of a filing and tag one of whose twinned figures best reads with the other sign or not
+at all (best's own exclusion as far as the check can see it: it never sees a word). Against best's
+own diff (the periods 240 serves and 245 doesn't) at a reviewer's 12 sets, 40 companies whose
+values only change and the ones 245 leaves anything out for, the periods found are exactly those,
+none extra and none missed. Measured (the check's rules over 245's best and 244's
+`quarterly_candidates` under 243's `quarterly_rows` and `derived_rows`, at the companies 245 leaves
+anything out for): 274 periods at 132 companies, 167 quarters and 107 years (EPS 169, income tax
+67, net income 18, pretax income and investing cash flow 7 each, operating cash flow and the change
+in cash 3 each), 4 twinned; every period best leaves out that gold then serves nothing for is
+named, and only those, with 4 stub periods gold types as year to date (first periods of 16 to 78
+days) named too. query-api groups the reason apart, and twinned gaps apart from the rest
+(`notes.py`: their words differ); the web words it (`company/notes.ts`).
+
+Not scoped, like 241: every company rebuilds. A set read from silver misses twins best judges
+(`gold.usable_facts` reads a loss's basic EPS as its diluted EPS too: Asiafin's, Silvia's and News
+Corp's figures change outside such a set), and on hermes no company is built at 244, so a stamp
+would touch nothing there. Hermes owes the full rebuild anyway. On 240's bodies the catch-ups ran
+gold at 3.59 s a company (~8.1 h for 8,100), known at 36.4 s (~82 h) and the check at 1.05-1.15 s
+(~2.4-2.6 h). 245's `best_facts`, `quarterly_rows` and `derived_rows` run inline take 19-25% longer
+than 240's (NVDA 1.23 s against 1.03 s, Covenant 0.90 s against 0.73 s, as of a day in 2020 and
+2014 alike); `best_facts` alone 20-40% (eight large US filers, jit off, four rounds: 8.6-10.0 s
+against 6.9-7.2 s). The check's sign part reads `usable_facts` again for the companies of its batch
+with a twin (35 of 100 random ones: 60 s, against 229 s for `best_facts` over the 100). Projected
+on 245: gold ~10-11 h, known ~100-115 h, the check ~3-4 h.
+
+What 245 doesn't see:
+- Operating income: its filing gives no one witness of its sign (421 of its periods have a twin of
+  the other sign). Interest expense is read as its size since 043; a results release's figure
+  (165) has no word.
+- A slip only one filing gives (no twin), and a table whose EPS slipped with its net income (Puma
+  Biotechnology's 10-K of 2018 gives 2017's quarterly losses positive beside positive EPS; its
+  later 10-Ks correct it, so the latest is right there).
+- The gate (167): `silver.printed_value` applies the inline XBRL `sign` attribute, the attribute
+  that slips, so a slipped fact agrees with its printed line.
+- An owners' line and the total more than 2% apart are 240's material interests, not judged
+  (MBIA's 2024, 2.03%; PicS, Nvni's 2023 and 2025: 2.7-8%); a pair whose filing gives the EPS and
+  no pretax income stays as it was (New Found Gold's 2020-2022, Oculus, Big Digital Energy).
+- Where two filings give a figure with opposite signs and neither says which, (b)'s earlier figure
+  can be the slip: Laird Superfood's 10-K of 2023 gives 2021's income tax as 17,834 beside Q2 and
+  Q3 2021 slipped, its 10-K of 2022 -17,834, now read (the statement prints an expense of 17,834);
+  AVAI Bio's six months to September 2022 investing, the first 10-Q's 33,510 where it prints
+  (33,510). A tax under about 0.25% of pretax income has no word: 0.5% can't tell its sign (Laird's
+  17,834 on a loss of 23.85M).
+- Where a slip is left out, best reads the period's next figure in its order: Newegg's 20-Fs
+  slipped 2019's and 2020's NetIncomeLoss, and best now reads Lianluo's (the shell it merged into,
+  the same CIK) before Newegg's own total. A tag's older figures of another size beside a
+  left-out slip need their own rule.
+- Unsigned EPS is read from a filing whose own period's net income lines are all losses beside a
+  positive EPS, then spread to the company's filings with no EPS negative: a company no filing of
+  which shows that isn't seen, and a profitable filer one of whose filings slipped every line of
+  its own period reads as unsigned in every filing without a negative EPS (its net income then has
+  no word: 240's latest stands).
+- eHealth's 2017 stays the latest: its 10-K of 2018 gives -25,412,000 beside -1.37, its 8-K of
+  December 2018 and later 10-Ks 25,426,000 beside 1.37; both filings confirm their sign, 14,000
+  apart (likely the ASC 606 recast, not a slip).
+- Twins, words and slipped filings are counted before 222's scale vote and 224's tag windows drop a
+  figure: a figure dropped there can still make another a twin or a witness, or its filing slipped
+  (no case found on hermes).
+- Capstone's EPS stays left out (2017's -0.04, 2018's -0.01) though 245 reads its net income's sign
+  from it: an EPS's word is its own filing's net income, which slipped beside it.
+- A sign every filing slipped the same way has no twin and is served as 240 served it: losses
+  printed unsigned under a loss label and tagged positive in every filing (a loss per share of 0.32
+  beside a net loss of 14,148; 5.02; 0.64), income tax or pretax income whose XBRL slipped in every
+  filing. A reviewer's sample of this version found 12 of 127 wrong in both bodies.
+- A figure against its own word that nothing twins is read: at 240 random companies of the 6,668
+  with gold quarters, 164 figures at 47 have the word -1, no twin and no other figure for the
+  period (EPS 104, net income 18, investing cash flow 13, income tax 11, the change in cash 10, the
+  rest 8). Of 24 sampled a printed table decides 17, and 16 are right as served (Navigator's 2024
+  tax, whose pretax income plus the tax is within 0.4% of the owners' share; Cheniere Energy
+  Partners' H1 2017 loss per unit of -4.50 beside net income of 93M; Rigetti's Q1 2026 diluted
+  -0.06 beside a profit); one slipped (Clean Vision's H1 2025 operating cash flow, printed
+  (3,960,207)). Leaving them out would be wrong far more often than right.
+
+Tests:
+- `tests/golden/test_sign_slips.py`: Covenant's, Bionano's, Capstone's, Grupo Simec's, Banco
+  Santander Chile's, PolyPid's and EoCene's companyfacts as hermes stores them, 240's and 245's
+  `best_facts` as temporary copies of their migrations' bodies (later migrations replace it),
+  gold's quarters, TTMs and findings as built (README: what each shows).
+- `services/facts-fetcher/tests/test_gold_selection.py`: each word on made-up facts (EPS, net
+  income, the arithmetic of tax, cash flows and equity), a restatement both filings confirm, a
+  correction, a filing's own quarter kept beside its slipped comparative, the pair both ways
+  (Santander's, Forrester's and PolyPid's shapes), a filing that gives its net income both ways
+  (PolyPid's 2021), unsigned EPS (Oramed's and EoCene's shapes), the EPS's common holders' share
+  (Binah's, Kite's and Microbot's shapes; a loss on any net income line, ProfitLoss's too; a share
+  given both ways within 0.5%), rule (b)'s twin and two slips (Aflac's and Bionano's shapes) and
+  one slip (IEH's), the check's naming (never an annual report's quarter given as its year).
+- `tests/golden/test_minority_evidence.py` (Grupo Simec's pair is still no evidence; 245's copy
+  against 240's changes its 2019 and 2020 only), `test_reference_set.py` (245's copy against 240's:
+  SPDR Gold Trust's Jul-Sep 2023 EPS only), web `company/notes.test.ts`.

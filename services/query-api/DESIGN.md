@@ -1756,7 +1756,13 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   gold leaves out because a results release's table proves its nine months on another basis than
   the year (`accession_no` the release, `annual_accession` the year's report, `ratio` the nine
   months the release implies over those gold would subtract, `basis_metric` when another metric's
-  table proved it); it groups apart from the other gaps. Since migration 070 a `segment_sum_*`
+  table proved it), one with `reason` `sign_slip` (migration 245) a period gold leaves out and
+  serves nothing for because its filings give it at one size with both signs and no figure's own
+  filing confirms its sign (`twinned` true), or because the filings giving it slipped the sign of
+  another period and don't confirm this one's (`twinned` false) (`accession_no` and `tag` the
+  latest figure's, `figures` how many; an instant's `missing_from` is its day); each groups apart
+  from the other gaps, and `sign_slip` gaps group by `twinned` too (their words differ). Since
+  migration 070 a `segment_sum_*`
   finding means no set of the axis's members makes the consolidated figure within 0.5%: members that
   overlap (a parent beside its children, two cuts of one revenue) are no longer a finding.
 - `derived_quarters` (company route only): per metric, how many quarters are derived from

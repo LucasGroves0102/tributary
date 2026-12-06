@@ -215,7 +215,9 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    [`test_minority_evidence.py`](test_minority_evidence.py) for 240's evidence
    (`fixtures/minority_evidence/`: GFL's 2020, whose 20-F and 40-F figures never pair; Grupo
    Simec's 2020, whose sign-slipped pair is not evidence; KNOT Offshore's 2017, its NetIncomeLoss
-   year the total by value; their release net income kept as 225 read it) and
+   year the total by value; their release net income kept as 225 read it; 245's body against 240's,
+   both as copies, changes Grupo Simec's 2019 and 2020 owners' share only, and the provenance of
+   KNOT's 2015 change in cash) and
    [`test_q4_as_filed.py`](test_q4_as_filed.py) for 241 (`fixtures/q4_as_filed/`: GSK's
    companyfacts to 2021 and its 6-K release reads, its fiscal Q4s the 20-F's year as first filed
    less the releases' quarters, equal to its Q4 releases, the year and TTM still the restated
@@ -230,9 +232,22 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    6-K release reads, a release's year less its quarter equal to gold's nine months but the 20-F's
    year changed after it: 243's body as a temporary copy reads -886.3M and -1.6M, 244 leaves both
    quarters out, keeps their revenue and the TTM year, and the check names each with its
-   `year_change`). Until
-   2026-12-03 `trim_facts.py` skipped every metric with a
-   digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
+   `year_change`) and
+   [`test_sign_slips.py`](test_sign_slips.py) for 245 (`fixtures/sign_slips/`, read 2026-12-05:
+   Covenant's 10-K of 2013, every 2011 quarter's net income with its sign slipped beside the right
+   EPS, the 10-Qs' read and Q4 the year less nine months, as of the day before the 10-K and the day
+   it was filed; Bionano's 10-K of 2019, 2017's quarters positive with no EPS beside them, Q3 its
+   10-Q's and Q1 and Q2 left out and named; Capstone's 2017, its 10-K of 2018's loss beside an
+   unsigned EPS and its 10-K of 2019's profit against its own: the loss, each EPS against its
+   filing's net income and named; 2018, its 10-K of 2019's whole column slipped: no year and named;
+   Grupo Simec's 2019 and 2020 owners' share from the 20-F whose EPS agrees, its 20-F of 2024's 2021
+   kept; Banco Santander Chile's 2021, its owners' share against its EPS and pretax income less tax
+   in three 20-Fs: the total; PolyPid's 2019 to 2021, a pair beside an unsigned loss per share and
+   2021's loss beside a common holders' share of the other sign: each year the latest filing's, as
+   before; EoCene's 2021 to 2023, its losses per share unsigned, so neither its EPS nor its 20-F of
+   2025's slipped pretax income says the total's sign: the owners' line, as before; best_facts as
+   240's and 245's migrations wrote it, copies). Until 2026-12-03 `trim_facts.py` skipped every
+   metric with a digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
 
 ## Reference set
 
@@ -251,10 +266,15 @@ calendar year the fiscal year ends in.
 [`test_reference_set.py`](test_reference_set.py) loads the companies' companyfacts payloads
 ([`fixtures/`](fixtures), trimmed by `trim_facts.py`'s rule, gzip) with their real SICs, once per
 module (10 s), and checks each row: `annual` (gold's TTM for a flow, within two printed units: four
-quarters each rounded as filed; the year-end balance within one), `annual_per_share` (the 10-K's
-EPS as the API reads it, `gold.annual_per_share`), `adjusted` (EPS split-adjusted as `/per-share`
+quarters each rounded as filed; the year-end balance within one), `annual_per_share` (the 10-K's EPS
+as the API reads it, `gold.annual_per_share`), `adjusted` (EPS split-adjusted as `/per-share`
 computes it, `query_api.per_share`), `differs` (an exception below, asserted so a fix shows). Every
-gold rule change must keep it passing.
+gold rule change must keep it passing. What a rules bump changes for the reference companies shows
+here: 238 to 240 change no reference company's figures (240's best_facts as a temporary copy against
+225's), and 245 one (245's best_facts against 240's, both copies of their migrations' bodies, so
+later bodies don't move it): SPDR Gold Trust's 10-K of 2024 gives Jul-Sep 2023's EPS as 3.93 beside
+a net loss of 1,222,655,000 (its quarterly table prints 3.93 beside (1,222,655), its 10-K of 2023
+(3.93)), which 240 read; 245 reads the 10-K of 2023's -3.93 (`test_245_changes_only_a_slipped_eps`).
 
 How it was read: [`extract_reference.py`](extract_reference.py) parses each stored 10-K with the
 parser's own v7 rules and reads its tables with `filing_parser.statements` (cells, periods, the

@@ -349,6 +349,32 @@ function explainOne(n: DataNote, now: number): Explained {
             `and ${interests}. The two bases don't mix, so the release's figures are left out rather than converted.`,
         };
       }
+      if (str(d.reason) === "sign_slip") {
+        // 245: a 10-K of 2018 gives 2017's net loss of 1,755,000 beside EPS of +0.04, its 10-K of
+        // 2019 the year as a profit beside EPS of -0.04: each filing's own EPS says the other sign.
+        // Bionano's 10-K of 2019 gives 2017's quarters positive, Q3 against its 10-Q's loss and Q1
+        // and Q2 with no other filing giving them (twinned false)
+        const figures = num(d.figures);
+        const same = !d.missing_from || str(d.missing_from) === str(d.missing_to);
+        const period = same ? date(d.missing_to) : `${date(d.missing_from)} to ${date(d.missing_to)}`;
+        if (d.twinned === false) {
+          return {
+            title: `${m}: left out, its sign in doubt`,
+            text:
+              `The filings that give ${m.toLowerCase()} for ${period} (the latest: ${filingPhrase(n, "source")}) give other periods of it ` +
+              "with the sign slipped (against the same figure in other filings), and nothing in them confirms this period's sign " +
+              "(its earnings per share or the statement's arithmetic is missing or says the other sign), so the period is left out rather than trusted.",
+          };
+        }
+        return {
+          title: `${m}: left out, its sign in doubt`,
+          text:
+            `The filings give ${m.toLowerCase()} for ${period} ` +
+            `at one size with both signs (${figures && figures > 1 ? `${figures} figures, ` : ""}the latest in ${filingPhrase(n, "source")}), ` +
+            "and no figure's own filing confirms its sign (net income beside its earnings per share, a figure beside the arithmetic of its own statement). " +
+            "One of them slipped and nothing tells which, so the period is left out rather than guessed.",
+        };
+      }
       const years = num(d.repeated);
       return {
         title: years ? `${m}: the same quarter missing in ${years} years` : `${m}: missing quarter`,

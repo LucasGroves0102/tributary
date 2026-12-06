@@ -483,6 +483,24 @@ def test_release_net_income_left_out_is_its_own_note():
         ("source", "r-q3"), ("annual", "a-2020")]
 
 
+def test_sign_slip_gaps_twinned_and_not_are_two_notes():
+    """245: a sign_slip gap whose figures give both signs ('twinned') is worded apart from one
+    whose filing slipped the tag for another period, so the two group apart: each note's words
+    fit all its periods."""
+    def slip(end, twinned, acc):
+        return finding("series_gap", "income_tax", end, "info", reason="sign_slip",
+                       twinned=twinned, figures=2 if twinned else 1, accession_no=acc,
+                       tag="us-gaap:IncomeTaxExpenseBenefit",
+                       missing_from=str(end.replace(day=1)), missing_to=str(end))
+    notes = shape([slip(date(2021, 3, 31), True, "k-2022"), slip(date(2021, 6, 30), True, "k-2022"),
+                   slip(date(2020, 9, 30), False, "k-2022"),
+                   slip(date(2020, 12, 31), False, "k-2022")], [], [], {}, now=NOW)
+    gaps = sorted((n for n in notes if n["kind"] == "series_gap"),
+                  key=lambda n: n["detail"]["twinned"])
+    assert [(n["detail"]["twinned"], n["detail"]["repeats"], n["period_end"]) for n in gaps] == [
+        (False, 2, date(2020, 12, 31)), (True, 2, date(2021, 6, 30))]
+
+
 def test_what_matters_comes_first_whatever_its_date():
     notes = shape([
         restated("revenue", date(2026, 6, 30), 0.003, filed="2026-10-30"),       # small: minor

@@ -957,7 +957,10 @@ may be a split, a factor of 1,000 says the unit changed, a spike the same quarte
 is a seasonal peak, and a fourth quarter left out because a results release proves its nine months on
 another basis than the year (239, `reason` `release_basis`) names the year's report and the release,
 and how far the release puts those nine months from the earlier release's, rather than "not reported
-or derivable".
+or derivable"; a period left out for its sign (245, `reason` `sign_slip`: the filings give it at one
+size with both signs and no figure's own filing confirms its sign, or, `twinned` false, the
+filings giving it slipped another period's sign and don't confirm this one's) says so, with the
+latest filing, rather than calling it unreported.
 
 ### Peers
 
