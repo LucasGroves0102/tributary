@@ -21,19 +21,19 @@
 SET LOCAL lock_timeout = '30s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: check_rules_3_251.sql,
--- release_quarter_248.sql, versions_across_tags_247.sql, coverage_successors_250.sql,
--- ifrs_bases_246.sql, sign_slips_245.sql, release_year_change_244.sql, measuring_units_243.sql,
--- q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql,
--- sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql,
--- industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql,
--- coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql,
--- balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql,
--- picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql,
--- analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql,
--- screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql,
--- rebuild_speed_063.sql, currency_speed_061.sql, annual_currency_060.sql, banks_058.sql,
--- currency_readings_057.sql, ifrs_currencies_056.sql, filing_xbrl_facts_055.sql,
+-- nothing, unless every newer backout has run (newest first: release_owners_253.sql,
+-- check_rules_3_251.sql, release_quarter_248.sql, versions_across_tags_247.sql,
+-- coverage_successors_250.sql, ifrs_bases_246.sql, sign_slips_245.sql, release_year_change_244.sql,
+-- measuring_units_243.sql, q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql,
+-- release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql,
+-- q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql,
+-- acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql,
+-- reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql,
+-- cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql,
+-- year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql,
+-- revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql,
+-- revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql, annual_currency_060.sql,
+-- banks_058.sql, currency_readings_057.sql, ifrs_currencies_056.sql, filing_xbrl_facts_055.sql,
 -- filers_debt_050.sql, kpis_049.sql) and this one hasn't, and unless the login owns the functions
 -- (the migrate login; header).
 DO $guard$
@@ -87,6 +87,7 @@ BEGIN
         ('gold.refresh_known(text[])', NULL),
         ('gold.refresh_quarterly_financials(text[])', '84ce53d8fc3987c84012b4360b69fed4'),
         ('gold.release_basis_ratio(numeric,numeric,numeric,bigint,boolean,numeric,bigint,boolean)', NULL),
+        ('gold.release_owners(text[],date)', NULL),
         ('gold.release_year_change(numeric,numeric,numeric,bigint,boolean,numeric,bigint,boolean)', NULL),
         ('gold.release_years(text[],date)', NULL),
         ('gold.replay_companies(text[],boolean)', NULL),
@@ -116,7 +117,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'check_rules_3_251.sql, release_quarter_248.sql, versions_across_tags_247.sql, coverage_successors_250.sql, ifrs_bases_246.sql, sign_slips_245.sql, release_year_change_244.sql, measuring_units_243.sql, q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql, annual_currency_060.sql, banks_058.sql, currency_readings_057.sql, ifrs_currencies_056.sql, filing_xbrl_facts_055.sql, filers_debt_050.sql, kpis_049.sql');
+                'changed.', w.fn, 'release_owners_253.sql, check_rules_3_251.sql, release_quarter_248.sql, versions_across_tags_247.sql, coverage_successors_250.sql, ifrs_bases_246.sql, sign_slips_245.sql, release_year_change_244.sql, measuring_units_243.sql, q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql, release_currency_238.sql, sign_twins_225.sql, wrong_scale_224.sql, scale_pairs_222.sql, q4_basis_221.sql, coverage_218.sql, industry_revenue_217.sql, shells_215.sql, acquired_statements_214.sql, coverage_213.sql, coverage_212.sql, share_classes_209.sql, reading_207.sql, roe_202.sql, coverage_201.sql, balance_sheet_198.sql, cash_194.sql, cet1_193.sql, share_counts_184.sql, coverage_180.sql, picks_177.sql, share_scales_176.sql, year_basis_172.sql, release_figures_165.sql, analyst_fixes_155.sql, point_in_time_085.sql, revenue_fallbacks_080.sql, screener_figures_078.sql, net_income_077.sql, readings_069.sql, revenue_part_064.sql, rebuild_speed_063.sql, currency_speed_061.sql, annual_currency_060.sql, banks_058.sql, currency_readings_057.sql, ifrs_currencies_056.sql, filing_xbrl_facts_055.sql, filers_debt_050.sql, kpis_049.sql');
         END IF;
     END LOOP;
 END

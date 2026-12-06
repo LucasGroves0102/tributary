@@ -57,7 +57,9 @@ def test_versions_live_with_their_rules():
         # hyperinflationary currency's units (scoped like 240), 244 no fiscal Q4 across a year
         # changed after its release (scoped like 239), 245 no figure beside a twin of the other
         # sign that its own filing contradicts (every company), 246 an IFRS filing's us-gaap
-        # note line ranked last and no net income quarter across bases (every company); 095 the
+        # note line ranked last and no net income quarter across bases (every company), 247 a year
+        # re-presented under another tag keeping its first versions (every company), 253 a release
+        # filed with other registrants read only within one reporting group (every company); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -70,14 +72,15 @@ def test_versions_live_with_their_rules():
         # 243 a measuring_unit gap and restatements' measuring_unit, 244 a release_basis gap's
         # year_change (each scoped like its rules), 245 a sign_slip gap (every company), 247
         # the release-basis version across tags and annual_sum's restated year (every company), 248
-        # a derived quarter its results release prints otherwise (every company re-checked)
+        # a derived quarter its results release prints otherwise (every company re-checked),
         # 251 a scale restatement the series shows and a quarter derived across one, income tax its
         # quarter's arithmetic denies, EPS above net income per share, EPS a thousandth of net
         # income per share, operating income above revenue, a sign restatement its quarter denies
-        # (every company re-checked)
+        # (every company re-checked), 253 the income checks and release_quarter on the releases
+        # gold.release_owners gives the company (every company re-checked)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (247, 251, 231, 95)
+                         ).fetchone() == (253, 253, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

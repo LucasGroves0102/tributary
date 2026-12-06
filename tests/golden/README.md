@@ -279,7 +279,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    Capital's weighted shares in thousands, 195's `scale` the other way; Triton's equipment trading
    revenue tagged as Revenues below operating income, rule `operating_income > revenue`; Axsome's
    2015 quarters' operating expenses given as operating income by its 10-K, `restatement` rule
-   `sign`).
+   `sign`)
+   and [`test_release_owners.py`](test_release_owners.py) for 253 (`fixtures/release_owners/`:
+   Rio Tinto plc's, Credit Suisse AG's, UBS AG's, UBS Group's and Granite REIT's companyfacts as
+   stored in bronze, with their 6-K release reads and each release's filers: the reads each
+   company owns, 238's usable_facts beside 253's losing only co-filed releases' figures, Credit
+   Suisse AG serving none of Credit Suisse Group's quarters, UBS AG keeping its own releases
+   only, Rio Tinto's and Granite's kept as one reporting group's).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

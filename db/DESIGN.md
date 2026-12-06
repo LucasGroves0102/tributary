@@ -4664,3 +4664,54 @@ puts pretax at minus operating income: Ingersoll Rand, Tenet, ADT); EPS above ne
 filings without the EPS's own filing's figures (a restated net income beside the original EPS).
 Tests: `tests/golden/test_check_rules_3.py` on the seven companies' companyfacts; web
 `company/notes.test.ts` for the wording.
+
+### 253_release_owners.sql
+
+A results release filed by several registrants was read as the company whose CIK stored it (finding
+183, from the triage of 248's release_quarter names). EDGAR files a co-registrants' 6-K once, under
+one accession, and lists it under every filer; doc-fetcher stores it under one of them (165 reads it
+under that CIK). Where the filers are one reporting group that is right: Rio Tinto plc and Rio Tinto
+Ltd (a dual listing, one 20-F, every release filed by both), Granite REIT and Granite REIT Inc.
+(stapled units). Where they are a parent and its subsidiary it is not: Credit Suisse Group's
+releases, filed with Credit Suisse AG and stored under the AG's CIK, gave the AG its quarters. Its
+Q3 2018 net income was the Group's 424,000,000, its Q4 2018 the AG's year less the Group's nine
+months (-36,000,000). UBS Group's, filed with UBS AG, gave UBS AG its Q3 2018 total assets.
+
+`gold.release_owners(company_ids, as_of)` is the one rule for whose release a read is; every
+reader of `silver.release_reads` and `silver.release_figures` for a company goes through it
+(usable_facts' release reads and report units, best_facts' proven lines, release_years,
+check_financials' income checks, knowledge_facts), and `company_backlog`'s gold kind also
+rebuilds a company when a release filed under any of its CIKs is read. A release one company
+files alone (every filer CIK of its accession in the company's lineage) is its own, as before. A
+release filed with registrants outside the lineage is the company's only where they are one
+reporting group:
+
+- an other filer that is a company of ours reports the company's net income years: some year
+  agrees within 0.5% (any tag) and none disagrees; or it has no year of its own and files the
+  company's annual reports with it (Rio Tinto Ltd's XBRL is filed under plc's CIK);
+- where none of them is ours, that submitter's releases with those filers give a twelve-month
+  revenue, operating income or net income agreeing with the company's own year and none
+  disagreeing (Granite REIT's 2015 year).
+
+Otherwise the release is no one's: a gap, never another company's figures. A shared annual
+report alone is no evidence: Credit Suisse AG files 13 of its 20-Fs with Credit Suisse Group, one
+document with both companies' statements. As of a day, on what was filed by then. The filers come
+from the bronze tables (the feed's and the submissions' rows), never the `silver.filings` view (a
+union with an anti-join: two minutes for one batch). `SET jit = off`: the planner's estimates are
+far above the work, and compiling took 1.1 s of a 4 ms call.
+
+Measured on hermes (2026-12-06, read-only, the rule inline over the 990 companies with a release
+read, 16,238 reads): five companies change, no other read moves. Credit Suisse AG loses 59 reads
+(92 figures), UBS AG 158 (39), BHP 2 (4), TC Energy 24 (0), Barclays 5 (0). In gold: Credit Suisse
+AG's release quarters go (net income 9, revenue 10, total assets 18 and the balance sheet's other
+lines, and the quarters derived from them: net income 6, revenue 6), with their TTMs, margins and
+growth; UBS AG's Q3 2018 total assets becomes a gap; BHP's H1 2019 and H1 2020 balance sheets
+become gaps. BHP Group Ltd and Plc were one reporting group until 2022, but BHP Plc is not a
+company of ours and its releases give no twelve months: a known cost, 2 releases. Rio Tinto
+plc's and Granite's quarters stay as served. The call costs 4 ms for one company and 0.26 s for a
+batch of 56 (2.6 s for all 990). Nothing is re-read; gold.rules_version() and the check's
+version are 253, so the gold and check catch-ups rebuild the companies, paused for the owner.
+
+Test: tests/golden/test_release_owners.py (the six companies' companyfacts as stored in bronze,
+their 319 release reads and 232 figures as hermes read them, each release's filers and their
+annual reports from the submissions).
