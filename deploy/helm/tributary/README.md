@@ -31,6 +31,11 @@ helm upgrade --install tributary deploy/helm/tributary \
 
 Each install or upgrade first runs the `migrate` Job (`db/Dockerfile`), which applies `db/`
 migrations and, when `demo.enabled`, seeds the demo users. A failed migration stops the release.
+The Job may run 60 minutes (`activeDeadlineSeconds`) inside the HelmRelease's 70-minute timeout:
+a migration whose statements take longer is cut off, its statement left running without a
+client, and every retry meets the same limit. Time a migration's statements on hermes as the
+migration runs them before merging: the UPDATE, not only its CTE, and serially (an UPDATE gets
+no parallel workers: `SET max_parallel_workers_per_gather = 0` on the equivalent SELECT).
 
 Fill a new database once the services are up:
 

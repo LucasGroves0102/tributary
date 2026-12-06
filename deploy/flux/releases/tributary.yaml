@@ -9,7 +9,7 @@ spec:
     - name: platform
       namespace: platform
   interval: 30m
-  timeout: 10m
+  timeout: 70m  # the migrate hook's 60 minutes and the rollout (templates/migrate.yaml)
   chart:
     spec:
       chart: ./deploy/helm/tributary
