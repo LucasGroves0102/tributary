@@ -3403,8 +3403,9 @@ BEGIN
             -- the date, is 1,000 or 1,000,000 times net income (to within 10%). One of the three
             -- is a scale slip: BridgeBio Oncology's Q2 2026 10-Q prints a loss per share of
             -- 705.20 on a net loss of 56,454 thousand and 80,054 thousand shares. 251 (header,
-            -- 5): or a thousandth or a millionth of it, the count tagged in thousands (BBX
-            -- Capital's Q1 2020: 19,318 weighted shares beside a loss of 21,923,000 and -1.14)
+            -- 5): or a thousandth or a millionth of it, the count tagged in thousands where
+            -- 176's share_scales can't scale it (Park Aerospace's 10-K for fiscal 2024: Q3 of
+            -- fiscal 2023 20,471 shares beside net income of 2,230,000 and 0.11)
             ('eps_basic', 'scale',
              (SELECT bool_or(abs(x) BETWEEN 900 AND 1100 OR abs(x) BETWEEN 900000 AND 1100000
                            OR abs(x) BETWEEN 0.0009 AND 0.0011
@@ -3729,8 +3730,8 @@ BEGIN
         -- interests near twice the tax tie only roughly: Baxter's Q2 2022), the tax over 2% of
         -- pretax income. The filer tags the tax with the other sign in every filing, so 245's word
         -- (pretax less tax is net income) never acts: it chooses only between filings that give
-        -- both signs (Packaging Corporation's Q2 2023 tax -65.1M: pretax 267.8M, net income
-        -- 202.7M; Suzano's 2024 and 2025, Avino's 2022-2025). Rule 'arithmetic'; never values
+        -- both signs (Eastern Co's Q3 2023 tax -984,289 in its one filing: pretax 4,046,248,
+        -- net income 3,061,959; Avino's 2022-2025). Rule 'arithmetic'; never values
         SELECT t.company_id, 'sign_flip', 'income_tax', t.period_end, 'warning',
                jsonb_build_object('rule', 'arithmetic', 'accession_no', t.accession_no,
                                   'tag', t.source_tag)

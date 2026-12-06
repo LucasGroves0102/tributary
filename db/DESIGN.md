@@ -4646,12 +4646,22 @@ figure, and the fixes in gold belong to the rules that read them.
 3. Income tax whose quarter ties only with its sign flipped (pretax plus tax is net income to
    within 1% of the tax; pretax less tax misses it): 245's word chooses between filings that give
    both signs, and a filer that slips every filing gives one. Exact ties only: discontinued
-   operations near twice the tax tie roughly (Baxter's Q2 2022 is no finding).
+   operations near twice the tax tie roughly (Baxter's Q2 2022 is no finding). Where another
+   filing gives the expense, 245 reads it at a rebuild and nothing is named (Packaging
+   Corporation); Eastern Co's Q3 2023 has one filing.
 4. EPS above net income over the weighted count (10% and 5 cents), all three as the EPS's filing
    gives them: preferred dividends and the two-class method lower EPS, nothing raises it. Business
    development companies tag net investment income per share as EPS (9 of 11 checked).
 5. 195's scale rule the other way: EPS times the count a thousandth of net income, the count in
-   thousands.
+   thousands where 176's `share_scales` declines the filing (Park Aerospace's 10-K gives its
+   quarters' counts in thousands and its years' in units; BBX Capital's 10-Q, all in thousands, 176
+   scales).
+
+Measured first over hermes' stored gold, mostly built at older rules: items 3 and 5's first
+examples were figures the rebuild corrects, and CI's fresh build failed both. Over the same 654
+companies built by today's rules (hermes' `gold.quarterly_rows`, read-only): item 3 names 182
+quarters at 101 companies (426 at 186 on stored gold), item 5 758 EPS figures at 124 (4,331 at
+495). The other items' counts are of stored gold.
 6. Operating income above revenue in one filing: revenue is a part (Triton), operating income a
    slipped loss, or it counts gains. A warning: a margin above 100% is what a reader questions.
 7. Operating income and gross profit restated to the other sign at their size where the quarter's
@@ -4662,7 +4672,7 @@ figure, and the fixes in gold belong to the rules that read them.
 Rejected: operating income near minus pretax income as a sign test (leveraged companies' interest
 puts pretax at minus operating income: Ingersoll Rand, Tenet, ADT); EPS above net income across
 filings without the EPS's own filing's figures (a restated net income beside the original EPS).
-Tests: `tests/golden/test_check_rules_3.py` on the seven companies' companyfacts; web
+Tests: `tests/golden/test_check_rules_3.py` on nine companies' companyfacts; web
 `company/notes.test.ts` for the wording.
 
 ### 252_release_reader_4.sql

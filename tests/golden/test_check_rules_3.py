@@ -8,14 +8,20 @@ gold with their real SICs, once for the module; gold's refresh runs the checks.
   filing's figure; the restatement is a warning, rule 'scale'. BK Technologies' Q1 2024 10-Q
   (0001654954-24-005809) gives Q1 2023 capex as 592 (its 2023 10-Q 592,000), and gold derives Q2
   2023 as H1's 918,000 less 592: outlier, rule 'scale', side 'absorbed'.
-- 191: Packaging Corporation's Q2 2024 10-Q gives Q2 2023 income tax as -65,100,000 beside pretax
-  income of 267,800,000 and net income of 202,700,000, as every filing of it does: sign_flip, rule
-  'arithmetic'.
+- 191: Eastern Co's 10-Q for Q3 2023 (0001654954-23-013877), the quarter's only filing, tags its
+  income tax as -984,289 beside pretax income of 4,046,248 and net income of 3,061,959: sign_flip,
+  rule 'arithmetic'. Packaging Corporation's Q2 2023 (-65,100,000 in its Q2 2024 10-Q) is none:
+  its 2023 10-Q gave +65,100,000, and 245's word reads that at a rebuild (hermes served the minus
+  from gold built at 165's rules, where 251 measured it).
 - 190: Main Street Capital's Q1 2026 10-Q (0001396440-26-000073) tags net investment income per
   share, 0.93, as EPS beside net income of 48,981,000 on 90,654,821 shares (0.54 a share):
   impossible_value, rule 'eps_above', a warning.
-- 195: BBX Capital's Q1 2020 10-Q tags 19,318 weighted shares (thousands) beside a loss of
-  21,923,000 and EPS of -1.14: impossible_value, rule 'scale', an error, 195's rule the other way.
+- 195: Park Aerospace's 10-K for fiscal 2024 (0001437749-24-019951) gives its quarters' weighted
+  shares in thousands (Q3 of fiscal 2023: 20,471, three filings before gave 20,471,000) beside its
+  years' in units, so 176's share_scales leaves it, and gold serves the latest: EPS 0.11 times
+  20,471 is a thousandth of net income of 2,230,000. impossible_value, rule 'scale', an error,
+  195's rule the other way. BBX Capital's Q1 2020 (19,318 in its 10-Q) is none: 176 reads it as
+  19,318,000 at a rebuild.
 - 193: Triton's Q2 2024 10-Q tags only its equipment trading revenues as Revenues (13,971,000)
   beside operating income of 152,030,000: impossible_value, rule 'operating_income > revenue'.
 - 188: Axsome's 10-K for 2016 (0001558370-17-001426) gives 2015's quarters' total operating
@@ -38,6 +44,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 HERE = Path(__file__).parent / "fixtures" / "checks3"
 GLBZ, BKTI, PKG, MAIN = "0000890066", "0000002186", "0000075677", "0001396440"
 BBX, TRITON, AXSM = "0001814974", "0001660734", "0001579428"
+EASTERN, PARK = "0000031107", "0000076267"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (GLBZ, "GLEN BURNIE BANCORP", "6022", "1231"),
     (BKTI, "BK Technologies Corp", "3663", "1231"),
@@ -46,6 +53,8 @@ COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on her
     (BBX, "BBX Capital, Inc.", "5400", "1231"),
     (TRITON, "Triton International Ltd", "7359", "1231"),
     (AXSM, "Axsome Therapeutics, Inc.", "2834", "1231"),
+    (EASTERN, "EASTERN CO", "3420", "0103"),
+    (PARK, "PARK AEROSPACE CORP", "3728", "0228"),
 ]
 
 
@@ -118,12 +127,21 @@ def test_a_quarter_derived_across_a_scale_slip_is_an_outlier(gold):
 
 def test_income_tax_its_quarter_s_arithmetic_denies_is_a_sign_warning(gold):
     """251 (3): pretax less the tax misses net income; pretax plus it gives it exactly."""
-    severity, detail = findings(gold, PKG, "sign_flip", "2023-06-30")["income_tax"]
+    assert served(gold, EASTERN, "income_tax", "2023-09-30") == -984_289
+    severity, detail = findings(gold, EASTERN, "sign_flip", "2023-09-30")["income_tax"]
     assert severity == "warning"
     assert detail["rule"] == "arithmetic"
     assert detail["tag"] == "us-gaap:IncomeTaxExpenseBenefit"
-    # a quarter whose tax is signed as an expense is no finding
-    found = findings(gold, PKG, "sign_flip", "2023-03-31").get("income_tax")
+    assert detail["accession_no"] == "0001654954-23-013877"
+    # a quarter whose tax is signed as an expense is no finding (Q1 2023: 194,845)
+    found = findings(gold, EASTERN, "sign_flip", "2023-04-01").get("income_tax")
+    assert found is None or found[1].get("rule") != "arithmetic"
+
+
+def test_a_tax_sign_another_filing_gives_right_is_gold_s_and_no_finding(gold):
+    """245's word reads Packaging Corporation's 2023 10-Q (+65.1M), not its 2024 10-Q's minus."""
+    assert served(gold, PKG, "income_tax", "2023-06-30") == 65_100_000
+    found = findings(gold, PKG, "sign_flip", "2023-06-30").get("income_tax")
     assert found is None or found[1].get("rule") != "arithmetic"
 
 
@@ -139,8 +157,15 @@ def test_eps_above_net_income_per_share_is_a_warning(gold):
 
 def test_eps_a_thousandth_of_net_income_over_the_shares_is_an_error(gold):
     """251 (5): 195's scale rule the other way: the count tagged in thousands."""
-    found = findings(gold, BBX, "impossible_value", "2020-03-31")
+    assert served(gold, PARK, "weighted_shares_basic", "2022-11-27") == 20_471
+    found = findings(gold, PARK, "impossible_value", "2022-11-27")
     assert found["eps_basic"] == ("error", {"rule": "scale"})
+
+
+def test_a_count_176_scales_is_gold_s_and_no_finding(gold):
+    """176's share_scales reads BBX Capital's 19,318 as 19,318,000: EPS ties net income."""
+    assert served(gold, BBX, "weighted_shares_basic", "2020-03-31") == 19_318_000
+    assert "eps_basic" not in findings(gold, BBX, "impossible_value", "2020-03-31")
 
 
 def test_operating_income_above_revenue_is_a_warning(gold):

@@ -273,10 +273,12 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    and [`test_check_rules_3.py`](test_check_rules_3.py) for 251 (`fixtures/checks3/`: the companies'
    companyfacts as stored in bronze, trimmed: Glen Burnie's 2012-2013 quarters a 10-K gave in
    thousands as dollars, a `restatement` warning rule `scale`; BK Technologies' Q2 2023 capex
-   derived across a slipped Q1, `outlier` side `absorbed`; Packaging Corporation's income tax tagged
-   with the other sign beside its pretax and net income, `sign_flip` rule `arithmetic`; Main Street
-   Capital's net investment income per share tagged as EPS, `impossible_value` rule `eps_above`; BBX
-   Capital's weighted shares in thousands, 195's `scale` the other way; Triton's equipment trading
+   derived across a slipped Q1, `outlier` side `absorbed`; Eastern Co's income tax tagged with the
+   other sign beside its pretax and net income, `sign_flip` rule `arithmetic`, and Packaging
+   Corporation's none, 245's word reading the filing that gives it right; Main Street Capital's net
+   investment income per share tagged as EPS, `impossible_value` rule `eps_above`; Park Aerospace's
+   weighted shares in thousands that 176 can't scale, 195's `scale` the other way, and BBX
+   Capital's none, 176 scaling them; Triton's equipment trading
    revenue tagged as Revenues below operating income, rule `operating_income > revenue`; Axsome's
    2015 quarters' operating expenses given as operating income by its 10-K, `restatement` rule
    `sign`)

@@ -29,8 +29,10 @@
 --    exactly: discontinued operations or minority interests near twice the tax tie only roughly,
 --    Baxter's Q2 2022), the tax over 2% of pretax income. The filer tags the tax with the other
 --    sign in every filing, so 245's word never acts (it chooses between filings that give both
---    signs): Packaging Corporation's Q2 2023 -65.1M beside pretax 267.8M and net income 202.7M,
---    Suzano's 2024-2025, Avino's 2022-2025.
+--    signs): Eastern Co's Q3 2023 -984,289 beside pretax 4,046,248 and net income 3,061,959 (the
+--    quarter's one filing), Avino's 2022-2025. Where another filing gives the expense, 245's word
+--    reads it at a rebuild and the rule says nothing: Packaging Corporation's Q2 2023 (its 2023
+--    10-Q's +65.1M; hermes served its 2024 10-Q's minus from gold built at 165's rules).
 -- 4. impossible_value, rule 'eps_above', a warning: EPS above net income over the quarter's
 --    weighted count by more than 10% of that and 5 cents, all three as the EPS's own filing gives
 --    them (gold reads each tag from its latest filing: the EPS's filing must give net income and
@@ -41,8 +43,11 @@
 --    sign rule or 195's scale rule (item 5 too) says why; factor is EPS over net income a share.
 -- 5. impossible_value, rule 'scale' (195's), the other way too: EPS times the weighted count (or
 --    the filing's shares outstanding) a thousandth or a millionth of net income, the count tagged
---    in thousands. BBX Capital's Q1 2020: 19,318 weighted shares beside a loss of 21,923,000 and
---    -1.14; EyePoint, Iovance, Outset Medical. 195 looked only at 1,000 times.
+--    in thousands where 176's share_scales can't scale it: a filing that gives its quarters' counts
+--    in thousands and its years' in units (Park Aerospace's 10-K for fiscal 2024: Q3 of fiscal
+--    2023 20,471 shares beside net income of 2,230,000 and 0.11; three filings before gave
+--    20,471,000). 176 scales a filing's counts all in one scale at a rebuild (BBX Capital's Q1
+--    2020 10-Q: 19,318 read as 19,318,000). 195 looked only at 1,000 times.
 -- 6. impossible_value, rule 'operating_income > revenue', a warning: operating income above
 --    revenue, both positive and from one filing. Revenue less operating costs can't exceed revenue,
 --    so gold's revenue is one of its parts (Triton tags only its equipment trading revenues as
@@ -71,6 +76,14 @@
 -- Item 5: 4,239 EPS figures at 476 companies; 9 of 20 sampled item 4 candidates were these.
 -- Item 6: 432 quarters at 205 companies.
 -- Item 7: 90 quarters at about 38 companies (85 operating income, 5 gross profit).
+-- Items 3 and 5 again over today's rules (after CI's fresh build failed both first examples):
+-- hermes' own gold.quarterly_rows (250's rules; 247 and 253 not in it), read-only, for the 654
+-- companies either named on stored gold, the arms as SELECTs over its rows. Item 3: 182 quarters at
+-- 101 companies (118 since 2015; 426 at 186 by the same SQL on stored gold). Item 5: 758 EPS
+-- figures at 124 companies (500 since 2015; 4,331 at 495 on stored gold). The rest are gold built
+-- at older rules (both first examples' at 165's), which 245's sign word and 176's share_scales
+-- correct at the rebuild.
+-- Items 1, 2, 4, 6 and 7 were not measured so: their counts are of stored gold.
 --
 -- Locks on hermes: one function replaced (same signature: CREATE OR REPLACE), one view replaced
 -- (same columns), one function replaced (the version), one ops.catchup row. No SEC request.
@@ -1129,8 +1142,9 @@ BEGIN
             -- the date, is 1,000 or 1,000,000 times net income (to within 10%). One of the three
             -- is a scale slip: BridgeBio Oncology's Q2 2026 10-Q prints a loss per share of
             -- 705.20 on a net loss of 56,454 thousand and 80,054 thousand shares. 251 (header,
-            -- 5): or a thousandth or a millionth of it, the count tagged in thousands (BBX
-            -- Capital's Q1 2020: 19,318 weighted shares beside a loss of 21,923,000 and -1.14)
+            -- 5): or a thousandth or a millionth of it, the count tagged in thousands where
+            -- 176's share_scales can't scale it (Park Aerospace's 10-K for fiscal 2024: Q3 of
+            -- fiscal 2023 20,471 shares beside net income of 2,230,000 and 0.11)
             ('eps_basic', 'scale',
              (SELECT bool_or(abs(x) BETWEEN 900 AND 1100 OR abs(x) BETWEEN 900000 AND 1100000
                            OR abs(x) BETWEEN 0.0009 AND 0.0011
@@ -1455,8 +1469,8 @@ BEGIN
         -- interests near twice the tax tie only roughly: Baxter's Q2 2022), the tax over 2% of
         -- pretax income. The filer tags the tax with the other sign in every filing, so 245's word
         -- (pretax less tax is net income) never acts: it chooses only between filings that give
-        -- both signs (Packaging Corporation's Q2 2023 tax -65.1M: pretax 267.8M, net income
-        -- 202.7M; Suzano's 2024 and 2025, Avino's 2022-2025). Rule 'arithmetic'; never values
+        -- both signs (Eastern Co's Q3 2023 tax -984,289 in its one filing: pretax 4,046,248,
+        -- net income 3,061,959; Avino's 2022-2025). Rule 'arithmetic'; never values
         SELECT t.company_id, 'sign_flip', 'income_tax', t.period_end, 'warning',
                jsonb_build_object('rule', 'arithmetic', 'accession_no', t.accession_no,
                                   'tag', t.source_tag)
