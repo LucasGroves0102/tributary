@@ -20,7 +20,7 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: none, this is the newest) and this one
+-- nothing, unless every newer backout has run (newest first: basis_breaks_255.sql) and this one
 -- hasn't, and unless the login owns the functions (the migrate login; header).
 DO $guard$
 DECLARE
@@ -33,6 +33,7 @@ BEGIN
         ('gold.amount_currency_of(text,date)', '7ef505eacda72c0de066a26d5f3303ed'),
         ('gold.annual_per_share(text,integer)', NULL),
         ('gold.annual_per_share(text,integer,date)', '644d2e39b15eaed4cf66fa548f0a714b'),
+        ('gold.basis_breaks(gold.quarter_row[])', NULL),
         ('gold.best_facts(text[])', NULL),
         ('gold.best_facts(text[],date)', 'f2bc98984a9b44b7619719dc1862b69e'),
         ('gold.companies_for_ciks(text[])', '5f02b9f1e395d7f743635d0a399f8f6c'),
@@ -103,7 +104,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'none, this is the newest');
+                'changed.', w.fn, 'basis_breaks_255.sql');
         END IF;
     END LOOP;
 END

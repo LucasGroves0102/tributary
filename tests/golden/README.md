@@ -292,7 +292,12 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    (`fixtures/after_quarter/`: Axon's, TJX's, Plumas Bancorp's and BP's companyfacts, trimmed,
    with their periodic reports' dates: ASC 606's and ASC 842's adoption columns, a narrative
    total and IFRS 9's opening balance left out, the quarter's one balance sheet and its ratio
-   kept, as of a day too; nothing else changes beside 243's body).
+   kept, as of a day too; nothing else changes beside 243's body)
+   and [`test_basis_breaks.py`](test_basis_breaks.py) for 255 (`fixtures/basis_breaks/`:
+   Honeywell's, Accendra's, FMC's, Hasbro's and Apple's companyfacts, trimmed: a quarter's line
+   and revenue on two bases named either way, its margin left out and the line kept, Honeywell's
+   TTM revenue across its recast and Hasbro's sum of two tags left out, beside 243's body only
+   rows taken away, Apple untouched).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 
