@@ -4416,3 +4416,49 @@ Tests:
 - `tests/golden/test_minority_evidence.py` (Grupo Simec's pair is still no evidence; 245's copy
   against 240's changes its 2019 and 2020 only), `test_reference_set.py` (245's copy against 240's:
   SPDR Gold Trust's Jul-Sep 2023 EPS only), web `company/notes.test.ts`.
+
+### 246_ifrs_bases.sql
+
+An IFRS filing's us-gaap note line, and a net income quarter across the bases of the
+non-controlling interests (findings 170 and 171, the final re-survey, 2026-12-05).
+
+1. `gold.best_facts`: a us-gaap figure an IFRS filing gives beside its own ifrs-full figure for the
+   metric and period, at another value, ranks after the metric's every other tag for that period.
+   Every us-gaap tag ranked above every ifrs-full one, so gold read the note. KEPCO's 20-Fs tag
+   their cash generated from operations, before interest and taxes paid,
+   NetCashProvidedByUsedInOperatingActivitiesContinuingOperations: 2017 read 15,250,677M where net
+   cash from operating activities is 11,249,894M. Coca-Cola FEMSA's 2021-2023 revenue read its
+   segment note's external revenues (2023: 236,635M for 245,088M). ENI's 2016 net income read 36M,
+   us-gaap NetIncomeLoss in its 2019 20-F, against the owners' loss of 1,464M. "Another value"
+   excludes the same figure within 0.5%, at a thousand or a million times (222's scale pairs) and
+   a sign slip of one size (finding 172's). The IFRS figures are joined first: a self-join of the
+   versions ran past 300 s on US filers, which give none.
+2. `gold.quarterly_candidates`: no net income quarter derived across bases. A quarter derived from
+   a year-to-date, or a fiscal Q4 from three quarters, reads each side's basis from its own line:
+   a release's the owners' where the reader read its line attributable to them, else unsaid; an
+   XBRL figure's by its tag, as 240's `income_years` reads it. Where the sides differ and the
+   company's year holding the quarter gives total and owners' net income more than 2% apart (240's
+   `gold.minority_shares` and materiality; else its equity), the quarter is left out, a gap unless
+   another candidate gives it. Nothing is converted. Coca-Cola FEMSA's H1 2019 is tagged only as
+   ProfitLoss (6,356M) and its Q1 release gives the owners' 2,590M: Q2 read 3,766M (the owners'
+   3,497M), Q3 3,739M (4,008M). XBRL alone does it too: Aon's 2020 is NetIncomeLoss 1,969M and its
+   nine months picked as ProfitLoss 1,484M, so Q4 read 485M (the owners' 524M).
+
+Measured on hermes (2026-12-05, read-only, inline; counts in the migration's header):
+- Item 1, at the 32 companies where it can fire: 85 picks change at 28 companies. KEPCO's
+  operating cash flow, Coca-Cola FEMSA's revenue, ENI's net income, cash at 9 filers,
+  stock-based compensation and D&A all move to the statements' lines. Shinhan's 2019 cash becomes
+  its 2023 20-F's figure, by best_facts' latest-version rule.
+- Item 2: 5 quarters at 4 of the 107 companies whose net income includes a release's and names
+  both bases. In a sample of 600 of the other 3,236 with non-controlling interests, 29 at 20 (8
+  given by another candidate). That is about 160 quarters at about 110 companies in all.
+- Timing: 8 US filers 12.6-13.7 s against 11.0-13.7 s; the changed IFRS filers 2.7-3.0 s against
+  2.3-2.6 s.
+
+Rules version 246, not scoped (every company at 245 or before rebuilds: on hermes all are at 225
+or before). The check is unchanged: a quarter item 2 leaves out is a generic `series_gap`. Backout
+`db/backout/ifrs_bases_246.sql` (245's and 244's bodies). Tests:
+- `tests/golden/test_ifrs_bases.py`: KEPCO's, Coca-Cola FEMSA's and Aon's companyfacts, and
+  Coca-Cola FEMSA's release reads, as hermes stores them. The old bodies as temporary copies read
+  15,250,677M, 3,766M, 3,739M and 485M; 246 reads 11,249,894M and leaves the three quarters out.
+  Q1 and Q4 2019 at Coca-Cola FEMSA, its revenue and the years stay.

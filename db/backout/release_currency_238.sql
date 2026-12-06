@@ -21,8 +21,8 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: sign_slips_245.sql,
--- release_year_change_244.sql, measuring_units_243.sql, q4_as_filed_241.sql,
+-- nothing, unless every newer backout has run (newest first: ifrs_bases_246.sql,
+-- sign_slips_245.sql, release_year_change_244.sql, measuring_units_243.sql, q4_as_filed_241.sql,
 -- release_net_income_240.sql, release_bases_239.sql) and this one hasn't, and unless the login owns
 -- the functions (the migrate login; header).
 DO $guard$
@@ -105,7 +105,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'sign_slips_245.sql, release_year_change_244.sql, measuring_units_243.sql, q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql');
+                'changed.', w.fn, 'ifrs_bases_246.sql, sign_slips_245.sql, release_year_change_244.sql, measuring_units_243.sql, q4_as_filed_241.sql, release_net_income_240.sql, release_bases_239.sql');
         END IF;
     END LOOP;
 END

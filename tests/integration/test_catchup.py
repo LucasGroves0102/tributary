@@ -56,7 +56,8 @@ def test_versions_live_with_their_rules():
         # the year as filed beside them (every company), 243 no figure from two filings in a
         # hyperinflationary currency's units (scoped like 240), 244 no fiscal Q4 across a year
         # changed after its release (scoped like 239), 245 no figure beside a twin of the other
-        # sign that its own filing contradicts (every company); 095 the
+        # sign that its own filing contradicts (every company), 246 an IFRS filing's us-gaap
+        # note line ranked last and no net income quarter across bases (every company); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -70,7 +71,7 @@ def test_versions_live_with_their_rules():
         # year_change (each scoped like its rules), 245 a sign_slip gap (every company)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (245, 245, 231, 95)
+                         ).fetchone() == (246, 245, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

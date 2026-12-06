@@ -232,7 +232,7 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    6-K release reads, a release's year less its quarter equal to gold's nine months but the 20-F's
    year changed after it: 243's body as a temporary copy reads -886.3M and -1.6M, 244 leaves both
    quarters out, keeps their revenue and the TTM year, and the check names each with its
-   `year_change`) and
+   `year_change`),
    [`test_sign_slips.py`](test_sign_slips.py) for 245 (`fixtures/sign_slips/`, read 2026-12-05:
    Covenant's 10-K of 2013, every 2011 quarter's net income with its sign slipped beside the right
    EPS, the 10-Qs' read and Q4 the year less nine months, as of the day before the 10-K and the day
@@ -246,8 +246,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    2021's loss beside a common holders' share of the other sign: each year the latest filing's, as
    before; EoCene's 2021 to 2023, its losses per share unsigned, so neither its EPS nor its 20-F of
    2025's slipped pretax income says the total's sign: the owners' line, as before; best_facts as
-   240's and 245's migrations wrote it, copies). Until 2026-12-03 `trim_facts.py` skipped every
-   metric with a digit in its name (`cet1_ratio`): fixtures trimmed before then have no CET1 facts.
+   240's and 245's migrations wrote it, copies)
+   and [`test_ifrs_bases.py`](test_ifrs_bases.py) for 246 (`fixtures/ifrs_bases/`: KEPCO's
+   companyfacts to 2017, Coca-Cola FEMSA's to 2019 with its 6-K release reads, Aon's to 2020: the
+   old bodies as temporary copies read KEPCO's note line, 15,250,677M, and three net income
+   quarters across bases, 246 reads the statement's 11,249,894M and leaves those quarters out).
+   Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
+   fixtures trimmed before then have no CET1 facts.
 
 ## Reference set
 
