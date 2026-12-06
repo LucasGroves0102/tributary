@@ -20,7 +20,7 @@ The shape is unchanged.
 Eastern and `role` is `Unknown`) or `seed` (doc-fetcher-seed history load; `filed_at` is the
 exact acceptance time, corrected from the submissions API, and `role` is `Filer`). Only `feed`
 events count in freshness and live-coverage metrics; `recheck` ones are counted apart (caught
-later the same hour or day). doc-fetcher takes `feed` and `recheck` events as live. Events from
+later, mostly evening filings EDGAR lists only the next morning). doc-fetcher takes `feed` and `recheck` events as live. Events from
 before the field existed have no `source` and came from the feed; earlier seed events without it
 (their time the Eastern offset late) are marked `seed` and corrected in bronze by
 `bronze.correct_seed_times()` (migration 190: 016's attempt matched none). On hermes 45 seed rows
