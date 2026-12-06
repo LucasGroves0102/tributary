@@ -633,3 +633,9 @@ it("words a quarter derived across a scale slip (251)", () => {
   expect(a.text).toContain("the quarter ending Mar 31, 2023, from the same filing, is at another scale");
   expect(a.text).toContain("about 2.6 times its usual size");
 });
+
+it("words income tax its quarter's arithmetic denies (251)", () => {
+  const tax = explain(note("sign_flip", { rule: "arithmetic", tag: "us-gaap:IncomeTaxExpenseBenefit" }, { metric: "income_tax", period_end: "2023-06-30" }));
+  expect(tax.title).toBe("Income tax: the sign its quarter denies");
+  expect(tax.text).toContain("pretax income plus it gives net income exactly");
+});

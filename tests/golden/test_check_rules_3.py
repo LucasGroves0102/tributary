@@ -8,6 +8,9 @@ gold with their real SICs, once for the module; gold's refresh runs the checks.
   filing's figure; the restatement is a warning, rule 'scale'. BK Technologies' Q1 2024 10-Q
   (0001654954-24-005809) gives Q1 2023 capex as 592 (its 2023 10-Q 592,000), and gold derives Q2
   2023 as H1's 918,000 less 592: outlier, rule 'scale', side 'absorbed'.
+- 191: Packaging Corporation's Q2 2024 10-Q gives Q2 2023 income tax as -65,100,000 beside pretax
+  income of 267,800,000 and net income of 202,700,000, as every filing of it does: sign_flip, rule
+  'arithmetic'.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -23,10 +26,11 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
                                 reason="TEST_DATABASE_URL not set")
 
 HERE = Path(__file__).parent / "fixtures" / "checks3"
-GLBZ, BKTI = "0000890066", "0000002186"
+GLBZ, BKTI, PKG = "0000890066", "0000002186", "0000075677"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (GLBZ, "GLEN BURNIE BANCORP", "6022", "1231"),
     (BKTI, "BK Technologies Corp", "3663", "1231"),
+    (PKG, "PACKAGING CORP OF AMERICA", "2650", "1231"),
 ]
 
 
@@ -95,3 +99,14 @@ def test_a_quarter_derived_across_a_scale_slip_is_an_outlier(gold):
     assert float(detail["vs_median"]) > 1.5
     found = findings(gold, BKTI, "outlier", "2023-09-30").get("capex")
     assert found is None or found[1].get("side") != "absorbed"
+
+
+def test_income_tax_its_quarter_s_arithmetic_denies_is_a_sign_warning(gold):
+    """251 (3): pretax less the tax misses net income; pretax plus it gives it exactly."""
+    severity, detail = findings(gold, PKG, "sign_flip", "2023-06-30")["income_tax"]
+    assert severity == "warning"
+    assert detail["rule"] == "arithmetic"
+    assert detail["tag"] == "us-gaap:IncomeTaxExpenseBenefit"
+    # a quarter whose tax is signed as an expense is no finding
+    found = findings(gold, PKG, "sign_flip", "2023-03-31").get("income_tax")
+    assert found is None or found[1].get("rule") != "arithmetic"

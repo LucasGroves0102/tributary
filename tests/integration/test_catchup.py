@@ -71,8 +71,8 @@ def test_versions_live_with_their_rules():
         # year_change (each scoped like its rules), 245 a sign_slip gap (every company), 247
         # the release-basis version across tags and annual_sum's restated year (every company), 248
         # a derived quarter its results release prints otherwise (every company re-checked)
-        # 251 a scale restatement the series shows and a quarter derived across one (every company
-        # re-checked)
+        # 251 a scale restatement the series shows and a quarter derived across one, income tax its
+        # quarter's arithmetic denies (every company re-checked)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
                          ).fetchone() == (247, 251, 231, 95)

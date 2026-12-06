@@ -572,6 +572,13 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `${m} for ${pe} is negative as filed, unlike the quarters around it: forfeited awards reversing expense booked earlier, or cash-settled awards remeasured. The filing's own year-to-date figures agree, so it isn't a slip.`,
         };
       }
+      // 251 (3): income tax whose sign the quarter's pretax and net income deny
+      if (str(d.rule) === "arithmetic") {
+        return {
+          title: `${m}: the sign its quarter denies`,
+          text: `${m} for ${pe} is shown as filed, but pretax income less it misses net income while pretax income plus it gives net income exactly: the filing's XBRL tags it with the other sign (an expense as a benefit, or the reverse), and every filing that gives it does the same. Read its sign in the filing's income statement.`,
+        };
+      }
       // 226: any quarter of a cost or outflow below zero, not only one between two of the other sign
       if (str(d.rule) === "negative") {
         return {

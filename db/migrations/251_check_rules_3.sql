@@ -1,10 +1,10 @@
 -- Figures gold serves wrong that no check named: a later filing's scale or sign slip, a quarter
 -- derived across one, income tax tagged with the other sign in every filing, EPS that is another
 -- line, share counts in thousands, a revenue that is one of its parts (findings
--- 189, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
+-- 189 and 191, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
 -- none changes a figure.
 --
--- 1-2. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
+-- 1-3. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
 -- check, so readers and the status page word it as that check's (072's tiers):
 -- 1. restatement: a warning, not info, where a later filing restated the quarter by a factor of
 --    1,000 or 1,000,000 (gold's over the first filing's, to within 0.1%, the same sign) and the
@@ -24,15 +24,23 @@
 --    (H1's 918,000 less Q1's 592; Q2 was 326,000), H.B. Fuller's Q4 of fiscal 2013 (operating
 --    income 195,359,551: the year less nine months its 10-Q gave in thousands). The slipped
 --    quarter's end and vs_median in the detail; info on the lines that swing by nature, as 041's.
--- 3. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
+-- 3. sign_flip, rule 'arithmetic': income tax where pretax income less it misses net income by
+--    more than 0.5% and pretax income plus it gives net income to within 1% of the tax (a slip ties
+--    exactly: discontinued operations or minority interests near twice the tax tie only roughly,
+--    Baxter's Q2 2022), the tax over 2% of pretax income. The filer tags the tax with the other
+--    sign in every filing, so 245's word never acts (it chooses between filings that give both
+--    signs): Packaging Corporation's Q2 2023 -65.1M beside pretax 267.8M and net income 202.7M,
+--    Suzano's 2024-2025, Avino's 2022-2025.
+-- 4. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
 --    checks, so the status page counts them from 0.
--- 4. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
+-- 5. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
 --    catch-up stays paused (the owner's one re-check after the gold rebuild).
 --
 -- Measured on hermes (2026-12-06, read-only) over production's gold and stored findings (gold
 -- built at 225's rules or before, findings at 226's check): the rules' CTEs and arms as SELECTs.
 -- Item 1: 2,925 restatements at 722 companies (of 195,865 info; about 2,000 are share counts).
 -- Item 2: 95 derived quarters at 38 companies.
+-- Item 3: 426 quarters at 186 companies (278 since 2015); 20 sampled, all slips.
 --
 -- Locks on hermes: one function replaced (same signature: CREATE OR REPLACE), one view replaced
 -- (same columns), one function replaced (the version), one ops.catchup row. No SEC request.
@@ -40,7 +48,7 @@
 
 SET LOCAL lock_timeout = '3s';
 
--- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-2)
+-- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-3)
 CREATE OR REPLACE FUNCTION ops.check_financials(p_company_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -1301,6 +1309,30 @@ BEGIN
                                   'quarter_accessions', to_jsonb(other_accessions))
         FROM unit_gaps
         UNION ALL
+        -- 251 (header, 3): income tax whose sign the quarter's own arithmetic denies: pretax income
+        -- less the tax misses net income by more than 0.5% where pretax income plus it gives it
+        -- to within 1% of the tax (a slip ties exactly; discontinued operations or minority
+        -- interests near twice the tax tie only roughly: Baxter's Q2 2022), the tax over 2% of
+        -- pretax income. The filer tags the tax with the other sign in every filing, so 245's word
+        -- (pretax less tax is net income) never acts: it chooses only between filings that give
+        -- both signs (Packaging Corporation's Q2 2023 tax -65.1M: pretax 267.8M, net income
+        -- 202.7M; Suzano's 2024 and 2025, Avino's 2022-2025). Rule 'arithmetic'; never values
+        SELECT t.company_id, 'sign_flip', 'income_tax', t.period_end, 'warning',
+               jsonb_build_object('rule', 'arithmetic', 'accession_no', t.accession_no,
+                                  'tag', t.source_tag)
+        FROM gold.quarterly_financials t
+        JOIN gold.quarterly_financials p
+          ON p.company_id = t.company_id AND p.metric = 'pretax_income'
+         AND p.period_start = t.period_start AND p.period_end = t.period_end
+        JOIN gold.quarterly_financials n
+          ON n.company_id = t.company_id AND n.metric = 'net_income'
+         AND n.period_start = t.period_start AND n.period_end = t.period_end
+        WHERE t.company_id = ANY(p_company_ids) AND t.metric = 'income_tax' AND t.value <> 0
+          AND abs(t.value) > 0.02 * abs(p.value)
+          AND abs(p.value + t.value - n.value)
+              <= greatest(0.01 * abs(t.value), 0.0002 * greatest(abs(n.value), abs(p.value)))
+          AND abs(p.value - t.value - n.value) > 0.005 * greatest(abs(n.value), abs(p.value))
+        UNION ALL
         -- 050: a negative stock-based compensation quarter is a benefit as filed (forfeitures
         -- reversing earlier expense, liability awards remeasured), not a slip, unless another filing
         -- reports the same quarter positive: info, rule 'benefit'
@@ -1556,7 +1588,7 @@ BEGIN
 END
 $$;
 
--- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 3)
+-- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 4)
 CREATE OR REPLACE VIEW ops.quality_tiers AS
 WITH found AS (
     SELECT f.check_name, f.severity, count(*) AS findings,
@@ -1602,7 +1634,7 @@ FROM checks c
 LEFT JOIN found f ON f.check_name = c.check_name AND f.severity = c.severity
 CROSS JOIN figures g;
 
--- 3. The version; the re-check waits for the owner (header, 4)
+-- 3. The version; the re-check waits for the owner (header, 5)
 CREATE OR REPLACE FUNCTION ops.check_financials_version() RETURNS integer
 LANGUAGE sql STABLE PARALLEL SAFE AS 'SELECT 251';
 
