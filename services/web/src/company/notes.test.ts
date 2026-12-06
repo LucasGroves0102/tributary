@@ -639,3 +639,10 @@ it("words income tax its quarter's arithmetic denies (251)", () => {
   expect(tax.title).toBe("Income tax: the sign its quarter denies");
   expect(tax.text).toContain("pretax income plus it gives net income exactly");
 });
+
+it("words EPS above net income per share (251)", () => {
+  const eps = explain(note("impossible_value", { rule: "eps_above", factor: 1.7222 }, { metric: "eps_diluted", period_end: "2026-03-31" }));
+  expect(eps.title).toBe("EPS (diluted) above net income per share");
+  expect(eps.text).toContain("1.72 times net income over the quarter's share count");
+  expect(eps.text).toContain("net investment income per share");
+});

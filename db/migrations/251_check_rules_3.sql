@@ -1,10 +1,10 @@
 -- Figures gold serves wrong that no check named: a later filing's scale or sign slip, a quarter
 -- derived across one, income tax tagged with the other sign in every filing, EPS that is another
 -- line, share counts in thousands, a revenue that is one of its parts (findings
--- 189 and 191, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
+-- 189-191, the fourth re-survey, 2026-12-06; db/DESIGN.md "251"). Each item names;
 -- none changes a figure.
 --
--- 1-3. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
+-- 1-4. ops.check_financials (248's body, the edits marked 251), each item a rule of an existing
 -- check, so readers and the status page word it as that check's (072's tiers):
 -- 1. restatement: a warning, not info, where a later filing restated the quarter by a factor of
 --    1,000 or 1,000,000 (gold's over the first filing's, to within 0.1%, the same sign) and the
@@ -31,9 +31,17 @@
 --    sign in every filing, so 245's word never acts (it chooses between filings that give both
 --    signs): Packaging Corporation's Q2 2023 -65.1M beside pretax 267.8M and net income 202.7M,
 --    Suzano's 2024-2025, Avino's 2022-2025.
--- 4. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
+-- 4. impossible_value, rule 'eps_above', a warning: EPS above net income over the quarter's
+--    weighted count by more than 10% of that and 5 cents, all three as the EPS's own filing gives
+--    them (gold reads each tag from its latest filing: the EPS's filing must give net income and
+--    the count at gold's values, within 0.5%). What lowers EPS beside net income (preferred
+--    dividends, the two-class method) never raises it. Business development companies tag net
+--    investment income per share as EPS: Main Street's Q1 2026 0.93 beside 48,981,000 on
+--    90,654,821 shares (0.54), Crescent Capital's 0.42 beside a loss of 15,513,000. Not where 191's
+--    sign rule or 195's scale rule (item 5 too) says why; factor is EPS over net income a share.
+-- 5. ops.quality_tiers (248's view): restatement and impossible_value warnings listed with the
 --    checks, so the status page counts them from 0.
--- 5. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
+-- 6. ops.check_financials_version() 251; gold.rules_version() unchanged. The check_financials
 --    catch-up stays paused (the owner's one re-check after the gold rebuild).
 --
 -- Measured on hermes (2026-12-06, read-only) over production's gold and stored findings (gold
@@ -41,6 +49,7 @@
 -- Item 1: 2,925 restatements at 722 companies (of 195,865 info; about 2,000 are share counts).
 -- Item 2: 95 derived quarters at 38 companies.
 -- Item 3: 426 quarters at 186 companies (278 since 2015); 20 sampled, all slips.
+-- Item 4: 1,925 EPS figures at 481 companies (1,661 since 2015).
 --
 -- Locks on hermes: one function replaced (same signature: CREATE OR REPLACE), one view replaced
 -- (same columns), one function replaced (the version), one ops.catchup row. No SEC request.
@@ -48,7 +57,7 @@
 
 SET LOCAL lock_timeout = '3s';
 
--- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-3)
+-- 1. ops.check_financials: 248's body, the edits marked 251 (header, 1-4)
 CREATE OR REPLACE FUNCTION ops.check_financials(p_company_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -123,7 +132,13 @@ BEGIN
                max(accession_no) FILTER (WHERE metric = 'revenue') AS revenue_accession,
                max(accession_no) FILTER (WHERE metric = 'cost_of_revenue')
                    AS cost_of_revenue_accession,
-               max(accession_no) FILTER (WHERE metric = 'gross_profit') AS gross_profit_accession
+               max(accession_no) FILTER (WHERE metric = 'gross_profit') AS gross_profit_accession,
+               -- 253: net income's and the weighted counts' filings
+               max(accession_no) FILTER (WHERE metric = 'net_income') AS net_income_accession,
+               max(accession_no) FILTER (WHERE metric = 'weighted_shares_basic')
+                   AS shares_basic_accession,
+               max(accession_no) FILTER (WHERE metric = 'weighted_shares_diluted')
+                   AS shares_diluted_accession
         FROM q
         GROUP BY company_id, period_end
     ),
@@ -1078,6 +1093,54 @@ BEGIN
         ) r(metric, rule, failed)
         WHERE r.failed
         UNION ALL
+        -- 251 (header, 4): EPS above net income over the quarter's weighted count by more than 10%
+        -- of that and 5 cents, all three as one filing gives them: what lowers EPS beside net
+        -- income (preferred dividends, the two-class method) never raises it, so the filing tags
+        -- another line as EPS or another figure as net income or the count. Business development
+        -- companies that tag net investment income per share as EPS: Main Street's Q1 2026 0.93
+        -- beside its net increase in net assets of 0.54 a share (net income 48,981,000 on
+        -- 90,654,821 shares), Crescent Capital's 0.42 beside a loss of 15,513,000. A warning, rule
+        -- 'eps_above'; factor is EPS over net income per share. Not where 191's sign rule or
+        -- 195's scale rule (item 5 too) says why
+        SELECT company_id, 'impossible_value', r.metric, period_end, 'warning',
+               jsonb_build_object('rule', 'eps_above', 'accession_no', r.accession,
+                                  'factor', round(r.eps / (net_income / r.shares), 4))
+        FROM pairs
+        CROSS JOIN LATERAL (VALUES
+            ('eps_basic', eps_basic, shares_basic, eps_basic_accession, shares_basic_accession,
+             'weighted_shares_basic'),
+            ('eps_diluted', eps_diluted, shares_diluted, eps_diluted_accession,
+             shares_diluted_accession, 'weighted_shares_diluted')
+        ) r(metric, eps, shares, accession, shares_accession, shares_metric)
+        WHERE r.shares > 0 AND net_income <> 0 AND r.eps IS NOT NULL
+          -- the EPS's own filing gives net income and the count as gold serves them (within
+          -- 0.5%): gold reads each tag from its latest filing, often three filings alike
+          AND (SELECT bool_and(x.same) FROM (
+                   SELECT r.accession = net_income_accession OR EXISTS (
+                              SELECT 1 FROM silver.company_ciks k
+                              JOIN silver.financial_facts f ON f.cik = k.cik
+                              WHERE k.company_id = pairs.company_id
+                                AND f.accession_no = r.accession AND f.metric = 'net_income'
+                                AND f.period_end = pairs.period_end
+                                AND abs(f.value - net_income) <= 0.005 * abs(net_income))
+                   UNION ALL
+                   SELECT r.accession = r.shares_accession OR EXISTS (
+                              SELECT 1 FROM silver.company_ciks k
+                              JOIN silver.financial_facts f ON f.cik = k.cik
+                              WHERE k.company_id = pairs.company_id
+                                AND f.accession_no = r.accession AND f.metric = r.shares_metric
+                                AND f.period_end = pairs.period_end
+                                AND abs(f.value - r.shares) <= 0.005 * r.shares)
+               ) x(same))
+          AND r.eps - net_income / r.shares
+              >= greatest(0.05, 0.1 * abs(net_income / r.shares))
+          AND NOT (r.eps * net_income < 0
+                   AND abs(r.eps * r.shares / net_income) BETWEEN 0.95 AND 1.05)
+          AND abs(r.eps * r.shares / net_income) NOT BETWEEN 900 AND 1100
+          AND abs(r.eps * r.shares / net_income) NOT BETWEEN 900000 AND 1100000
+          AND abs(r.eps * r.shares / net_income) NOT BETWEEN 0.0009 AND 0.0011
+          AND abs(r.eps * r.shares / net_income) NOT BETWEEN 0.0000009 AND 0.0000011
+        UNION ALL
         -- 194: cash with restricted cash below the cash it holds (by 1%). An error within one
         -- filing or at a scale (1,000 or 1,000,000 times: Zura Bio's 10-Qs tag the total in
         -- thousands beside cash in dollars), else a warning: the two from filings on different
@@ -1588,7 +1651,7 @@ BEGIN
 END
 $$;
 
--- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 4)
+-- 2. ops.quality_tiers: 248's view, the line marked 251 (header, 5)
 CREATE OR REPLACE VIEW ops.quality_tiers AS
 WITH found AS (
     SELECT f.check_name, f.severity, count(*) AS findings,
@@ -1634,7 +1697,7 @@ FROM checks c
 LEFT JOIN found f ON f.check_name = c.check_name AND f.severity = c.severity
 CROSS JOIN figures g;
 
--- 3. The version; the re-check waits for the owner (header, 5)
+-- 3. The version; the re-check waits for the owner (header, 6)
 CREATE OR REPLACE FUNCTION ops.check_financials_version() RETURNS integer
 LANGUAGE sql STABLE PARALLEL SAFE AS 'SELECT 251';
 

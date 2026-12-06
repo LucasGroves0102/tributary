@@ -274,7 +274,8 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    companyfacts as stored in bronze, trimmed: Glen Burnie's 2012-2013 quarters a 10-K gave in
    thousands as dollars, a `restatement` warning rule `scale`; BK Technologies' Q2 2023 capex
    derived across a slipped Q1, `outlier` side `absorbed`; Packaging Corporation's income tax tagged
-   with the other sign beside its pretax and net income, `sign_flip` rule `arithmetic`).
+   with the other sign beside its pretax and net income, `sign_flip` rule `arithmetic`; Main Street
+   Capital's net investment income per share tagged as EPS, `impossible_value` rule `eps_above`).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

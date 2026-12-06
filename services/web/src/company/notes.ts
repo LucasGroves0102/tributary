@@ -514,6 +514,14 @@ function explainOne(n: DataNote, now: number): Explained {
           text: `At ${pe}, ${m} times the share count is about 1,000 (or 1,000,000) times net income, so one of the three is a scale slip, sometimes printed so in the filing itself (net income in dollars divided by shares in thousands). Each is shown as filed; check the filing before using them.`,
         };
       }
+      // 251 (4): EPS above net income over the count, all as one filing gives them
+      if (rule === "eps_above") {
+        const x = num(d.factor);
+        return {
+          title: `${m} above net income per share`,
+          text: `At ${pe}, ${m} is ${x !== null && Math.abs(x) < 100 ? `${x.toFixed(2)} times` : "far above"} net income over the quarter's share count, all three as one filing gives them. What lowers EPS beside net income (preferred dividends, the two-class method) never raises it, so the filing tags another figure as EPS (a business development company's net investment income per share, say) or as net income or the count. Each is shown as filed; read the filing's per-share lines before using it.`,
+        };
+      }
       // 194: the total holds the cash; a warning when the two come from filings on different bases
       if (rule === "cash > cash_and_restricted_cash") {
         return {

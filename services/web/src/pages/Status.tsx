@@ -274,6 +274,7 @@ export const TIERS: { tier: QualityTier; label: string; meaning: string }[] = [
  * description (companies/screen.ts CHECKS). */
 const MEANING: Record<string, string> = {
   impossible_value: "Negative revenue, assets or share counts, a part larger than its total (gross profit above revenue, debt above total liabilities), or EPS whose sign contradicts net income: one of the figures is tagged wrongly in the filing",
+  "impossible_value:warning": "EPS above net income per share, or two figures of one line from filings on different bases: one of them is likely another line than its name says",
   overlapping_quarters: "A quarter that starts before the previous one ends, usually a change of fiscal calendar: comparisons across it may be off",
   "tag_disagreement:warning": "The filing tags one line two ways that can't both be right (one figure in two scales, a total under a fifth of its own part, two names of a line 5× apart); the figure shown is one of them",
   "statement_mismatch:warning": "The filing's own statement table prints another revenue, net income or total assets than the figure shown, which its XBRL states: one of the two is mistagged, or the table was misread",

@@ -11,6 +11,9 @@ gold with their real SICs, once for the module; gold's refresh runs the checks.
 - 191: Packaging Corporation's Q2 2024 10-Q gives Q2 2023 income tax as -65,100,000 beside pretax
   income of 267,800,000 and net income of 202,700,000, as every filing of it does: sign_flip, rule
   'arithmetic'.
+- 190: Main Street Capital's Q1 2026 10-Q (0001396440-26-000073) tags net investment income per
+  share, 0.93, as EPS beside net income of 48,981,000 on 90,654,821 shares (0.54 a share):
+  impossible_value, rule 'eps_above', a warning.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -26,11 +29,12 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
                                 reason="TEST_DATABASE_URL not set")
 
 HERE = Path(__file__).parent / "fixtures" / "checks3"
-GLBZ, BKTI, PKG = "0000890066", "0000002186", "0000075677"
+GLBZ, BKTI, PKG, MAIN = "0000890066", "0000002186", "0000075677", "0001396440"
 COMPANIES = [  # company_id, name, SIC, fiscal year end (silver.companies on hermes)
     (GLBZ, "GLEN BURNIE BANCORP", "6022", "1231"),
     (BKTI, "BK Technologies Corp", "3663", "1231"),
     (PKG, "PACKAGING CORP OF AMERICA", "2650", "1231"),
+    (MAIN, "Main Street Capital CORP", None, "1231"),
 ]
 
 
@@ -110,3 +114,13 @@ def test_income_tax_its_quarter_s_arithmetic_denies_is_a_sign_warning(gold):
     # a quarter whose tax is signed as an expense is no finding
     found = findings(gold, PKG, "sign_flip", "2023-03-31").get("income_tax")
     assert found is None or found[1].get("rule") != "arithmetic"
+
+
+def test_eps_above_net_income_per_share_is_a_warning(gold):
+    """251 (4): net investment income per share tagged as EPS."""
+    for metric in ("eps_basic", "eps_diluted"):
+        severity, detail = findings(gold, MAIN, "impossible_value", "2026-03-31")[metric]
+        assert severity == "warning", metric
+        assert detail["rule"] == "eps_above", metric
+        assert float(detail["factor"]) == pytest.approx(0.93 / (48_981_000 / 90_654_821),
+                                                        rel=2e-3), metric

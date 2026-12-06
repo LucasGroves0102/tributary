@@ -26,7 +26,7 @@ export const EXCHANGES = ["NYSE", "Nasdaq", "CBOE", "OTC"] as const;
  * screener's "with a finding of this check" filter, and which status-page rows link to it (the page
  * words its rows itself, by check and severity). */
 export const CHECKS: Record<string, string> = {
-  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, a part larger than its total, or EPS of the wrong sign",
+  impossible_value: "Impossible values: negative revenue, assets, debt or share counts, a part larger than its total, EPS of the wrong sign, or EPS above net income per share",
   overlapping_quarters: "A quarter starting before the previous one ended",
   calendar_collision: "Two quarters of a metric in one calendar quarter",
   annual_sum: "Four quarters differing from the reported year by more than 1%",
