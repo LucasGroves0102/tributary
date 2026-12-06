@@ -61,10 +61,12 @@ Which filings (`main.py` `Coverage`):
   5.01-5.03, 7.01, 8.01; kept in step with the crawl's `CRAWL_8K_ITEMS`); an index that lists no
   items is fetched. `FETCH_OPERATING=false` goes back to tracked companies only.
 
-The [document crawl](#document-crawl) still takes everything else (amendments, daily-index
-filings, the 8-Ks left out here, a filing whose retries all failed) at its next plan, and skips what
-this stored first; but a 6-K that only its cover shows to be results (rule D) is the nightly covers
-run's ([below](#results-6-ks-by-their-covers)), whichever way it came. Before 2026-11-09
+The [document crawl](#document-crawl) still takes everything else (the 10-K, 10-Q, 20-F and 40-F
+amendments, daily-index filings, the 8-Ks left out here, a filing whose retries all failed) at its
+next plan, and skips what this stored first. Neither stores an 8-K/A or a 6-K/A (the plan's forms,
+`ops.doc_crawl_plan`): a results release re-filed as an amendment is not read. But a 6-K that only
+its cover shows to be results (rule D) is the nightly covers run's
+([below](#results-6-ks-by-their-covers)), whichever way it came. Before 2026-11-09
 untracked companies waited for that plan: over the week to
 2026-11-09 (feed 10-K/10-Q/8-K of operating companies), the median document arrived 138 minutes after
 acceptance for 10-Qs (90th percentile 323) and 140 for 8-Ks (322), against 1-2 minutes for tracked
@@ -313,7 +315,8 @@ How it runs:
   takes days, Kubernetes restarts it after a crash or node reboot, Prometheus scrapes it the whole
   time (CronJobs here aren't scraped), and `Recreate` keeps it to one pod. When the queue is
   empty it idles and re-plans every `CRAWL_PLAN_HOURS` (6), so it keeps catching what the live
-  doc-fetcher leaves (amendments, daily-index filings, other 8-Ks, fetches whose retries failed) after the nightly
+  doc-fetcher leaves (periodic reports' amendments, daily-index filings, other 8-Ks, fetches whose retries
+  failed) after the nightly
   `submissions` load. Since 2026-11-09 the live doc-fetcher stores every operating company's new
   10-K, 10-Q and material 8-K from the feed; scaling the crawler to 0 would stop the rest.
 - **Queue and checkpoint** in `ops.doc_crawl_targets`, one row per filing. A round claims
