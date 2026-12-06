@@ -21,9 +21,10 @@ ORIG, RESTATED, Q4 = "0001045810-25-000023", "0001045810-26-000021", "0001045810
 
 
 class Store:
-    def __init__(self, fiscal=()):
+    def __init__(self, fiscal=(), units=()):
         self.calls = []
         self.fiscal = list(fiscal)
+        self.units = list(units)
 
     def data_notes(self, user_id, company_ids, derived, limit):
         self.calls.append(("data_notes", user_id, tuple(company_ids), derived, limit))
@@ -56,6 +57,10 @@ class Store:
         self.calls.append(("fiscal_year_changes", user_id, tuple(company_ids)))
         return [r for r in self.fiscal if r["company_id"] in company_ids]
 
+    def measuring_unit_companies(self, user_id, company_ids):
+        self.calls.append(("measuring_unit_companies", user_id, tuple(company_ids)))
+        return [r for r in self.units if r["company_id"] in company_ids]
+
     def coverage(self, user_id, company_id):
         self.calls.append(("coverage", user_id, company_id))
         return [{"kind": "documents_missing", "cause": "partial", "reason": "fixable",
@@ -67,8 +72,8 @@ class Store:
                  "first_seen": CHECKED}]
 
 
-def client(grants=GRANTS, down=False, fiscal=()):
-    store = Store(fiscal)
+def client(grants=GRANTS, down=False, fiscal=(), units=()):
+    store = Store(fiscal, units)
     auth = FakeAuthorizer(grants, down)
     c = TestClient(create_app(auth, store, SECRET))
     c.store, c.authz = store, auth  # type: ignore[attr-defined]
@@ -421,6 +426,81 @@ def test_different_rules_or_metrics_stay_apart():
     assert len(notes) == 3 and all("repeats" not in n["detail"] for n in notes)
 
 
+def test_a_q4_left_out_for_its_basis_is_its_own_note():
+    """239: a fiscal Q4 left out because a release proves another basis (reason release_basis)
+    isn't grouped with 196's contiguity gaps of the metric; two such years are one note, citing
+    the release and the year's report."""
+    basis = {"reason": "release_basis", "tag": "ifrs-full:Revenue", "ratio": 0.6598}
+    notes = shape([
+        finding("series_gap", "revenue", date(2025, 12, 31), "info", **basis,
+                missing_from="2025-10-01", missing_to="2025-12-31", accession_no="r-2025",
+                annual_accession="a-2025"),
+        finding("series_gap", "revenue", date(2020, 12, 31), "info", **basis,
+                missing_from="2020-10-01", missing_to="2020-12-31", accession_no="r-2020",
+                annual_accession="a-2020"),
+        finding("series_gap", "revenue", date(2023, 3, 31), "info",
+                missing_from="2022-10-01", missing_to="2022-12-31"),
+    ], [], [], {}, now=NOW)
+    gaps = sorted((n for n in notes if n["kind"] == "series_gap"),
+                  key=lambda n: n["detail"].get("reason") or "")
+    assert [n["detail"].get("reason") for n in gaps] == [None, "release_basis"]
+    assert "repeats" not in gaps[0]["detail"]
+    grouped = gaps[1]
+    assert grouped["detail"]["repeats"] == 2 and grouped["period_end"] == date(2025, 12, 31)
+    assert [(f["role"], f["accession_no"]) for f in grouped["filings"]] == [
+        ("source", "r-2025"), ("annual", "a-2025"), ("source", "r-2020"), ("annual", "a-2020")]
+
+
+
+def test_release_net_income_left_out_is_its_own_note():
+    """240: release net income left out on another basis than the years (reason
+    release_net_income) is grouped apart from 239's release_basis Q4s and 196's contiguity gaps of
+    the metric, citing each release and the year's report. A regression lock: 239's grouping key
+    (the detail's reason) already does this, and 240 changes no query-api code."""
+    left = {"reason": "release_net_income", "line": "owners", "tag": "ifrs-full:ProfitLoss",
+            "evidence": "equity", "share": 0.2028, "annual_accession": "a-2020"}
+    notes = shape([
+        finding("series_gap", "net_income", date(2020, 9, 30), "info", **left,
+                missing_from="2020-07-01", missing_to="2020-09-30", months=[3, 9],
+                accession_no="r-q3"),
+        finding("series_gap", "net_income", date(2020, 12, 31), "info", **left,
+                missing_from="2020-10-01", missing_to="2020-12-31", derived=True, of_months=12,
+                less_months=9, accession_no="r-q3"),
+        finding("series_gap", "net_income", date(2025, 12, 31), "info",
+                reason="release_basis", tag="ifrs-full:ProfitLoss", ratio=0.9,
+                missing_from="2025-10-01", missing_to="2025-12-31", accession_no="r-2025",
+                annual_accession="a-2025"),
+        finding("series_gap", "net_income", date(2023, 3, 31), "info",
+                missing_from="2022-10-01", missing_to="2022-12-31"),
+    ], [], [], {}, now=NOW)
+    gaps = sorted((n for n in notes if n["kind"] == "series_gap"),
+                  key=lambda n: n["detail"].get("reason") or "")
+    assert [n["detail"].get("reason") for n in gaps] == [
+        None, "release_basis", "release_net_income"]
+    grouped = gaps[2]
+    assert grouped["detail"]["repeats"] == 2 and grouped["period_end"] == date(2020, 12, 31)
+    assert [(f["role"], f["accession_no"]) for f in grouped["filings"]] == [
+        ("source", "r-q3"), ("annual", "a-2020")]
+
+
+def test_sign_slip_gaps_twinned_and_not_are_two_notes():
+    """245: a sign_slip gap whose figures give both signs ('twinned') is worded apart from one
+    whose filing slipped the tag for another period, so the two group apart: each note's words
+    fit all its periods."""
+    def slip(end, twinned, acc):
+        return finding("series_gap", "income_tax", end, "info", reason="sign_slip",
+                       twinned=twinned, figures=2 if twinned else 1, accession_no=acc,
+                       tag="us-gaap:IncomeTaxExpenseBenefit",
+                       missing_from=str(end.replace(day=1)), missing_to=str(end))
+    notes = shape([slip(date(2021, 3, 31), True, "k-2022"), slip(date(2021, 6, 30), True, "k-2022"),
+                   slip(date(2020, 9, 30), False, "k-2022"),
+                   slip(date(2020, 12, 31), False, "k-2022")], [], [], {}, now=NOW)
+    gaps = sorted((n for n in notes if n["kind"] == "series_gap"),
+                  key=lambda n: n["detail"]["twinned"])
+    assert [(n["detail"]["twinned"], n["detail"]["repeats"], n["period_end"]) for n in gaps] == [
+        (False, 2, date(2020, 12, 31)), (True, 2, date(2021, 6, 30))]
+
+
 def test_what_matters_comes_first_whatever_its_date():
     notes = shape([
         restated("revenue", date(2026, 6, 30), 0.003, filed="2026-10-30"),       # small: minor
@@ -735,3 +815,85 @@ def test_the_company_page_reads_fiscal_year_changes_and_the_cross_company_route_
     r = c.get("/v1/data-notes", headers=token("bob"))
     assert "fiscal_year_changed" not in {n["kind"] for n in r.json()["notes"]}
     assert not any(x[0] == "fiscal_year_changes" for x in c.store.calls)  # type: ignore[attr-defined]
+
+
+# --- measuring units (migration 243) --------------------------------------------------------------
+# Edenor (ARS) as hermes holds it on 2026-12-05 (read-only): gold.measuring_unit_companies' body
+# over its gold with 243's two rows; a restatement ops.check_financials found (every 2024 balance in
+# the 2025 20-F x1.3155, Argentina's 2025 inflation: IAS 29), as 243's check words it; and the Q4
+# 2024 revenue 243 leaves out (the 2024 20-F's year less a 6-K's nine months, two measuring units)
+EDENOR = "0001395213"
+ARS_BASIS = ("Argentina's economy hyperinflationary under IAS 29 for reporting periods ending on "
+             "or after 1 July 2018")
+EDENOR_UNIT = {"company_id": EDENOR, "currency": "ARS", "applies_from": date(2018, 7, 1),
+               "basis": ARS_BASIS, "first_period_end": date(2015, 12, 31),
+               "last_period_end": date(2026, 9, 30)}
+RESTATED_2025 = {"original_accession": "0001292814-25-001581", "original_filed": "2025-04-22",
+                 "restated_accession": "0001292814-26-002270", "restated_filed": "2026-04-15",
+                 "change": 0.3155}
+
+
+def edenor(kind, metric, end, severity="info", **detail):
+    return dict(finding(kind, metric, end, severity, **detail), company_id=EDENOR)
+
+
+def test_a_measuring_unit_is_one_note_per_company_dated_by_its_last_period():
+    """243: Edenor's figures filed since 2018-07-01 are each in its own filing's pesos (IAS 29):
+    one note, always a note (no figure is wrong), citing no filing (none says it alone)."""
+    (n,) = shape([], [], [], {}, now=NOW, measuring_units=[EDENOR_UNIT])
+    assert (n["kind"], n["severity"], n["rank"], n["metric"], n["company_id"]) == (
+        "measuring_unit", "info", "note", None, EDENOR)
+    assert n["date"] == date(2026, 9, 30) and n["period_end"] == date(2026, 9, 30)
+    assert n["detail"] == {"currency": "ARS", "applies_from": "2018-07-01", "basis": ARS_BASIS,
+                           "first_period_end": "2015-12-31", "last_period_end": "2026-09-30"}
+    assert n["filings"] == []
+
+
+def test_a_restatement_into_a_later_measuring_unit_is_minor_and_apart_from_corrections():
+    """243: the 2025 20-F restates every 2024 balance by Argentina's 2025 inflation; the check
+    names the currency (`measuring_unit`). Those are minor (a note each per metric, as before); the
+    same change without it (a correction) keeps its own rank, note, and grouping."""
+    unit = [edenor("restatement", m, date(2024, 12, 31), **RESTATED_2025, measuring_unit="ARS")
+            for m in ("cash", "current_assets", "current_liabilities")]
+    plain = edenor("restatement", "cash", date(2023, 12, 31), **RESTATED_2025)
+    notes = shape([*unit, plain], [], [], {}, now=NOW)
+    ranked = {(n["metric"], n["detail"].get("measuring_unit")): n["rank"] for n in notes}
+    assert {k: v for k, v in ranked.items() if k[1] == "ARS"} == {
+        ("cash", "ARS"): "minor", ("current_assets", "ARS"): "minor",
+        ("current_liabilities", "ARS"): "minor"}
+    (cash,) = [n for n in notes if n["metric"] == "cash" and "measuring_unit" not in n["detail"]]
+    assert cash["period_end"] == date(2023, 12, 31) and "repeats" not in cash["detail"]
+    (alone,) = shape([plain], [], [], {}, now=NOW)
+    assert cash["rank"] == alone["rank"] == "note"
+
+
+def test_a_quarter_left_out_for_its_measuring_units_is_its_own_note():
+    """243: Edenor's Q4 2024 revenue would be the 2024 20-F's year (2024 pesos) less a 6-K's nine
+    months (September 2024 pesos): reason measuring_unit, apart from 196's contiguity gaps, citing
+    the filing gold would cite and the one its nine months come from."""
+    notes = shape([
+        edenor("series_gap", "revenue", date(2024, 12, 31), reason="measuring_unit",
+               missing_from="2024-10-01", missing_to="2024-12-31", currency="ARS",
+               accession_no="0001292814-25-001581", quarter_accessions=["0001292814-24-004162"]),
+        edenor("series_gap", "revenue", date(2017, 3, 31), "warning",
+               missing_from="2016-10-01", missing_to="2016-12-31"),
+    ], [], [], {}, now=NOW)
+    (gap,) = [n for n in notes if n["detail"].get("reason") == "measuring_unit"]
+    assert gap["detail"]["currency"] == "ARS" and "repeats" not in gap["detail"]
+    assert [(f["role"], f["accession_no"]) for f in gap["filings"]] == [
+        ("source", "0001292814-25-001581"), ("quarter", "0001292814-24-004162")]
+    assert len([n for n in notes if n["kind"] == "series_gap"]) == 2
+
+
+def test_the_company_page_reads_measuring_units_and_the_cross_company_route_doesnt(token):
+    c = client(grants={"bob": {EDENOR: {"financials"}}}, units=[EDENOR_UNIT])
+    r = c.get(f"/v1/companies/{EDENOR}/data-notes", headers=token("bob"))
+    assert r.status_code == 200
+    (n,) = [n for n in r.json()["notes"] if n["kind"] == "measuring_unit"]
+    assert n["rank"] == "note" and n["detail"]["currency"] == "ARS"
+    assert n["detail"]["applies_from"] == "2018-07-01" and n["filings"] == []
+    assert ("measuring_unit_companies", "bob", (EDENOR,)) in c.store.calls  # type: ignore[attr-defined]
+    c = client(grants={"bob": {EDENOR: {"financials"}}}, units=[EDENOR_UNIT])
+    r = c.get("/v1/data-notes", headers=token("bob"))
+    assert "measuring_unit" not in {n["kind"] for n in r.json()["notes"]}
+    assert not any(x[0] == "measuring_unit_companies" for x in c.store.calls)  # type: ignore[attr-defined]

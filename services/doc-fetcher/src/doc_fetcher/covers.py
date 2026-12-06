@@ -43,7 +43,13 @@ from doc_fetcher.db import (
     record_cover_run,
     results_cover,
 )
-from doc_fetcher.index import cover_material, fetch_index, index_url, parse_index
+from doc_fetcher.index import (
+    cover_material,
+    fetch_index,
+    index_url,
+    note_left_out,
+    parse_index,
+)
 from doc_fetcher.main import exhibit_bodies
 from tributary_sec import sec_client
 from tributary_telemetry import configure_logging
@@ -63,6 +69,8 @@ def backfill(conn: psycopg.Connection, client: httpx.Client,
             cover.raise_for_status()
             results = results_cover(conn, cover_material(cover.content))
             bodies = exhibit_bodies(client, page, "6-K", page_url) if results else []
+            if results:
+                note_left_out(page, "6-K", page_url, accession)
         except (httpx.HTTPError, ValueError) as e:
             log.error("%s: %s", accession, e)
             continue

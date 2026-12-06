@@ -8,6 +8,14 @@ in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`ifrs_bases_246.sql`](ifrs_bases_246.sql) | 246: `gold.best_facts` and `gold.quarterly_candidates` back to 245's and 244's bodies (an IFRS filing's us-gaap note line ranked first again: KEPCO's 2017 operating cash flow 15,250,677M; a net income quarter derived across bases again: Coca-Cola FEMSA's Q2 2019 3,766M). The version stays 246: list the companies built at 246 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 246 then this, both functions equal to their bodies before | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
+| [`sign_slips_245.sql`](sign_slips_245.sql) | 245: `gold.best_facts` back to 240's body (a figure beside a twin of the other sign read whatever its own filing says of its sign: Bionano's 2017 quarters read again from its 10-K of 2019, positive, its 2017 net loss summed to a profit; Banco Santander Chile's 2021 the owners' share again, -842,467M) and `ops.check_financials` to 244's (no `sign_slip` gap). The versions stay 245: list the companies built at 245 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 245 then this, the functions equal to 240's and 244's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
+| [`release_year_change_244.sql`](release_year_change_244.sql) | 244: `gold.quarterly_candidates` and `ops.check_financials` back to 243's bodies (a fiscal Q4 the annual report's year less a release's nine months again where the year changed after the release: SQM's Q4 2023 net income -886.3M; no `year_change` gap), `gold.release_year_change` dropped. The versions stay 244: list the companies built at 244 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 244 then this, both functions equal to 243's, the new one gone | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
+| [`measuring_units_243.sql`](measuring_units_243.sql) | 243: `gold.quarterly_rows` back to 241's body, `gold.derived_rows` to 221's and `ops.check_financials` to 240's (quarters, TTM sums and computed figures from two filings in a hyperinflationary currency's different units again: Turkcell's 2023 revenue growth 116.5%; no measuring_unit gap or restatement detail); `gold.quarterly_candidates`, `gold.measuring_unit_companies` and `gold.measuring_units` dropped (the Query API then answers no measuring_unit note and per_share.py no rule). The versions stay 243: list the companies built at 243 first (the file's header), run this, then rebuild them. Same signatures: no image needed. Tested: 243 then this, each function equal to its older migration's, the new ones gone | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
+| [`q4_as_filed_241.sql`](q4_as_filed_241.sql) | 241: `gold.quarterly_rows` back to 239's body (a fiscal Q4 from three quarters the latest year less them, whatever filing changed the year after them: GSK's Q4 2021 revenue 109M again, its release prints 9,527M). The version stays 241: list the companies built at 241 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 241 then this, the function equal to 239's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
+| [`release_net_income_240.sql`](release_net_income_240.sql) | 240: `gold.best_facts` back to 225's body (a results release's net income read whatever its basis beside the company's years: Methanex's 2020 quarters, the owners' share beside its ProfitLoss years, and its Q4 2020 the year less nine months of the owners' share, 4,531,000, again) and `ops.check_financials` to 239's (no `release_net_income` gap); `gold.minority_shares` dropped. The versions stay 240: list the companies built at 240 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 240 then this, the functions equal to 225's and 239's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
+| [`release_bases_239.sql`](release_bases_239.sql) | 239: `gold.quarterly_rows` back to 225's body (a fiscal Q4 the year less a release's nine months even where a release proves them on another basis: Equinox Gold's Q4 2025 revenue 95,821,000 again, its release prints 681.4M) and `ops.check_financials` to 226's (no `release_basis` finding); `gold.release_years` and `gold.release_basis_ratio` dropped. The versions stay 239: list the companies built at 239 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 239 then this, the functions equal to 225's and 226's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them, then `ops.check_financials` of them |
+| [`release_currency_238.sql`](release_currency_238.sql) | 238: `gold.usable_facts` back to 194's body (a release figure naming no currency read in the company's latest currency whatever its reports were in then, a bare '$' at a company whose reports were in another dollar: Integra's CAD total assets of 2020-2021 and OR Royalties' CAD quarters of 2022-2024 served as USD again). The rules version stays 238: list the companies built at 238 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 238 then this, the function equal to 194's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`sign_twins_225.sql`](sign_twins_225.sql) | 225: `gold.best_facts` back to 224's body and `gold.quarterly_rows` to 221's (a line that can't be negative read negative where another filing gives the same figure positive: Carver Bancorp's fiscal 2012 noninterest expense -7,294,000 again; a fiscal Q4 from a year and nine months of opposite signs again). The rules version stays 225: list the companies built at 225 first (the file's header), run this, then rebuild them. Same signatures: CREATE OR REPLACE, no image needed. Tested: 225 then this, the functions equal to 224's and 221's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`wrong_scale_224.sql`](wrong_scale_224.sql) | 224: `gold.best_facts` back to 222's body (a report whose money figures are all a thousand times too large or too small read again: Dyadic's total assets of 18,530,241,000 at 2022-03-31 again). The rules version stays 224: list the companies built at 224 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 224 then this, the function equal to 222's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
 | [`scale_pairs_222.sql`](scale_pairs_222.sql) | 222: `gold.best_facts` back to 221's body (of a figure a filing gives under two tags 1,000 or 1,000,000 times apart, whichever tag ranks first read again: First Northern Community Bancorp's Q4 2025 D&A 995.2M again, not 243,000). The rules version stays 222: list the companies built at 222 first (the file's header), run this, then rebuild them. Same signature: CREATE OR REPLACE, no image needed. Tested: 222 then this, the function equal to 221's | `facts-fetcher --rebuild --ciks` for the listed companies (or the `financials-rebuild` job), then `gold.rebuild_known` of them |
@@ -62,54 +70,64 @@ in the order they run ([Order](#order)), the two independent groups last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `sign_twins_225.sql`
-2. `wrong_scale_224.sql`
-3. `scale_pairs_222.sql`
-4. `q4_basis_221.sql`
-5. `coverage_218.sql`
-6. `industry_revenue_217.sql`
-7. `shells_215.sql`
-8. `acquired_statements_214.sql`
-9. `coverage_213.sql`
-10. `coverage_212.sql`
-11. `share_classes_209.sql`
-12. `reading_207.sql`
-13. `roe_202.sql`
-14. `coverage_201.sql`
-15. `balance_sheet_198.sql`
-16. `cash_194.sql`
-17. `cet1_193.sql`
-18. `share_counts_184.sql`
-19. `coverage_180.sql`
-20. `picks_177.sql`
-21. `share_scales_176.sql`
-22. `year_basis_172.sql`
-23. `release_figures_165.sql`
-24. `analyst_fixes_155.sql`
-25. `point_in_time_085.sql`
-26. `revenue_fallbacks_080.sql`
-27. `screener_figures_078.sql`
-28. `net_income_077.sql`
-29. `readings_069.sql`
-30. `revenue_part_064.sql`
-31. `rebuild_speed_063.sql`
-32. `currency_speed_061.sql`
-33. `annual_currency_060.sql`
-34. `banks_058.sql`
-35. `currency_readings_057.sql`
-36. `ifrs_currencies_056.sql`
-37. `filing_xbrl_facts_055.sql`
-38. `filers_debt_050.sql`
-39. `kpis_049.sql`
-40. `bank_metrics_048.sql`
-41. `interest_expense_043.sql`
-42. `gold_rules_038_041.sql`
+1. `ifrs_bases_246.sql`
+2. `sign_slips_245.sql`
+3. `release_year_change_244.sql`
+4. `measuring_units_243.sql`
+5. `q4_as_filed_241.sql`
+6. `release_net_income_240.sql`
+7. `release_bases_239.sql`
+8. `release_currency_238.sql`
+9. `sign_twins_225.sql`
+10. `wrong_scale_224.sql`
+11. `scale_pairs_222.sql`
+12. `q4_basis_221.sql`
+13. `coverage_218.sql`
+14. `industry_revenue_217.sql`
+15. `shells_215.sql`
+16. `acquired_statements_214.sql`
+17. `coverage_213.sql`
+18. `coverage_212.sql`
+19. `share_classes_209.sql`
+20. `reading_207.sql`
+21. `roe_202.sql`
+22. `coverage_201.sql`
+23. `balance_sheet_198.sql`
+24. `cash_194.sql`
+25. `cet1_193.sql`
+26. `share_counts_184.sql`
+27. `coverage_180.sql`
+28. `picks_177.sql`
+29. `share_scales_176.sql`
+30. `year_basis_172.sql`
+31. `release_figures_165.sql`
+32. `analyst_fixes_155.sql`
+33. `point_in_time_085.sql`
+34. `revenue_fallbacks_080.sql`
+35. `screener_figures_078.sql`
+36. `net_income_077.sql`
+37. `readings_069.sql`
+38. `revenue_part_064.sql`
+39. `rebuild_speed_063.sql`
+40. `currency_speed_061.sql`
+41. `annual_currency_060.sql`
+42. `banks_058.sql`
+43. `currency_readings_057.sql`
+44. `ifrs_currencies_056.sql`
+45. `filing_xbrl_facts_055.sql`
+46. `filers_debt_050.sql`
+47. `kpis_049.sql`
+48. `bank_metrics_048.sql`
+49. `interest_expense_043.sql`
+50. `gold_rules_038_041.sql`
 
-The checks since 072 (`ops.check_financials`, last 226's; `ops.check_segments`, last 231's) and 073's
-`silver.refresh_filing_facts` have no file: the guards expect their newest bodies,
-`currency_readings_057.sql` puts back 050's `ops.check_financials` as before, and the older bodies
-named in each migration's header (with their versions) undo them by hand. So does 167's body for
-232's `ops.company_backlog` (the guards expect 232's; `release_figures_165.sql` puts back 086's).
+The checks since 072 up to 226's (`ops.check_financials`; `ops.check_segments`, last 231's) and
+073's `silver.refresh_filing_facts` have no file: 240's check goes back with
+`release_net_income_240.sql` (239's body), 239's with `release_bases_239.sql` (226's body), the
+guards after it expect 226's, `currency_readings_057.sql` puts back 050's
+`ops.check_financials` as before, and the older bodies named in each migration's header (with their
+versions) undo them by hand. So does 167's body for 232's `ops.company_backlog` (the guards expect
+232's; `release_figures_165.sql` puts back 086's).
 
 Two groups stand apart, replacing functions the list above never touches, so each runs at any point,
 once, newest first within it: `segments_entity_230.sql`, `segment_year_200.sql`,

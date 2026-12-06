@@ -36,6 +36,8 @@ METRICS = {
     "OperatingIncomeLoss": "operating_income",
     "SellingGeneralAndAdministrativeExpense": "sga",
     "NetIncomeLoss": "net_income",
+    "ProfitLoss": "net_income",  # 245
+    "NetIncomeLossAvailableToCommonStockholdersBasic": "net_income",  # 245
     "IncomeTaxExpenseBenefit": "income_tax",
     "NetCashProvidedByUsedInOperatingActivities": "operating_cash_flow",
     "PaymentsToAcquireProductiveAssets": "capex",
@@ -55,6 +57,10 @@ METRICS = {
     "ReceivablesNetCurrent": "receivables",
     "EarningsPerShareBasicAndDiluted": "eps_basic",
     "NetCashProvidedByUsedInFinancingActivities": "financing_cash_flow",
+    "NetCashProvidedByUsedInInvestingActivities": "investing_cash_flow",  # 245
+    "CashAndCashEquivalentsPeriodIncreaseDecrease": "change_in_cash",  # 245
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest":
+        "pretax_income",  # 245
     "InventoryNet": "inventory",
     "StockholdersEquity": "stockholders_equity",
     "LongTermDebtNoncurrent": "long_term_debt",
@@ -1712,6 +1718,399 @@ def test_d_and_a_net_of_accretion_may_be_negative(conn):
     assert gold(conn, "depreciation_amortization", "2026-06-30") == (
         -90, "DepreciationAmortizationAndAccretionNet")
     assert sign_flips(conn) == []
+
+
+# --- 245: a figure that can be either sign, its sign slipped ------------------------------------
+
+K = "2027-02-20"  # a later annual report giving the quarter again
+
+
+def test_net_income_its_own_eps_contradicts_is_not_read(conn):
+    # 245: Covenant's 10-K of 2013 gives Q1 2011's net income 2,464,000 beside its EPS of -0.17;
+    # the 10-Q gave -2,464,000 and -0.17
+    put(conn, [("NetIncomeLoss", *Q3, -2_464_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, -0.17, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 2_464_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, -0.17, "k", K, "10-K")])
+    assert gold(conn, "net_income", END) == (-2_464_000, "NetIncomeLoss")
+
+
+def test_net_income_without_eps_loses_to_a_twin_its_eps_confirms(conn):
+    # 245: Bionano's 10-K of 2019 gives Q3 2017's net income as 5,085,452 with no EPS beside it;
+    # its 10-Q of 2018 gives -5,085,452 beside -1.74
+    put(conn, [("NetIncomeLoss", *Q3, -5_085_452, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, -1.74, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 5_085_452, "k", K, "10-K")])
+    assert gold(conn, "net_income", END) == (-5_085_452, "NetIncomeLoss")
+
+
+def test_a_correction_its_own_eps_confirms_stays(conn):
+    # 245: Grupo Simec's 20-F of 2024 gives 2021's owners' share positive beside its EPS of 20.41,
+    # where its 20-Fs of 2022 and 2023 gave it negative beside the same EPS: the later one stands
+    put(conn, [("NetIncomeLoss", *Q3, -9_445_867, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, 0.2, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 9_444_208, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, 0.2, "k", K, "10-K")])
+    assert gold(conn, "net_income", END) == (9_444_208, "NetIncomeLoss")
+
+
+def test_a_sign_change_both_filings_confirm_is_a_restatement(conn):
+    # 245: each figure beside an EPS of its own sign: no slip to tell, the latest stands
+    put(conn, [("NetIncomeLoss", *Q3, -300_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, -0.03, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 300_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, 0.03, "k", K, "10-K")])
+    assert gold(conn, "net_income", END) == (300_000, "NetIncomeLoss")
+
+
+def test_two_figures_each_against_its_own_eps_give_no_quarter(conn):
+    # 245: each filing's EPS says the other's sign: gold can't tell, so it reads neither (the 10-Q
+    # gives the quarter a year before at a loss beside a negative EPS: its EPS is signed)
+    put(conn, [("NetIncomeLoss", *Q3, -300_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, 0.03, "q3", FILED),
+               ("NetIncomeLoss", "2025-07-01", "2025-09-30", -250_000, "q3", FILED),
+               ("EarningsPerShareBasic", "2025-07-01", "2025-09-30", -0.025, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 300_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, -0.03, "k", K, "10-K")])
+    assert gold(conn, "net_income", END) is None
+
+
+def test_a_filing_that_slipped_two_quarters_gives_no_other_quarter_unconfirmed(conn):
+    # 245: Bionano's 10-K of 2019 gives 2017's quarters positive, no EPS beside them: Q2 and Q3
+    # against their 10-Qs' losses, Q1 with no other filing giving it. None is read, and the check
+    # names the quarter left out that gold serves nothing for (its own figures give one sign:
+    # twinned false)
+    put(conn, [("NetIncomeLoss", *Q2, -5_085_452, "q2", "2026-08-01"),
+               ("EarningsPerShareBasic", *Q2, -1.74, "q2", "2026-08-01"),
+               ("NetIncomeLoss", *Q3, -4_926_097, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, -1.69, "q3", FILED),
+               ("NetIncomeLoss", *Q1, 3_847_362, "k", K, "10-K"),
+               ("NetIncomeLoss", *Q2, 5_085_452, "k", K, "10-K"),
+               ("NetIncomeLoss", *Q3, 4_926_097, "k", K, "10-K")])
+    assert gold(conn, "net_income", Q2[1]) == (-5_085_452, "NetIncomeLoss")
+    assert gold(conn, "net_income", Q3[1]) == (-4_926_097, "NetIncomeLoss")
+    assert gold(conn, "net_income", Q1[1]) is None
+    gaps = [(m, e, d.get("twinned")) for m, e, d in findings(conn, "series_gap")
+            if d.get("reason") == "sign_slip"]
+    assert gaps == [("net_income", date(2026, 3, 31), False)]
+
+
+def test_one_slip_says_nothing_of_a_quarter_no_other_filing_contradicts(conn):
+    # 245: a filing that slipped one quarter's sign keeps its other quarter without a word of
+    # its own where no other filing gives it (IEH's 10-K of 2024 slipped fiscal 2022's income tax
+    # and is the only filing giving fiscal 2021's provisions, rightly)
+    put(conn, [("NetIncomeLoss", *Q2, -5_085_452, "q2", "2026-08-01"),
+               ("EarningsPerShareBasic", *Q2, -1.74, "q2", "2026-08-01"),
+               ("NetIncomeLoss", *Q1, 3_847_362, "k", K, "10-K"),
+               ("NetIncomeLoss", *Q2, 5_085_452, "k", K, "10-K")])
+    assert gold(conn, "net_income", Q2[1]) == (-5_085_452, "NetIncomeLoss")
+    assert gold(conn, "net_income", Q1[1]) == (3_847_362, "NetIncomeLoss")
+
+
+def test_a_slipping_filing_s_unconfirmed_quarter_gives_way_to_an_earlier_twin(conn):
+    # 245: Aflac's 10-K of 2012 gives 2010's quarterly income tax negative, its 10-K of 2011
+    # positive, neither beside a word on its sign: where the later filing slipped the tag for
+    # another period, the earlier figure stands (latest otherwise)
+    put(conn, [("NetIncomeLoss", *Q1, 3_000_000, "q1", "2026-05-01"),
+               ("NetIncomeLoss", *Q2, -5_085_452, "q2", "2026-08-01"),
+               ("EarningsPerShareBasic", *Q2, -1.74, "q2", "2026-08-01"),
+               ("NetIncomeLoss", *Q1, -3_000_000, "k", K, "10-K"),
+               ("NetIncomeLoss", *Q2, 5_085_452, "k", K, "10-K")])
+    assert gold(conn, "net_income", Q2[1]) == (-5_085_452, "NetIncomeLoss")
+    assert gold(conn, "net_income", Q1[1]) == (3_000_000, "NetIncomeLoss")
+
+
+def test_a_quarter_left_out_that_gold_derives_is_not_named(conn):
+    # 245: Covenant's 10-K of 2013 gives Q3 2011's net income 11,213,000 against its 10-Q's
+    # -11,213,000, and Q4's 2,245,000 beside its EPS of -0.15: neither is read, Q4 is the year less
+    # nine months, and a quarter gold serves isn't named
+    nine, q3, q4 = (("2025-01-01", "2025-09-30"), ("2025-07-01", "2025-09-30"),
+                    ("2025-10-01", "2025-12-31"))
+    put(conn, [("NetIncomeLoss", *nine, -12_022_000, "q", "2025-11-01"),
+               ("NetIncomeLoss", *q3, -11_213_000, "q", "2025-11-01"),
+               ("EarningsPerShareBasic", *q3, -0.76, "q", "2025-11-01"),
+               ("NetIncomeLoss", *FY, -14_267_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *FY, -0.97, "k", K, "10-K"),
+               ("NetIncomeLoss", *q3, 11_213_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *q3, -0.76, "k", K, "10-K"),
+               ("NetIncomeLoss", *q4, 2_245_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *q4, -0.15, "k", K, "10-K")])
+    assert gold(conn, "net_income", q3[1]) == (-11_213_000, "NetIncomeLoss")
+    assert gold(conn, "net_income", q4[1]) == (-2_245_000, "NetIncomeLoss")
+    assert [d for _, _, d in findings(conn, "series_gap") if d.get("reason") == "sign_slip"] == []
+
+
+def test_a_filing_s_own_quarter_stays_where_its_comparative_slipped(conn):
+    # 245: Energy Focus's 10-Q for Q1 2026 gives 2025's operating cash flow as 1,400,000 where its
+    # 10-K gives -1,404,000 beside flows that add up: the 10-Q's year isn't read, but its own
+    # quarter's 69,000, with nothing beside it to confirm its sign, is (a later filing gives it
+    # again, and is judged then)
+    year = [("NetCashProvidedByUsedInOperatingActivities", *FY, -1_404_000),
+            ("NetCashProvidedByUsedInInvestingActivities", *FY, -100_000),
+            ("NetCashProvidedByUsedInFinancingActivities", *FY, 2_100_000),
+            ("CashAndCashEquivalentsPeriodIncreaseDecrease", *FY, 596_000)]
+    put(conn, [*[(*f, "k", "2026-03-24", "10-K") for f in year],
+               ("NetCashProvidedByUsedInOperatingActivities", *FY, 1_400_000, "q", "2026-05-12"),
+               ("NetCashProvidedByUsedInOperatingActivities", *Q1, 69_000, "q", "2026-05-12")])
+    assert derived(conn, "operating_cash_flow", FY[1], "ttm") == -1_404_000
+    assert gold(conn, "operating_cash_flow", Q1[1]) == (
+        69_000, "NetCashProvidedByUsedInOperatingActivities")
+
+
+def test_eps_its_own_net_income_contradicts_is_not_read(conn):
+    # 245: AMD's 10-K of 2012 gives Q2 2010's EPS as 0.06 beside its net loss of 43M; its 10-Qs
+    # give -0.06
+    put(conn, [("NetIncomeLoss", *Q3, -43_000_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, -0.06, "q3", FILED),
+               ("NetIncomeLoss", *Q3, -43_000_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, 0.06, "k", K, "10-K")])
+    assert gold(conn, "eps_basic", END) == (Decimal("-0.06"), "EarningsPerShareBasic")
+    assert gold(conn, "net_income", END) == (-43_000_000, "NetIncomeLoss")
+
+
+def test_eps_beside_a_common_holders_share_of_its_sign_has_its_word(conn):
+    # 245: Binah Capital's 10-Q of 2026 gives H1 2025's EPS of -0.02 beside net income of 378,000
+    # and a common holders' share (EPS's numerator) of -385,000; its 10-Q of 2025 0.02 beside the
+    # same net income and no common holders' share. Each EPS has its filing's word: the latest
+    # stands, as before
+    put(conn, [("NetIncomeLoss", *Q3, 378_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, 0.02, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 378_000, "k", K, "10-K"),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *Q3, -385_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, -0.02, "k", K, "10-K")])
+    assert gold(conn, "eps_basic", END) == (Decimal("-0.02"), "EarningsPerShareBasic")
+
+
+def test_a_common_holders_share_given_both_ways_says_nothing_of_eps(conn):
+    # 245: Kite Realty's 10-Q of 2016 gives H1 2015's common holders' share as -9,677,000 beside
+    # EPS of -0.12, its 10-Q of 2015 9,677,000 beside 0.12, both beside net income of 13,905,000.
+    # A share some filing gives with the other sign says nothing; the net income lines do (the
+    # later filing's give both signs, the earlier's one), so the 0.12 is read
+    put(conn, [("NetIncomeLoss", *Q3, 13_905_000, "q3", FILED),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *Q3, 9_677_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, 0.12, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 13_905_000, "k", K, "10-K"),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *Q3, -9_677_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, -0.12, "k", K, "10-K")])
+    assert gold(conn, "eps_basic", END) == (Decimal("0.12"), "EarningsPerShareBasic")
+
+
+def test_a_positive_common_holders_share_beside_a_net_loss_says_nothing_of_eps(conn):
+    # 245: Microbot's 10-Q of 2017 gives Q1 2016's EPS of -0.01 beside a net loss of 276,000 and
+    # a common holders' share of 166,000, its note's loss printed unsigned. Preferred holders'
+    # claims make a profit a loss to the common holders, not a loss a profit: that share says
+    # nothing, the filing's net income lines give both signs, and with no word on either side
+    # the latest stands
+    put(conn, [("EarningsPerShareBasic", *Q3, 0.01, "q3", FILED),
+               ("NetIncomeLoss", *Q3, -276_000, "k", K, "10-K"),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *Q3, 166_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, -0.01, "k", K, "10-K")])
+    assert gold(conn, "eps_basic", END) == (Decimal("-0.01"), "EarningsPerShareBasic")
+
+
+def test_a_positive_common_holders_share_beside_any_loss_line_says_nothing_of_eps(conn):
+    # 245: the same where the filing's loss is its total (ProfitLoss) and it gives no
+    # NetIncomeLoss: any of its net income lines a loss keeps the positive share from saying
+    put(conn, [("EarningsPerShareBasic", *Q3, 0.01, "q3", FILED),
+               ("ProfitLoss", *Q3, -276_000, "k", K, "10-K"),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *Q3, 166_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, -0.01, "k", K, "10-K")])
+    assert gold(conn, "eps_basic", END) == (Decimal("-0.01"), "EarningsPerShareBasic")
+
+
+def test_a_common_holders_share_given_both_ways_within_half_a_percent_says_nothing(conn):
+    # 245: a share some filing gives with the other sign within 0.5% (as sign twins are) says
+    # nothing either: 9,677,000 and -9,700,000 (0.24% apart) leave the EPS to the net income
+    # lines (the later filing's give both signs, the earlier's one), so the 0.12 is read
+    put(conn, [("NetIncomeLoss", *Q3, 13_905_000, "q3", FILED),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *Q3, 9_677_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, 0.12, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 13_905_000, "k", K, "10-K"),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *Q3, -9_700_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *Q3, -0.12, "k", K, "10-K")])
+    assert gold(conn, "eps_basic", END) == (Decimal("0.12"), "EarningsPerShareBasic")
+
+
+PRETAX = ("IncomeLossFromContinuingOperationsBeforeIncomeTaxes"
+          "ExtraordinaryItemsNoncontrollingInterest")
+
+
+def test_income_tax_its_twin_s_arithmetic_confirms_is_read(conn):
+    # 245: UMB Financial's 10-K of 2013 gives Q1 2011's income tax as -12,712,000 with no pretax
+    # income beside it; its 10-Q gives 12,712,000, and 43,582,000 less it is its 30,870,000
+    put(conn, [(PRETAX, *Q3, 43_582_000, "q3", FILED),
+               ("IncomeTaxExpenseBenefit", *Q3, 12_712_000, "q3", FILED),
+               ("NetIncomeLoss", *Q3, 30_870_000, "q3", FILED),
+               ("IncomeTaxExpenseBenefit", *Q3, -12_712_000, "k", K, "10-K"),
+               ("NetIncomeLoss", *Q3, 30_870_000, "k", K, "10-K")])
+    assert gold(conn, "income_tax", END) == (12_712_000, "IncomeTaxExpenseBenefit")
+
+
+def test_a_cash_flow_its_own_statement_contradicts_is_not_read(conn):
+    # 245: a 10-Q's comparative operating cash flow with its sign slipped: its own three cash
+    # flows add to its change in cash only with the other sign
+    flows = [("NetCashProvidedByUsedInInvestingActivities", *Q3, -1_200_000),
+             ("NetCashProvidedByUsedInFinancingActivities", *Q3, 300_000),
+             ("CashAndCashEquivalentsPeriodIncreaseDecrease", *Q3, 80_735)]
+    put(conn, [("NetCashProvidedByUsedInOperatingActivities", *Q3, 980_735, "q3", FILED),
+               *[(*f, "q3", FILED) for f in flows],
+               ("NetCashProvidedByUsedInOperatingActivities", *Q3, -980_735, "q", K),
+               *[(*f, "q", K) for f in flows]])
+    assert gold(conn, "operating_cash_flow", END) == (
+        980_735, "NetCashProvidedByUsedInOperatingActivities")
+
+
+def test_equity_its_own_balance_sheet_contradicts_is_not_read(conn):
+    # 245: assets less liabilities are the equity a filing gives, so its twin of the other sign
+    # slipped
+    put(conn, [("Assets", None, END, 1_000_000_000, "q3", FILED),
+               ("Liabilities", None, END, 327_074_000, "q3", FILED),
+               ("StockholdersEquity", None, END, 672_926_000, "q3", FILED),
+               ("Assets", None, END, 1_000_000_000, "k", K, "10-K"),
+               ("Liabilities", None, END, 327_074_000, "k", K, "10-K"),
+               ("StockholdersEquity", None, END, -672_926_000, "k", K, "10-K")])
+    assert gold(conn, "stockholders_equity", END) == (672_926_000, "StockholdersEquity")
+
+
+def test_a_period_left_out_for_its_sign_is_named(conn):
+    # 245: Capstone's 10-K of 2018 gives 2017's net loss of 1,755,000 beside EPS of 0.04, its own
+    # year: every net income line a loss beside a positive EPS, so its EPS is unsigned and gives
+    # the loss no word; its 10-K of 2019 a profit of 1,755,000 beside -0.04, against its own EPS.
+    # The loss is read; each EPS is against its filing's net income, so neither is, and the check
+    # names the year left out, its latest filing and how many figures; never values
+    put(conn, [("NetIncomeLoss", *FY, -1_755_000, "k1", "2026-02-28", "10-K"),
+               ("EarningsPerShareBasicAndDiluted", *FY, 0.04, "k1", "2026-02-28", "10-K"),
+               ("NetIncomeLoss", *FY, 1_755_000, "k2", "2027-03-22", "10-K"),
+               ("EarningsPerShareBasicAndDiluted", *FY, -0.04, "k2", "2027-03-22", "10-K")])
+    assert derived(conn, "net_income", FY[1], "ttm") == -1_755_000
+    gaps = [(m, e, d) for m, e, d in findings(conn, "series_gap") if d.get("reason") == "sign_slip"]
+    assert [(m, e) for m, e, _ in gaps] == [("eps_basic", date(2025, 12, 31)),
+                                            ("eps_diluted", date(2025, 12, 31))]
+    assert gaps[0][2] == {"reason": "sign_slip", "missing_from": "2025-01-01",
+                          "missing_to": "2025-12-31", "accession_no": "k2",
+                          "tag": "us-gaap:EarningsPerShareBasicAndDiluted", "figures": 2,
+                          "twinned": True}
+
+
+def test_an_annual_report_s_quarter_given_as_its_year_is_not_named(conn):
+    # 245: Powerfleet's 10-K of 2020 gives 2019's income tax as 75,000 for the year and for Q4,
+    # beside an earlier year slipped against its earlier 10-K. An annual report's quarter at its
+    # year's value is the year, and best never reads it: the check names only periods best leaves
+    # out for their sign, so not that Q4
+    py, q4 = ("2024-01-01", "2024-12-31"), ("2025-10-01", "2025-12-31")
+    put(conn, [("NetIncomeLoss", *py, -311_000, "k0", "2025-03-01", "10-K"),
+               ("EarningsPerShareBasic", *py, -0.31, "k0", "2025-03-01", "10-K"),
+               ("NetIncomeLoss", *py, 311_000, "k", "2026-03-01", "10-K"),
+               ("EarningsPerShareBasic", *py, -0.31, "k", "2026-03-01", "10-K"),
+               ("NetIncomeLoss", *FY, 75_000, "k", "2026-03-01", "10-K"),
+               ("NetIncomeLoss", *q4, 75_000, "k", "2026-03-01", "10-K")])
+    assert derived(conn, "net_income", py[1], "ttm") == -311_000
+    assert [d for _, _, d in findings(conn, "series_gap") if d.get("reason") == "sign_slip"] == []
+
+
+def test_a_sign_no_other_filing_gives_stays(conn):
+    # 245: a loss per share beside a profit, with no figure of the other sign anywhere, is as
+    # filed (191's check names it)
+    put(conn, [("NetIncomeLoss", *Q3, 8_849_000, "q3", FILED),
+               ("EarningsPerShareBasic", *Q3, -0.73, "q3", FILED)])
+    assert gold(conn, "net_income", END) == (8_849_000, "NetIncomeLoss")
+
+
+def test_an_owners_line_its_eps_and_arithmetic_contradict_gives_way_to_the_total(conn):
+    # 245: Banco Santander Chile's 20-Fs of 2023 and 2024 give 2021's owners' share as -842,467M
+    # beside a total of 852,428M (1.2% apart: 240's sign slip pair), EPS of 4.471 and pretax
+    # income of 1,074,092M less tax of 221,664M, the total: the owners' line slipped. Its 20-F of
+    # 2022 gives the same -842,467M beside EPS of 4.487 and no pretax income: the same slip. The
+    # year is the total, the one figure its filings confirm
+    def filing(acc, filed, eps, arithmetic):
+        return [("NetIncomeLoss", *FY, -842_467_000, acc, filed, "10-K"),
+                ("ProfitLoss", *FY, 852_428_000, acc, filed, "10-K"),
+                ("EarningsPerShareBasic", *FY, eps, acc, filed, "10-K"),
+                *([(PRETAX, *FY, 1_074_092_000, acc, filed, "10-K"),
+                   ("IncomeTaxExpenseBenefit", *FY, 221_664_000, acc, filed, "10-K")]
+                  if arithmetic else [])]
+    put(conn, [*filing("k1", "2026-02-25", 4.487, False), *filing("k2", "2027-02-23", 4.471, True)])
+    assert derived(conn, "net_income", FY[1], "ttm") == 852_428_000
+
+
+def test_a_pair_whose_eps_slipped_with_the_total_keeps_the_owners_line(conn):
+    # 245: Forrester's 10-K of 2021 gives 2019's net loss of 9,570,000 beside ProfitLoss of
+    # 9,570,000 and EPS of 0.52: the EPS slipped with the total, as pretax income less tax says
+    # (-12,000,000 less -2,430,000 is the owners' line). The witnesses disagree, so the owners'
+    # line stands
+    put(conn, [("NetIncomeLoss", *FY, -9_570_000, "k", K, "10-K"),
+               ("ProfitLoss", *FY, 9_570_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *FY, 0.52, "k", K, "10-K"),
+               (PRETAX, *FY, -12_000_000, "k", K, "10-K"),
+               ("IncomeTaxExpenseBenefit", *FY, -2_430_000, "k", K, "10-K")])
+    assert derived(conn, "net_income", FY[1], "ttm") == -9_570_000
+    # PolyPid's 20-F of 2021 gives 2020's net loss of 36,869,000 beside ProfitLoss of 36,869,000
+    # and its loss per share unsigned (4.48), no pretax income: the EPS alone decides nothing
+    put(conn, [("NetIncomeLoss", *FY, -36_869_000, "k", K, "10-K"),
+               ("ProfitLoss", *FY, 36_869_000, "k", K, "10-K"),
+               ("EarningsPerShareBasic", *FY, 4.48, "k", K, "10-K")])
+    assert derived(conn, "net_income", FY[1], "ttm") == -36_869_000
+
+
+def test_a_filing_that_gives_its_net_income_both_ways_is_no_witness(conn):
+    # 245: PolyPid's 20-F of 2023 gives 2021's net loss of 42,601,000 beside a common holders'
+    # share of 42,601,000 and its loss per share unsigned (2.28); its 20-F of 2024 the same loss
+    # beside 68.27. At the EPS's word both losses gave way to the common holders' share; a filing
+    # that gives the figure both ways says nothing, and its line is no twin of the later one's
+    put(conn, [("NetIncomeLoss", *FY, -42_601_000, "k1", "2026-03-31", "10-K"),
+               ("NetIncomeLossAvailableToCommonStockholdersBasic", *FY, 42_601_000, "k1",
+                "2026-03-31", "10-K"),
+               ("EarningsPerShareBasic", *FY, 2.28, "k1", "2026-03-31", "10-K"),
+               ("NetIncomeLoss", *FY, -42_601_000, "k2", "2027-03-28", "10-K"),
+               ("EarningsPerShareBasic", *FY, 68.27, "k2", "2027-03-28", "10-K")])
+    assert derived(conn, "net_income", FY[1], "ttm") == -42_601_000
+
+
+def test_a_filing_whose_eps_is_unsigned_says_nothing_of_net_income(conn):
+    # 245: Oramed's 10-Ks give its losses per share as positive numbers. Its 10-K of 2015 gives
+    # fiscal 2014's column slipped whole (net income 5,696,000, pretax income 5,692,000, tax
+    # -4,000) beside 0.62, and its own year's net loss of 7,232,000 as 7,232,000 beside 0.67; its
+    # 10-Ks of 2014 and 2016 give the losses beside the same EPS. Read as signed, the EPS made the
+    # slipped figures the ones a filing confirms. Unsigned (the 10-Ks of 2014 and 2016: every net
+    # income line of their own year a loss beside a positive EPS, no EPS negative), and so in every
+    # filing of the company with no EPS negative, it confirms none, and the latest stands
+    y2, y3 = ("2026-01-01", "2026-12-31"), ("2027-01-01", "2027-12-31")
+    k1, k2, k3 = "2026-02-25", "2027-02-23", "2028-02-22"
+    put(conn, [("NetIncomeLoss", *FY, -5_696_000, "k1", k1, "10-K"),
+               (PRETAX, *FY, -5_692_000, "k1", k1, "10-K"),
+               ("IncomeTaxExpenseBenefit", *FY, 4_000, "k1", k1, "10-K"),
+               ("EarningsPerShareBasic", *FY, 0.62, "k1", k1, "10-K"),
+               ("NetIncomeLoss", *FY, 5_696_000, "k2", k2, "10-K"),
+               (PRETAX, *FY, 5_692_000, "k2", k2, "10-K"),
+               ("IncomeTaxExpenseBenefit", *FY, -4_000, "k2", k2, "10-K"),
+               ("EarningsPerShareBasic", *FY, 0.62, "k2", k2, "10-K"),
+               ("NetIncomeLoss", *y2, 7_232_000, "k2", k2, "10-K"),
+               ("EarningsPerShareBasic", *y2, 0.67, "k2", k2, "10-K"),
+               ("NetIncomeLoss", *FY, -5_696_000, "k3", k3, "10-K"),
+               ("EarningsPerShareBasic", *FY, 0.62, "k3", k3, "10-K"),
+               ("NetIncomeLoss", *y2, -7_232_000, "k3", k3, "10-K"),
+               ("EarningsPerShareBasic", *y2, 0.67, "k3", k3, "10-K"),
+               ("NetIncomeLoss", *y3, -10_964_000, "k3", k3, "10-K"),
+               ("EarningsPerShareBasic", *y3, 0.87, "k3", k3, "10-K")])
+    assert derived(conn, "net_income", FY[1], "ttm") == -5_696_000
+    assert derived(conn, "net_income", y2[1], "ttm") == -7_232_000
+    # EoCene's 20-F of 2025 gives 2022's total as 17,900,000 beside the owners' -17,866,000,
+    # pretax income of 17,866,000 and EPS of 127.8; its 20-F of 2023 every line a loss,
+    # -17,900,000 and -17,866,000, beside 0.71: its EPS is unsigned, so the pair has no word, and
+    # the owners' line stands. A total and owners' line of one sign each beside a positive EPS
+    # (its 20-F of 2025's own year) say nothing of it: Santander's (above) is so
+    put(conn, [("NetIncomeLoss", *FY, -17_866_000, "k1", k1, "10-K"),
+               ("ProfitLoss", *FY, -17_900_000, "k1", k1, "10-K"),
+               (PRETAX, *FY, -17_866_000, "k1", k1, "10-K"),
+               ("EarningsPerShareBasic", *FY, 0.71, "k1", k1, "10-K"),
+               ("NetIncomeLoss", *FY, -17_866_000, "k2", k2, "10-K"),
+               ("ProfitLoss", *FY, 17_900_000, "k2", k2, "10-K"),
+               (PRETAX, *FY, 17_866_000, "k2", k2, "10-K"),
+               ("EarningsPerShareBasic", *FY, 127.8, "k2", k2, "10-K"),
+               ("NetIncomeLoss", *y2, -7_517_000, "k2", k2, "10-K"),
+               ("ProfitLoss", *y2, 8_000_000, "k2", k2, "10-K"),
+               ("EarningsPerShareBasic", *y2, 26.2, "k2", k2, "10-K")])
+    assert derived(conn, "net_income", FY[1], "ttm") == -17_866_000
 
 
 # --- 072: checks that say what they mean --------------------------------------------------------

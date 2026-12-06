@@ -48,7 +48,16 @@ def test_versions_live_with_their_rules():
         # dates and parts of revenue, 217 two companies' industry revenue tags, 221 a fiscal Q4
         # on its nine months' basis and the year as stated, 222 a figure under two tags 1,000
         # times apart, 224 a report in the wrong scale, 225 a line that can't be negative read
-        # negative beside its positive twin (every company, paused below); 095 the
+        # negative beside its positive twin (every company, paused below), 238 a release figure
+        # naming no currency only beside a report in it, 239 no fiscal Q4 from a year and a
+        # release's nine months on another basis, 240 no release net income on another basis
+        # than the years where non-controlling interests are material (all three scoped:
+        # companies outside their sets stamped as built), 241 a fiscal Q4 from three quarters on
+        # the year as filed beside them (every company), 243 no figure from two filings in a
+        # hyperinflationary currency's units (scoped like 240), 244 no fiscal Q4 across a year
+        # changed after its release (scoped like 239), 245 no figure beside a twin of the other
+        # sign that its own filing contradicts (every company), 246 an IFRS filing's us-gaap
+        # note line ranked last and no net income quarter across bases (every company); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -56,10 +65,13 @@ def test_versions_live_with_their_rules():
         # scale, EPS pairs and gross profit, 226 every negative quarter of a line that can't be
         # negative (every company re-checked); 200 the negative segment
         # quarter, 231 a segment above revenue and a derived one far above its others (every
-        # company re-checked, not paused)
+        # company re-checked, not paused), 239 a release_basis gap, 240 a release_net_income gap
+        # (each scoped like its rules); 241 changes gold's rules only (the check stays 240's);
+        # 243 a measuring_unit gap and restatements' measuring_unit, 244 a release_basis gap's
+        # year_change (each scoped like its rules), 245 a sign_slip gap (every company)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (225, 226, 231, 95)
+                         ).fetchone() == (246, 245, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

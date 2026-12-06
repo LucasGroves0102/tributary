@@ -35,7 +35,10 @@ rules are off.
   GB free), `LiveDocumentFetchesFailing` (doc-fetcher's live fetch failed for 10 or more filings
   in an hour, over a quarter of the hour's; each is retried and its error is in
   `ops.live_fetch_failures`, migration 187: `SELECT attempt, reason, left(error, 80), count(*) FROM
-  ops.live_fetch_failures WHERE failed_at > now() - interval '1 day' GROUP BY 1, 2, 3`), and for the
+  ops.live_fetch_failures WHERE failed_at > now() - interval '1 day' GROUP BY 1, 2, 3`),
+  `ExhibitLeftOut` (a stored 6-K's index typed an exhibit as no section key, so it wasn't stored:
+  doc-fetcher's or doc-crawler's log names the filing, file and type; widen `index.EXHIBITS` and
+  run `doc-fetcher-exhibits --form 6-K --linked`), and for the
   document crawl `DocCrawlPausedForDisk` and `DocCrawlStalled` (its `tributary_doc_crawl_*` metrics), and
   `CatchupStalled` (a kind of stored data an older rule built hasn't moved in a day, a paused kind
   never; migration 071;

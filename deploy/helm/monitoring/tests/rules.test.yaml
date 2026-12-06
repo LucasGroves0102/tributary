@@ -138,6 +138,30 @@ tests:
             exp_annotations:
               summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
 
+  # 176: a 6-K whose index types an exhibit as no section key fires for a day; a second plain
+  # EX-99 (same_type, the owner's call) and a 40-F's (CIBC's "EX-99.B3(A)") never do.
+  - interval: 1m
+    input_series:
+      - series: 'tributary_documents_exhibits_left_out_total{form="6-K", reason="type", instance="doc-fetcher"}'
+        values: '0x60 1x1500'
+      - series: 'tributary_documents_exhibits_left_out_total{form="6-K", reason="same_type", instance="doc-fetcher"}'
+        values: '0x10 1+1x1500'
+      - series: 'tributary_documents_exhibits_left_out_total{form="40-F", reason="type", instance="doc-crawler"}'
+        values: '0x10 7x1500'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: ExhibitLeftOut
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: ExhibitLeftOut
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "A 6-K was stored without an exhibit typed as no section key (doc-fetcher's log names the filing and the type)"
+      - eval_time: 1510m  # a day after it: quiet again
+        alertname: ExhibitLeftOut
+        exp_alerts: []
+
   # The poller succeeds every minute here (every 30 s on hermes) until minute 60, then every poll
   # fails: 10 minutes later the gauge is stale, 5 minutes after that it fires. On a Saturday
   # (day 2 from this Thursday) it stays quiet.

@@ -83,7 +83,72 @@ def test_a_40f_stores_its_annual_report_however_numbered():
         "EX-99.1", "EX-99.2", "EX-99.3", "EX-99.4", "EX-99.5", "EX-99.6", "EX-99.7", "EX-99.8",
         "EX-99.10"]
     assert stored("trp", "40-F/A") == stored("trp")
-    assert stored("trp", "6-K") == [("EX-99.1", "CODE OF BUSINESS ETHICS POLICY, AS AMENDED")]
+    assert stored("trp", "6-K") == stored("trp")  # 176: a 6-K's are numbered as freely
+
+
+SIX_K = Path(__file__).parent / "fixtures" / "six-k"
+
+
+def test_a_6ks_exhibits_numbered_otherwise_are_stored():
+    """176: results 6-Ks as the SEC served their index pages on 2026-12-06, each stored on hermes
+    as its cover alone. Elbit Systems (0001027664-26-000025) types its Q3 2026 release EX-1, Loma
+    Negra (0001711375-26-000059) its statements EX-1, Deutsche Bank (0001159508-26-000044) EX-1
+    and EX-2, STMicroelectronics (0000932787-26-000094) EX-12.1, 12.2 and 13.1; Infosys
+    (0001067491-26-000044) adds a word to each type ("EX-99.1 CHARTER"); Novartis
+    (0001114448-26-000014) types both its reports plain EX-99. Fresenius Medical Care's
+    (0001104659-26-121730) are certifications: none, as before."""
+    from doc_fetcher.index import left_out, parse_exhibits
+
+    def stored(name: str) -> list[tuple[str, str]]:
+        raw = (SIX_K / f"{name}-6-K-index.htm").read_bytes()
+        return [(e.exhibit_type, e.document_name) for e in parse_exhibits(raw, "6-K")]
+
+    def left(name: str) -> list[tuple[str, str, str]]:
+        return left_out((SIX_K / f"{name}-6-K-index.htm").read_bytes(), "6-K")
+
+    assert stored("elbit") == [("EX-1", "esltq320266k.htm")]
+    assert stored("loma") == [("EX-1", "financialstatements3q26e.htm")]
+    assert stored("db") == [("EX-1", "db20261028991.htm"), ("EX-2", "db20261028992.htm")]
+    assert stored("stm") == [("EX-12.1", "stm-ex12_1xq326.htm"), ("EX-12.2", "stm-ex12_2xq326.htm"),
+                             ("EX-13.1", "stm-ex13_1xq326.htm")]
+    assert [k for k, _ in stored("infy")] == [
+        "EX-99.1", "EX-99.2", "EX-99.3", "EX-99.4", "EX-99.5", "EX-99.6", "EX-99.7", "EX-99.13",
+        "EX-99.9", "EX-99.10"]
+    assert stored("nvs") == [("EX-99", "a261027-99_1.htm"), ("EX-99", "a261027-99_2.htm")]
+    assert stored("fms") == []
+    # what is not stored, but on purpose: Novartis' second plain EX-99 (bronze keeps one per type)
+    assert left("nvs") == [("EX-99", "a261027-99_2.htm", "same_type")]
+    for name in ("elbit", "loma", "db", "stm", "infy", "fms"):  # certifications are on purpose
+        assert left(name) == [], name
+    # an 8-K's other exhibits are left out by design: never counted
+    assert left_out((SIX_K / "elbit-6-K-index.htm").read_bytes(), "8-K") == []
+
+
+def test_a_40f_exhibit_typed_as_no_section_key_is_named():
+    """CIBC's 40-F (0001193125-26-485997) types its annual report "EX-99.B3(A)" and so on: no
+    section key, so nothing is stored and each is counted (alert ExhibitLeftOut on 6-Ks)."""
+    from doc_fetcher.index import LEFT_OUT, left_out, note_left_out
+
+    raw = (FORTY_F / "cm-40-F-index.htm").read_bytes()
+    left = left_out(raw, "40-F")
+    assert [kind for kind, _, _ in left] == [
+        "EX-99.B3(A)", "EX-99.B3(B)", "EX-99.B3(C)", "EX-99.B3(D)", "EX-99.B6(A)(1)",
+        "EX-99.B6(A)(2)", "EX-99.D9"]  # its clawback policy, EX-97, left out on purpose
+    assert {reason for _, _, reason in left} == {"type"}
+    before = LEFT_OUT.labels("40-F", "type")._value.get()
+    assert note_left_out(raw, "40-F", None, "0001193125-26-485997") == len(left)
+    assert LEFT_OUT.labels("40-F", "type")._value.get() == before + len(left)
+
+
+def test_a_covers_links_are_its_own_folders_html_files():
+    """Elbit's stored cover (0001027664-26-000025, as hermes stores it) links its EX-1 by name."""
+    from doc_fetcher.index import linked_files
+
+    cover = (SIX_K / "elbit-6-K-cover.htm").read_bytes()
+    assert linked_files(cover, "coveresltq320266k.htm") == ["esltq320266k.htm"]
+    assert linked_files(cover, "esltq320266k.htm") == []  # never itself
+    assert linked_files(b'<a href="https://www.sec.gov/x.htm">x</a><a href="../y.htm">y</a>'
+                        b'<a href="z.pdf">z</a><a href="#top">t</a>', "d.htm") == []
 
 
 def test_index_url():

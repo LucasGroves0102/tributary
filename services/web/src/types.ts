@@ -1635,7 +1635,8 @@ export interface DataStatus {
     in_hours?: number | null;
     in_hours_p50_seconds?: number | null;
     in_hours_p95_seconds?: number | null;
-    /** of the rest (migration 169): found by the hourly recheck, later the same hour or day, and
+    /** of the rest (migration 169): found by the hourly recheck, later (mostly evening filings
+     * EDGAR lists the next morning, caught by its 06:05 run), and
      * found only by the nightly daily-index check, the next day; null before 169, absent from an
      * older API */
     via_recheck?: number | null;

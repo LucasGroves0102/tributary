@@ -36,6 +36,7 @@ HERE = Path(__file__).parent
 MIGRATIONS = HERE.parent.parent / "db" / "migrations"
 ROWS = list(csv.DictReader((HERE / "reference_set.csv").open(newline="")))
 COMPANIES = list(csv.DictReader((HERE / "reference_companies.csv").open(newline="")))
+GLD = "0001222333"  # SPDR Gold Trust
 USER = "reference-set"
 FLOWS = {"revenue", "net_income", "operating_cash_flow", "capex"}
 CHECKS = {"annual", "annual_per_share", "adjusted", "differs"}
@@ -220,3 +221,57 @@ def test_165_changes_nothing_without_release_figures(gold, day):
             "  EXCEPT ALL SELECT * FROM pg_temp.knowledge_facts_086(c.id))"
             " UNION ALL (SELECT * FROM pg_temp.knowledge_facts_086(c.id)"
             "  EXCEPT ALL SELECT * FROM gold.knowledge_facts(c.id))) x", args).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("day", [None, "2024-12-31"])
+def test_238_to_240_change_nothing_without_release_figures(gold, day):
+    """The scope of 238's, 239's and 240's rules bumps (their headers, 3 and 5): with no release
+    figures, 238's gold.usable_facts gives exactly 194's rows, 239's gold.quarterly_rows 225's and
+    240's gold.best_facts 225's for every reference company, today and as of a past day (the
+    fixtures' facts were filed from 2024), so a company built at 225 is built at 238, 239 and 240
+    (tests/golden/test_release_currency.py, test_release_bases.py and test_release_net_income.py
+    compare them where release figures exist). Each side runs once. 240's best_facts is its copy:
+    245 changes SPDR Gold Trust's rows (test_245_changes_only_a_slipped_eps below)."""
+    gold.execute(temp_copy("194_cash_restricted.sql", "gold.usable_facts", "usable_facts_194"))
+    gold.execute(temp_copy("225_sign_twins.sql", "gold.quarterly_rows", "quarterly_rows_225"))
+    gold.execute(temp_copy("225_sign_twins.sql", "gold.best_facts", "best_facts_225"))
+    gold.execute(temp_copy("240_release_net_income.sql", "gold.best_facts", "best_facts_240"))
+    assert gold.execute("SELECT count(*) FROM silver.release_figures").fetchone()[0] == 0
+    ids = [c["company_id"] for c in COMPANIES if c["ciks"]]
+    for new, old, least in (("gold.usable_facts", "pg_temp.usable_facts_194", 1_000),
+                            ("gold.quarterly_rows", "pg_temp.quarterly_rows_225", 100),
+                            ("pg_temp.best_facts_240", "pg_temp.best_facts_225", 1_000)):
+        rows, differ = gold.execute(
+            f"WITH n AS MATERIALIZED (SELECT * FROM {new}(%(ids)s, %(day)s::date)),"
+            f" o AS MATERIALIZED (SELECT * FROM {old}(%(ids)s, %(day)s::date))"
+            " SELECT (SELECT count(*) FROM n), (SELECT count(*) FROM ("
+            "  (SELECT * FROM n EXCEPT ALL SELECT * FROM o)"
+            "  UNION ALL (SELECT * FROM o EXCEPT ALL SELECT * FROM n)) x)",
+            {"ids": ids, "day": day}).fetchone()
+        assert rows > least and differ == 0, new
+
+
+@pytest.mark.parametrize("day", [None, "2024-12-31"])
+def test_245_changes_only_a_slipped_eps(gold, day):
+    """What 245 changes over the reference set: its gold.best_facts (as its migration wrote it,
+    a copy, so later bodies don't move this) gives 240's rows for every reference company, today
+    and as of a past day, but one. SPDR Gold Trust's 10-K of 2024 gives Jul-Sep 2023's EPS as 3.93
+    beside the quarter's net loss of 1,222,655,000 (its quarterly table prints 3.93 beside
+    (1,222,655), its 10-K of 2023 (3.93)); 240 read it, 245 reads the 10-K of 2023's -3.93."""
+    gold.execute(temp_copy("240_release_net_income.sql", "gold.best_facts", "best_facts_240"))
+    gold.execute(temp_copy("245_sign_slips.sql", "gold.best_facts", "best_facts_245"))
+    ids = [c["company_id"] for c in COMPANIES if c["ciks"]]
+    rows = gold.execute(
+        "WITH n AS MATERIALIZED (SELECT * FROM pg_temp.best_facts_245(%(ids)s, %(day)s::date)),"
+        " o AS MATERIALIZED (SELECT * FROM pg_temp.best_facts_240(%(ids)s, %(day)s::date))"
+        " SELECT 'new', company_id, metric, period_start::text, period_end::text, value,"
+        "        accession_no FROM (SELECT * FROM n EXCEPT ALL SELECT * FROM o) x"
+        " UNION ALL"
+        " SELECT 'old', company_id, metric, period_start::text, period_end::text, value,"
+        "        accession_no FROM (SELECT * FROM o EXCEPT ALL SELECT * FROM n) x",
+        {"ids": ids, "day": day}).fetchall()
+    assert sorted(rows) == [
+        ("new", GLD, "eps_basic", "2023-07-01", "2023-09-30", Decimal("-3.93"),
+         "0001437749-23-032876"),
+        ("old", GLD, "eps_basic", "2023-07-01", "2023-09-30", Decimal("3.93"),
+         "0001437749-24-036161")]

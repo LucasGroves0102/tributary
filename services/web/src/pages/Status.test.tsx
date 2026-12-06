@@ -193,14 +193,17 @@ describe("Status", () => {
   it("says how the filings the live feed missed were caught, and when", async () => {
     const split = status({
       ingest: {
-        ...status().ingest, via_recheck: 800, via_index: 200, recheck_p50_seconds: 1500,
-        recheck_p95_seconds: 3300, last_recheck_at: "2026-11-02T14:05:00Z",
+        // hermes' week to 2026-12-06: 36 caught by the recheck, p50 66,089 s (evening filings EDGAR
+        // listed the next morning)
+        ...status().ingest, via_recheck: 800, via_index: 200, recheck_p50_seconds: 66089,
+        recheck_p95_seconds: 66978, last_recheck_at: "2026-11-02T14:05:00Z",
       },
     });
     await mount(<Status load={async () => split} now={() => NOW} />);
     expect(text()).toContain(
-      "39,000 of 40,000 filings as EDGAR listed them; 800 later the same hour or day, by the hourly check " +
-        "(typically 25.0 min after EDGAR); 200 a day or more later, from EDGAR's daily index");
+      "39,000 of 40,000 filings as EDGAR listed them; 800 later, by the hourly check " +
+        "(typically 18.4 h after EDGAR); 200 a day or more later, from EDGAR's daily index");
+    expect(text()).not.toContain("same hour");
     // a database before the recheck (nulls) or an older API (absent): the old words
     expect(caughtNote(status().ingest)).toBe("39,000 of 40,000 filings; the rest came from EDGAR's daily index");
     expect(caughtNote({ ...status().ingest, via_recheck: null, via_index: null }))

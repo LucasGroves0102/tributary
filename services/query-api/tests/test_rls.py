@@ -447,6 +447,26 @@ def test_earnings_tables_respect_rls(events, client, token):
         cur.execute("RESET ROLE")
 
 
+def test_release_reads_are_the_filings_tier(client):
+    """249: query_api reads silver.release_reads (the Earnings tab's 6-K choice) only for the
+    companies whose filings the user may read, as silver.filing_tables (067)."""
+    conn = client.app_conn
+    for cid in (A, B):
+        conn.execute("INSERT INTO silver.release_reads (accession_no, cik, form, period, filed,"
+                     " reader, figures) VALUES (%s, %s, '6-K', '2026-09-30', '2026-10-27',"
+                     " 'releases-3', 7)", (f"{cid}-26-000031", cid))
+    with conn.cursor() as cur:
+        cur.execute("SET LOCAL ROLE query_api")
+        cur.execute("SELECT set_config('app.user_id', 't-pro', true)")
+        cur.execute("SELECT left(accession_no, 10), figures FROM silver.release_reads"
+                    " WHERE left(accession_no, 10) IN (%s, %s)", (A, B))
+        assert cur.fetchall() == [(A, 7)]
+        cur.execute("SELECT set_config('app.user_id', 't-free', true)")  # no filings tier
+        cur.execute("SELECT count(*) FROM silver.release_reads")
+        assert cur.fetchone() == (0,)
+        cur.execute("RESET ROLE")
+
+
 def test_model_runs_read_only_what_rls_allows(client, token):
     """F2: POST /v1/companies/{id}/model reads gold through Store.model_inputs under RLS; with
     layer one allowing everything, an ungranted company or user still reads no rows."""

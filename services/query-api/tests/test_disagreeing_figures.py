@@ -70,6 +70,9 @@ class Store:
     def fiscal_year_changes(self, user_id, company_ids):
         return []
 
+    def measuring_unit_companies(self, user_id, company_ids):
+        return []
+
     def coverage(self, user_id, company_id):
         return []
 

@@ -451,6 +451,33 @@ def test_alibabas_results_6k_is_taken_by_its_cover():
     assert conn.checked == [("0001104659-26-130115", True)]
 
 
+def test_elbits_results_6k_is_stored_with_its_release_typed_ex1():
+    """176: Elbit Systems' Q3 2026 6-K (0001027664-26-000025) as the SEC served its index on
+    2026-12-06 and hermes stores its cover: the release is typed EX-1, which a 6-K never kept, so
+    each of Elbit's 49 stored 6-Ks since 2016 is its cover alone. Now stored with it."""
+    six_k = FIXTURES / "six-k"
+    pages = {"0001027664-26-000025-index.htm": six_k / "elbit-6-K-index.htm",
+             "coveresltq320266k.htm": six_k / "elbit-6-K-cover.htm"}
+    requests: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        requests.append(name)
+        if name in pages:
+            return httpx.Response(200, content=pages[name].read_bytes())
+        return httpx.Response(200, content=b"<html>Elbit Systems Reports Third Quarter</html>")
+
+    conn, producer = FakeConn(results=True), FakeProducer()
+    elbit = event(cik="0001027664", form_type="6-K", accession_no="0001027664-26-000025",
+                  url="https://www.sec.gov/Archives/edgar/data/1027664/000102766426000025/"
+                      "0001027664-26-000025-index.htm")
+    assert handle(conn, httpx.Client(transport=httpx.MockTransport(respond)), producer, elbit)
+    assert requests == [*pages, "esltq320266k.htm"]
+    assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
+                          "INSERT ops.document_outbox"]
+    assert [e["form"] for e in producer.events] == ["6-K"]
+
+
 def test_a_results_6k_whose_exhibit_fails_records_no_answer():
     """Rule D said yes but the release's fetch failed: nothing is stored or recorded, so a retry,
     or after the last the nightly covers run, reads it again (the crawl's plan never would)."""

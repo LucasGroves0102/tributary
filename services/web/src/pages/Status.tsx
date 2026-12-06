@@ -39,15 +39,16 @@ export function latencyNote(i: DataStatus["ingest"]): string {
 export { duration };
 
 /** How the window's filings arrived: the live feed's as EDGAR listed them, the hourly check's
- * later the same hour or day (with its typical lag), the nightly check's a day or more later. An
- * API without the split says what it always did. */
+ * later (with its typical lag: mostly evening filings EDGAR lists the next morning, so hours, not
+ * minutes), the nightly check's a day or more later. An API without the split says what it always
+ * did. */
 export function caughtNote(i: DataStatus["ingest"]): string {
   const live = `${count(i.via_feed)} of ${count(i.filings)} filings`;
   if (i.via_recheck === undefined || i.via_recheck === null) {
     return `${live}; the rest came from EDGAR's daily index`;
   }
   const lag = i.recheck_p50_seconds == null ? "" : ` (typically ${duration(i.recheck_p50_seconds)} after EDGAR)`;
-  return `${live} as EDGAR listed them; ${count(i.via_recheck)} later the same hour or day, by the hourly check${lag}; ` +
+  return `${live} as EDGAR listed them; ${count(i.via_recheck)} later, by the hourly check${lag}; ` +
     `${count(i.via_index)} a day or more later, from EDGAR's daily index`;
 }
 

@@ -1,9 +1,11 @@
 """The exhibits back-fill (doc_fetcher.exhibits) against Postgres, with real index pages recorded
 on 2026-12-03 served by a fake SEC: Target's earnings 8-K, whose release is typed plain "EX-99",
 IBM's 10-K, whose statements are in its EX-13, and TransCanada PipeLines' 40-F, whose annual
-report is EX-13.1 to 13.3. Skipped unless TEST_DATABASE_URL is set;
+report is EX-13.1 to 13.3; and (2026-12-06) Elbit Systems' Q3 2026 6-K, whose release is typed
+EX-1, with its cover as hermes stores it. Skipped unless TEST_DATABASE_URL is set;
 every test is rolled back."""
 
+import gzip
 import os
 from datetime import date
 from pathlib import Path
@@ -12,7 +14,7 @@ import httpx
 import pytest
 
 from doc_fetcher import exhibits
-from doc_fetcher.db import filings_without_exhibits, queue_parse
+from doc_fetcher.db import filings_linking_exhibits, filings_without_exhibits, queue_parse
 
 psycopg = pytest.importorskip("psycopg")
 from psycopg.types.json import Jsonb  # noqa: E402
@@ -25,8 +27,9 @@ TARGET, IBM = "0000027419", "0000051143"
 TGT_8K, TGT_OLD, TGT_OFFICER = "0000027419-26-000051", "0000027419-15-000001", "tx-officer"
 IBM_10K = "0000051143-26-000010"
 TRP, TRP_40F, TRP_OLD = "0000099070", "0001232384-26-000015", "trp-old"
+ESLT, ESLT_6K, ESLT_NOTICE = "0001027664", "0001027664-26-000025", "eslt-notice"
 INDEXES = {TGT_8K: "tgt-8-K-index-ex99.htm", IBM_10K: "ibm-10-K-index-ex13.htm",
-           TRP_40F: "forty-f/trp-40-F-index.htm"}
+           TRP_40F: "forty-f/trp-40-F-index.htm", ESLT_6K: "six-k/elbit-6-K-index.htm"}
 
 
 def document(conn, acc, cik, form, filed, items=None):
@@ -125,6 +128,32 @@ def test_a_40f_stored_as_its_cover_gains_its_annual_report(conn):
         ("EX-13.3", "trp-20251231_d2.htm"), ("EX-99.1", "exhibit_991xtcextcpl-jul.htm")]
     assert conn.execute("SELECT status, published_at FROM ops.doc_crawl_targets"
                         " WHERE accession_no = %s", (TRP_40F,)).fetchone() == ("done", None)
+
+
+def test_a_6k_stored_as_its_cover_gains_the_release_it_links(conn):
+    """176: Elbit's Q3 2026 6-K was stored as its cover, which links esltq320266k.htm, its release
+    typed EX-1. --linked selects it (a cover linking nothing is not), and the back-fill stores the
+    release and queues the 6-K for re-parsing."""
+    conn.execute("INSERT INTO silver.companies (company_id, name, current_cik, tracked)"
+                 " VALUES (%s, 'ELBIT SYSTEMS LTD', %s, false)", (ESLT, ESLT))
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
+                 (ESLT, ESLT))
+    cover = (FIXTURES / "six-k" / "elbit-6-K-cover.htm").read_bytes()
+    for acc, name, content in ((ESLT_6K, "coveresltq320266k.htm", cover),
+                               (ESLT_NOTICE, "notice.htm", b"<html>Notice of call</html>")):
+        conn.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes) VALUES (%s, %s, '6-K', '2026-11-17',"
+            " %s, 'u', %s, 'x', %s)", (acc, ESLT, name, gzip.compress(content), len(content)))
+    linked = [r for r in filings_linking_exhibits(conn, "6-K") if r[1] == ESLT]
+    assert linked == [(ESLT_6K, ESLT, "6-K")]
+    assert exhibits.backfill(conn, sec(), linked) == (1, 1)
+    assert conn.execute("SELECT exhibit_type, document_name FROM bronze.filing_exhibits"
+                        " WHERE accession_no = %s", (ESLT_6K,)).fetchall() == [
+        ("EX-1", "esltq320266k.htm")]
+    assert conn.execute("SELECT status, published_at FROM ops.doc_crawl_targets"
+                        " WHERE accession_no = %s", (ESLT_6K,)).fetchone() == ("done", None)
+    assert [r for r in filings_linking_exhibits(conn, "6-K") if r[1] == ESLT] == []
 
 
 def test_queue_parse_republishes_a_published_target_and_leaves_a_pending_one(conn):

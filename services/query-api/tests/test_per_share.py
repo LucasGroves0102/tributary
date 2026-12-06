@@ -390,6 +390,61 @@ def _strings(out: dict) -> list[tuple[str, str]]:
     return got
 
 
+# --- rule 6: measuring units (243, IAS 29) --------------------------------------------------------
+# No company in a currency of gold.measuring_units has three quarterly EPS and a year in gold
+# (hermes, 2026-12-05: Banco Galicia 4 quarters over two years, Telecom Argentina 2), so rule 6
+# changes nothing served today. JPMorgan's recorded inputs, as they are (dollars) and with their
+# currency read as pesos (every value, period and filing as recorded), stand in for one.
+UNITS = [{"currency": "ARS", "applies_from": "2018-07-01"},
+         {"currency": "TRY", "applies_from": "2022-06-30"}]
+
+
+def as_pesos(data: dict) -> dict:
+    out = json.loads(json.dumps(data))
+    for k in ("quarters", "annual", "originals"):
+        for r in out.get(k) or []:
+            if isinstance(r.get("unit"), str) and r["unit"].startswith("USD"):
+                r["unit"] = "ARS" + r["unit"][3:]
+    return out
+
+
+def derived(rows: list[dict]) -> list[tuple[str, str]]:
+    return sorted((r["metric"], r["period_end"]) for r in rows if r["value_source"] == "derived")
+
+
+def test_dollars_are_never_in_a_measuring_unit():
+    for view in ("quarter", "ttm"):
+        assert compute({**inputs("jpm"), "measuring_units": UNITS}, view) == \
+            compute(inputs("jpm"), view)
+
+
+def test_no_q4_or_ttm_eps_from_two_filings_in_a_measuring_unit():
+    """243: in pesos, JPMorgan's FY2023-2025 Q4s would be the 10-K's year less three 10-Qs' (each
+    filing's own pesos): no Q4 EPS, nor the share count derived and checked with it; no TTM EPS
+    of four filings' quarters, and no TTM share count without its Q4's. Before 243 (no
+    measuring units read) the same pesos derive all of them."""
+    pesos = as_pesos(inputs("jpm"))
+    assert derived(compute(pesos, "quarter")["rows"]) == \
+        derived(compute(inputs("jpm"), "quarter")["rows"])
+    q4s = {(m, e) for m, e in derived(compute(pesos, "quarter")["rows"])}
+    assert ("eps_diluted", "2024-12-31") in q4s and len(q4s) == 12
+    assert derived(compute({**pesos, "measuring_units": UNITS}, "quarter")["rows"]) == []
+    assert len(derived(compute(pesos, "ttm")["rows"])) == 48
+    assert derived(compute({**pesos, "measuring_units": UNITS}, "ttm")["rows"]) == []
+    # the reported quarters stay, each its own filing's
+    kept = compute({**pesos, "measuring_units": UNITS}, "quarter")["rows"]
+    assert at(kept, "eps_diluted", "2024-09-30")["value_source"] == "reported"
+
+
+def test_a_measuring_unit_reads_only_filings_from_its_day():
+    """The day is the currency's: read as lira (TRY from 2022-06-30), JPMorgan's FY2023-2025 Q4s
+    are all filed after it and go; with the day after every filing, all stay."""
+    lira = json.loads(json.dumps(as_pesos(inputs("jpm"))).replace('"ARS', '"TRY'))
+    assert derived(compute({**lira, "measuring_units": UNITS}, "quarter")["rows"]) == []
+    later = [{"currency": "TRY", "applies_from": "2099-01-01"}]
+    assert len(derived(compute({**lira, "measuring_units": later}, "quarter")["rows"])) == 12
+
+
 @pytest.mark.parametrize("name", sorted(p.stem for p in FIXTURES.glob("*.json")))
 def test_every_value_is_a_plain_decimal(name):
     """A computed figure that is a multiple of 10 was served in exponent form: Sunshine

@@ -319,8 +319,8 @@ transcripts; estimated dates; banks; EDGAR timing), linked from the sidebar foot
 assistant's empty state; `#/status` the data status page (`pages/Status.tsx`, `GET
 /v1/status/data`), in words an analyst or a reviewer reads, with every time in its zone: feed
 freshness, how long a filing takes from EDGAR to here (typical, and 95% within), live-feed share
-and how the rest were caught (`caughtNote`: later the same hour or day by the hourly check, with
-its typical lag, or only the next day from the daily index; an older API keeps the old words),
+and how the rest were caught (`caughtNote`: later by the hourly check, with its typical lag, mostly
+hours as EDGAR lists evening filings the next morning, or only the next day from the daily index; an older API keeps the old words),
 completeness against EDGAR's daily indexes (business days only, which is why fewer days than the window
 are checked), coverage counts, data-quality check totals (reconciled: every company with XBRL figures is
 checked, and those without a quarterly series are why fewer show as having financials), grouped by what a
@@ -954,7 +954,13 @@ split is one "10-for-1 stock split" note dated by when it took effect as far as 
 ("took effect between Apr 28, 2024 and Jul 28, 2024", `notes.ts` `splitWhen`/`noteWhen`), its restating
 filings listed under it and never given as its date, a restatement by a clean factor without the other side says it
 may be a split, a factor of 1,000 says the unit changed, a spike the same quarter has in other years
-is a seasonal peak.
+is a seasonal peak, and a fourth quarter left out because a results release proves its nine months on
+another basis than the year (239, `reason` `release_basis`) names the year's report and the release,
+and how far the release puts those nine months from the earlier release's, rather than "not reported
+or derivable"; a period left out for its sign (245, `reason` `sign_slip`: the filings give it at one
+size with both signs and no figure's own filing confirms its sign, or, `twinned` false, the
+filings giving it slipped another period's sign and don't confirm this one's) says so, with the
+latest filing, rather than calling it unreported.
 
 ### Peers
 

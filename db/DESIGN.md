@@ -3429,3 +3429,1054 @@ rebuilds its gold. Tests: `services/facts-fetcher/tests/test_filings.py` (the 10
 through `run()`: total assets 4,582.7M and Q3 operating income 206.6M in gold, Cinemark USA's
 figures never). No backout file: undo is in the header.
 
+### 237_release_scales.sql
+
+The release reader's rule 4 (releases.py, migration 165) reads a table's money scale from its heads,
+the lines before it, a units row or the row's label, and refuses a scale that names shares or tonnes
+(a "Shares (thousands)" head). It refused one naming money and shares together too: "(US dollars and
+shares in thousands, except per share amounts)" (Wheaton, Tower, Amdocs, Atlassian, IGT), "in
+millions of U.S. dollars and shares" (Franco-Nevada). It read no units cell between a row's label
+and its numbers ("Revenue | M$ | 861.6", Equinox's highlights, the titled table rule 8 prefers), and
+no "(M$)" (TotalEnergies), "ThUS$", "$000s" (SNDL), "in USD and thousands" (Viking), "other than per
+share amounts, in millions" (Descartes), "millions of Canadian $" (TC Energy), "in million pesos"
+(PLDT), "Figures in million" (Harmony), "(in 000, ...)" (Materialise) or "(in $’000)" beside
+"shareholders" (GH Research: a word naming shares). Those figures were stored as printed (scale 1,
+not named), and 165's size check dropped them: on hermes, 156 three-month revenues filed since 2024
+had no gold quarter, 126 of them at 32 companies the size of the XBRL year at x1,000 or x1,000,000.
+
+releases-3 (the rules: releases.py's docstring). Rule 4 reads money's scale in a combined head (the
+shares' words dropped: "$ in millions and shares in thousands" is millions; shares, tonnes, ASKs,
+orders, active clients, a number of cards or a volume alone still scale nothing, nor anything after
+"except", "other than" or "or on a per share basis"; a shares' scale after a semicolon is dropped
+too: Enbridge's "(unaudited; millions of Canadian dollars; number of shares in millions)" is
+millions), a units cell for its own row, and the forms above. "M$" is millions (French and Canadian
+filers) except in a release whose tables or the text before them name Chilean pesos, where it is
+thousands ("miles": Enel Chile, CCU, Andina) and reads no scale; "M€" and "M£" are millions
+everywhere; "ThCh$" and "MMCh$" are thousands and millions of Chilean pesos (Andina's units row);
+"MUS$" and "MCh$" are never read (SQM prints MUS$ as millions beside ThUS$ statements, so Chile's
+"M" can't be told from it). Rule 5: the currency the scale's own text names, else the table's
+scale's, else the one the head names (Orion's "Revenue (million)" under "In EUR (except where
+noted)"), whether or not the table names a scale; a head naming two names none (Materialise's "U.S.$
+| € | € | € | €": gold reads the company's own). Where the head names none or a bare "$", the
+nearest short line before the table that states a currency (for "$", one written with "$") and
+nothing else (finding 152, below). "Ch$" ("ThCh$", "MCh$") is Chilean pesos ahead of a bare "$":
+Enel Chile's "(Figures in million Ch$)".
+
+Rule 7, other entities. A joint venture's or a share basis's figures are never the company's: a "%
+basis" in a table's head or short lines, "the results of the JV" or a share basis in the 3 lines
+before it, or a heading row naming one ("Asanko Gold Mine (100% basis)") ends what is read; "JV" and
+"joint venture" labels are never a line (Galiano's equity-accounted Asanko mine). Nor is another
+entity's table: one whose head or 3 lines before name the results, statements or financial
+information "of" an entity the release calls a joint venture, an associate, equity-accounted or
+part-owned ('Cummins Westport Inc. ("CWI") Joint Venture', "our 50% interest in CWI": "a summary of
+the financial results of CWI", "Selected CWI Statements of Operations Data"), unless the lines
+before it name the company's own statements (Galiano's 2018 MD&A: "Statements of Operations ... of
+the Company ... includes 100% of the results for the AGM", while it controlled the mine);
+"summarised financial information of" another (TRX's 55%-owned Buckreef, Brookfield Renewable's
+investees); and a table under a numbered note on an investment in another entity or on a joint
+venture or an associate, with no statement title after it ("7. INVESTMENT IN CAUCHARI-OLAROZ
+PROJECT", "8. Long-term investments"). Westport served CWI's figures as its own: revenue for four
+quarters, net income for two, and the fiscal Q4s derived from them. A convenience translation is not
+read: a table titled one in the 3 lines before it (Harmony's "(CONVENIENCE TRANSLATION)" US$
+statements), never a footnote naming one (Ellomay's "* Convenience translation into US$" above its
+income statement); a column headed one holds no figure (Dr. Reddy's U.S.$ column), and its head
+names neither the table's scale nor its currency (Sify's "Convenience translation into US$ (In
+thousands)" beside its rupee columns).
+
+Rule 8, currencies and the guard. Figures that agree in value with none named or a bare "$" beside
+one currency (for "$", a dollar or peso) are that currency, where two currencies were ambiguous: the
+new "$000s" head would otherwise have cost NexGen its figures beside its "thousands of Canadian
+dollars" statements. Two named currencies are never merged: XChange's RMB statements with a USD
+column "solely for the convenience of the readers" stay left out. A net income or operating income
+with no scale named, beside the period's revenue read with one, is left out (unscaled_beside_scaled)
+unless its own table prints that revenue as read: SSR Mining's Q4 2015 quarterly summary printed its
+net loss as (66,722) under no scale (thousands, named pages earlier), which gold served as dollars.
+A bare "$" beside none named is "$" (gold reads both alike for a dollar reporter): Genius Sports'
+statements "in thousands" and its results of operations "(dollars, in thousands)" print the same
+figures, which were left out as two currencies.
+
+Currencies named apart from the scale (finding 152). Rule 5 read a currency only in the scale's own
+text or the head. Sigma Lithium heads its statements "(Expressed in thousands of" / "Canadian
+dollars)" over two lines, Integra "(Expressed in Canadian Dollars)" over whole dollars with a "$" in
+each column: stored with no currency (or "$"), gold read them as the companies' US dollars and
+serves 23 total assets that are Canadian dollars (Vizsla 8, Integra 5, Standard Lithium 3, Athena 3,
+New Pacific, Austin Gold, Sigma 1 each) or Swiss francs (Altamira). The line before a table now
+names the currency when the head doesn't: a parenthetical holding no number, the words after
+"expressed, presented, stated or reported in" or "are in", or the whole line, each naming the
+currency and nothing else but amounts, figures, expressed in, unaudited, a scale or a nationality
+("Israeli Shekels in thousands)"), once an "except ...", "unless ..." or "in accordance with ..."
+tail is dropped. The first try read any short line naming a currency: Coca-Cola FEMSA's "into U.S.
+dollars at the rate indicated" over peso statements, "The Real Brokerage Inc." as reais, "Real
+estate", "CAD/USD average exchange rate", "the Canadian dollar (C$) to the United States dollar
+(US$)", a definition ('dollar ("AUD"), which would'), "Conversion price (USD) $ 0.05". Against the
+reader before it: 1,479 6-Ks at 296 filers; 3,461 figures newly name a currency at 284 filers, 148
+of them at 20 one other than the company's XBRL currency (Canadian dollars at Oncolytics, Vizsla,
+Integra, Standard Lithium, Sigma, Athena, Austin Gold, Avino, XORTX, Algonquin's tables; Swiss
+francs at Altamira; reais in Vale's tables; pesos in Pampa's 2015 statements; Hong Kong dollars at
+AMTD; US dollars at Prenetics and Horizon Quantum, whose years are HKD and SGD); 195 figures gained,
+none lost. The line alone: 1,409 6-Ks, 3,444 figures named, 20 gained and 17 lost as "$" beside none
+named, which the "$" merge reads (78 6-Ks at 20 filers, 192 gained). Gold, simulated: 96 quarters
+more at 8 companies (67 reported, 25 derived, 4 fiscal Q4s from three quarters: Genius Sports 27,
+SharkNinja 18, Curaleaf 18, DEFSEC 15, Granite 12, Mesoblast, Sangoma, Real 2 each), 32 total assets
+(15 at ends gold has none: Curaleaf 9, Shopify, Xanadu 2 each, Bullish, New Found Gold; Shopify's
+other 17 gold serves today from releases-1's reads, which releases-2 lost), and the 23 total assets
+above out; no served quarter changes.
+
+Served order (finding 153). index.served_tables ordered a 6-K's tables by their section's start,
+then table number, for "document order"; every section of a 6-K is its own document starting at
+character 0, so the order was table number across documents (7,853 of the 16,196 interleave). The
+reader links a "(Continued)" table to the one before it only within one section (rule 8's
+statement): a statement continued over two tables stood apart when another document's table fell
+between. Tables are now served section by section, the 6-K's own document first, then exhibits by
+number (EX-99.2 before EX-99.10), each section's by table number; the fixtures are kept in that
+order (test_releases.py checks it). Read both ways by the final reader, 3 of the 16,196 differ.
+TSMC's Q1 2023 and Q1 2025: the statement of comprehensive income's second page (net income, the
+owners' share) joins its first (revenue), so the owners' line is read where the total was:
+206,949,036K to 206,986,561K and 360,732,661K to 361,564,128K, two quarters gold serves, now on the
+basis of TSMC's XBRL years (owners'). Lithium Argentina's Q2 2026 owners' net income (1,385K) is
+left out: it has no revenue, and its candidates (1.3 million, 1,278K, 1,385K) agreed only measured
+against the first one in the list (rule 8's agreement compared each to the first); not in gold.
+Since finding 164 they disagree in any order, so 2 differ. Rejected: ordering by the section's
+position in the filing, which silver doesn't store for a 6-K's documents.
+
+Fiscal quarters (finding 163). A quarter label reads as the company's fiscal quarter or as the
+calendar one (rule 3), and silver had no fiscal year end for CAE when releases-2 read its 6-Ks (on
+2026-12-04, 95 release filers had none, 13 of them not December; CAE's is 0331 by 2026-12-05), so
+its five-quarter tables ("Q4-2022 | Q3-2022 | Q2-2022 | Q1-2022 | Q4-2021", columns aligned by their
+spans) were read as calendar quarters: gold serves Q2-2021's 704.7M (July-September 2020) as
+April-June 2021, whose release prints 752.7M, and so on for 20 quarters. Read with the March year,
+both readings reach the period (Q4-2022 by its fiscal quarter, Q1-2022 by its calendar one) and the
+quarter is left out; a label that is the period by its fiscal quarter now rules out one that is only
+by its calendar quarter. CAE's tables then go on below their rows with another head: "FY2022 |
+FY2021" (the year, read as the quarter: 3,371.3M) or, under a heading row "FISCAL 2022 YEAR TO
+DATE", the same "Q3-2022 | Q3-2021" (nine months): a head row inside a table naming another length
+or period over a current column, or under a heading row naming one, ends the table (ORIX's "Three
+months ended" under its six months, Central Puerto's last twelve months, UBS Americas' balance sheet
+at another date). A label's figure, once read, could stand beside its statements' (ATS's "Q2 2026"
+at September 30, its statements' three months ended September 28: two quarters a day or two apart,
+already so in 54 6-Ks: ASML, Gildan, Maxeon, Luxfer, Canada Goose); a figure at a label's month end
+now takes the date the release's statements give the quarter and gives way to the same metric read
+there if they agree. Rejected: re-dating before rule 8 chooses (ASML's net income would join its US
+GAAP and IFRS statements' two figures and be left out: 8 quarters); alignment by spans (they align).
+Against the reader without it: 137 6-Ks at 22 filers, 159 figures gained, 14 moved, 78 giving way,
+none otherwise lost; gold, simulated: 40 quarters gained (CAE 18, HIVE 17, BioHarvest 3, Ballard 2),
+20 total assets (Algonquin 19, SSR), CAE's 20 served quarters changed to those its releases print,
+ASML's 7 fiscal Q4s from three quarters by under 0.1%, 22 quarters moved to their statements' dates.
+Without it, read with today's fiscal year end, CAE's 18 served quarters would leave gold.
+
+Finding 164. Three scales were still unread: Andina's units row "ThCh$ | ThCh$" (Chile's thousands;
+"MMCh$" its millions), Enbridge's "(unaudited; millions of Canadian dollars; number of shares in
+millions)" (the shares' scale in a semicolon list, not after "and") and Algonquin's "In millions of
+Canadian dollars or on a per share basis unless otherwise noted" (shares after "or on a per share
+basis"): their figures were stored as printed. And rule 8's agreement compared each candidate with
+the first, so whether a pool agreed depended on the tables' order (Lithium Argentina above); it is
+now the largest less the smallest within the margin, which can only leave out more. Against the
+reader before it: 11 6-Ks at 4 filers, 14 figures now scaled (Andina 7 total assets, Algonquin's Q3
+2017 revenue and net income 4, Enbridge 2, CCU 1), none gained or lost; the agreement changes no
+figure (Credit Suisse AG's Q4 2015 net income stays left out, unanchored rather than ambiguous).
+Gold, simulated: 8 total assets gained (Andina 7, 2,834,908,825 thousand Chilean pesos at March 2023
+and on; Enbridge's 163,441 million Canadian dollars at September 2017), no quarter changes
+(Algonquin's are Canadian dollars beside its US-dollar years; CCU's is a note's year). Rejected, as
+the currency is right in all five figures where rule 5 takes an earlier table's flattened row as its
+near line (Vale's "Diluted earnings per common share (R$)", Coincheck's "(Yen)", Ads-Tec's "(in
+EUR)"): never a line that is an earlier table's data row label changes only Vale's 2 6-Ks over the
+16,196, its 6 figures losing their right currency (BRL); never one that is any earlier row's first
+cell changes 61 at 17 filers, 126 figures losing the currency they named (Western Copper's 40
+Canadian dollars, its own, to "$": its "(Expressed in Canadian dollars)" is also a row of an earlier
+table; Castor's 25 US dollars, its own, to none).
+
+Finding 159. STMicroelectronics' Q2 2026 release (0000932787-26-000052) heads its summary table
+"U.S. GAAP (US$ m, except per share data) | Q2 2026 | Q1 2026 | Q2 2025 | Q/Q | Y/Y" and goes on,
+inside the same table, under "Non-U.S. GAAP1 (US$ m, except per share data)" with the same columns.
+Rule 7 reads no table whose head names a non-GAAP view, but this head sits inside the table, so its
+rows were the table's: its U.S. GAAP operating and net income (187, 222) print "-" under Y/Y, which
+reads as a number under no period (misaligned), and the non-GAAP ones (269, 291) were read as the
+quarter's; gold serves them. A head or heading row inside a table naming a non-GAAP or non-IFRS view
+("non-U.S. GAAP" too) now ends what is read, as a joint venture's heading row does; a heading row is
+one holding only that text, a head row one naming periods, not a margin row (PagSeguro's "% Margin
+(non-GAAP)", with GAAP net income below it). Against the reader before it: 8 6-Ks at 2 filers, 12
+figures gained (Thomson Reuters' revenue 10, its '"Big 3" Segments' revenue below "Non-IFRS
+Financial Measures" no longer beside it; STMicroelectronics' Q3 2026 U.S. GAAP operating and net
+income, 367 and 291, no longer ambiguous beside the non-GAAP 429 and 344), 2 lost (the Q2 2026
+non-GAAP pair), and Gold Royalty's total assets read from its liquidity table rather than its
+summary, whose "Non-IFRS and Other Measures" heading now ends it above its "Statement of Financial
+Position" rows (the same value, 3 6-Ks). Gold, simulated: STMicroelectronics' Q2 2026 operating and
+net income leave gold with nothing in their place (its income statement was never read, its owners'
+line "attributable to parent company stockholders" reading as a parent's statement until finding
+165; and its summary's U.S. GAAP rows stay misaligned while "Q/Q" and "Y/Y" aren't change columns);
+20 quarters gained (Thomson Reuters 18, STMicroelectronics 2). Rejected: the head's "non-U.S. GAAP"
+in rule 7's short lines before a table (STMicroelectronics' outlook sentences and an earlier table's
+flattened rows name it just before its U.S. GAAP tables: 6 of its revenues lost); every adjusted
+word (adjusted, underlying, core, pro forma, reconciliation) as an inside heading (70 6-Ks at 16
+filers, CGI's, Manulife's and Waldencast's served figures lost).
+
+Finding 166. A table printing a revenue line, other revenue lines and their total read the first
+line: STMicroelectronics' report for Q2 2026 (0000932787-26-000058) prints "Net sales" 3,481, "Other
+revenues" 6 and "Net revenues" 3,487, which agree within 0.5%, so rule 8 took the earlier row;
+Coca-Cola FEMSA's "Net revenues | Other operating revenues | Total revenues" read its net revenues
+or, more than 0.5% apart, left the quarter's revenue ambiguous and its operating and net income
+unanchored. At every filer the rule changes the 20-F's revenue is the total: STMicroelectronics'
+2025 11,800 (net sales 11,754, other revenues 46), Coca-Cola FEMSA's 2023 245,088 (its release's
+year: 244,264 and 824; 2024 and 2025 likewise), Alcon's "Net sales and other revenues" (2025:
+10,401), Coincheck's "Total revenue" (the ifrs-full:Revenue its 6-K XBRL tags: 133,105M for
+July-September 2025), EDAP's "Total revenues" (2016: 35,611; its total sales 35,579). Rule 6 now
+reads a revenue line followed only by other revenue lines ("other revenue(s)", "other sales", "other
+operating revenue(s)") and then by a revenue line as a part of that total, and the total in the
+periods it gives; any other line between leaves both (Equinor's "Revenues" above "Net income from
+equity accounted investments", "Other income" and "Total revenues and other income"; BP's earnings
+from joint ventures between its "Sales and other operating revenues" and the same total). Against
+the reader before it: 61 6-Ks at 5 filers, 43 figures another value (Coca-Cola FEMSA 30,
+STMicroelectronics 11, EDAP 2), 39 gained (Alcon 16, Coca-Cola FEMSA 15, Coincheck 8), none lost.
+Gold, simulated: 21 served quarters change to the total, Coca-Cola FEMSA's 19 reported (Q1 2016
+36,969M to 37,097M ... Q3 2026 79,360M to 79,718M), its Q2 2019 derived from a year-to-date (48,423M
+to 48,196M; printed 47,978M) and STMicroelectronics' Q2 2026 (3,481M to 3,487M at June 27, which the
+simulation, taking the 6-K of July 23 at June 30 with the same 3,487M, doesn't show); 39 gained
+(Alcon 18, Coca-Cola FEMSA 15, Coincheck 6). Two of Coca-Cola FEMSA's gained net incomes are derived
+across bases (finding 154): Q2 2020, its 6-K XBRL's total half year (4,403M) less the release's
+owners' Q1 (2,552M), 1,851M where the release prints 2,115M (owners') and 1,920M (total), and the Q4
+2020 derived (172) from it. Coca-Cola FEMSA's Q4 2021 revenue derived (172), 48,584M (printed
+53,273M), starts from a year gold takes from another line: best_facts reads us-gaap:Revenues for
+2021-2023, the 20-F segment note's "External Revenues" (189,376M, 220,251M, 236,635M; its
+statements' total revenues 194,804M, 226,740M, 245,088M, tagged
+ifrs-full:RevenueFromContractsWithCustomers). That is gold's, not this reader's: its Q4 2023
+(55,595M before, 54,997M after; printed 66,078M) is wrong either way.
+
+Finding 165. Rule 7 reads no table naming a part of the company, "parent company" among its words,
+in its rows too; but a row "attributable to parent company" is the owners' line. STMicroelectronics'
+income statements ("Net income (loss) attributable to parent company stockholders") were never read,
+so its quarters' U.S. GAAP operating and net income stood in no table read (finding 159); so too
+Brookfield Business Partners' Q1 2016 report ("Net (loss) income attributable to parent company"),
+BBVA's first half 2018 ("Profit attributable to parent company"), Eco Wave Power's statements
+("Capital and reserves attributable to parent company shareholders") and MKDWELL's ("Foreign
+currency translation adjustment attributable to parent company"). Such a row no longer makes a table
+a parent's, and rule 6 reads net income attributable to the parent company (or a "parent company"
+row under an "attributable to" heading) as the owners' line. Against the reader before it: 22 6-Ks
+at 5 filers, 68 figures gained (STMicroelectronics 59, Eco Wave Power 3, Brookfield 3, MKDWELL 2,
+CCU 1), STMicroelectronics' 5 summary figures giving way to its statements' 52-53 week dates, and
+MKDWELL's half-year revenue its own (1,541,909 dollars, where its subsidiary LandVision's
+132,102,832, an exhibit's, was read). BBVA's net income stays out: no revenue line, and its owners'
+2,649M and total 3,230M, each printed alike in two tables, disagree (rule 8's unanchored test comes
+before its owners' preference: releases-2's order). CCU's balance sheet ("Net equity attributable to
+parent company shareholders") now reads (its total assets right since finding 167). Gold, simulated:
+41 quarters gained, STMicroelectronics 37 (revenue, operating and net income for 12 quarters of
+2021-2026 and the fiscal Q4s of 2024 and 2025 from three quarters: Q4 2025's 3,330M, 125M and -30M
+what its release prints, revenue 3,329M; Q4 2024's 3,321M, 369M and 340M, no Q4 2024 release stored)
+and Brookfield 4 (Q1 2016 revenue 1,677M and owners' net income -5M, its 2016 year's basis, and Q4
+2016 from three quarters: revenue 2,232M, as its Q1 2017 release prints, and net income 9M, which no
+release prints: the 20-F's owners' -35M less Q1's owners' -5M and the totals gold serves for Q2 and
+Q3, -91M and 52M, whose owners' line "attributable to parent company and unitholders" isn't read;
+the Q4's owners' is -5M, its total -134M. A gold finding, as KOF's Q2 2020: 172 subtracts quarters
+on another basis than the year); 5 moved to the statements' dates (STMicroelectronics' 2026
+quarters); 2 total assets (Brookfield's 8,055M at March 2016, Eco Wave Power's at June 2026).
+Against hermes' gold, STMicroelectronics' Q2 2026 operating and net income go from the non-GAAP 269M
+and 291M at June 30 to the U.S. GAAP 187M and 222M at June 27.
+
+Finding 167. A cell of a month and two digits alone is that month in that year ("Sep 26", "Dec-21"),
+and so was "December 31": December 2031. CCU's balance sheets head "December 31 | December 31" over
+"2015 | 2014", the year row a cell narrower and so set one column right (rule 1's narrow row); the
+month row, read as two periods like the year row and first, headed the table, its second "December
+31" completed by "2015" over 2014's column: total assets 1,768,901M at December 2015 (printed
+1,823,357M) and 1,872,027M at December 2017 (1,976,229M). Two digits after a month are now its day
+where their year is after the release's: the year row heads, its two periods over two numbers, read
+in order. 1,057 6-Ks at 170 filers read such a year after their filing ("December 31" in 469 of
+them, "June 30" 327, "Dec 31" 129, "Dec-31" 45); at only CCU's two did it move a figure. The misread
+had also ended tables at heads inside them: NexGen's eight quarters print a second block, "Jun 30 |
+Mar 31 | Dec 31 | Sep 30" over "2024 | 2024 | 2023 | 2023", and its month row alone, read as
+2030-2031, ended the table; as days, neither row alone names another period, and Q2 2024's 13,196
+stood against Q2 2025's -86,693 (unanchored). So rule 3 reads a head inside a table as the table's
+head is read, the row and those below it before the next data row together. Against the reader
+before: 30 6-Ks at 4 filers, 42 figures gained (GreenPower 25, Gentor 16, Algonquin 1: inner heads
+"June 30, | March 31," over "2019 | 2019" and "4th Quarter | ... | 3rd Quarter" over "2024 | 2025 |
+..." no row alone had named), CCU's 2 another value; none lost. Gold, simulated: 6 quarters gained
+(GreenPower's revenue and net income for Q1 FY2021, Q1 FY2022 and Q2 FY2023, as its releases print
+them; later MD&As print June 2020's revenue restated, 2,660,188 for 2,272,255), 7 total assets
+(GreenPower 6; Algonquin's 14,093.4M at September 2026, its quarters' table agreeing with the 40-F
+at December 2025, 14,136.2M), none changed or lost; CCU's December 2015 now agrees with the
+1,823,357M gold serves from a later 6-K, its December 2017 with the 20-F gold serves. Gentor's net
+incomes reach no gold (no revenue line). Rejected: the day rule alone (NexGen's Q2 2025 net income
+left out); keeping the 2030 reading for heads inside a table (a misread holding a rule up).
+
+Finding 168. Dates name English months (statements.py's), and some releases in English write Spanish
+ones: SQM's Q4 2024 (0000909037-25-000007) heads its year columns "For the twelve months ended Dic.
+31," over "2024 | 2023", so its year (net income -404.4M, revenue 4,528.8M) had no period; América
+Móvil's balance sheets head "Sep'16 | Dic'15", so each row's second number stood under no period and
+the row was left out (misaligned). Rule 2 now reads the Spanish months English doesn't share,
+abbreviated or in full ("Ene.", "Abr.", "Ago.", "Set.", "Dic."; "enero" ... "diciembre"), in the
+forms it reads English ones ("Dic. 31, 2024", "31 dic 2024", a cell "Dic'15"); "31 de diciembre de
+2024" is no English form and stays unread. Against the reader before: 25 6-Ks at 8 filers read a
+date from a Spanish month (Coca-Cola FEMSA 7, Banco Santander 6, América Móvil 4, AXIA 3, Enel Chile
+2, SQM, ...); figures move at 3 at 2 filers, 4 gained (SQM's 2024 year; América Móvil's total assets
+at September 2016, 1,466,394M, and March 2018, 1,407,964M, beside its December comparatives that
+equal its 20-F's years), none lost or changed. Gold, simulated: 2 total assets gained (América
+Móvil's), no quarter. SQM's year never reaches gold as a fact (its 20-F's year stands), but 244
+reads it: its year less the quarter (-404.4M less 120.1M) is the nine months its Q3 release ties to,
+and the 20-F's year (685.1M after moving a 1,089.5M tax charge into 2023) differs, so
+gold.quarterly_candidates (244's body over 240's best_facts, inlined on hermes, read-only) leaves
+out SQM's Q4 2024 net income, 1,209.6M derived, and changes none of its other 153 quarters.
+
+Dropped in review. An unscaled figure standing for a named "twin" elsewhere in the release (Avino's
+earnings-per-share note, Organigram's MD&A): a figure's scale comes from its own table, and
+Aeromexico's statement (revenue 1,619, net income 41, no scale named) reads as releases-2 read it,
+gold's size band leaving both out. Round 3's owners' forms (net income "attributable to" the
+company, the parent or the issuer by name; "Net (loss) income attributable to:" headings; a total
+printed alike in two tables letting its owners' lines read): they took owners' lines from
+earnings-per-share notes with no scale (GH Research, PagSeguro, Oculis, Telefonica Brasil: 1,000
+times too small), one Bradesco share class, Westport's CWI table, and Colliers' and FirstService's
+owners' share after the redemption increment while their gold years are ProfitLoss. Rules 6-8's
+owners' logic is releases-2's. Which basis gold serves, owners' or total, is a per-company question
+(finding 154): the reader is to keep both and gold to pick the basis of the company's XBRL year.
+PLDT's net income stays unread: no table gives its revenue, and its owners' line (10,641M) disagrees
+with the total its two statements print alike (10,708M); its total assets read, in millions of PHP.
+
+Re-read locally, every stored 6-K (16,196, tables exported from hermes, read-only; each company's
+fiscal year end as silver holds it on 2026-12-05): 2,865 change at 430 filers, 7,813 figures. 2,413
+are gained; 1,486 the same cell now scaled; 3,589 the same value with its currency read; 111 another
+value (36 of them CAE's quarters, finding 163; 43 a total read over its part, finding 166; MKDWELL's
+half-year revenue, finding 165; CCU's Q4 2017 total assets, finding 167); 14 a total now the owners'
+line releases-2 already preferred; 19 moved to the date the release's statements give the quarter
+(ASML 8, Luxfer 6, STMicroelectronics 5); 78 a label's figure giving way to the same quarter's dated
+one (ASML 38, Gildan 19, Maxeon 17, Canada Goose 4); 103 lost (44 another entity's, 16 convenience
+translations, 10 a joint venture's, 4 unscaled beside a scaled revenue, 29 now ambiguous or
+unanchored). Each of stage 1's rules (findings 148, 155, 156) against that stage's reader without
+it: the currency merge 607 6-Ks at 101 filers (1,589 figures); the head's currency 135 at 32 (431;
+one currency only rather than the first named, 8 at 3); this round's scale forms 133 at 14 (279);
+another entity 43 at 10 (137); convenience translations 44 at 9 (133); joint ventures 33 at 6 (59);
+unscaled_beside_scaled 2 at 1 (4); rule 3's fiscal quarters, heads inside a table and dated ends
+(finding 163) 137 at 22 (159 gained, 14 moved, 78 giving way); finding 164's scale forms 11 at 4 (14
+scaled); finding 159's non-GAAP heads 8 at 2 (12 gained, 2 lost); finding 166's totals 61 at 5 (39
+gained, 43 another value); finding 165's owners' line attributable to the parent company 22 at 5 (68
+gained, 5 giving way to the statements' dates, 1 another value); finding 167's day for a year and
+heads inside a table read whole 30 at 4 (42 gained, 2 another value); finding 168's Spanish months 3
+at 2 (4 gained). Three-month revenues filed since 2024 with no scale named go from 323 at 78 filers
+to 183 at 50; the rest print no scale the reader sees on the lines it reads (Eldorado's and Agnico's
+highlights and notes, XP's "(in R$ / mn)" split over two lines, Aeromexico's and Kamada's
+statements).
+
+Gold, simulated over both reads with 165's rules (the currency, an open period, the size band with
+hermes' XBRL ends and references, a net income or operating income only beside the same 6-K's sized
+revenue), then gold.quarterly_rows' derivations over best_facts exported from hermes (year-to-date
+chains, fiscal Q4s as the year less nine months or, by 172, less three quarters; one row per end).
+releases-2's simulation gives all 1,748 release facts best_facts reads for the 90 companies touched
+and all 2,493 of their gold quarters; it makes 34 more, 172 Q4s gold hasn't rebuilt since its
+catch-up was paused. With the 22 companies findings 159 and 163-167 add (CAE, Algonquin, Ballard,
+HIVE, BioHarvest, ASML, Gildan, Maxeon; Andina, Enbridge, CCU; STMicroelectronics, Thomson Reuters;
+Coca-Cola FEMSA, Alcon, Coincheck, EDAP; Brookfield Business Partners, Eco Wave Power, MKDWELL;
+GreenPower, Gentor): 2,665 of 2,666 facts and 3,718 of 3,761 quarters, most of the rest ASML's and
+Gildan's a day or two from gold's where a label's month end and a 52-53 week date both stand. 1,901
+release facts change (stage 1). Quarters gained at 66 companies: 890 reported, 235 derived from
+year-to-dates, 10 fiscal Q4s from three quarters; total assets 255 at 49. Changed: SSR's Q3 2017 net
+income (1,066K, derived, to the printed 1,067K), Silvercorp's Q3 FY2022 (12.758M to the owners'
+9.393M, gold's years being the owners') and so its Q4 (601K to 3.966M), NACG's Q3 2016 operating
+loss (342K derived from two releases' year-to-dates to the printed "(0.3)" million), Ero's Q3 2024
+net income (40.698M derived across an owners' and a total line to the printed 40.857M). Lost:
+Westport's 9 CWI rows; SSR's Q4 2015 net loss and operating loss. With findings 152, 153, 159 and
+163-168, against releases-2: 1,375 quarters gained at 82 companies (1,077 reported, 268 derived from
+year-to-dates, 30 fiscal Q4s from three quarters), 309 total assets at 61, 56 served quarters
+changed, 27 moved to their statements' dates, 11 lost (12 with 244: SQM's Q4 2024 net income), 23
+total assets out.
+
+Net income's basis (finding 154). More release net incomes now reach gold on the other basis than
+the company's XBRL years (releases-2's owners-first rule, or a total beside an owners' line it
+doesn't take): 19 quarters gold would derive subtract nine months on the other basis than the year
+(Methanex 9: an owners' nine months from a ProfitLoss year, its Q4 2025 -23.8M where the totals give
+-74.2M; IGT 5: total nine months from NetIncomeLoss years, "attributable to IGT PLC" not read; Pan
+American 3; ATS 2), and 70 reported quarters are on the other basis than the company's XBRL years
+(Methanex 31, IGT 22, Pan American 7, Granite, Viking 3 each, Amdocs 2, Eldorado, Tower 1). Gold
+already serves the same today: 116 owners' release quarters at 13 companies whose years are
+ProfitLoss (Methanex's 2020, and its Q4 2020 derived across the two).
+
+The catch-up re-reads every 6-K whose reader isn't the current one. A text scope like 216's (the
+6-Ks whose tables or text hold a new form, tried as a function) took 121 s over the 16,196 and named
+7,388 of them at 635 of the 981 release filers, each rewritten with a new `read_at`: those filers'
+gold due and their histories replayed. Instead parser-index keeps a read whose figures an earlier
+reader read alike: relabelled, `read_at` kept, nothing due. The catch-up then reads all 16,196
+(16-18 minutes over four hourly runs) and rewrites only the 2,872 whose figure rows change from
+releases-2's (1,368 of them only for a currency now named): 431 filers' gold due; about 2,886 at 434
+against hermes' stored rows, which still hold 164 releases-1 reads (BrasilAgro's 4Q18 and 3Q20 among
+them, served at the wrong quarter until this re-read). It ships paused. On hermes gold and known are
+paused at 165 while gold's rules are at 225, so every company is rebuilt anyway: the owner unpauses
+`releases` before that rebuild, which then takes releases-3's figures in one pass. The budget is in
+the migration's header. Tests: `services/parser/tests/test_releases.py` (fixtures/releases, as
+stored on hermes: Wheaton, Tower, Equinox, Descartes, NexGen, Orion, Galiano, Aeromexico, ParaZero,
+Kamada, SSR Mining, Foresight, XChange, Westport, Lithium Argentina, Harmony, Dr. Reddy's, Ellomay,
+Sify, PLDT, TC Energy, Materialise, GH Research, Sigma Lithium, Integra, Genius Sports, CAE, ATS,
+ASML, Andina, Enbridge, Algonquin, STMicroelectronics, Thomson Reuters, Coca-Cola FEMSA, Alcon,
+Equinor, Brookfield Business Partners, BBVA, CCU, GreenPower, SQM, América Móvil) and
+`test_releases_db.py` (Wheaton through the catch-up as hermes stores it under releases-2).
+
+### 238_release_currency.sql
+
+A results release read in a currency the company had left (finding 152, the final re-survey,
+2026-12-04). 165 reads a release figure naming no currency in the company's reporting currency,
+which 056 takes from its latest report, and a bare `$` at a company reporting in a dollar currency
+as that dollar. A company that changed presentation currency had its earlier releases read in the
+new one: Standard Lithium's 2022-23 total assets, printed in Canadian dollars, as USD; OR Royalties'
+2022-24 quarters (`$`, Canadian) as USD; Fresenius Medical Care's first half of 2016, in dollars, as
+EUR. `gold.usable_facts` now reads such a figure only where the company's XBRL report filed nearest
+before the release's day (none before: the first after; none at all: the company's currency) is in
+the company's currency, a report's currency being the most of its money facts (056's tie-breaks);
+a bare `$` only where that report isn't in another dollar. Nothing is converted.
+
+Measured on hermes (2026-12-04, read-only, the body inline beside 194's and 225's over all 836
+companies with a release figure, on releases-2's figures): 55 quarters at 14 companies leave gold
+and none is added or changed. By each release's own words ("expressed in ..."): no currency named,
+38 at 13, 26 wrong (Vizsla Silver, Integra, TRX Gold, Standard Lithium, Profound Medical, Sigma
+Lithium's 2024, Altamira (francs), Fresenius, Vision Marine) and 12 right (XORTX 7, Silver North 2,
+Canagold, NovaBridge, Sigma's 2025-09-30: the release in the new currency before a report says so,
+or the reports' tags in another); `$`, 17 at 2 (OR Royalties' 14 wrong, Sigma's Q1 2025 3 right).
+The survey on served gold counted 25 wrong, Fresenius among them; Vision Marine's total assets of
+2024-11-30 (CAD, as its 6-K reports were until July 2025) is the 26th here. The right ones are a
+known cost: the rule has nothing better than the nearest report until the release itself says its
+currency. 237's paused re-read (releases-3, 1,761 6-Ks) reads a figure naming no currency or a bare
+`$` beside one currency as that currency, so these counts shift once its catch-up has run:
+re-measure then.
+
+Rules version 238, scoped like 165: a company built at 225 is stamped 238 unless it has an
+undeclared release figure and XBRL reports in more than one currency (53 of 8,142, every changed
+company among them). On hermes no company is built at 225 yet (gold and known at 165), so the
+owner's one rebuild takes this too; the set alone is gold ~3 min, known ~25-30 min (1,210 replay
+dates). Backout `db/backout/release_currency_238.sql` (194's `usable_facts`). Tests:
+`tests/golden/test_release_currency.py` (stored companyfacts and release reads of Integra, Sigma,
+OR Royalties, Aduro and Pembina through `refresh_gold`) and `test_reference_set.py` (no change
+without release figures).
+
+### 239_release_bases.sql
+
+A fiscal Q4 across two bases (finding 151, the final re-survey, 2026-12-04). Where a company's nine
+months are a release's figure, gold's fiscal Q4 was the annual report's year less them. Equinox
+Gold's 40-F states 2025 revenue for its continuing operations, 1,817.2M; its Q3 release's nine
+months, 1,721.4M, hold operations it sold since, so Q4 read 95.8M where its Q4 release prints
+681.4M. A release that prints a metric's year and fourth quarter in one table proves which nine
+months belong to that year. `gold.release_years` lists those tables (filed by the day asked; any
+currency: a year in another currency or scale never matches), each figure with its scale and whether
+the table names it, and `gold.release_basis_ratio` says how far the nine months they imply (year
+less quarter) are from those gold subtracts, each side at its own scale: a figure whose table names
+its scale is in units already, one that names none is at its pair's named scale, and where neither
+names one both are at the scale that makes the table's year gold's within 0.5%. Past 2%,
+`gold.quarterly_rows` derives no Q4 there, from a year-to-date or from three release quarters
+(172's path). Another metric of that company-year whose nine months are the same release's has the
+same problem with nothing of its own to show it, so its Q4 goes too where no release table gives
+that metric's year and quarter; one a table gives is tested by that table alone. The quarter is a
+gap; the year stands. Two shortcuts were refused: Q4 as the year less the release's implied nine
+months (a figure no filing prints), and the release's own Q4 where XBRL has the year (it isn't on
+the 40-F's basis either).
+
+Measured on hermes (2026-12-04, read-only, the bodies inline beside 238's `usable_facts` and 225's
+`quarterly_rows` over all 836 companies with a release figure, on releases-2's figures): 14
+quarters at 6 companies become gaps, none is added or changed, each wrong against what the company
+prints: Equinox's 2025 revenue, operating income (127.8M; its 40-F 292.5M) and net income (187.5M;
+197.5M) and its 2020 net income (65.3M; 89.7M) and operating income (19.4M; 48.2M); Jumia's 2023
+revenue (46.7M; 59.4M) and operating income (-0.6M; -4.5M); Riskified's 2021 net and operating
+income; Teekay Tankers' 2024 net income, revenue (351.1M; 258.4M) and operating income;
+MakeMyTrip's Q4 fiscal 2016 revenue (98.0M; 88.0M); Maxeon's Q4 2024 net income (-151.9M from three
+quarters; -106.0M). Unchanged: Jumia's 2023 net income (its own table agrees), Equinox's 2020
+revenue, Agnico, Pembina, Grab (its release's net income for the year is all holders', so no scale
+makes it the 20-F's and nothing is tested; finding 10 decides that quarter's value), CAE, MindWalk,
+TSMC, Nexa. Withholding every metric of such a company-year was measured and not shipped: it also
+took MakeMyTrip's fiscal 2016 operating income, right as its release prints (the reader lost that
+table's sign, so it proves nothing). Today all 882 same-table pairs are named alike (781 both, 101
+neither) and at one scale, so reading each side at its own scale changes nothing against one scale
+for the pair; it matters once 237's re-read names a scale on one side of a pair only, where trying
+every scale on a figure already in units would make a wrong proof.
+
+`ops.check_financials` names each such quarter: `series_gap`, info, detail `reason:
+'release_basis'`, the quarter, the year's tag and the report gold would subtract from (221's
+version of the year, as `quarterly_rows` picks it: Equinox's 2020 operating income cites its 40-F
+filed in 2021, 0001193125-21-092795, and Riskified's 2021 its 20-F of 2022, 0001851112-22-000006,
+not the later reports `gold.best_facts` reads), the release (`accession_no`), the ratio and, where
+another metric's table proved it, `basis_metric` (never values). It finds them as `quarterly_rows`
+does, with its tests (a quarter that can't be negative below zero; a year and nine months, or three
+quarters, of opposite signs; 172's shape), so a hole another rule leaves is never named
+`release_basis` and never silences 196's finding; 196's contiguity `series_gap` leaves the hole it
+explains to it (226's named Jumia's 2023 Q4 revenue and operating income at Q1 2024). Simulated over
+239's rows at the 113 companies with a same-table pair: exactly the 14 quarters, with those
+accessions. query-api groups the reason apart (`notes.py`); the web words it ("fourth quarter left
+out", `company/notes.ts`; the screener's `series_gap` label).
+
+The counts are on releases-2's figures. 237's paused re-read (releases-3, 1,761 6-Ks) reads "M$"
+units cells, so Equinox's tables become named, and more scales and owners' shares besides: it
+shifts them; re-measure once its catch-up has run.
+
+Rules and check version 239, scoped like 165: a company built at 238 or checked at 226 is stamped
+239 unless it has a release table giving a year and a quarter (113 of 8,142, every changed company
+among them). On hermes no company is built at 238 yet (gold and known at 165), so the owner's one
+rebuild takes this too (gold ~8.1 h, known ~82-101 h); the set alone is gold ~7 min, known ~1.2-1.5
+h (3,566 replay dates), and its check. `quarterly_rows` timed inline on hermes: 8.6-9.2 s over 8
+large US filers (225's 9.3-9.4 s), 1.75 s over 8 release filers (225's 1.67 s). Backout
+`db/backout/release_bases_239.sql` (225's `quarterly_rows`, 226's check; the two helpers dropped).
+Tests: `tests/golden/test_release_bases.py` (stored companyfacts and release reads of Equinox,
+Jumia, Pembina and Grab through `refresh_gold` and `rebuild_known`; 226's check as a temporary copy
+beside 239's on Jumia's hole) and `test_reference_set.py` (no change without release figures).
+
+### 240_release_net_income.sql
+
+A results release's net income on another basis than the company's years (finding 154, the final
+re-survey, 2026-12-05). 165 reads a release's net income whatever line it is: the reader takes the
+line "attributable to" the owners where a table prints one (`silver.release_figures.attributable`),
+else the table's net income, which is often the total. Gold's years are one basis. Mixed, a quarter
+is on the wrong basis and a fiscal Q4 (the year less nine months) on neither: Methanex's 40-Fs give
+ProfitLoss alone, its releases "Methanex Corporation shareholders", so its Q4 2020 read 4,531,000,
+2020's total (-125,327,000) less nine months of the owners' share (-129,858,000). Grab and Magna go
+the other way (Grab's Q4 2024 read 64,000,000, the owners' year less nine months in total; Magna's
+Q3 2023 417,000,000 where its release prints 394,000,000 attributable to Magna).
+
+Such a figure is left out, never converted or swapped for another line, where its basis differs
+from its year's and the company's non-controlling interests are material. The year is best's net
+income year holding the figure's end (else the nearest). The evidence is the company's own XBRL,
+`gold.minority_shares`: a total and the owners' share as one filing gives them side by side (net
+income for a year, else equity at the year's end), the latest such filing's. Two filings' figures
+never pair (GFL's 2020 owners' share changed between its 40-Fs), and a pair of one size and opposite
+signs is a sign slip, no evidence (Grupo Simec's later 20-Fs). Material is the pair more than 2%
+apart; with no pair nothing is left out. The year's basis is the side of its net income pair its
+value is (within 0.5%), else its tag's (ProfitLoss the total; NetIncomeLoss and the owners' IFRS
+tags the owners' share): KNOT Offshore's 2017 is tagged NetIncomeLoss in later 20-Fs at the value
+its first gives as ProfitLoss. A line the releases prove is kept: the same label and basis giving
+twelve months within 0.5% of best's year in a year whose pair is more than 2% apart, and never
+otherwise in one (SQM's "Net Income" sits below its minority interest and is the owners' share).
+The period becomes a gap and the year stands.
+
+Measured on hermes (2026-12-05, read-only, inline beside 238's `usable_facts`, 225's `best_facts`
+and 239's `quarterly_rows` over the 705 companies with a release net income figure, on releases-2's
+figures): 380 release figures at 70 companies leave `best_facts`, and 314 quarters at 60 companies
+leave gold (234 release quarters, 80 derived); none is added. Against what each release's tables
+print (34 figures settled by hand): 252 quarters right, 23 on the other basis but within 1% of it
+(GFL 5, Glass House 5, Magna 4, ...), 22 wrong, 17 not settled either way (one line printed:
+Adecoagro 5, Ambipar 2, Waldencast 2, ...; 3 derived quarters with no one release figure behind
+them). The wrong are two patterns. 13 at 5 companies are a line without "attributable" whose value
+is the owners' share: Telefonica's summary "Net Income" 7, Inter's "Net income" below its interests
+2, Buenaventura's "Net Income (2)" 2 (236.9M, the owners' 236,927,000 beside 244,426,000 in total),
+Eldorado's and BrasilAgro's 1 each. 9 at 6 are periods without interests in a year with them, the
+line on both bases (TOYO 3, Edenor 2, Hudbay, Galiano, Glass House, Stellantis 1 each). So 45
+quarters are a known cost, up to 17 more: the cost of judging materiality on the year and trusting
+the line's label. Neither alternative measured is clean (the interests against the sum of the
+year's quarters would serve 4 right figures again to save 5 near ones; the interests material in
+two years, 2 right ones to save TOYO's 5). Kept on another basis: 1,056 of the 3,328 release net
+income figures `best_facts` reads, 538 with evidence of 2% or less (Pan American, 0.2%), 508 with
+no XBRL pair, 10 by proof (SQM).
+
+Derived rows follow the quarters (`gold.derived_rows`, unchanged): 852 at 59 companies go
+(quarterly net margin 312 and net income growth 156; TTM net income 158, net margin 158, net income
+growth 47, ROE 21), none is added, and 30 at 6 companies change. Seven TTMs at a fiscal year end
+were a sum of four quarters, one or more now left out, and become the year as the company states
+it (040's stated year, the figure gold serves as the annual row); 23 ratios read them (net income
+growth 10, ROE 5, net margin 4, payout 4). Each moves to the printed year on the year's basis
+(table below). 88 more rows at 17 companies keep their value and change provenance as the quarters
+under them go (`source_accessions` 85, `inputs` 34, `ingested_at` 80, each earlier): Magna's 2024
+TTM payout and ROE cite its 40-Fs alone, no longer three 2024 releases beside them, and their
+`ingested_at` moves from 2026-11-26 to 2026-10-20. So 118 derived rows change in place.
+
+| TTM net income | without 240 (sum) | with 240 (stated year) | why |
+|---|---|---|---|
+| Magna 2017 | 2,206,000,000 | 2,196,000,000 | its four quarters left out; the sum held the year as first filed (0.45% off, under 221's 1%), the stated year is its 2018 40-F's |
+| Ambev 2019 | 11,867,250,000 | 11,780,000,000 | Q1's total (2,749,100,000) left out of a year of the owners' share |
+| Hudbay 2023 | 66,367,000 | 66,400,000 | Q1 left out; the quarters' rounding |
+| Telefonica 2023 | -891,000,000 | -892,000,000 | the releases' rounding |
+| United Breweries 2024 | 176,544,546,000 | 176,544,797,000 | the releases' rounding |
+| United Breweries 2025 | 137,292,706,000 | 137,292,684,000 | the releases' rounding |
+| Televisa 2019 | 6,106,832,000 | 6,106,813,000 | the releases' rounding |
+
+Releases-3 (237's paused re-read) is estimated from its survey at about 460 non-annual figures at
+51 companies, 184 of them new (Methanex's 2017-2026 releases, its Q4 2025 among them; Brightstar
+Lottery's, which only releases-3 scales; Kinross), 78 of them equal on both bases that period:
+re-measure once its catch-up has run.
+
+`ops.check_financials` names each period: `series_gap`, info, reason `release_net_income`, with
+the release, the months, the line (`owners` or `total`), the year's tag and report, the evidence
+kind and the interests' part (never values); a quarter gold can no longer derive (a longer figure
+less one left out, or 172's year less three quarters with one left out) carries `derived`,
+`of_months` and `less_months`. 196's contiguity gap leaves those holes to it. Simulated over the 70
+companies (240's `best_facts`, 239's `quarterly_rows` over it as gold): 329 findings, every one of
+the 314 quarters named at its end (73 as derived), 15 more a half-year or nine months left out with
+no quarter lost. A first draft named any quarter a longer figure ended 80-120 days after a figure
+left out; 8 of its holes had no quarter before 240 either (a Q2 inside nine months, a Q3 inside a
+year), so a derived hole now needs the figure to start with the longer one, or 172's three quarters
+all there but for it. query-api groups the reason apart (`notes.py`); the web words it
+(`company/notes.ts`; above 100%, where the total and owners' share differ in sign, it says so).
+
+Rules and check version 240, scoped like 165: a company built or checked at 239 is stamped 240
+unless it has a release net income figure and one filing gives a total and owners' share more than
+2% apart, not a sign slip (320 of 8,142, every changed company among them); gold ~20 min, known
+~3.3-4 h for the set. Hermes has applied through 236, so 238, 239 and 240 deploy together and their
+stamps chain: of the 75 companies built at 225 and checked at 226, gold ends at 240 for 72 (239,
+238 and 225 one each), the check at 240 for 72 (239 for 2, 226 for 1), none of the 72 among the 70
+240 changes; every other company stays at 165/167 until the owner's rebuild. `best_facts` timed
+inline, twice each: no measurable cost (7.98 and 8.13 s over 8 large US filers, 225's 7.99 and 7.97
+s; 1.73 and 1.65 s over 8 release filers, 225's 1.66 and 1.65 s). Backout
+`db/backout/release_net_income_240.sql` (225's `best_facts`, 239's check; `gold.minority_shares`
+dropped). Tests: `tests/golden/test_release_net_income.py` (Methanex, Grab, Magna left out and
+named; Pan American and Teekay kept; 225's `best_facts` as a temporary copy beside 240's; its
+fixtures' TTM sums equal their stated years, so none of the seven changes is in them),
+`test_minority_evidence.py` (GFL's 2020, whose 20-F and 40-F figures never pair; Grupo Simec's
+sign slip, no evidence; KNOT Offshore's 2017, its year's basis read from its value: all their
+release net income kept), `test_release_bases.py` (Grab's Q4 2024 net income now absent) and
+`test_reference_set.py` (no change without release figures).
+
+### 241_q4_as_filed.sql
+
+A fiscal Q4 from three quarters took the latest year (finding 160, the final re-survey,
+2026-12-05). Where a company's nine months are three quarters (6-K releases, or quarters with no
+year-to-date), gold's fiscal Q4 is the year less them, and the year was the latest filing's. A year
+a later annual report restated is on another basis than quarters filed before it. GSK's 2023 20-F
+restated 2021 for the Consumer Healthcare demerger (revenue 24,696M where its 2022 20-F gave
+34,114M) while its releases' quarters hold Consumer Healthcare: Q4 2021 read 109M of revenue and
+-949M of operating income; its Q4 release prints 9,527M and 895M.
+
+`gold.quarterly_rows` now takes, for such a Q4, the year as the first annual report gave it
+(221's per-tag `year_versions`, the annual forms first), when no version of the year was given on
+or before the latest of the three quarters' filing dates and that version is not 0, not the
+year negated, and leaves no negative Q4 of a metric that can't be negative where the latest year
+left none. Otherwise 172's rule stands: a year whose quarters were recast after it (Pediatrix's
+2023 SG&A, recast in its 2024 10-Qs, would read 224.9M on two bases from the year as filed) keeps
+the latest year. The year itself, and the TTM at its end, stay the latest filing's: only the
+quarter's arithmetic is on one basis. The Q4 cites the annual report whose year it used. A year
+re-tagged rather than restated has no versions (221's are per tag; ASML's IFRS 15 revenue, finding
+162) and keeps 172's Q4.
+
+Measured on hermes (2026-12-05, read-only, the body inline beside 239's over 240's `best_facts`,
+every company with a release read, 838, and 400 others drawn at random): 15 quarters at 7
+companies change, 12 in value and 3 appear, none goes, none of the 400 others. GSK's four equal
+its releases' printed Q4 and Nexa's Q4 2023 operating income (-78.36M) its release's -78.4M; the
+rest are the first annual report's year less quarters on its basis (Televisa's Q4 2020 revenue
+27,782.6M MXN for 1,101.2M, ASML's Q4 2016 and 2017 net income 523.9M and 643.5M for 609.8M and
+591.7M, Brightstar Lottery's Q4 2023 revenue 1,130M and operating income 256M for 7M, Edenor's Q4
+2017 revenue 6,763.6M ARS for 43,321.0M, Entree Resources' Q4 2015 D&A). `gold.derived_rows` over
+both: 47 rows change value, 20 appear, none goes, 36 change provenance only. Timed inline: no
+measurable cost.
+
+Rules version 241, the check unchanged (240). Not scoped: a safe set (a release read, or a year a
+later filing changed with no nine months beside it) holds 4,442 of 8,147 companies, so every
+company built at 240 rebuilds (on hermes the 72 the 238-240 chain stamps 240; gold about 1 min,
+known about 1.6 h); the rest wait at 165 for the owner's full rebuild. Backout
+`db/backout/q4_as_filed_241.sql` (239's `quarterly_rows`). Tests: `tests/golden/test_q4_as_filed.py`
+(GSK's Q4 2020 and 2021 revenue and operating income equal its releases', cited to the 20-F that
+gave the year first, the year and its TTM the restated 24,696M, 239's body as a temporary copy
+reading 109M; Pediatrix's recast quarters unchanged from 239's).
+
+### 243_measuring_units.sql
+
+IAS 29: no figure from two filings in different measuring units (finding 161, the final re-survey,
+2026-12-05). A company reporting in the currency of a hyperinflationary economy states every figure
+of a filing, earlier periods included, in that currency's unit at the filing's own period end. Two
+filings' figures are then in two units, and gold serves each period as its latest filing states it,
+so a series and anything derived across filings mixed them. Turkcell's 2023 revenue growth read
+116.5% (its 2025 20-F's 2023, 202.4bn December 2025 lira, over its 2023 20-F's 2022, 93.5bn December
+2023 lira; the 2023 20-F's own pair is 14.6%). Edenor's Q4 2024 revenue reads 1,275,070M: the 2025
+20-F's 2024 in December 2025 pesos less its Q3 2024 release's nine months in September 2024 pesos.
+
+`gold.measuring_units` holds the currencies and the day IAS 29 applies from: ARS for periods ending
+on or after 2018-07-01, TRY on or after 2022-06-30. 13 companies on hermes report in them. 241's
+`gold.quarterly_rows` is renamed `gold.quarterly_candidates`, unchanged. The new `gold.quarterly_rows`
+serves its rows less each one made from more than one filing in such a currency where one of those
+filings was filed on or after the day (the cited filing's date, or any of them in `silver.filings`).
+That covers a fiscal Q4, a quarter less a year-to-date, and a gross profit from two filings.
+`gold.derived_rows` (221's body) does the same to TTM sums and to the ratios, growth rates and amounts
+it computes; 176's one-filing EPS pairs stay. A figure from one filing stays, as do two filings both
+filed before the day. Nothing is converted or substituted.
+
+The cost is that two filings in one unit by chance are left out too: Telecom Argentina's 6-K/A and
+6-K of 2026-02-10 both state 2024 in September 2025 pesos (9 quarters). A filing's unit isn't in its
+data: its report date is the period's, not the unit's.
+
+The check: `ops.check_financials` (240's body) names each quarter left out as a `series_gap`, info,
+reason `measuring_unit`, with the currency, the filing gold would cite and the others
+(`quarter_accessions`). It finds them as `quarterly_rows` does, from `gold.quarterly_candidates` at the
+companies with a quarter in such a currency, and 196's contiguity finding no longer names the same
+hole. A restatement filed on or after the day carries `measuring_unit`: Turkcell's 64.77% across its
+2023 balance sheet is the size of Turkey's 2023 inflation, and Edenor's 31.55% across its 2024
+balance sheet the size of Argentina's 2025. The Query API ranks those minor and groups them apart
+from corrections.
+
+Readers get the `measuring_unit` data note: `gold.measuring_unit_companies(text[])` is read time,
+under gold's RLS, and gives each company's currency, day, and first and last period end since. It is
+on the company page only, always a note, and cites no filing. `query_api/per_share.py` rule 6 derives
+no Q4 or TTM EPS from more than one filing in such a currency. It changes nothing served today: no
+such company has three quarterly EPS and a year in gold.
+
+Measured on hermes (2026-12-05, read-only, inline: 241's quarters over 240's `best_facts` and the live
+`derived_rows` over them, against item 2's rule) over the 13 companies:
+- 61 quarters at 5 companies leave: Grupo Galicia 22, Telecom Argentina 18, IRSA 8, Edenor 7,
+  Cresud 6. 5 quarters made from two filings both filed before 2018-07-01 stay.
+- 405 derived rows go: ROE 109, revenue growth 80, net debt 76, net income growth 71, operating
+  margin 16, net margin 13, payout 12, debt to equity 10, cash and investments 10, FCF 4, FCF
+  margin 4. None is added.
+- 1,646 quarters and 3,124 derived rows stay.
+- No measurable cost, timed inline (four runs each): 12.3 s both ways for 8 US companies, 2.7 s
+  against 2.5 s for the 13.
+
+Known: the check's 239 reconstruction (the `basis_q4s` quarters path) still reads the latest year,
+not 241's year as filed. On hermes no quarter went or appeared on the basis rule, so the effect today
+is none. It is left for a check change of its own.
+
+Rules and check version 243. Scoped: a company built at 242 (gold, known) or checked at 240 is stamped
+243 unless gold holds a quarter or a year of it in such a currency (13 on hermes). The catch-ups stay
+paused for the owner's one rebuild. Backout `db/backout/measuring_units_243.sql` (241's
+`quarterly_rows`, 221's `derived_rows`, 240's check; it drops the new function and table).
+
+Tests:
+- `tests/golden/test_measuring_units.py`: Edenor's companyfacts to 2024 and its release reads as
+  hermes stores them. Q4 2024 revenue is 630,489M in `quarterly_candidates`, and absent from
+  `quarterly_rows` and gold. The releases' own quarters and the 20-F's TTM year stay. No Edenor row
+  comes from two filings. The check's finding and the note's row. GSK is unchanged.
+- `services/query-api/tests/test_measuring_units_db.py`: through Store under RLS.
+- `test_notes_api.py` and `test_per_share.py`: rule 6, on JPMorgan's recorded inputs read as pesos.
+- Web: `company/notes.test.ts`.
+
+### 244_release_year_change.sql
+
+A fiscal Q4 across a year changed after its release (finding 169, the final re-survey,
+2026-12-05). 239 leaves out a fiscal Q4, the annual report's year less a release's nine months,
+where a release table printing the year and the quarter implies other nine months. It tested only
+a table whose year is gold's within 0.5% at its scale: one whose year differs was taken for
+another currency or scale. A year the annual report changed after the release is such a table.
+SQM's Q4 2023 release prints 2023 net income 2,012.7M and the quarter 203.2M, exactly its Q3
+release's nine months, 1,809.5M; its 2023 20-F, filed after a Chilean court ruling, gives the year
+as 923.2M (a tax charge of 1,089.5M its releases put in Q1 2024), so gold's Q4 read -886.3M.
+
+`gold.release_year_change` measures, over the nine months gold subtracts, how far its year is from
+such a table's year, where the table's year less its quarter is those nine months within 2% (the
+tie makes the table comparable: it is in gold's currency and scale) and its year isn't gold's.
+Past 2%, 239's margin, `gold.quarterly_candidates` derives no Q4 there, from a year-to-date or
+from three release quarters. It proves the metric's own quarter only: 239's spread to the
+company-year's other metrics stays 239's (SQM's charge is net income's alone). The quarter is a
+gap; the year and the TTM at its end stay the annual report's; nothing is substituted.
+`ops.check_financials` names each such quarter as 239 does (`series_gap`, info, reason
+`release_basis`) with `year_change` in place of `ratio` and no `basis_metric`; the web words it
+apart ("its year isn't the annual report's: the year changed after the release").
+
+Measured on hermes (2026-12-05, read-only, 243's `quarterly_candidates` inline against 244's at the
+116 companies with a release table giving a year and a quarter, on releases-2's figures): 11
+quarters at 9 companies leave gold, none is added or changed, each a quarter of two years that
+disagreed with the company's printed Q4 by 5% to nine times. SQM's Q4 2023 net income; Ferroglobe's
+Q4 2017 operating income (-1.6M; its release 25.0M); years restated under another basis or tag
+(Celestica's 2022 net income under U.S. GAAP, Teekay Tankers' 2022 and 2023 revenue under
+us-gaap:Revenues, VTEX's 2024 net and operating income); Yalla's 2023 net income (gold's year
+another line than the release's); and a total year less owners' nine months, the smallest the
+rule takes (Pan American Silver's Q4 2016 and 2017, 2.2% and 3.5% of the nine months; Senstar's Q4
+2015, 5.6%). Kept below 2%: audit-sized changes (Gogoro, Televisa's 2019 operating income, ASML's
+2016-2017 revenue, Yalla's 2024-2025: 0.8-1.9%). The restated-under-another-tag years are finding
+162's (221's year versions are per tag): once versions span tags those Q4s come back, the year as
+first filed less the nine months. SQM's Q4 2024 net income (1,209.6M; its release 120.1M) is the
+same case with its release's year unread until releases-3 (finding 168, "Dic. 31"); 237's
+catch-up shifts these counts, so re-measure after it. Timing in the migration's header.
+
+Rules and check version 244, scoped like 239 (a company at 243 without such a table is stamped
+244). Backout `db/backout/release_year_change_244.sql` (243's bodies; the function dropped).
+Tests:
+- `tests/golden/test_release_year_change.py`: SQM's and Ferroglobe's companyfacts and release reads
+  as hermes stores them. 243's body as a temporary copy reads -886.3M and -1.6M. 244 leaves both
+  out, keeps their revenue and the TTM year, and the check names each with its year_change.
+- Web: `company/notes.test.ts`.
+
+### 245_sign_slips.sql
+
+A figure that can be either sign, read from a later filing that slipped its sign (finding 158, the
+final re-survey, 2026-12-05). `gold.best_facts` reads a tag's figure from its latest filing, so a
+later filing's comparative with its sign slipped replaced the right one. Covenant's 10-K of 2013
+gives 2011's quarters with every net income sign slipped beside the right EPS (Q1 2,464,000 beside
+-0.17, Q3 11,213,000 beside -0.76); gold's 2011 quarters summed to a profit of 14,267,000
+(production's TTM, on 165's rules), the loss every 10-K prints. Bionano's 10-K of 2019 gives 2017's
+quarters positive with no EPS beside them; they summed to a profit of 23,365,364, the loss both its
+filings print. Banco Santander Chile's 20-Fs give 2021's owners' share as -842,467M beside a total
+of 852,428M and EPS of 4.47. A slip and a restatement both change a sign; what tells them apart is
+the filing's own word on the figure's sign: net income's EPS beside it, EPS's net income, the rest
+the arithmetic of the filing's own statement.
+
+The rule is `gold.best_facts`' alone (the one picker), and judges ten metrics: net income, EPS
+(basic, diluted), pretax income, income tax, the three cash flows, the change in cash and equity.
+Each figure gets its filing's word on its sign (1 its sign, -1 the other, 0 none or both; none for
+a zero or a results release figure): net income, the filing's EPS for the period (none where the
+common holders' share has the EPS's sign and the figure isn't that share: preferred dividends; none
+either where another of the filing's net income lines gives the figure at its size with the other
+sign, outside (c)'s pair: the filing says both, and such a figure is no twin in (a). PolyPid's
+20-Fs of 2022 and 2023 give 2021's net loss of 42,601,000 beside a common holders' share of
+42,601,000 and their losses per share unsigned: at the EPS's word every net loss of 2021 gave way
+to the common holders' share; none either from a filing whose EPS is unsigned: none of it negative,
+and every net income line of its own period negative beside a positive EPS (one line of the other
+sign tells nothing: Banco Santander Chile's 20-F of 2024 gives its own 2023's owners' share slipped
+beside a total 2.4% larger), and from any filing of such a company with no EPS negative. Oramed's
+10-K of 2015 gives fiscal 2014's net income, pretax income and tax slipped whole beside 0.62, and
+its own year's loss of 7,232,000 as 7,232,000 beside 0.67; its 10-Ks of 2014 and 2016 give the
+losses beside the same EPS: read as signed, the slipped figures alone had their word); EPS, the
+filing's common holders' share (its numerator) where the filing gives one of one sign that no
+filing gives at its size (within 0.5%) with the other, but never a positive share where any of the
+filing's net income lines (NetIncomeLoss, the owners' share, ProfitLoss) is a loss (preferred
+holders' claims make a profit a loss to the common holders; a positive share beside a loss is the
+loss given unsigned: Microbot's 10-Q of 2017 gives Q1 2016's as 166,000 beside a loss of 276,000
+and EPS of -0.01), else its net income (Binah Capital's 10-Q of 2026 gives H1 2025's EPS
+of -0.02 beside net income of 378,000 and a common holders' share of -385,000: by its net income
+alone that EPS was against its word, and its 10-Q of 2025's 0.02 read; Kite Realty's 10-Qs give H1
+2015's common holders' share as 9,677,000 and -9,677,000, so their net income lines say, and the
+10-Q of 2016's -0.12 gives way); pretax income and income tax, whether pretax less tax is one of
+the filing's net income lines (NetIncomeLoss, else the owners' IFRS share; or ProfitLoss), the
+figure as given and not negated (1) or negated and not as given (-1), within 0.5%; a cash flow and
+the change in cash, whether the three flows add to the change; equity, assets less liabilities
+(within 0.5% of assets). An input whose tags disagree in the filing gives no word. Then, among the
+figures of a metric, unit and period:
+
+- (a) a figure another gives at its size (within 0.5%) with the other sign is not read where its
+  own word is the other sign (Covenant), nor where it has none and some figure of the other sign
+  has its filing's word and none of its own sign has (Bionano's Q3 2017, 5,085,452 with no EPS,
+  against its 10-Q's -5,085,452 beside -1.74). A later filing that corrects a slip stays (Grupo
+  Simec's 20-F of 2024 gives 2021's owners' share beside its EPS, its 20-Fs of 2022 and 2023 the
+  other sign beside the same EPS). Both with their filings' word: the latest stands (a restatement,
+  or a slip whose EPS slipped with it: Puma Biotechnology's 10-K of 2018). Neither: the latest
+  stands too, nothing tells which. Every figure against its own word: none is read (Capstone's
+  2017 EPS).
+- (b) nor a figure of a tag from a filing that slipped the tag's sign for another period (a), where
+  its own word is the other sign or, for a period before the filing's own, where it has none and
+  another filing gives it with the other sign (the earlier stands: Aflac's 10-K of 2012 gives
+  2010's quarterly tax negative, its 10-K of 2011 positive) or none does but the filing slipped two
+  periods or more of its kind (quarter, year to date, year, balance sheet date) ending within a
+  year of it: such a table slipped whole (Bionano's 10-K of 2019 gives 2017's Q1, Q2 and Q4
+  positive too, which no other filing gives, beside its Q3 and 2018's slipped). One slip says
+  nothing of a figure no other filing contradicts: IEH's 10-K of 2024 slipped fiscal 2022's tax and
+  gives fiscal 2021's provisions rightly. The filing's own period without a word stays: a later
+  filing gives it again and (a) judges it then. A quarter left out may still be derived (Covenant's
+  Q4 2011 and Bionano's Q4 2017: the year less nine months). Measured alone (2026-12-05, 240 of the
+  companies 245 changes, with and without (b)): it changes 310 figures at 101 companies (151 left
+  out, 40 the other sign's figure, 80 the same value from another filing, 39 another value). Of 71
+  sampled against the filings' printed tables, 34 right, 3 wrong (IEH's tax for its quarter to
+  December 2020, a printed provision of 307,800, and two EPS of -0.01 printed beside them,
+  Capstone's 2018 and TotalEnergies' Q1 2020, left out), 2 neither (Abeona's Q2 2022 EPS: the first
+  filing's -2.08 for the restated -1.36; Advanced Oxygen's fiscal 2015), 32 no table tells. Leaving
+  out every earlier period without a word, as its first version did, changed 69 figures more at 42
+  companies: of 24 sampled, judged by the statements' arithmetic, about 15 wrong and 2 right (IEH's
+  fiscal 2021 provisions: pretax income less each is the net income printed; Avino's Q1 2021 pretax
+  loss, (2,244) + 426 = (1,818); Lexaria's September 2021 net loss as printed). For income tax
+  alone (the 45 companies whose tax differs between the two versions) that wider rule changes 41
+  figures at 24 companies (33 left out, 8 another value): 14 right (Medallion's 2017 benefits,
+  Invesco's half of 2012) and KBR's 2007 likely, 15 wrong (IEH's fiscal 2021, ImmuCell's half of
+  2010 beside its slipped net income), 1 neither, 10 no table decides. Tax keeps the narrower rule
+  too.
+- (c) an owners' line (NetIncomeLoss, else the IFRS owners' share) and the total (ProfitLoss) that
+  one filing gives a period with opposite signs within 2% (240's sign slip pair) are twins for (a),
+  and their words are the filing's EPS and arithmetic together, never the EPS alone: the EPS can
+  slip with the total (Forrester's 10-K of 2021 gives 2019's owners' line as -9,570,000 beside a
+  total of 9,570,000 and EPS of 0.52, a year of losses; PolyPid's 20-Fs give their losses per share
+  unsigned). Where pretax income less tax (none where the filing gives no tax) is the total as
+  given and the EPS has its sign, the owners' line slipped (Banco Santander Chile's 20-Fs of 2023
+  and 2024: 2021's owners' share -842,467M beside a total of 852,428M, pretax 1,074,092M less tax
+  221,664M, EPS 4.471); the total negated and the EPS the owners' sign, the total slipped; else
+  neither has a word. The same figure in another filing with no word of its own is the same slip
+  (Santander's 20-F of 2022, no pretax income beside it). Where no filing gives the owners' line
+  right, the year is the total (0.5-2% apart: 240's limit for interests that don't matter). An
+  unsigned EPS gives the pair no word either: EoCene's 20-F of 2025 gives 2022's total as
+  17,900,000 beside the owners' -17,866,000, pretax income 17,866,000 and EPS 127.8, its 20-F of
+  2023 every line a loss (-17,900,000 and -17,866,000) beside 0.71; the owners' line stands, as
+  before.
+
+Nothing is negated or computed; the rule runs beside 222's scale vote and 224's tag windows, and
+as of a day (`p_as_of`) on what was filed by then. The gate (167) can't tell a sign:
+`silver.printed_value` applies the inline XBRL `sign` attribute, the attribute that slips.
+
+Measured on hermes (2026-12-05, read-only, 240's body beside 245's inline, with 244's
+`quarterly_candidates` under 243's `quarterly_rows` and `derived_rows` over each, over the
+companies that can change: 2,035 with a figure of the ten metrics silver gives at one size with
+both signs, `usable_facts`' loss EPS copies and finding 172's; every company 245's first version
+changed and every other one whose EPS a common holders' share can judge, 160 of the rest as a
+control, none changing): 2,516 `best_facts` figures change at 679 companies (1,725 the other sign's
+figure, 521 left out, 221 the same value from another filing, 49 another value). Net income 274 at
+86 companies, EPS 586 and 590 at 253, income tax 786 at 249, pretax income 62, the cash flows 154,
+the change in cash 38, equity 26. Quarters: 1,623 at 508 companies (1,059 change sign, 208 another
+value, 135 provenance only, 218 go at 94 companies, 3 appear). Derived rows: 3,719 at 470 (2,309
+values, 735 provenance only, 559 go, 116 appear). The same rows, one for one, as on 239's
+`quarterly_rows` and 221's `derived_rows`.
+
+Witnesses: the period's own filing's printed line (silver's statement lines) covers 12 of the net
+income and EPS figures that change sign or are left out: 8 changes of sign right and none wrong, 2
+left out that 240 read with the wrong sign, 2 left out that were right (Capstone's 2018 EPS, -0.01,
+beside its 10-K of 2019's slipped net income). Each year's first annual filing, over 310 TTMs at
+fiscal year ends of the seven flows: 245 right 188, 240 right 6, both right 24, both wrong 15, gone
+44 (41 that equalled the first filing), 33 whose first filing gives both signs. The 6, on review:
+Innovative Industrial Properties' 2019 change in cash and ADM Tronics' fiscal 2019 tax are 245's
+right (their first filings slipped); Crown Castle's 2018 tax is wrong in both (its statement prints
+a provision of 19M; 240 read -19M, 245 9M); Enanta's fiscal 2014 tax and Del Monte's fiscal 2014
+net income change rightly quarter by quarter and miss at the year only through a Q4 that slipped in
+both bodies; USBC's fiscal 2016 net income (-1,746,495 becomes -1,736,803) is a cost. A reviewer's
+sample of 245's first version (121 changes, 84 a printed table decides): 245 right 72, 240 right 4,
+both 5, neither 3; 54 of its 57 changes of sign right, and 18 of the 19 figures it left out were
+240's wrong sign. Two costs of that version are gone: Scores Holding's 2017 tax is 240's again
+(rule (b)'s twin or two slips) and Groove Botanicals' fiscal 2015 EPS is -0.006 as printed (the
+EPS's common holders' share; 240 and that version read 0.006). The EPS's word changes these from
+240: Kite Realty's half and nine months of 2015 to 0.12 (its 10-Q of 2016 prints 0.12; its filings
+give the common holders' share both ways, so its net income says), FG Financial's Q1 2021 diluted
+to -0.06 and OneMain's Q2 2015 to -0.09 (as their 10-Qs print; OneMain's 10-K of 2017 prints 0.09
+beside the loss of 12M), Freddie Mac's half and nine months of 2020 to -0.11 (beside common
+holders' shares of -370M and -356M; no stored table prints them) and Groove Botanicals' (above);
+with a positive common holders' share beside a net loss saying nothing, Contango Silver & Gold's
+six months and quarter to December 2011 (-1.36, -0.31), Tronox's H1 2014 (-0.51) and Scinai's 2022
+(-0.01) take the loss's sign. Binah Capital's H1 2025 stays 240's -0.02, and Microbot's Q1 2016 its
+-0.01, as printed (its 10-Q of 2017 gives the common holders' share as 166,000 beside the loss of
+276,000, its note's loss unsigned; read as a profit, that share left the -0.01 out and gold read
+StemCells' -0.98 from before the merger). Finding 172's 82 filing-years (an owners' line and the
+total of one size, opposite signs): 43 at 10 companies now serve the total (Banco Santander Chile's
+2021 852,428M; Grupo Simec, Alterity, Seabridge Gold, Alarum, New Found Gold's 2023, Anghami,
+Maison, Nvni's 2021-2022, MoneyHero); 19 at 6 keep the owners' line, rightly (the EPS slipped with
+the total, Forrester, or is unsigned: EoCene, PolyPid's 2019-2020, Maris, AXIM, Microbot); 20 at 9
+stay wrong (below).
+
+`ops.check_financials` names each period the rule leaves out where gold serves nothing for it (no
+quarter or balance sheet date in `gold.quarterly_financials`, no year's TTM): `series_gap`, info,
+reason `sign_slip`, with the latest filing, its tag, how many figures and whether they give both
+signs (`twinned`), never values. A half-year or nine months is never served itself, so never named
+(a quarter it costs is 196's contiguity gap, which leaves a hole inside a named period to it); an
+EPS year never is either (`derived_financials` holds no EPS TTM: per share is derived at read
+time), so an EPS year left out is always named. The periods are found from best's own input, the
+words being best's alone: `gold.usable_facts`' figures of the ten metrics (gold lines; a loss's
+basic EPS as its diluted too; none an annual report's quarter it gives as its year, which best
+drops before it judges: Powerfleet's Q4 2019 tax) at the companies whose silver facts give one a
+figure of the other sign at its size (a superset: any tag, EPS basic and diluted as one, within
+2%), each with whether its period gives such a twin (within 0.5%; rule (c)'s pair within 2%), and
+the figures of a filing and tag one of whose twinned figures best reads with the other sign or not
+at all (best's own exclusion as far as the check can see it: it never sees a word). Against best's
+own diff (the periods 240 serves and 245 doesn't) at a reviewer's 12 sets, 40 companies whose
+values only change and the ones 245 leaves anything out for, the periods found are exactly those,
+none extra and none missed. Measured (the check's rules over 245's best and 244's
+`quarterly_candidates` under 243's `quarterly_rows` and `derived_rows`, at the companies 245 leaves
+anything out for): 274 periods at 132 companies, 167 quarters and 107 years (EPS 169, income tax
+67, net income 18, pretax income and investing cash flow 7 each, operating cash flow and the change
+in cash 3 each), 4 twinned; every period best leaves out that gold then serves nothing for is
+named, and only those, with 4 stub periods gold types as year to date (first periods of 16 to 78
+days) named too. query-api groups the reason apart, and twinned gaps apart from the rest
+(`notes.py`: their words differ); the web words it (`company/notes.ts`).
+
+Not scoped, like 241: every company rebuilds. A set read from silver misses twins best judges
+(`gold.usable_facts` reads a loss's basic EPS as its diluted EPS too: Asiafin's, Silvia's and News
+Corp's figures change outside such a set), and on hermes no company is built at 244, so a stamp
+would touch nothing there. Hermes owes the full rebuild anyway. On 240's bodies the catch-ups ran
+gold at 3.59 s a company (~8.1 h for 8,100), known at 36.4 s (~82 h) and the check at 1.05-1.15 s
+(~2.4-2.6 h). 245's `best_facts`, `quarterly_rows` and `derived_rows` run inline take 19-25% longer
+than 240's (NVDA 1.23 s against 1.03 s, Covenant 0.90 s against 0.73 s, as of a day in 2020 and
+2014 alike); `best_facts` alone 20-40% (eight large US filers, jit off, four rounds: 8.6-10.0 s
+against 6.9-7.2 s). The check's sign part reads `usable_facts` again for the companies of its batch
+with a twin (35 of 100 random ones: 60 s, against 229 s for `best_facts` over the 100). Projected
+on 245: gold ~10-11 h, known ~100-115 h, the check ~3-4 h.
+
+What 245 doesn't see:
+- Operating income: its filing gives no one witness of its sign (421 of its periods have a twin of
+  the other sign). Interest expense is read as its size since 043; a results release's figure
+  (165) has no word.
+- A slip only one filing gives (no twin), and a table whose EPS slipped with its net income (Puma
+  Biotechnology's 10-K of 2018 gives 2017's quarterly losses positive beside positive EPS; its
+  later 10-Ks correct it, so the latest is right there).
+- The gate (167): `silver.printed_value` applies the inline XBRL `sign` attribute, the attribute
+  that slips, so a slipped fact agrees with its printed line.
+- An owners' line and the total more than 2% apart are 240's material interests, not judged
+  (MBIA's 2024, 2.03%; PicS, Nvni's 2023 and 2025: 2.7-8%); a pair whose filing gives the EPS and
+  no pretax income stays as it was (New Found Gold's 2020-2022, Oculus, Big Digital Energy).
+- Where two filings give a figure with opposite signs and neither says which, (b)'s earlier figure
+  can be the slip: Laird Superfood's 10-K of 2023 gives 2021's income tax as 17,834 beside Q2 and
+  Q3 2021 slipped, its 10-K of 2022 -17,834, now read (the statement prints an expense of 17,834);
+  AVAI Bio's six months to September 2022 investing, the first 10-Q's 33,510 where it prints
+  (33,510). A tax under about 0.25% of pretax income has no word: 0.5% can't tell its sign (Laird's
+  17,834 on a loss of 23.85M).
+- Where a slip is left out, best reads the period's next figure in its order: Newegg's 20-Fs
+  slipped 2019's and 2020's NetIncomeLoss, and best now reads Lianluo's (the shell it merged into,
+  the same CIK) before Newegg's own total. A tag's older figures of another size beside a
+  left-out slip need their own rule.
+- Unsigned EPS is read from a filing whose own period's net income lines are all losses beside a
+  positive EPS, then spread to the company's filings with no EPS negative: a company no filing of
+  which shows that isn't seen, and a profitable filer one of whose filings slipped every line of
+  its own period reads as unsigned in every filing without a negative EPS (its net income then has
+  no word: 240's latest stands).
+- eHealth's 2017 stays the latest: its 10-K of 2018 gives -25,412,000 beside -1.37, its 8-K of
+  December 2018 and later 10-Ks 25,426,000 beside 1.37; both filings confirm their sign, 14,000
+  apart (likely the ASC 606 recast, not a slip).
+- Twins, words and slipped filings are counted before 222's scale vote and 224's tag windows drop a
+  figure: a figure dropped there can still make another a twin or a witness, or its filing slipped
+  (no case found on hermes).
+- Capstone's EPS stays left out (2017's -0.04, 2018's -0.01) though 245 reads its net income's sign
+  from it: an EPS's word is its own filing's net income, which slipped beside it.
+- A sign every filing slipped the same way has no twin and is served as 240 served it: losses
+  printed unsigned under a loss label and tagged positive in every filing (a loss per share of 0.32
+  beside a net loss of 14,148; 5.02; 0.64), income tax or pretax income whose XBRL slipped in every
+  filing. A reviewer's sample of this version found 12 of 127 wrong in both bodies.
+- A figure against its own word that nothing twins is read: at 240 random companies of the 6,668
+  with gold quarters, 164 figures at 47 have the word -1, no twin and no other figure for the
+  period (EPS 104, net income 18, investing cash flow 13, income tax 11, the change in cash 10, the
+  rest 8). Of 24 sampled a printed table decides 17, and 16 are right as served (Navigator's 2024
+  tax, whose pretax income plus the tax is within 0.4% of the owners' share; Cheniere Energy
+  Partners' H1 2017 loss per unit of -4.50 beside net income of 93M; Rigetti's Q1 2026 diluted
+  -0.06 beside a profit); one slipped (Clean Vision's H1 2025 operating cash flow, printed
+  (3,960,207)). Leaving them out would be wrong far more often than right.
+
+Tests:
+- `tests/golden/test_sign_slips.py`: Covenant's, Bionano's, Capstone's, Grupo Simec's, Banco
+  Santander Chile's, PolyPid's and EoCene's companyfacts as hermes stores them, 240's and 245's
+  `best_facts` as temporary copies of their migrations' bodies (later migrations replace it),
+  gold's quarters, TTMs and findings as built (README: what each shows).
+- `services/facts-fetcher/tests/test_gold_selection.py`: each word on made-up facts (EPS, net
+  income, the arithmetic of tax, cash flows and equity), a restatement both filings confirm, a
+  correction, a filing's own quarter kept beside its slipped comparative, the pair both ways
+  (Santander's, Forrester's and PolyPid's shapes), a filing that gives its net income both ways
+  (PolyPid's 2021), unsigned EPS (Oramed's and EoCene's shapes), the EPS's common holders' share
+  (Binah's, Kite's and Microbot's shapes; a loss on any net income line, ProfitLoss's too; a share
+  given both ways within 0.5%), rule (b)'s twin and two slips (Aflac's and Bionano's shapes) and
+  one slip (IEH's), the check's naming (never an annual report's quarter given as its year).
+- `tests/golden/test_minority_evidence.py` (Grupo Simec's pair is still no evidence; 245's copy
+  against 240's changes its 2019 and 2020 only), `test_reference_set.py` (245's copy against 240's:
+  SPDR Gold Trust's Jul-Sep 2023 EPS only), web `company/notes.test.ts`.
+
+### 246_ifrs_bases.sql
+
+An IFRS filing's us-gaap note line, and a net income quarter across the bases of the
+non-controlling interests (findings 170 and 171, the final re-survey, 2026-12-05).
+
+1. `gold.best_facts`: a us-gaap figure an IFRS filing gives beside its own ifrs-full figure for the
+   metric and period, at another value, ranks after the metric's every other tag for that period.
+   Every us-gaap tag ranked above every ifrs-full one, so gold read the note. KEPCO's 20-Fs tag
+   their cash generated from operations, before interest and taxes paid,
+   NetCashProvidedByUsedInOperatingActivitiesContinuingOperations: 2017 read 15,250,677M where net
+   cash from operating activities is 11,249,894M. Coca-Cola FEMSA's 2021-2023 revenue read its
+   segment note's external revenues (2023: 236,635M for 245,088M). ENI's 2016 net income read 36M,
+   us-gaap NetIncomeLoss in its 2019 20-F, against the owners' loss of 1,464M. "Another value"
+   excludes the same figure within 0.5%, at a thousand or a million times (222's scale pairs) and
+   a sign slip of one size (finding 172's). The IFRS figures are joined first: a self-join of the
+   versions ran past 300 s on US filers, which give none.
+2. `gold.quarterly_candidates`: no net income quarter derived across bases. A quarter derived from
+   a year-to-date, or a fiscal Q4 from three quarters, reads each side's basis from its own line:
+   a release's the owners' where the reader read its line attributable to them, else unsaid; an
+   XBRL figure's by its tag, as 240's `income_years` reads it. Where the sides differ and the
+   company's year holding the quarter gives total and owners' net income more than 2% apart (240's
+   `gold.minority_shares` and materiality; else its equity), the quarter is left out, a gap unless
+   another candidate gives it. Nothing is converted. Coca-Cola FEMSA's H1 2019 is tagged only as
+   ProfitLoss (6,356M) and its Q1 release gives the owners' 2,590M: Q2 read 3,766M (the owners'
+   3,497M), Q3 3,739M (4,008M). XBRL alone does it too: Aon's 2020 is NetIncomeLoss 1,969M and its
+   nine months picked as ProfitLoss 1,484M, so Q4 read 485M (the owners' 524M).
+
+Measured on hermes (2026-12-05, read-only, inline; counts in the migration's header):
+- Item 1, at the 32 companies where it can fire: 85 picks change at 28 companies. KEPCO's
+  operating cash flow, Coca-Cola FEMSA's revenue, ENI's net income, cash at 9 filers,
+  stock-based compensation and D&A all move to the statements' lines. Shinhan's 2019 cash becomes
+  its 2023 20-F's figure, by best_facts' latest-version rule.
+- Item 2: 5 quarters at 4 of the 107 companies whose net income includes a release's and names
+  both bases. In a sample of 600 of the other 3,236 with non-controlling interests, 29 at 20 (8
+  given by another candidate). That is about 160 quarters at about 110 companies in all.
+- Timing: 8 US filers 12.6-13.7 s against 11.0-13.7 s; the changed IFRS filers 2.7-3.0 s against
+  2.3-2.6 s.
+
+Rules version 246, not scoped (every company at 245 or before rebuilds: on hermes all are at 225
+or before). The check is unchanged: a quarter item 2 leaves out is a generic `series_gap`. Backout
+`db/backout/ifrs_bases_246.sql` (245's and 244's bodies). Tests:
+- `tests/golden/test_ifrs_bases.py`: KEPCO's, Coca-Cola FEMSA's and Aon's companyfacts, and
+  Coca-Cola FEMSA's release reads, as hermes stores them. The old bodies as temporary copies read
+  15,250,677M, 3,766M, 3,739M and 485M; 246 reads 11,249,894M and leaves the three quarters out.
+  Q1 and Q4 2019 at Coca-Cola FEMSA, its revenue and the years stay.
+
+### 249_release_reads_served.sql
+
+The Earnings tab took a foreign quarter's first stored 6-K as its release (finding 177, the final
+re-survey, 2026-12-06). ops.results_release (095, rule D 183) stores a 6-K whose name or cover says
+"results" or "earning", which includes notices that only schedule the call or name the day,
+monthly operating statistics and meeting results: ICON's Q3 2026 showed its 10-08 notice
+"ICON Schedules Third Quarter 2026 Earnings Conference Call" (no figures) over its 10-27 results
+(7 release figures). On hermes: 57 quarters at 23 companies since 2025 by a conservative count
+(ICON, Shinhan, Birkenstock, LATAM, Copa, BP and others).
+
+query_api may now read `silver.release_reads` (165: each stored 6-K the reader read and its count of
+figures) under the filings tier: RLS as `silver.filing_tables` (067), the company by the read's
+CIK. Only the owner read it before. `Store.results_6ks` carries each 6-K's `figures`, and
+`events.assign_releases` takes a quarter's first 6-K with figures, else its first as before (a
+6-K not read yet, a quarter whose 6-Ks have none). Nothing is rebuilt. Tests: query-api
+`test_events_api.py` (ICON's two 6-Ks as hermes stores them) and `test_rls.py` (the policy).
+

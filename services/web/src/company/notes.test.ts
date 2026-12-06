@@ -220,6 +220,103 @@ it("says when the same quarter is missing year after year", () => {
   expect(e.text).toContain("the 10-K tags the year in a way the 10-Qs don't");
 });
 
+it("words a fiscal Q4 left out because a release proves another basis (239)", () => {
+  const filings = [
+    { accession_no: "0001628280-26-010153", role: "source" as const, form: "6-K", filed: "2026-02-20", filing_url: null },
+    { accession_no: "0001628280-26-022120", role: "annual" as const, form: "40-F", filed: "2026-03-31", filing_url: null },
+  ];
+  const detail = { reason: "release_basis", missing_from: "2025-10-01", missing_to: "2025-12-31", tag: "ifrs-full:Revenue", ratio: 0.6598 };
+  const e = explain(note("series_gap", detail, { severity: "info", period_end: "2025-12-31", filings }));
+  expect(e.title).toBe("Revenue: fourth quarter left out");
+  expect(e.text).toContain("from Oct 1, 2025 to Dec 31, 2025 would be the year in the 40-F filed Mar 31, 2026 less nine months");
+  expect(e.text).toContain("but the 6-K filed Feb 20, 2026 prints the year and the quarter, which leave nine months 66% of the earlier release's");
+  expect(e.text).not.toContain("same release");
+  const other = explain(note("series_gap", { ...detail, basis_metric: "revenue" }, { metric: "net_income", filings }));
+  expect(other.title).toBe("Net income: fourth quarter left out");
+  expect(other.text).toContain("prints the year and the quarter of revenue");
+  expect(other.text).toContain("This quarter's nine months come from the same release.");
+});
+
+it("words a fiscal Q4 left out because the year changed after its release (244)", () => {
+  const filings = [
+    { accession_no: "0000909037-24-000010", role: "source" as const, form: "6-K", filed: "2024-02-29", filing_url: null },
+    { accession_no: "0000909037-24-000033", role: "annual" as const, form: "20-F", filed: "2024-04-30", filing_url: null },
+  ];
+  const detail = {
+    reason: "release_basis", missing_from: "2023-10-01", missing_to: "2023-12-31",
+    tag: "ifrs-full:ProfitLossAttributableToOwnersOfParent", year_change: -0.6021,
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "net_income", period_end: "2023-12-31", filings }));
+  expect(e.title).toBe("Net income: fourth quarter left out");
+  expect(e.text).toContain("would be the year in the 20-F filed Apr 30, 2024 less nine months from an earlier results release");
+  expect(e.text).toContain("but the 6-K filed Feb 29, 2024 prints the year and the quarter, on the nine months' basis, and its year isn't the annual report's");
+  expect(e.text).toContain("the year changed after the release");
+  expect(e.text).not.toContain("operations sold since");
+  expect(e.text).not.toContain("%");
+});
+
+it("words a period left out for its sign (245)", () => {
+  const filings = [{ accession_no: "0001171843-19-001915", role: "source" as const, form: "10-K", filed: "2019-03-22", filing_url: null }];
+  const detail = {
+    reason: "sign_slip", missing_from: "2017-01-01", missing_to: "2017-12-31", accession_no: "0001171843-19-001915",
+    tag: "us-gaap:NetIncomeLoss", figures: 4,
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "net_income", period_end: "2017-12-31", filings }));
+  expect(e.title).toBe("Net income: left out, its sign in doubt");
+  expect(e.text).toContain("give net income for Jan 1, 2017 to Dec 31, 2017 at one size with both signs (4 figures, the latest in the 10-K filed Mar 22, 2019)");
+  expect(e.text).toContain("left out rather than guessed");
+  const equity = explain(note("series_gap", { ...detail, missing_from: "2015-02-28", missing_to: "2015-02-28", figures: 2 },
+    { metric: "stockholders_equity", period_end: "2015-02-28", filings }));
+  expect(equity.text).toContain("stockholders' equity for Feb 28, 2015 at one size with both signs (2 figures,");
+  const alone = explain(note("series_gap", { ...detail, missing_from: "2017-01-01", missing_to: "2017-03-31", figures: 1, twinned: false },
+    { metric: "net_income", period_end: "2017-03-31", filings }));
+  expect(alone.text).toContain(
+    "The filings that give net income for Jan 1, 2017 to Mar 31, 2017 (the latest: the 10-K filed Mar 22, 2019) give other periods of it with the sign slipped");
+  expect(alone.text).toContain("left out rather than trusted");
+});
+
+it("words release net income left out on another basis than the years (240)", () => {
+  const filings = [
+    { accession_no: "0001628280-20-015001", role: "source" as const, form: "6-K", filed: "2020-10-28", filing_url: null },
+    { accession_no: "0001628280-22-005943", role: "annual" as const, form: "40-F", filed: "2022-03-04", filing_url: null },
+  ];
+  const detail = {
+    reason: "release_net_income", missing_from: "2020-07-01", missing_to: "2020-09-30", months: [3, 9], line: "owners",
+    tag: "ifrs-full:ProfitLoss", evidence: "equity", share: 0.2028,
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "net_income", period_end: "2020-09-30", filings }));
+  expect(e.title).toBe("Net income: results release left out");
+  expect(e.text).toContain("The 6-K filed Oct 28, 2020 gives net income for the quarter and the nine months to Sep 30, 2020 attributable to the company's owners");
+  expect(e.text).toContain("(ifrs-full:ProfitLoss, in the 40-F filed Mar 4, 2022) is in total, non-controlling interests included");
+  expect(e.text).toContain("their part of equity that year: 20%");
+  expect(e.text).toContain("left out rather than converted");
+  const total = explain(note("series_gap", { ...detail, line: "total", tag: "us-gaap:NetIncomeLoss", evidence: "net_income", share: 0.0794, months: [3] },
+    { metric: "net_income", filings }));
+  expect(total.text).toContain("for the quarter to Sep 30, 2020 in total, non-controlling interests included");
+  expect(total.text).toContain("is the owners' share");
+  expect(total.text).toContain("their part of net income that year: 8%");
+  const q4 = explain(note("series_gap", {
+    ...detail, missing_from: "2020-10-01", missing_to: "2020-12-31", months: undefined, derived: true, of_months: 12, less_months: 9,
+  }, { metric: "net_income", period_end: "2020-12-31", filings }));
+  expect(q4.title).toBe("Net income: fourth quarter left out");
+  expect(q4.text).toContain(
+    "from Oct 1, 2020 to Dec 31, 2020 would be the year in the 40-F filed Mar 4, 2022 (ifrs-full:ProfitLoss) less the nine months from the 6-K filed Oct 28, 2020");
+  expect(q4.text).toContain("the year is shown as stated");
+  const q2 = explain(note("series_gap", {
+    ...detail, line: "total", missing_from: "2024-04-01", missing_to: "2024-06-30", months: undefined, derived: true, of_months: 6, less_months: 3,
+  }, { metric: "net_income", period_end: "2024-06-30", filings }));
+  expect(q2.title).toBe("Net income: quarter left out");
+  expect(q2.text).toContain("would be the six months in the 40-F filed Mar 4, 2022 (ifrs-full:ProfitLoss) less the quarter from the 6-K");
+  expect(q2.text).toContain("the longer period is shown as filed");
+  const q4of3 = explain(note("series_gap", {
+    ...detail, missing_from: "2022-01-01", missing_to: "2022-03-31", months: undefined, derived: true, of_months: 12, less_months: 3,
+    share: 1.4,
+  }, { metric: "net_income", period_end: "2022-03-31", filings }));
+  expect(q4of3.title).toBe("Net income: fourth quarter left out");
+  expect(q4of3.text).toContain("less its three quarters, one of them the quarter from the 6-K filed Oct 28, 2020");
+  expect(q4of3.text).toContain("(that year its equity in total and the owners' share differ in sign)");
+});
+
 it("says a computed gross profit is revenue less cost", () => {
   const e = explain(note("derived_quarters", { quarters: 12, first_period_end: "2023-12-31", latest_period_end: "2026-09-30", computed: true }, { metric: "gross_profit" }));
   expect(e.title).toBe("Gross profit: revenue less cost of revenue");
@@ -430,5 +527,73 @@ describe("a fiscal year change the labels don't follow (223)", () => {
     expect(groupNotes([l3harris, note("restatement")]).map((g) => g.key).sort()).toEqual(["fiscal_year", "restated"]);
     expect(l3harris.filings.map((f) => ROLE_LABEL[f.role])).toEqual(["transition report", "last on the old year end"]);
     expect(ROLE_LABEL.new_end).toBe("first on the new year end");
+  });
+});
+
+describe("inflation accounting: figures in a later measuring unit (243)", () => {
+  // the Query API's notes for Edenor (ARS) as hermes holds it on 2026-12-05: the company's
+  // gold.measuring_unit_companies row, a restatement ops.check_financials found (every 2024 balance
+  // in the 2025 20-F x1.3155) and the Q4 2024 revenue 243 leaves out
+  const edenor = { company_id: "0001395213" };
+  const unit = note("measuring_unit", {
+    currency: "ARS", applies_from: "2018-07-01",
+    basis: "Argentina's economy hyperinflationary under IAS 29 for reporting periods ending on or after 1 July 2018",
+    first_period_end: "2015-12-31", last_period_end: "2026-09-30",
+  }, { ...edenor, severity: "info", metric: null, period_end: "2026-09-30", date: "2026-09-30", rank: "note", filings: [] });
+  const restated = note("restatement", {
+    original_accession: "0001292814-25-001581", original_filed: "2025-04-22",
+    restated_accession: "0001292814-26-002270", restated_filed: "2026-04-15", change: 0.3155, measuring_unit: "ARS",
+  }, {
+    ...edenor, severity: "info", metric: "cash", period_end: "2024-12-31", date: "2026-04-15", rank: "minor",
+    filings: [
+      { role: "original", accession_no: "0001292814-25-001581", form: "20-F", filed: "2025-04-22", filing_url: null },
+      { role: "restated", accession_no: "0001292814-26-002270", form: "20-F", filed: "2026-04-15", filing_url: null },
+    ],
+  });
+  const gap = note("series_gap", {
+    reason: "measuring_unit", missing_from: "2024-10-01", missing_to: "2024-12-31", currency: "ARS",
+    accession_no: "0001292814-25-001581", quarter_accessions: ["0001292814-24-004162"],
+  }, {
+    ...edenor, severity: "info", metric: "revenue", period_end: "2024-12-31", date: "2024-12-31",
+    filings: [
+      { role: "source", accession_no: "0001292814-25-001581", form: "20-F", filed: "2025-04-22", filing_url: null },
+      { role: "quarter", accession_no: "0001292814-24-004162", form: "6-K", filed: "2024-11-12", filing_url: null },
+    ],
+  });
+
+  it("says the currency, the day and what is left out, in its own group", () => {
+    const e = explain(unit);
+    expect(e.title).toBe("Inflation-adjusted figures");
+    expect(e.text).toBe(
+      "It reports in Argentine pesos, and from Jul 1, 2018 IAS 29, hyperinflation accounting applies to them: each annual or interim report states its figures, " +
+      "earlier periods' included, in the purchasing power of Argentine pesos at its own period end. So two filings' figures for the same period differ, and figures " +
+      "from two filings aren't in one unit. Each figure here is as its filing states it, and nothing is made from two filings' figures: a fourth quarter as the year " +
+      "less nine months, a twelve-month total, a growth rate or a ratio across them is left out. This applies to its figures from Dec 31, 2015 to Sep 30, 2026; " +
+      "compare figures from the same filing.");
+    expect(groupNotes([unit, restated, gap]).map((g) => g.key).sort()).toEqual(["measuring_unit", "periods", "restated"]);
+    expect(rankOf(unit)).toBe("note");
+  });
+
+  it("words a restatement into a later measuring unit as inflation, not a correction", () => {
+    const e = explain(restated);
+    expect(e.title).toBe("Cash restated for inflation");
+    expect(e.text).toContain("changed by +32% in the 20-F filed Apr 15, 2026, which states Argentine pesos in their purchasing power at its own period end");
+    expect(e.text).toContain("That's the currency's inflation between the two filings' period ends, not a correction.");
+    expect(explain(note("restatement", { change: 0.3155 })).title).toBe("Revenue restated");
+  });
+
+  it("words a quarter left out for its measuring units, naming both filings", () => {
+    const e = explain(gap);
+    expect(e.title).toBe("Revenue: quarter left out");
+    expect(e.text).toBe(
+      "The quarter from Oct 1, 2024 to Dec 31, 2024 would be made from figures in the 20-F filed Apr 22, 2025 and the 6-K filed Nov 12, 2024, " +
+      "which state Argentine pesos at different dates' purchasing power (IAS 29, hyperinflation accounting), so their difference isn't the quarter. " +
+      "It's left out rather than mixed; each filing's own figures are shown as stated.");
+    const lira = explain(note("series_gap", { reason: "measuring_unit", currency: "TRY" }, {
+      filings: [{ role: "quarter", accession_no: "a", form: "6-K", filed: null, filing_url: null },
+        { role: "quarter", accession_no: "b", form: "6-K", filed: null, filing_url: null }],
+    }));
+    expect(lira.text).toContain("and 2 earlier filings, which state Turkish lira");
+    expect(explain(note("measuring_unit", { currency: "<b>" })).text).toContain("It reports in <b>,");
   });
 });

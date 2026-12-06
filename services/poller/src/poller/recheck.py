@@ -13,7 +13,9 @@ to the poller, so a filing it is publishing right now isn't taken from it.
 
 Republished events carry `source: recheck` with the feed's own acceptance time and role, so
 freshness metrics stay honest: only `feed` rows count as caught live and in latency, and the
-status page shows these as caught later the same hour or day. Each run is recorded in
+status page shows these as caught later by the hourly check, with their typical lag (mostly
+evening filings EDGAR lists only the next morning: the 06:05 run takes them, 12 hours or more
+after acceptance). Each run is recorded in
 ops.filing_rechecks (migration 169), including how far back the feed reached: `complete` is
 false when the feed ended (or stopped paging, or MAX_PAGES) before the window's start. The
 nightly daily-index check (`poller-backfill`) stays the final word.

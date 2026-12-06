@@ -7,7 +7,7 @@ from datetime import date
 
 import psycopg
 
-from doc_fetcher.index import Exhibit, FilingIndex
+from doc_fetcher.index import Exhibit, FilingIndex, linked_files
 
 
 def tracked_ciks(conn: psycopg.Connection) -> set[str]:
@@ -178,6 +178,36 @@ def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
         {"form": form, "items": items, "since": since, "coverage": coverage,
          "cover_only": cover_only, "limit": limit},
     ).fetchall()
+
+
+def filings_linking_exhibits(conn: psycopg.Connection, form: str, *, since: date | None = None,
+                             limit: int | None = None,
+                             batch: int = 500) -> list[tuple[str, str, str]]:
+    """(accession_no, cik, form) of stored filings of the form with no exhibit stored whose stored
+    primary document links another HTML file of the filing (index.linked_files), oldest first:
+    176's 6-Ks stored as their cover, whose exhibits were typed EX-1, EX-12.1, "EX-99.1 CHARTER"
+    or plain EX-99 before doc-fetcher kept them. Reads the documents `batch` at a time."""
+    ids = conn.execute(
+        """
+        SELECT d.accession_no FROM bronze.filing_documents d
+        WHERE d.form = %(form)s
+          AND NOT EXISTS (SELECT 1 FROM bronze.filing_exhibits e
+                          WHERE e.accession_no = d.accession_no)
+          AND (%(since)s::date IS NULL OR d.filed >= %(since)s::date)
+        ORDER BY d.filed, d.accession_no
+        """, {"form": form, "since": since}).fetchall()
+    found: list[tuple[str, str, str]] = []
+    for i in range(0, len(ids), batch):
+        rows = conn.execute(
+            "SELECT accession_no, cik, form, document_name, content_gzip, filed"
+            " FROM bronze.filing_documents WHERE accession_no = ANY(%s)"
+            " ORDER BY filed, accession_no", ([r[0] for r in ids[i:i + batch]],)).fetchall()
+        for accession, cik, kind, name, content, _ in rows:
+            if linked_files(gzip.decompress(content), name):
+                found.append((accession, cik, kind))
+                if limit is not None and len(found) >= limit:
+                    return found
+    return found
 
 
 def cover_candidates(conn: psycopg.Connection, *, since: date, silent: bool = False,
