@@ -9,7 +9,7 @@ spec:
     - name: platform
       namespace: platform
   interval: 30m
-  timeout: 70m  # the migrate hook's 60 minutes and the rollout (templates/migrate.yaml)
+  timeout: 70m # the migrate hook's 60 minutes and the rollout (templates/migrate.yaml)
   chart:
     spec:
       chart: ./deploy/helm/tributary
@@ -69,4 +69,4 @@ spec:
       filing-facts:
         suspend: false
     image:
-      tag: main-565-e9ce6b662096d23ed5382f5ee3f99fb186b13549 # {"$imagepolicy": "flux-system:tributary:tag"}
+      tag: main-572-ed8ec8bb0a3291b5675ac34cc44d32505ece1f1e # {"$imagepolicy": "flux-system:tributary:tag"}
