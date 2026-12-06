@@ -263,7 +263,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    first filed after them less them, 309.3M as before; Sphere Entertainment's to FY2020, a year
    recast after the nine months' cycle: Q4 revenue 9.0M, not 682.1M; Atlassian's to FY2022, IFRS
    years with no IFRS nine months: Q4 net income -90.6M, not -185.3M, and R&D and gross profit,
-   whose ifrs-full and us-gaap tags share a name, 367.0M and 629.4M, not 472.7M and 616.6M).
+   whose ifrs-full and us-gaap tags share a name, 367.0M and 629.4M, not 472.7M and 616.6M)
+   and [`test_release_quarter.py`](test_release_quarter.py) for 248 (`fixtures/release_quarter/`:
+   QIAGEN's, Teekay Tankers' and Costamare's companyfacts as stored in bronze, with their 6-K
+   release reads: QIAGEN's Q4 2016 net income and operating income and Costamare's Q2 2025
+   operating income named as warnings, their releases' own year or six months witnessing; Teekay
+   Tankers' Q4 2017 revenue as info, its year changed after the release within 244's 2%; every
+   other derived quarter a release prints agrees; the status page's counts).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

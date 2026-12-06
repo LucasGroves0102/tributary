@@ -38,7 +38,7 @@ export const NOTE_GROUPS: { key: string; label: string; kinds: (k: string) => bo
   { key: "measuring_unit", label: "Inflation accounting", kinds: (k) => k === "measuring_unit" },
   { key: "restated", label: "Restated figures", kinds: (k) => k === "restatement" || k === "annual_sum" },
   { key: "periods", label: "Gaps and overlapping periods", kinds: (k) => ["series_gap", "overlapping_quarters", "calendar_collision", "net_debt_gap"].includes(k) },
-  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter", "segment_over_revenue", "segment_high_quarter"].includes(k) || k.startsWith("segment_sum_") },
+  { key: "values", label: "Values to double-check", kinds: (k) => ["impossible_value", "tag_disagreement", "statement_mismatch", "printed_mismatch", "release_quarter", "sign_flip", "outlier", "mistagged_fact", "segment_negative_quarter", "segment_over_revenue", "segment_high_quarter"].includes(k) || k.startsWith("segment_sum_") },
   { key: "derived", label: "Derived quarters", kinds: (k) => k === "derived_quarters" },
 ];
 
@@ -658,6 +658,18 @@ function explainOne(n: DataNote, now: number): Explained {
         title: `${m}: the filing prints another number`,
         text: `${filing} prints ${m.toLowerCase()} for ${pe} at its own line as a different number from its XBRL value${ratio ? `; the XBRL value is${ratio}` : ""}. ` +
           "The line is linked so you can read it; until they agree, the figure isn't marked as stated by the filing.",
+      };
+    }
+    case "release_quarter": {
+      // 248: a derived quarter (the year less the nine months, or a year-to-date less the quarters
+      // before it) against the quarter the company's own results release prints
+      const factor = num(d.factor);
+      const filing = `The company's results release (the ${str(d.form) ?? "filing"}${d.filed ? ` filed ${date(d.filed)}` : ""})`;
+      const ratio = factor === null || factor <= 0 ? "" : factor >= 1 ? `; the figure shown is ${times(factor)} times the printed one` : `; the figure shown is 1/${times(1 / factor)} of the printed one`;
+      return {
+        title: `${m}: the results release prints another quarter`,
+        text: `${filing} prints ${m.toLowerCase()} for ${pe} as a different figure from the one shown here, which is derived from the company's other reports${ratio}. ` +
+          "The two are usually on different bases (a year restated or re-presented after the release, operations sold since, the owners' share against the total), or the release was misread; check the release.",
       };
     }
     case "segment_negative_quarter": {

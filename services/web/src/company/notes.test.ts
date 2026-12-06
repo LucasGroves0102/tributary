@@ -275,6 +275,19 @@ it("words a period left out for its sign (245)", () => {
   expect(alone.text).toContain("left out rather than trusted");
 });
 
+it("words a derived quarter its results release prints as another figure (248)", () => {
+  const filings = [{ accession_no: "0001104659-17-011520", role: "source" as const, form: "6-K", filed: "2017-02-22", filing_url: null }];
+  const detail = { tag: "us-gaap:OperatingIncomeLoss", factor: 0.7993, deviation: -0.2007, accession_no: "0001104659-17-011520", form: "6-K", filed: "2017-02-22", period_start: "2016-10-01", releases: 1 };
+  const e = explain(note("release_quarter", detail, { metric: "operating_income", period_end: "2016-12-31", filings }));
+  expect(e.title).toBe("Operating income: the results release prints another quarter");
+  expect(e.text).toContain("The company's results release (the 6-K filed Feb 22, 2017) prints operating income for");
+  expect(e.text).toContain("which is derived from the company's other reports; the figure shown is 1/1.3 of the printed one");
+  expect(e.text).toContain("check the release");
+  const sign = explain(note("release_quarter", { ...detail, factor: -4.36 }, { metric: "net_income" }));
+  expect(sign.text).not.toContain("times the printed one");
+  expect(sign.text).not.toContain("of the printed one");
+});
+
 it("words release net income left out on another basis than the years (240)", () => {
   const filings = [
     { accession_no: "0001628280-20-015001", role: "source" as const, form: "6-K", filed: "2020-10-28", filing_url: null },

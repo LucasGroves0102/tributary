@@ -4552,6 +4552,48 @@ Atlassian's IFRS year without IFRS nine months, Q4 net income -90.6M, not -185.3
 R&D and gross profit, 367.0M and 629.4M, not 472.7M and 616.6M); `tests/golden/test_q4_as_filed.py`
 (Pediatrix's fiscal Q4 2023 from its 10-K for 2024).
 
+### 248_release_quarter.sql
+
+No check compared a derived quarter with the quarter the company's own results release prints, the
+one witness every basis error of this pass had (finding 173, root cause 19 of the data-engineer
+write-up, 2026-12-05). GSK's Q4 2021 revenue read 109M (its release 9,527M), ASML's Q4 2016
+1,987.1M (1,907.4M), SQM's Q4 2023 net income -886.3M (203.2M), Canadian National's Q4 2016
+operating income 1,115M (1,395M). Each was a year restated, re-presented or re-tagged after the
+nine months it was less, or one basis less the other; each fix (151, 154, 160, 161, 162, 169, 171)
+added one test to one path, and the next basis broke the next.
+
+`ops.check_financials` takes each derived quarter of revenue, operating income or net income in
+gold (value_source 'derived') beside each three-month figure a results release of the company
+prints for it (`silver.release_figures`, ending within 7 days, starting within 7), in gold's
+currency (or none named, or a bare dollar at a dollar company) and, for net income, on gold's basis
+(240's and 246's reading) or at a company whose year gives the two within 2%. A figure printed with
+no scale named is read at the power of 1,000 nearest gold's. The release must witness the quarter:
+its own year or year-to-date ending with the quarter (the longest it prints) ties gold's quarters
+over the same months within 0.5% ('year'), or its months before the quarter do ('months_before':
+the year changed after the release). A release that does neither was restated later or is on
+another basis, and witnesses nothing (Sequans' and Gogoro's audited years, ICON's 6-K/A). Where no
+witnessing release agrees within 2% (or one unit of its table's scale), the quarter is a
+`release_quarter` finding: a warning, or info where the witness is 'months_before' and the year
+moved within 244's 2% (gold serves the audited year by design). The detail has the tag, the factor
+(gold's over the printed) and its deviation, the release and the cell it prints the quarter in, the
+witness and how many releases print it; never the values. Nothing is left out or changed: the
+finding says which of the two to read, and the fix belongs in the rule that derived the quarter.
+`ops.quality_tiers` lists it with the checks; the web words it ("the results release prints
+another quarter") on the company page, the screener and the status page.
+
+Measured on hermes (2026-12-06, read-only, inline on 247's rules and releases-3's figures, over
+the 512 companies whose releases print a quarter): 67 quarters at 28 companies (revenue 23,
+operating income 21, net income 23); 111 before 247 and the witness rule, 44 gone, none new. Read
+by hand against each release: gold wrong 18 at 11 companies (findings 178-181, 184, 185: QIAGEN's
+Q4 2016 net income 10.758M for 8.623M, Coca-Cola FEMSA's and Ternium's IAS 29 subsidiaries,
+TELUS, Costamare's Q2 2025 across a spin-off, Paysafe's revenue tag); a release figure misread 12
+at 5 (releases-4 and 253: Azul's adjusted statement, Credit Suisse Group's release under Credit
+Suisse AG); the filing's own XBRL errors 8 at 4 (187: Frontline, Aurora, Versus, Yalla); the
+release restated later with gold right 11 at 4; known before 17; undetermined 2. Check version 248;
+the check_financials catch-up stays paused for the owner's re-check after the gold rebuild. Test:
+tests/golden/test_release_quarter.py (QIAGEN's, Teekay Tankers' and Costamare's companyfacts as
+stored and their 190 release reads as hermes read them).
+
 ### 249_release_reads_served.sql
 
 The Earnings tab took a foreign quarter's first stored 6-K as its release (finding 177, the final
