@@ -646,9 +646,11 @@ def create_app(authorizer: Authorizer, store: Store, jwt_secret: str,
             description="a past day (YYYY-MM-DD): figures as they stood at its end, from the "
                         "filings filed by then (echoed as `known_on`)")] = None,
     ) -> dict:
-        """EPS and weighted shares for each fiscal year, as the 10-K states them (gold keeps
-        per-share figures as filed). The split-adjusted history, the derived fiscal Q4 and TTM are
-        /per-share's (per_share.py). `as_of`: the 10-Ks filed by the end of that day."""
+        """EPS and weighted shares for each fiscal year as gold believes them (gold.best_facts'
+        annual rows, 256: the latest annual report to state the year; a loss year's diluted EPS its
+        basic where only basic is tagged; gold keeps per-share figures as filed). The split-adjusted
+        history, the derived fiscal Q4 and TTM are /per-share's (per_share.py). `as_of`: the
+        filings filed by the end of that day."""
         known_on = point_in_time.check(as_of, (today or today_eastern)())
         require(user_id, "financials", company_id)
         rows = store.annual_per_share(user_id, company_id, years, known_on)

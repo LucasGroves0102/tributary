@@ -297,7 +297,12 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    Honeywell's, Accendra's, FMC's, Hasbro's and Apple's companyfacts, trimmed: a quarter's line
    and revenue on two bases named either way, its margin left out and the line kept, Honeywell's
    TTM revenue across its recast and Hasbro's sum of two tags left out, beside 243's body only
-   rows taken away, Apple untouched).
+   rows taken away, Apple untouched)
+   and [`test_annual_per_share_picks.py`](test_annual_per_share_picks.py) for 256
+   (`fixtures/annual_per_share/`: Essential Utilities', Colony Bankcorp's and GeoVax's
+   companyfacts, trimmed, and basis_breaks' Apple: another company's 8-K and a 10-Q's year-dated
+   comparative never a year, a loss year's diluted EPS read from basic, Apple's years unchanged,
+   every row gold.best_facts' own under the access rule).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

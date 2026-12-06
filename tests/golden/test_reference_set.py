@@ -8,8 +8,8 @@ real SICs, once for the module, and each row's check:
 - `annual`: gold's fiscal-year figure equals the printed one within rounding (`tolerance`).
   Flows (revenue, net income, operating cash flow, capex): the TTM ending at fiscal year-end;
   balance-sheet lines: the year-end value.
-- `annual_per_share`: diluted EPS as filed, as the API reads it (gold.annual_per_share, 036: the
-  10-K's own figure).
+- `annual_per_share`: diluted EPS as filed, as the API reads it (gold.annual_per_share, 256:
+  gold.best_facts' year, the latest annual report's figure).
 - `adjusted`: diluted EPS on today's share basis, as /per-share computes it (query_api.per_share,
   splits from the company's own restatements): the printed figure over the splits since the 10-K.
 - `differs`: printed, but gold holds another figure or none: a documented exception (the row's

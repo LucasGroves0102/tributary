@@ -4909,3 +4909,32 @@ the quarters don't carry. Inline for 8 companies the derived body costs nothing 
 check_financials catch-ups paused for the owner's rebuild. Test:
 tests/golden/test_basis_breaks.py (Honeywell's, Accendra's, FMC's, Hasbro's and Apple's
 companyfacts, trimmed).
+
+### 256_annual_per_share_picks.sql
+
+The years gold believes, per share (finding 208, the seventh full re-survey, 2026-12-06).
+`gold.annual_per_share` (036) picked each fiscal year's EPS and weighted share counts by a rule
+of its own: the latest filing of any form but a proxy, by tag priority, from silver's metric
+column. It never took `gold.best_facts`' rules since (172's 10-Q year figures after an annual
+report's, 177's merger registration statements, 198's and 214's 8-Ks carrying another company's
+statements, 245's sign slips), and a tag two metrics map is stored once in silver
+(EarningsPerShareBasicAndDiluted under basic), so such a company had no yearly diluted EPS.
+Essential Utilities' FY2025 diluted EPS read 5.69 on 195,000,000 shares from 8-K
+0001193125-26-124163 (American Water's statements) for its 10-K's 2.20 on 280,619,000; with the
+year's count beside Q1-Q3's 280M, `per_share.py`'s fiscal Q4 share count came out negative and its
+TTM EPS stopped at 2023-09-30. Colony Bankcorp's FY2025 read 0.38 from a 10-Q comparative dated as
+the year (1.59), SmartKem's 64.48 from an S-4 (-1.29), Pinnacle Financial Partners' years from an
+8-K of Synovus' figures.
+
+256 returns `gold.best_facts`' annual rows of the four per-share metrics (which fact gold believes
+is one function), the access rule first; where two end on one day (a restated comparative with
+another start), an annual report's first, then the latest filed, as 036 chose (best_facts ranks a
+10-Q's or an 8-K's year after an annual report's only for the same start: NCR's FY2010 1.66 from
+an 8-K of 2013 for its 10-K's 0.83). Share scales and the currency are best_facts'
+own. Nothing stored reads it: no version bump, no catch-up. Measured on hermes (read-only, 176's
+pick against best_facts' annual rows at 810 companies: the survey's 225 and 600 at random): 31,896
+year figures the same, 186 differ (the survey's 10-Q, 8-K and S-4 picks; 10-K figures whose sign
+gold corrects), 2,316 years at 255 companies only best_facts gives (basic-and-diluted tags, basic
+EPS in a loss year: GeoVax's FY2025 -22.40), 20 only 176 gave (an S-4's, another company's 8-K's);
+seven companies' current TTM EPS comes back; the reference set's 69 printed diluted EPS all hold.
+A call takes 0.95-1.10 s against 0.45-0.57 s. Test: tests/golden/test_annual_per_share_picks.py.

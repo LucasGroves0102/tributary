@@ -580,7 +580,7 @@ export function Statements({ token, companyId, name, ticker, notApplicable = [],
           {period === "a"
             ? basis === "calendar"
               ? "Annual = the calendar year: the four quarters ending nearest each calendar Q4, balances at its end. "
-              : "Annual = the fiscal year: four quarters to each fiscal Q4, balances at the year end, EPS and shares as the 10-K states them. "
+              : "Annual = the fiscal year: four quarters to each fiscal Q4, balances at the year end, EPS and shares as the annual report states them. "
             : period === "ttm"
               ? "TTM = trailing twelve months to each quarter end; TTM EPS is the four quarters' EPS added, TTM shares their average by days. "
               : kind === "is"

@@ -8,6 +8,7 @@ in the order they run ([Order](#order)), the two independent groups last.
 
 | File | Undoes | Then |
 |---|---|---|
+| [`annual_per_share_256.sql`](annual_per_share_256.sql) | 256: `gold.annual_per_share` back to 176's body, its own pick of each year's EPS and weighted shares from silver (another company's 8-K, a 10-Q's year-dated comparative or an S-4 read again). Nothing stored reads it: no rebuild. Same signature: CREATE OR REPLACE, no image needed. Tested: 256 then this, the function equal to 176's | nothing |
 | [`basis_breaks_255.sql`](basis_breaks_255.sql) | 255: `gold.derived_rows` and `ops.check_financials` back to their bodies before 255 (243's, 253's), `gold.basis_breaks` dropped: margins on a quarter's line and revenue on two bases, and TTM sums across a recast, served again. The versions stay 255: list the companies built at 255 first, run this, then rebuild, replay and re-check them (the file's header). Same signatures: CREATE OR REPLACE, no image needed. Tested: 255 then this, the functions equal to the older migrations' | `gold.refresh_financials`, `gold.rebuild_known` and `ops.check_financials` of the listed companies |
 | [`after_quarter_instants_254.sql`](after_quarter_instants_254.sql) | 254: `gold.quarterly_rows` back to 243's body (a balance-sheet figure dated days after a quarter end served again as a second balance sheet of the quarter). The version stays 254: list the companies built at 254 first, run this, then rebuild and replay them (the file's header). Same signature: CREATE OR REPLACE, no image needed. Tested: 254 then this, the function equal to 243's | `gold.refresh_financials` and `gold.rebuild_known` of the listed companies |
 | [`release_owners_253.sql`](release_owners_253.sql) | 253: `gold.usable_facts`, `gold.best_facts`, `gold.release_years`, `ops.check_financials`, `gold.knowledge_facts` and `ops.company_backlog` back to their bodies before 253 (238's, 247's, 239's, 251's, 165's, 232's), `gold.release_owners` dropped: a co-filed results release read as the company whose CIK stored it again. The versions stay 253: list the companies built at 253 first, run this, then rebuild, replay and re-check them (the file's header). Same signatures: CREATE OR REPLACE, no image needed. Tested: 253 then this, the functions equal to the older migrations' | `gold.refresh_financials`, `gold.rebuild_known` and `ops.check_financials` of the listed companies |
@@ -77,63 +78,64 @@ in the order they run ([Order](#order)), the two independent groups last.
 Newest first, always. To undo a migration, run every file above it in this list first, then it, and
 the rebuild its row names once, after the last file:
 
-1. `basis_breaks_255.sql`
-2. `after_quarter_instants_254.sql`
-3. `release_owners_253.sql`
-4. `check_rules_3_251.sql`
-5. `release_quarter_248.sql`
-6. `versions_across_tags_247.sql`
-7. `coverage_successors_250.sql`
-8. `ifrs_bases_246.sql`
-9. `sign_slips_245.sql`
-10. `release_year_change_244.sql`
-11. `measuring_units_243.sql`
-12. `q4_as_filed_241.sql`
-13. `release_net_income_240.sql`
-14. `release_bases_239.sql`
-15. `release_currency_238.sql`
-16. `sign_twins_225.sql`
-17. `wrong_scale_224.sql`
-18. `scale_pairs_222.sql`
-19. `q4_basis_221.sql`
-20. `coverage_218.sql`
-21. `industry_revenue_217.sql`
-22. `shells_215.sql`
-23. `acquired_statements_214.sql`
-24. `coverage_213.sql`
-25. `coverage_212.sql`
-26. `share_classes_209.sql`
-27. `reading_207.sql`
-28. `roe_202.sql`
-29. `coverage_201.sql`
-30. `balance_sheet_198.sql`
-31. `cash_194.sql`
-32. `cet1_193.sql`
-33. `share_counts_184.sql`
-34. `coverage_180.sql`
-35. `picks_177.sql`
-36. `share_scales_176.sql`
-37. `year_basis_172.sql`
-38. `release_figures_165.sql`
-39. `analyst_fixes_155.sql`
-40. `point_in_time_085.sql`
-41. `revenue_fallbacks_080.sql`
-42. `screener_figures_078.sql`
-43. `net_income_077.sql`
-44. `readings_069.sql`
-45. `revenue_part_064.sql`
-46. `rebuild_speed_063.sql`
-47. `currency_speed_061.sql`
-48. `annual_currency_060.sql`
-49. `banks_058.sql`
-50. `currency_readings_057.sql`
-51. `ifrs_currencies_056.sql`
-52. `filing_xbrl_facts_055.sql`
-53. `filers_debt_050.sql`
-54. `kpis_049.sql`
-55. `bank_metrics_048.sql`
-56. `interest_expense_043.sql`
-57. `gold_rules_038_041.sql`
+1. `annual_per_share_256.sql`
+2. `basis_breaks_255.sql`
+3. `after_quarter_instants_254.sql`
+4. `release_owners_253.sql`
+5. `check_rules_3_251.sql`
+6. `release_quarter_248.sql`
+7. `versions_across_tags_247.sql`
+8. `coverage_successors_250.sql`
+9. `ifrs_bases_246.sql`
+10. `sign_slips_245.sql`
+11. `release_year_change_244.sql`
+12. `measuring_units_243.sql`
+13. `q4_as_filed_241.sql`
+14. `release_net_income_240.sql`
+15. `release_bases_239.sql`
+16. `release_currency_238.sql`
+17. `sign_twins_225.sql`
+18. `wrong_scale_224.sql`
+19. `scale_pairs_222.sql`
+20. `q4_basis_221.sql`
+21. `coverage_218.sql`
+22. `industry_revenue_217.sql`
+23. `shells_215.sql`
+24. `acquired_statements_214.sql`
+25. `coverage_213.sql`
+26. `coverage_212.sql`
+27. `share_classes_209.sql`
+28. `reading_207.sql`
+29. `roe_202.sql`
+30. `coverage_201.sql`
+31. `balance_sheet_198.sql`
+32. `cash_194.sql`
+33. `cet1_193.sql`
+34. `share_counts_184.sql`
+35. `coverage_180.sql`
+36. `picks_177.sql`
+37. `share_scales_176.sql`
+38. `year_basis_172.sql`
+39. `release_figures_165.sql`
+40. `analyst_fixes_155.sql`
+41. `point_in_time_085.sql`
+42. `revenue_fallbacks_080.sql`
+43. `screener_figures_078.sql`
+44. `net_income_077.sql`
+45. `readings_069.sql`
+46. `revenue_part_064.sql`
+47. `rebuild_speed_063.sql`
+48. `currency_speed_061.sql`
+49. `annual_currency_060.sql`
+50. `banks_058.sql`
+51. `currency_readings_057.sql`
+52. `ifrs_currencies_056.sql`
+53. `filing_xbrl_facts_055.sql`
+54. `filers_debt_050.sql`
+55. `kpis_049.sql`
+56. `bank_metrics_048.sql`
+57. `interest_expense_043.sql`
+58. `gold_rules_038_041.sql`
 
 The checks since 072 up to 226's (`ops.check_financials`; `ops.check_segments`, last 231's) and
 073's `silver.refresh_filing_facts` have no file: 240's check goes back with

@@ -83,7 +83,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | `GET /v1/companies/{id}/events` | filings | 8-Ks since the latest 10-Q/10-K period end: items, an excerpt, the press release, `announced`, `stale` figures ([Earnings and events](#earnings-and-events)) |
 | `GET /v1/companies/{id}/earnings?quarters=&tables=` | filings | each quarter's earnings release (Item 2.02; a foreign filer's 6-K), `quarters` 1-8 (default 4): headline, outlook, adjustments; `tables=true` adds the release's tables as grids |
 | `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes (a fiscal year end change among them), ranked, each with its filings, and the company's coverage gaps ([Data notes](#data-notes)) |
-| `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year as the 10-K states them (036; `years` 1-30, default 10) |
+| `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year as gold believes them (`gold.best_facts`' annual rows, 256: the annual report's, never a 10-Q's year-dated comparative, a merger statement's or another company's 8-K; `years` 1-30, default 10) |
 | `GET /v1/companies/{id}/per-share?view=&basis=&shares=&quarters=` | financials | EPS and weighted shares on one share basis: `view` quarter, ttm or annual; `shares` adjusted (default) or as_filed; `quarters` 1-120 (default 40) ([Per-share figures](#per-share-figures-on-one-share-basis)) |
 | `GET /v1/companies/{id}/restatements?as_of=` | financials | every quarter or TTM sum a later filing changed: original and restated value, each with its filing and day, and the kind (`split`, `another_line`, `same_line`) ([Point in time](#point-in-time)) |
 | `GET /v1/data-notes?limit=&company_id=` | financials (every company covered) | the newest notes across the caller's companies, or up to 50 named ones |
@@ -263,8 +263,8 @@ Q4 from basic shares where a filer tags no diluted count and its diluted EPS is 
 `shares=as_filed` reads each period as its own filing stated it (140); in a currency under IAS 29
 (`gold.measuring_units`, 243) no Q4 or TTM EPS is made from two filings' money. Values are exact decimal
 strings in plain digits (-50, never "-5E+1": the agent's verify.py reads no exponent). Gold and
-`/financials` keep every per-share figure as filed. `/annual-per-share` stays (the 10-K's own
-figures; MCP's tools read it). Rules: [DESIGN.md](DESIGN.md#per-share-figures-on-one-share-basis).
+`/financials` keep every per-share figure as filed. `/annual-per-share` stays (gold's
+years, 256; MCP's tools read it). Rules: [DESIGN.md](DESIGN.md#per-share-figures-on-one-share-basis).
 
 ## Spreadsheets
 

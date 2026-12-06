@@ -5,8 +5,9 @@ three views; gold keeps every figure as filed, and so does `/financials` (the ag
 
 Inputs (Store.per_share_inputs, one company, under RLS): gold's quarters of eps_diluted, eps_basic,
 weighted_shares_diluted, weighted_shares_basic and net_income (each as gold chose it: the latest
-filing to state that quarter), the 10-K's own per-share facts by fiscal year (gold.annual_per_share,
-036), the company's restatement findings on share counts and EPS (ops.quality_findings), and
+filing to state that quarter), the per-share facts gold believes by fiscal year
+(gold.annual_per_share: gold.best_facts' annual rows, 256), the company's restatement findings on
+share counts and EPS (ops.quality_findings), and
 `originals`: each period's per-share figures as their first filing stated them (1 and 5).
 
 1. Splits. A stock split is what query_api.notes calls one (`_split_events`): restated share counts
@@ -137,11 +138,12 @@ def splits(findings: list[dict]) -> list[dict]:
 def _first_on_new_basis(events: list[dict], annual: list[dict],
                         originals: dict[tuple[str, str, str], dict]) -> list[dict]:
     """The splits with each one's first filing on the new basis moved back to a 10-K found on it
-    (module docstring, 1): a year's weighted share count, as gold.annual_per_share reads it (the
-    latest 10-K to state the year), against the same year's first filed count (`originals`). When
-    the ratio between them is the product of the oldest k splits after that first filing (shares
-    only: EPS is rounded to the cent and too loose to tell), the later 10-K reflects those k
-    splits, so none of them took effect after it. Never moves a split later, never adds one."""
+    (module docstring, 1): a year's weighted share count, as gold.annual_per_share reads it
+    (gold's pick, 256: the latest annual report to state the year), against the same year's first
+    filed count (`originals`). When the ratio between them is the product of the oldest k splits
+    after that first filing (shares only: EPS is rounded to the cent and too loose to tell), the
+    later 10-K reflects those k splits, so none of them took effect after it. Never moves a split
+    later, never adds one."""
     if not events or not originals:
         return events
     out = [dict(s) for s in events]  # oldest first (splits())
