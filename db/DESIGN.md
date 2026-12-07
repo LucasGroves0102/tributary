@@ -4957,8 +4957,9 @@ unit, either taxonomy; one side alone where the other has none) both show noncon
 interests more than 5% of the figure less them, by every filing's pair those days: read as the
 parent's equity, it would be that far off. The parent's line is read where any filing gives it for
 the day; else the day has no equity (a total of the other taxonomy is judged by the same pairs;
-one in another unit only by that unit's), and no ROE or debt to equity. Four choices, each from an
-independent review (the first two reviews, of the drafts):
+one in another unit only by that unit's), and no ROE or debt to equity. Four choices, the first,
+second and fourth from the two independent reviews of the drafts, the third from the author's own
+check of the first draft:
 - A pair is evidence only when its two lines are of one sign and the smaller is at least a tenth
   of the larger: filers tag an equity component as the parent's line (National Fuel Gas'
   -76,153,000 beside a total of 2,752,813,000; InflaRx's issued capital; eToro's 16,055,650,000
