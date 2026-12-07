@@ -328,7 +328,9 @@ the period end for large accelerated / accelerated / non-accelerated filers, mov
 (Rule 0-3; holidays not modelled). `status`: `upcoming`, `due` (period over, before the
 deadline), `overdue`. Companies with no periodic report in 400 days get none, nor a company that filed a
 Form 15 (15-12B, 15-12G, 15-15D, 15F, or an amendment) after its last 10-K or 10-Q: it has
-stopped reporting (206).
+stopped reporting (206). A 15-15D filed the same day as S-8 POS (an employee plan) or a 15-12G the
+same day as an 8-A12B (a move to 12(b)) isn't the company stopping (259: `silver.last_form_15`,
+the one Form 15 test).
 
 ## Filing recap
 

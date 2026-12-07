@@ -5063,3 +5063,59 @@ which rules A-C take; no 6-K of that period is stored).
   not a quarter's release (the tab picks the last 2.02 8-K before the report by filing date, which
   an amendment re-filing an exhibit would displace, and one filed after the next quarter's end would
   map to it): the Events list shows it, with its text now.
+### 259_form_15_pairs.sql
+
+The calendar's Form 15 rule and plan deregistrations (finding 211, the seventh pass; the owner's
+decision 46). 206 ended a company's estimates after any Form 15 filed on or after its last 10-K or
+10-Q. A 15-15D filed beside S-8 POS forms suspends the duty an employee plan's registration
+brought, and a 15-12G beside an 8-A12B moves the class from 12(g) to 12(b): the company goes on
+reporting. Magnera (its 10-K of 2026-11-25, then two 15-15Ds and S-8 POS on 2026-11-30), Omega Flex
+(15-15D and S-8 POS on 2026-11-19) and PetMed (15-12G, 8-A12B and 8-A12B/A on 2026-11-27) had no
+estimate.
+
+259 puts the test in one function, `silver.last_form_15(as_of)`: each company's latest Form 15
+(206's twelve forms) filed by the day, leaving out a 15-15D or 15-15D/A filed the same day as S-8
+POS, and a 15-12G or 15-12G/A filed the same day as an 8-A12B or 8-A12B/A, by the same company. A
+company has stopped reporting when that filing date is on or after its last periodic report's.
+Both calendar functions read it; anything else asking (peers that stopped reporting, decision 45)
+reads it too, never a form list of its own. Callers filter on company_id outside the call: inlined,
+the filter reaches the company index (0.5-3 ms for one company, generic plan included).
+
+How "filed with" was chosen. Measured on hermes (2026-12-07, read-only): every Form 15 of a company
+(1,721 rows since 1994), each against whether the company filed a 10-K or 10-Q within 200 days
+after it:
+- Same day: 98 15-15Ds at 60 companies beside S-8 POS and 10 15-12Gs at 10 companies beside an
+  8-A12B (two only beside its amendment). Every one reported again but Magnera's, Omega Flex's and
+  PetMed's, too recent to tell.
+- One day apart: Qwest's 8-A12B of 2026-06-11 and 15-12G of 2026-06-12, a real stop (no 10-Q since
+  2026-05-05). Same day is the one window that loses no real stop for either pair. A 15-15D alone
+  would lose none of the events 206 acts on (a report in the 400 days before) at up to a week
+  apart either: 112 events against 95. But one window for both pairs is simpler, and a merger's
+  S-8 POS often comes days before its Form 15s (Warner Bros. Discovery: S-8 POS 2026-10-06, 15-12G
+  and 15-15D 2026-10-16).
+- S-8 POS is no pair for a 15-12G: of the 44 same-day ones filed 200 days or more before, 10
+  stopped.
+- The same company, not the same CIK: one pair of 2015 had its 8-A12B under another CIK of the
+  company, and the company reported again; 206 reads Form 15s by company.
+- A Form 25 within 30 days is no counter-sign: the six same-day pairs beside one all reported
+  again.
+No 15-15D/A or 15-12G/A has a pair on hermes; they follow their forms.
+
+Effect and cost (both bodies inline from the migration): over every company the estimates go from
+10,470 to 10,476, the 6 upcoming of Magnera, Omega Flex and PetMed; the home page's (the open
+catalog's companies) from 10,408 to 10,414, the same six; no other company's change. One company
+costs up to about 10 ms more (JPMorgan 62 to 71 ms), custom or generic plan, hash and merge joins
+on or off; every company 2.8-3.1 s both; the home page's body about 1.3-1.5 s both (about 10.5-11 s
+without hash and merge joins; the order varies between runs). `silver.last_form_15` must stay
+inlinable: it is read per company (test_readings_db.py). The pair test is an OR around NOT EXISTS
+so that it runs per Form 15 row: as an anti-join it read every S-8 POS and 8-A12B (1.6 s for one
+company). Read time: nothing stored, no version. Test: services/query-api/tests/test_ui_db.py.
+
+What it leaves (measured, not changed): since 2020, 263 of the Form 15s 206 acts on were followed
+by a report within 200 days: 34 are these pairs, 23 were filed under another CIK of the company than
+its next report's, and 206 are others, not classified (a class deregistered while another stays
+would read so). 113 were real stops, 79 are too recent to tell. Each such company has no estimate
+until its next report: the owner's call. A third pair behaves like 259's: a 15-12B filed the same
+day as an 8-A12B or 8-A12B/A (a class moving between exchanges). On hermes every one was preceded by
+a report within 400 days and followed by one within 200 days; no company is affected today, so it
+is left as a measured candidate for the owner, not changed.

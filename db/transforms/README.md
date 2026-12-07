@@ -15,6 +15,7 @@ starting from the latest definition listed here (and regenerate the backout guar
 | `silver.filing_facts_caught_up()`, `silver.supersede_filing_facts(text[])` (hand a filing back to companyfacts once it has it) | `055_filing_xbrl_facts.sql` |
 | `silver.unit_fits(metric unit, fact unit)` (an amount in any ISO currency, or per share in one) | `056_ifrs_currencies.sql` |
 | `silver.report_period(accession, form, period, filed)` (a periodic report's period of report given as its filing date read from the filing's own XBRL durations; parser-index's statement lines and index rows) | `205_report_period.sql` |
+| `silver.last_form_15(as_of)` (each company's latest Form 15 filed by the day, a 15-15D filed the same day as S-8 POS or a 15-12G the same day as an 8-A12B left out: the one test of a company that stopped reporting, its filing date on or after the last periodic report's; read time, filter on company_id outside it) | `259_form_15_pairs.sql` |
 | `silver.refresh_company_metadata`, `silver.trading_tickers` (tickers and exchanges: the SEC's that company_tickers.json still lists) | `197_listed_tickers.sql` (before: `175_fiscal_year_ends.sql`, `013_submissions.sql`) |
 | `silver.refresh_segment_facts(text[])` | `018_segments.sql` |
 | `silver.refresh_insider_filings(text[])` (Forms 3/4/5 XML into insider filings and transactions; repeated elements and bad dates recorded as findings), with `silver.xml_date` | `059_fetch_outbox_insider_queue.sql` (before: `054_insider_transactions.sql`, which also has `silver.xml_flag` / `xml_number`) |
@@ -116,6 +117,7 @@ How a stored figure may be read, called by the Query API under RLS or with
 | `gold.annual_per_share(company, years)` (the 10-K's own EPS and weighted shares) | `056_ifrs_currencies.sql` (before: `036_annual_per_share.sql`) |
 | `gold.company_confidence(company, sic, latest)` (high / medium / low and its reasons, from public signals; plain SQL, inlinable, the screener reads it per page row) | `155_analyst_fixes_1.sql` (a later report the figures lack named as Tributary's gap; before: `087_point_in_time_reads.sql`, `074_statement_reconciliation_confidence.sql`) |
 | `gold.disagreeing_figures(companies)` (a tag disagreement's two figures, for the data notes; DEFINER, the access rule its only rule) | `075_disagreeing_figures.sql` |
+| `gold.expected_filings(companies, as_of, periods)`, `gold.expected_filings_recent(as_of, periods)` (the calendar's estimates; none after a stop `silver.last_form_15` gives; change both together) | `259_form_15_pairs.sql` (before: `206_stopped_reporting.sql`, `017_ui_data.sql` and `032_open_access_speed.sql`) |
 
 See [`../migrations/`](../migrations).
 

@@ -979,6 +979,21 @@ def test_latest_reading_stays_inlinable(conn):
         assert volatility == "s", name
 
 
+def test_last_form_15_stays_inlinable(conn):
+    """259: silver.last_form_15, the one Form 15 test (the calendar and decision 45's peers read
+    it), is filtered on company_id outside it, so it must stay inlinable: SQL, set-returning, not
+    SECURITY DEFINER, no SET, not volatile (one company 3 ms inlined; as an anti-join 1.6 s)."""
+    row = conn.execute(
+        "SELECT p.prosecdef, p.provolatile, p.proconfig, l.lanname, p.proretset"
+        " FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang"
+        " WHERE p.pronamespace = 'silver'::regnamespace AND p.proname = 'last_form_15'"
+    ).fetchone()
+    assert row is not None
+    definer, volatility, config, language, returns_set = row
+    assert (definer, config, language, returns_set) == (False, None, "sql", True)
+    assert volatility == "s"
+
+
 def explain(cur, sql: str, params: dict, generic: bool) -> str:
     """EXPLAIN VERBOSE of a %(name)s query, as a custom plan or as the generic plan a prepared
     statement gets (the Query API's pool prepares a statement after its fifth run)."""
