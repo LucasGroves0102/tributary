@@ -2221,7 +2221,11 @@ The same migration files a listed successor issuer with no figures of its own (a
 read "no reports yet" or "no SEC reports", outside the SEC's data: the business's reports are in
 the SEC's data under the registration it succeeded, which isn't linked. 6 on hermes (Brookfield
 Infrastructure Partners Inc., Versa Bancorp, Cadeler plc, WISeQey, CBAK Energy Technology Ltd,
-Goldgroup Mining). Linking each is a re_registrations.csv row with evidence, the owner's call.
+Goldgroup Mining). Linking each is a re_registrations.csv row with evidence, the owner's call. On
+2026-12-07 none of the six had a figure of its own (no 10-K, 10-Q, 20-F or 40-F, no XBRL fact, no
+6-K release figure), so none is linked: the evidence waits for each one's first report. Four of
+their predecessors are companies here with gold of their own (BIP L.P., VersaBank, Cadeler A/S,
+WISeKey), where a link would also retire a company id: a successions.csv decision.
 
 ### 202_roe_year_ago.sql
 
@@ -2540,7 +2544,29 @@ causes coverage holds 1,155 rows (212: 1,132) and the function reads in 63-73 s 
 
 ContextLogic Holdings (OTC, so outside coverage) succeeded ContextLogic Inc. by 8-K12G3 on
 2025-08-07 with 26 of 30 shared facts equal: it is linked in `re_registrations.csv`. The no-8-K12
-predecessors are the owner's to link (the file's rule names an 8-K12): the write-up has their rows.
+predecessors were the owner's to link. On 2026-12-07 the file took 23 of them (24 rows, STERIS a
+chain of two), its rule widened to evidence starting "no 8-K12; " and then the figures clause at
+this bar. Each was re-measured on hermes that day: this rule's counts again, and the six headline
+metrics (revenue, net income, total assets, operating cash flow, equity, cash) that both CIKs give
+for a period ending before the move under one tag, unit and period, in any filing, equal where any
+value agrees: Gyrodyne's 16 of 19 the lowest share. Over every metric, by unit and period against
+the successor's own 10-K/10-Q, NewtekOne (27 of 37), Kearny (125 of 170) and Waterstone (101 of 137)
+run lowest: their share counts and EPS were restated at the move, Kearny's weighted shares by 1.3804
+and Waterstone's by about 1.097 (second-step conversions' exchange ratios), NewtekOne's by 0.2 (a
+1-for-5 reverse split). query_api/notes.py finds no split in the banks' ratios, so EPS for the
+periods only the predecessor reported stays on its share basis. Inhibrx Biosciences (a spin-off
+after Sanofi bought Inhibrx Inc.: its history includes the business sold) and JBS N.V. (JBS S.A.
+reported in another currency, and gold keeps one) stay out as doubtful, so their rows remain.
+
+A link reaches gold only when the company is rebuilt. The companies load stamps its gold and
+history at the epoch (076, 086) and the catch-up takes those first, but a paused kind builds
+nothing; meanwhile this rule no longer sees the CIK (it is the company's now), so the missing
+years read as `history_short` cause `companyfacts_gold` where coverage's late-start test fires (15
+of the 23) and otherwise as no gap (Sibanye Stillwater and Telesat among the other 8). While `gold` is paused the owner rebuilds the relinked companies
+by hand after the load (company-loader README). The doc crawl plans the linked CIKs' filings in
+its window too: 856 for the 23 on 2026-12-07 (253 periodic reports, 592 8-Ks of the crawl's items,
+11 results 6-Ks), none stored yet: about 1,900 SEC requests and 0.2 GB with sections, passages and
+diffs, at the per-form rates in doc-fetcher's README ("Documents before 2021").
 
 ### 214_acquired_statements.sql
 

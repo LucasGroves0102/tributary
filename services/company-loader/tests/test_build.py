@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 import pytest
@@ -83,15 +84,19 @@ def test_unknown_tracked_ticker_raises(tickers):
 
 AVAGO, BROADCOM_LTD, BROADCOM = "0001441634", "0001649338", "0001730168"
 MARVELL_LTD, MARVELL = "0001058057", "0001835632"
+STERIS_CORP, STERIS_LTD, STERIS = "0000815065", "0001624899", "0001757898"
 
 
 def test_re_registration_keeps_the_successors_id():
     """A predecessor linked after its successor was a company here (re_registrations.csv) joins
-    the successor's company: Broadcom Inc. keeps its id through Broadcom Ltd and Avago."""
+    the successor's company: Broadcom Inc. keeps its id through Broadcom Ltd and Avago, STERIS
+    plc through STERIS Ltd and STERIS Corp (two moves without an 8-K12)."""
     lineage = Lineage(curated.successions())
     assert lineage.root(BROADCOM) == AVAGO
     assert lineage.members(AVAGO) == [AVAGO, BROADCOM_LTD, BROADCOM]
     assert {lineage.company_id(c) for c in (AVAGO, BROADCOM_LTD, BROADCOM)} == {BROADCOM}
+    assert lineage.members(STERIS) == [STERIS_CORP, STERIS_LTD, STERIS]
+    assert {lineage.company_id(c) for c in (STERIS_CORP, STERIS_LTD, STERIS)} == {STERIS}
     assert lineage.company_id(MARVELL_LTD) == MARVELL
     assert lineage.company_id(ALPHABET) == GOOGLE_INC  # successions.csv: the first CIK still
 
@@ -111,6 +116,21 @@ def test_curated_links_are_one_to_one():
     assert len({s.predecessor_cik for s in links}) == len(links)
     with pytest.raises(ValueError, match=MARVELL):
         Lineage([*links, curated.Succession("0000000001", MARVELL, links[0].effective)])
+    # no cycle: Lineage.root would never return
+    predecessor = {s.successor_cik: s.predecessor_cik for s in links}
+    for cik in predecessor:
+        seen = {cik}
+        while cik in predecessor:
+            cik = predecessor[cik]
+            assert cik not in seen, f"a cycle through {cik}"
+            seen.add(cik)
+
+
+# A move without an 8-K12 (coverage's `predecessor` gap, migration 213) is linked on its figures
+# alone: "no 8-K12; " then the figures clause, at 213's bar (75% of the periods both give, at
+# least four)
+NO_8K12 = re.compile(r"no 8-K12; [^;]*\bown (?:reports' )?figures\b[^;]*\bequal the "
+                     r"predecessor's\b[^;]*?\b(\d+) of (\d+)\b")
 
 
 def test_every_re_registration_names_its_evidence_and_company():
@@ -122,5 +142,9 @@ def test_every_re_registration_names_its_evidence_and_company():
     lineage = Lineage(curated.successions())
     assert len(rows) > 50
     for r in rows:
-        assert r["evidence"].startswith("8-K12"), r
+        if not r["evidence"].startswith("8-K12"):
+            m = NO_8K12.match(r["evidence"])
+            assert m, r
+            equal, shared = int(m[1]), int(m[2])
+            assert equal >= 4 and equal * 4 >= shared * 3, r
         assert lineage.company_id(r["predecessor_cik"]) == r["company_id"], r

@@ -152,8 +152,13 @@ Fresenius Medical Care's dollars from 2007). An unlinked re-registration (213) i
 (quarter or TTM) starting between 1,100 days before it and 400 days after: its own first reports.
 A predecessor that moved without an 8-K12 is cause `predecessor`: a CIK that is no company here
 whose figures equal those of the company's own reports in its first three years and that stopped
-reporting as the company began (25 listed on hermes: Texas Pacific Land Trust, STERIS Ltd,
-Alkermes Inc., savings banks' second-step conversions).
+reporting as the company began (25 listed on hermes on 2026-12-03: Texas Pacific Land Trust,
+STERIS Ltd, Alkermes Inc., savings banks' second-step conversions). company-loader's
+`re_registrations.csv` links 23 of them (rows added 2026-12-07; Inhibrx Biosciences and JBS N.V.
+left out). The companies load that links a CIK makes it the company's, so the row goes; the years
+reach gold only when the company is rebuilt (the catch-up takes it first; while `gold` is paused,
+by hand: company-loader README). Until then the missing years read as `history_short`, cause
+`companyfacts_gold`, where coverage's late-start test fires, else as no gap.
 
 ```bash
 make coverage                      # counts per kind, cause and reason
