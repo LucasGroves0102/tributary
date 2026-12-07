@@ -5326,6 +5326,57 @@ rows (the scope's hold 0.32 GB). 262 sets no pause and keeps the kind's flag (ca
 only the version): a running kind takes the scope by itself, a paused one once unpaused.
 Test: `services/parser/tests/test_catchup_db.py`. No backout: 228's body of the function undoes it.
 
+### 263_copied_instants.sql
+
+A 10-Q's balance-sheet figure under another quarter's date (the owner's decision 47, seen by the
+second review of 257). Some 10-Qs tag a figure of one of their own balance sheet columns also
+under another day, most often the quarter a year before, and `gold.best_facts`, reading each tag's
+figure for a day from the latest filing, served the copy over that quarter's own 10-Q: Mediaco's
+Q1 2025 10-Q tags its 2024-12-31 total assets, 325,501,000, also at 2024-03-31, where its Q1 2024
+10-Q gives 96,954,000; KBR's three 10-Qs of 2025 give each quarter a year before its 2025-01-03
+year end's 6,663M (5,623M, 5,764M and 6,781M in its 10-Qs of 2024). 198 (3) ranks a 10-Q's quarter
+under another date after the quarter's own filing; nothing did so for a balance sheet figure.
+
+263 ranks a 10-Q's (10-Q, 10-Q/A, 10-QT) money figure for a day that is neither of its balance
+sheet days after any other filing's figure of the tag for the day, where it equals (tag, unit,
+value) the filing's own figure for one of those days. The balance sheet days, within 7 days: the
+filing's own quarter end (198 (3)'s latest quarter) and the day before its year to date began (the
+earliest start of a quarter or year to date of up to 290 days ending then: the last annual balance
+sheet). It folds into `quarterly_year`, 198 (3)'s rank. Three choices, each from the data:
+- The copy is the evidence, not the date. A 10-Q prints other days legitimately (a cash flow
+  statement's year-ago cash, an equity statement's opening balances, a retailer's year-ago balance
+  sheet), and the quarter a year before is Mediaco's own case, so no day is exempt. Two real
+  balances of different days agreeing to the unit is rare in money.
+- Money only. Share counts repeat legitimately (489 of the 798 count figures the rule would judge
+  give the day's other filings' count) and a later count can be a split's restatement; their 124
+  changes at 97 companies stay the owner's call.
+- Ranked after, within the tag, as 198 (3)'s, never left out: where no other filing gives the tag
+  for the day the figure stays (639 at 390 companies, mostly constants: a note's face amount, a
+  shell's cash), and another tag of the metric isn't preferred (121 of those have one in the day's
+  own filing, mostly cash with restricted cash and debt face amounts, where a constant is likely
+  real).
+A known residual: ranking the copy after the tag's other filings can hand the day to another
+filing's own slip where gold's scale rules miss it (Soligenix's deposits on 2021-03-31 move from
+the copy's 250,000 to 250,000,000,000, a millionfold slip gold already serves on 2020-09-30 and
+2021-09-30); 16 of the survey's value changes land on a figure equal to neither the copy nor the
+day's own report.
+
+Measured on hermes (2026-12-07, read-only). A survey over every company's silver facts (each tag's
+pick taken as its latest filing, the rule's figures last): 1,007 money figures at 566 companies
+change value, 855 to the day's own 10-Q or 10-K and 152 to another filing's figure (a comparative,
+an amendment); 687 at the quarter a year before, 249 since 2024. Total assets 388, cash 124,
+long-term debt 101, inventory 97, stockholders' equity 82, current debt 52, receivables 49,
+contract liabilities 63, the rest 51. 1,249 more at 386 companies keep their value and cite the
+earlier filing. Both bodies inline for 60 companies (30 random of the 566, 30 random with gold): 46
+figures change value and 2 only their citation, all instants the survey names; 7 it names don't
+change (another of gold's rules picks the day's figure), so about 870 in all. No reference set
+row's day is among them; emulated over every golden fixture, three figures change value, none a
+test asserts. Cost unchanged: each body alone, warm, for Mediaco, Apple, JPMorgan, KKR, Southern
+Co and GE, 0.48-1.56 s before and 0.51-1.50 s after, within 6% each, also with hash and merge joins
+off. Rules version 263 (the check stays 257); the gold, known and check catch-ups pause for the
+owner's rebuild. Test: tests/golden/test_copied_instants.py (Mediaco's and KBR's companyfacts,
+trimmed, and Apple's, which nothing changes). Backout `copied_instants_263.sql`.
+
 ### 270_instruction_exhibit_dots.sql
 
 A 40-F exhibit typed by Form 40-F General Instruction with a dot after the paragraph's letter (a

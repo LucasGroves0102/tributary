@@ -28,6 +28,7 @@ BACKOUT = ROOT / "db" / "backout"
 
 # Newest first: the order they run in. Undoing one migration means running every file before it too.
 CHAIN = [
+    "copied_instants_263.sql",
     "equity_basis_257.sql",
     "annual_per_share_256.sql",
     "basis_breaks_255.sql",

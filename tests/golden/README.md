@@ -309,7 +309,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    equity, the parent's line kept, no ROE on the total, each date left out named by the check
    (`series_gap`, `equity_basis`), Mediaco's total from before its interests arose kept, Semilux's
    IFRS totals judged by its us-gaap pairs, only those rows changed against 253's best_facts,
-   Apple's and Mediaco's unchanged).
+   Apple's and Mediaco's unchanged)
+   and [`test_copied_instants.py`](test_copied_instants.py) for 263 (`fixtures/copied_instants/`:
+   Mediaco's companyfacts trimmed to 2025-12-31 and KBR's to 2026-01-02, from bronze on hermes
+   2026-12-07, and basis_breaks' Apple: a 10-Q's balance sheet figure copied under another day
+   ranked after the day's own report, Mediaco's 2024-03-31 total assets 96,954,000 and KBR's
+   three 2024 quarters their own, the copies' own days kept, only those rows changed against
+   257's best_facts, today and as of 2025-06-01, Apple's unchanged).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 
