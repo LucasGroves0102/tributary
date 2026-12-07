@@ -400,6 +400,19 @@ function explainOne(n: DataNote, now: number): Explained {
             "One of them slipped and nothing tells which, so the period is left out rather than guessed.",
         };
       }
+      if (str(d.reason) === "equity_basis") {
+        // 257: KKR's 10-Qs tag only total equity with non-controlling interests (60.4 billion at
+        // 2023-06-30), its parent's line (20.0 billion) only under a dimension. The rule infers
+        // the interests from the nearest dates the filings give both (before and after), so the
+        // wording says what those dates show, not what this date holds
+        return {
+          title: `${m}: left out, only the total with non-controlling interests`,
+          text:
+            `For ${date(d.missing_to)} the filings give only equity in total, non-controlling interests included (the latest: ${filingPhrase(n, "source")}), ` +
+            "not the company's own shareholders' share. At the nearest dates the filings give both, the non-controlling interests are more than 5% of the shareholders' share, " +
+            "so the total may not be read as it: the date is left out rather than mixed, and return on equity and debt to equity for it are left out too.",
+        };
+      }
       const years = num(d.repeated);
       return {
         title: years ? `${m}: the same quarter missing in ${years} years` : `${m}: missing quarter`,

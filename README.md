@@ -25,7 +25,7 @@ Measured on production on 2026-11-28 unless the row or its report says otherwise
 | **6,666** | companies with financials from XBRL, of 994,712 SEC filers indexed |
 | **957** | figures printed in 96 companies' 10-Ks, checked against the database on every push, each difference listed; 808 of them machine-read and kept only where the print equals the filing's XBRL, not yet hand-checked ([reference set](tests/golden/README.md#reference-set)) |
 | **6,071** | exchange-listed companies measured nightly for every kind of data gap, each one said on the company's page: fixable, not in the SEC's data, or out of scope ([db](db/DESIGN.md#076_coveragesql)) |
-| **667,040** | 10-K, 10-Q, 8-K, 20-F, 40-F and 6-K filings (amendments included) from 6,650 companies since November 2015, parsed into 3.86M sections; 455 GB of HTML kept in 31 GB |
+| **667,040** | 10-K, 10-Q, 8-K, 20-F, 40-F and 6-K filings (their periodic reports' amendments included) from 6,650 companies since November 2015, parsed into 3.86M sections; 455 GB of HTML kept in 31 GB |
 | **27M + 33M** | filing records and XBRL facts, kept current by nightly batch loads on one self-managed server |
 | **~8,900** | tests on every push (main's CI, 2026-11-28): 7,252 Python, 1,437 web unit, 118 permission-propagation, 28 browser end-to-end flows, 76 Rust |
 

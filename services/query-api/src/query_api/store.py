@@ -824,9 +824,9 @@ class Store:
 
     def annual_per_share(self, user_id: str, company_id: str, years: int,
                          as_of: date | None = None) -> list[dict]:
-        """The 10-K's own EPS and weighted shares per fiscal year (gold.annual_per_share,
-        migration 036; 087: filed by `as_of`): gold's quarters have no annual per-share figure,
-        and these don't add."""
+        """EPS and weighted shares per fiscal year as gold believes them (gold.annual_per_share:
+        gold.best_facts' annual rows, migration 256; 087: filed by `as_of`): gold's quarters have
+        no annual per-share figure, and these don't add."""
         with self._session(user_id, as_of) as cur:
             cur.execute("SELECT * FROM gold.annual_per_share(%s, %s, %s)"
                         " ORDER BY metric, period_end DESC", (company_id, years, as_of))
@@ -834,8 +834,8 @@ class Store:
 
     def per_share_inputs(self, user_id: str, company_id: str, as_of: date | None = None) -> dict:
         """What query_api.per_share reads, in one session under RLS: gold's fiscal quarters of the
-        per-share metrics and net income (newest 120 each), the 10-K's per-share facts by year
-        (gold.annual_per_share, 036: its own read rule), the company's restatement findings on
+        per-share metrics and net income (newest 120 each), gold's per-share facts by year
+        (gold.annual_per_share: best_facts' annual rows, 256), the company's restatement findings on
         share counts and EPS (ops.quality_findings, the split notes' source) and each period's
         figures as first filed (`originals`, gold.per_share_originals, 140: a split's first filing
         on the new basis, and `as_filed`) and gold.measuring_units (243, rule 6; none before 243).
@@ -890,11 +890,11 @@ class Store:
     def model_inputs(self, user_id: str, company_id: str, metrics: list[str], quarters: int,
                      recent: int, years: int, latest: list[str]) -> dict:
         """What a model run reads (query_api.model_maths), in one session under RLS: TTM rows
-        (fiscal, `quarters` per metric), quarterly rows (`recent` per metric), the 10-K's
-        per-share figures (gold.annual_per_share, 036) with `per_share`, per_share_inputs (the
-        route puts the years on one share basis), and the latest reading of each `latest`
-        metric (gold.latest_reading, 035: value, date, status, reason, unit, and period_status,
-        its age alone). Rows carry filer_cik."""
+        (fiscal, `quarters` per metric), quarterly rows (`recent` per metric), the yearly
+        per-share figures (gold.annual_per_share: gold's years, 256) with `per_share`,
+        per_share_inputs (the route puts the years on one share basis), and the latest reading
+        of each `latest` metric (gold.latest_reading, 035: value, date, status, reason, unit, and
+        period_status, its age alone). Rows carry filer_cik."""
         rows = """
             SELECT metric, period_start, period_end, fiscal_year, fiscal_quarter, value, unit,
                    value_source, source_tag, accession_no, form, filed,

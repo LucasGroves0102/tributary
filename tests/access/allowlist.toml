@@ -78,7 +78,7 @@ test = "services/query-api/tests/test_rls.py::test_search_page_applies_the_read_
 [tributary.definer."gold.annual_per_share"]
 rule = "readable"
 grant = "query_api"
-reason = "a company's own 10-K per-share facts: query_api has no grant on the facts' values"
+reason = "a company's per-share years, gold.best_facts' annual rows: query_api has no grant on the facts' values"
 test = "services/query-api/tests/test_readings_db.py::test_annual_per_share_reads_the_latest_10k_never_a_proxy_and_respects_the_read_rule"
 
 [tributary.definer."gold.per_share_originals"]

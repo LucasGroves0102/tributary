@@ -82,7 +82,7 @@ Every route's full description (the README's table keeps each one short).
 | `GET /v1/companies/{id}/events` | filings | 8-K filings since the latest 10-Q/10-K period end, newest first: items (SEC title, kind), an excerpt of the 8-K's own words, the press release exhibit, `announced` (a completed deal or new financing read from a 7.01/8.01 announcement), and `stale`: figures at that period end an event after it may have changed ([Earnings and events](#earnings-and-events)) |
 | `GET /v1/companies/{id}/earnings?quarters=&tables=` | filings | each quarter's earnings release (8-K Item 2.02), newest first, `quarters` 1-8 (default 4): the release, its headline, outlook passages and management's adjustments (reconciliation tables, dollar notes), each with offsets into the release; `tables=true`: outlook and reconciliation passages carry `parts`, the tables they quote as grids (parser v7); no beat or miss ([Earnings and events](#earnings-and-events)) |
 | `GET /v1/companies/{id}/data-notes` | financials | data-quality and freshness notes: gaps, overlapping quarters, restatements, derived quarters, filings companyfacts doesn't carry yet, a fiscal year end change, each with its filings ([Data notes](#data-notes)) |
-| `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year, as the 10-K states them (migration 036; `years` 1-30, default 10) |
+| `GET /v1/companies/{id}/annual-per-share?years=` | financials | EPS and weighted shares per fiscal year as gold believes them (`gold.best_facts`' annual rows, migration 256; 036 picked its own; `years` 1-30, default 10) |
 | `GET /v1/companies/{id}/per-share?view=&basis=&shares=&quarters=` | financials | EPS and weighted shares on one share basis by quarter, TTM or fiscal year: split-adjusted by default (`shares=as_filed` for each filing's figure), fiscal Q4 and TTM derived and labelled ([Per-share figures](#per-share-figures-on-one-share-basis)) |
 | `GET /v1/data-notes?limit=&company_id=` | financials (every company covered) | the newest notes across the caller's companies, or the named ones of them (at most 50), without derived-quarters or fiscal-year notes ([Data notes](#data-notes)) |
 | `POST /v1/formulas/validate` | token | AST, unit and inputs, or errors with positions |
@@ -715,7 +715,7 @@ app's model page and thesis embeds and agent-api's thesis check all call this ro
 read), then `Store.model_inputs` reads in one session under RLS: TTM rows (40 quarters) and
 quarterly rows (12) of revenue, operating income, pretax income, income tax, net income,
 operating cash flow, capex, free cash flow, buybacks and diluted weighted shares; the 10-K's EPS
-and diluted shares (`gold.annual_per_share`, 036); the latest net debt and shares outstanding
+and diluted shares (`gold.annual_per_share`: best_facts' years, 256); the latest net debt and shares outstanding
 with their readings (`gold.latest_reading`, 035). A run stores nothing; bodies over 128 KiB are
 refused before they are read.
 
@@ -1760,8 +1760,12 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   serves nothing for because its filings give it at one size with both signs and no figure's own
   filing confirms its sign (`twinned` true), or because the filings giving it slipped the sign of
   another period and don't confirm this one's (`twinned` false) (`accession_no` and `tag` the
-  latest figure's, `figures` how many; an instant's `missing_from` is its day); each groups apart
-  from the other gaps, and `sign_slip` gaps group by `twinned` too (their words differ). Since
+  latest figure's, `figures` how many; an instant's `missing_from` is its day), one with `reason`
+  `equity_basis` (migration 257) a balance sheet date gold serves assets for and leaves equity out
+  of because the only figure is total equity and the pairs around it show material noncontrolling
+  interests (`accession_no`
+  and `tag` the latest total's); each groups apart from the other gaps, and `sign_slip` gaps group
+  by `twinned` too (their words differ). Since
   migration 070 a `segment_sum_*`
   finding means no set of the axis's members makes the consolidated figure within 0.5%: members that
   overlap (a parent beside its children, two cuts of one revenue) are no longer a finding.

@@ -4,9 +4,9 @@ later, MCP; nothing else projects a model. A model item stores only what the use
 (workspaces.ModelState, app DB 009/015); the history is read here, as the viewer, every run.
 
 Inputs (`Store.model_inputs`, under RLS after require(financials)): TTM rows (fiscal basis, 40
-quarters) and quarterly rows (12 quarters) of LINE_METRICS, the 10-K's diluted EPS and weighted
-diluted shares per fiscal year (gold.annual_per_share, 036), and the latest net debt and shares
-outstanding with their readings (gold.latest_reading, 035). Percent inputs are percent; every
+quarters) and quarterly rows (12 quarters) of LINE_METRICS, the diluted EPS and weighted diluted
+shares per fiscal year gold believes (gold.annual_per_share, 256), and the latest net debt and
+shares outstanding with their readings (gold.latest_reading, 035). Percent inputs are percent; every
 ratio in the output is a ratio (0.1 = 10%).
 
 History. A fiscal year is the TTM row at its fiscal Q4 ("FY2025 Q4"); the newest MAX_HISTORY

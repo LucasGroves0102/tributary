@@ -528,7 +528,7 @@ export const recentDataNotes = (token: string, limit = 8, companies?: string[]) 
     companies ? { ...r, notes: r.notes.filter((n) => companies.includes(n.company_id)) } : r,
   );
 
-/** The 10-K's own EPS and weighted shares per fiscal year: quarters can't give them. */
+/** Gold's EPS and weighted shares per fiscal year (gold.annual_per_share: best_facts' annual rows, 256): quarters can't give them. */
 /** Per-share figures on one share basis (split-adjusted unless `asFiled`), derived Q4 and TTM; null
  * from an older API (404), which then shows the statements' own figures as before. */
 export const perShare = (token: string, companyId: string, view: PerShare["view"], basis: "fiscal" | "calendar",
