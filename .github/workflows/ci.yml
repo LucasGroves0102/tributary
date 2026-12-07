@@ -416,6 +416,36 @@ jobs:
             > deploy/helm/monitoring/tests/rules.rendered.yaml
           docker run --rm -v "$PWD:/repo" -w /repo --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 \
             test rules deploy/helm/monitoring/tests/rules.test.yaml
+      - name: Alertmanager config (amtool; Watchdog to the heartbeat only when on, never to Discord, held back while Discord fails)
+        run: |
+          helm() {
+            docker run --rm -v "$PWD:/repo" -w /repo alpine/helm:3.19.0@sha256:aef9b56f64e866207d9591d0abd8f6d767b36aadd12edf68f8a719716d9d29c9 "$@"
+          }
+          amtool() {
+            docker run --rm -v "$PWD:/repo" -w /repo --entrypoint amtool prom/alertmanager:v0.34.1@sha256:e9733bafb1bdef9b00e25a21f8f99dc26a22224bf16641ad754d1649f4c3357a "$@"
+          }
+          helm template monitoring deploy/helm/monitoring --namespace monitoring \
+            --set kube-prometheus-stack.alertmanager.heartbeat.enabled=true > monitoring-heartbeat.yaml
+          # the chart's own values: extract_alertmanager.py fails if values.yaml drops its inhibit rules
+          helm show values deploy/helm/monitoring/charts/kube-prometheus-stack-*.tgz > kps-values.yaml
+          python3 deploy/helm/monitoring/tests/extract_alertmanager.py kps-values.yaml < monitoring.yaml > am-off.yaml
+          python3 deploy/helm/monitoring/tests/extract_alertmanager.py kps-values.yaml < monitoring-heartbeat.yaml > am-on.yaml
+          amtool check-config am-off.yaml am-on.yaml
+          for config in am-off.yaml am-on.yaml; do
+            amtool config routes test --config.file=$config --verify.receivers=discord alertname=PostgresDown severity=critical
+            amtool config routes test --config.file=$config --verify.receivers=discord alertname=CatchupStalled severity=warning
+            amtool config routes test --config.file=$config --verify.receivers=null alertname=CPUThrottlingHigh severity=info
+            amtool config routes test --config.file=$config --verify.receivers=null alertname=InfoInhibitor severity=none
+          done
+          amtool config routes test --config.file=am-off.yaml --verify.receivers=null alertname=Watchdog severity=none
+          amtool config routes test --config.file=am-on.yaml --verify.receivers=heartbeat alertname=Watchdog severity=none
+          # inhibition, on a running Alertmanager: only a failing Discord holds the Watchdog back
+          docker run -d --name am-inhibit -p 127.0.0.1:9093:9093 -v "$PWD:/repo:ro" \
+            prom/alertmanager:v0.34.1@sha256:e9733bafb1bdef9b00e25a21f8f99dc26a22224bf16641ad754d1649f4c3357a \
+            --config.file=/repo/am-on.yaml --storage.path=/alertmanager --cluster.listen-address=
+          python3 deploy/helm/monitoring/tests/check_inhibition.py http://127.0.0.1:9093 \
+            || { docker logs am-inhibit; docker rm -f am-inhibit; exit 1; }
+          docker rm -f am-inhibit
       - name: kubeconform (monitoring, kafka-exporter SASL off and on)
         run: >-
           cat monitoring.yaml monitoring-sasl.yaml |

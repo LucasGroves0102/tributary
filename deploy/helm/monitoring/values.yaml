@@ -1,6 +1,8 @@
 # Secrets created outside the chart (deploy/secrets/monitoring-*.yaml):
 #   grafana-admin         admin-user, admin-password
 #   alertmanager-discord  webhook-url
+#   alertmanager-heartbeat  url (the dead man's switch's ping URL; optional, made by kubectl:
+#                         README "Heartbeat"), read only with alertmanager.heartbeat.enabled
 #   postgres-exporter     password (Postgres login "monitoring", role pg_monitor)
 #   grafana-postgres      password (Postgres login "grafana_reader", role ops_reader);
 #                         only read when opsDatabase.enabled
@@ -49,7 +51,36 @@ kube-prometheus-stack:
                 storage: 20Gi
 
   alertmanager:
+    # The Watchdog heartbeat, a dead man's switch (README "Heartbeat"): off until the
+    # alertmanager-heartbeat Secret exists, then on in the Flux release. Off, Watchdog goes to
+    # "null" as before.
+    heartbeat:
+      enabled: false
+    # The config below goes through Helm's tpl (for heartbeat.enabled): an Alertmanager template
+    # added to it ({{ .CommonLabels... }}) must be escaped as {{ "{{" }} ... {{ "}}" }}.
+    tplConfig: true
     config:
+      # A list here replaces the chart's: the first four are kube-prometheus-stack's own (its
+      # values.yaml, alertmanager.config.inhibit_rules); after a chart upgrade copy them again (CI
+      # fails when one is missing: tests/extract_alertmanager.py).
+      inhibit_rules:
+        - source_matchers: ['severity = critical']
+          target_matchers: ['severity =~ warning|info']
+          equal: [namespace, alertname]
+        - source_matchers: ['severity = warning']
+          target_matchers: ['severity = info']
+          equal: [namespace, alertname]
+        - source_matchers: ['alertname = InfoInhibitor']
+          target_matchers: ['severity = info']
+          equal: [namespace]
+        - target_matchers: ['alertname = InfoInhibitor']
+        # Discord failing: the alerts saying so go to Discord too, so they'd reach no one. Holding
+        # back the Watchdog stops the heartbeat's pings, and healthchecks.io emails the owner
+        # (README "Heartbeat"; tests/check_inhibition.py).
+        - source_matchers:
+            - 'alertname =~ "AlertmanagerFailedToSendAlerts|AlertmanagerClusterFailedToSendAlerts"'
+            - 'integration = "discord"'
+          target_matchers: ['alertname = "Watchdog"']
       route:
         group_by: [alertname, namespace]
         group_wait: 30s
@@ -57,8 +88,16 @@ kube-prometheus-stack:
         repeat_interval: 12h
         receiver: discord
         routes:
+          # First and without `continue`: the Watchdog never reaches Discord. A ping a minute:
+          # Alertmanager repeats at the first group tick strictly after repeat_interval, so
+          # 30s/45s posts every 60 s, and 1m/1m would post every 2 minutes (0.34.1 run locally:
+          # 30s/45s every 60.0 s, 10s/10s every 20 s).
+          - receiver: '{{ if .Values.alertmanager.heartbeat.enabled }}heartbeat{{ else }}null{{ end }}'
+            matchers: ['alertname = "Watchdog"']
+            group_interval: 30s
+            repeat_interval: 45s
           - receiver: "null"
-            matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+            matchers: ['alertname = "InfoInhibitor"']
           - receiver: "null"
             matchers: ['severity = "info"']
       receivers:
@@ -67,8 +106,27 @@ kube-prometheus-stack:
           discord_configs:
             - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
               send_resolved: true
+        # The ping URL is read at each send; a missing file fails that send only (logged without
+        # the URL, alertmanager_notifications_failed_total{integration="webhook"}). No resolved
+        # message: it would count as a ping when Prometheus stops sending the Watchdog.
+        - name: heartbeat
+          webhook_configs:
+            - url_file: /etc/alertmanager/heartbeat/url
+              send_resolved: false
+              timeout: 10s
     alertmanagerSpec:
       secrets: [alertmanager-discord]
+      # Not in `secrets`: those volumes aren't optional, and a missing Secret would hold the pod
+      # in ContainerCreating. Optional, Alertmanager starts and routes before it exists.
+      volumes:
+        - name: heartbeat
+          secret:
+            secretName: alertmanager-heartbeat
+            optional: true
+      volumeMounts:
+        - name: heartbeat
+          mountPath: /etc/alertmanager/heartbeat
+          readOnly: true
       resources:
         requests: {cpu: 10m, memory: 32Mi}
         limits: {memory: 128Mi}
