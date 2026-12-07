@@ -275,6 +275,21 @@ it("words a period left out for its sign (245)", () => {
   expect(alone.text).toContain("left out rather than trusted");
 });
 
+it("words a balance sheet date whose equity is only the total with non-controlling interests (257)", () => {
+  const filings = [{ accession_no: "0001404912-24-000019", role: "source" as const, form: "10-Q", filed: "2024-08-07", filing_url: null }];
+  const detail = {
+    reason: "equity_basis", missing_from: "2023-06-30", missing_to: "2023-06-30", accession_no: "0001404912-24-000019",
+    tag: "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "stockholders_equity", period_end: "2023-06-30", filings }));
+  expect(e.title).toBe("Stockholders' equity: left out, only the total with non-controlling interests");
+  expect(e.text).toContain("For Jun 30, 2023 the filings give only equity in total, non-controlling interests included (the latest: the 10-Q filed Aug 7, 2024)");
+  expect(e.text).toContain("At the nearest dates the filings give both, the non-controlling interests are more than 5%");
+  expect(e.text).toContain("left out rather than mixed");
+  expect(e.text).not.toContain("would overstate");
+  expect(e.text).not.toContain("No quarterly");
+});
+
 it("words a derived quarter its results release prints as another figure (248)", () => {
   const filings = [{ accession_no: "0001104659-17-011520", role: "source" as const, form: "6-K", filed: "2017-02-22", filing_url: null }];
   const detail = { tag: "us-gaap:OperatingIncomeLoss", factor: 0.7993, deviation: -0.2007, accession_no: "0001104659-17-011520", form: "6-K", filed: "2017-02-22", period_start: "2016-10-01", releases: 1 };

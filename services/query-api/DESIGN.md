@@ -1760,8 +1760,12 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   serves nothing for because its filings give it at one size with both signs and no figure's own
   filing confirms its sign (`twinned` true), or because the filings giving it slipped the sign of
   another period and don't confirm this one's (`twinned` false) (`accession_no` and `tag` the
-  latest figure's, `figures` how many; an instant's `missing_from` is its day); each groups apart
-  from the other gaps, and `sign_slip` gaps group by `twinned` too (their words differ). Since
+  latest figure's, `figures` how many; an instant's `missing_from` is its day), one with `reason`
+  `equity_basis` (migration 257) a balance sheet date gold serves assets for and leaves equity out
+  of because the only figure is total equity and the pairs around it show material noncontrolling
+  interests (`accession_no`
+  and `tag` the latest total's); each groups apart from the other gaps, and `sign_slip` gaps group
+  by `twinned` too (their words differ). Since
   migration 070 a `segment_sum_*`
   finding means no set of the axis's members makes the consolidated figure within 0.5%: members that
   overlap (a parent beside its children, two cuts of one revenue) are no longer a finding.

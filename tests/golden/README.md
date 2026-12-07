@@ -302,7 +302,14 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    (`fixtures/annual_per_share/`: Essential Utilities', Colony Bankcorp's and GeoVax's
    companyfacts, trimmed, and basis_breaks' Apple: another company's 8-K and a 10-Q's year-dated
    comparative never a year, a loss year's diluted EPS read from basic, Apple's years unchanged,
-   every row gold.best_facts' own under the access rule).
+   every row gold.best_facts' own under the access rule)
+   and [`test_equity_basis.py`](test_equity_basis.py) for 257 (`fixtures/equity_basis/`: KKR's,
+   Ryan Specialty's, Southern Co's, Mediaco's and Semilux's companyfacts, trimmed, and
+   basis_breaks' Apple: total equity with material noncontrolling interests never stockholders'
+   equity, the parent's line kept, no ROE on the total, each date left out named by the check
+   (`series_gap`, `equity_basis`), Mediaco's total from before its interests arose kept, Semilux's
+   IFRS totals judged by its us-gaap pairs, only those rows changed against 253's best_facts,
+   Apple's and Mediaco's unchanged).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

@@ -4938,3 +4938,56 @@ gold corrects), 2,316 years at 255 companies only best_facts gives (basic-and-di
 EPS in a loss year: GeoVax's FY2025 -22.40), 20 only 176 gave (an S-4's, another company's 8-K's);
 seven companies' current TTM EPS comes back; the reference set's 69 printed diluted EPS all hold.
 A call takes 0.95-1.10 s against 0.45-0.57 s. Test: tests/golden/test_annual_per_share_picks.py.
+
+### 257_equity_basis.sql
+
+Stockholders' equity is the parent's (finding 207, the seventh full re-survey, 2026-12-06). Gold's
+`stockholders_equity` reads us-gaap StockholdersEquity first, then
+StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest, then IFRS
+EquityAttributableToOwnersOfParent and Equity. Where a filing gives the parent's line only under a
+dimension or its own extension tag, the total is the only figure for the day, and gold served it
+as stockholders' equity: KKR's 10-Qs (2023-06-30 60,411,021,000 between the parent's 18,807,767,000
+and 20,407,773,000; the 10-Q prints 19,981,567 thousand), Ryan Specialty's 2023-06-30 943,918,000
+for about 559M, Southern Co's Q1-Q3 every year. Book value, ROE and debt to equity read it; no
+check named it (both tags are equity).
+
+257 leaves a total-equity version out of `gold.best_facts`' candidates where the company's
+nearest day with a pair on or before its own and its nearest after (each within 400 days, the same
+unit, either taxonomy; one side alone where the other has none) both show noncontrolling
+interests more than 5% of the figure less them, by every filing's pair those days: read as the
+parent's equity, it would be that far off. The parent's line is read where any filing gives it for
+the day; else the day has no equity (a total of the other taxonomy is judged by the same pairs;
+one in another unit only by that unit's), and no ROE or debt to equity. Four choices, each from an
+independent review (the first two reviews, of the drafts):
+- A pair is evidence only when its two lines are of one sign and the smaller is at least a tenth
+  of the larger: filers tag an equity component as the parent's line (National Fuel Gas'
+  -76,153,000 beside a total of 2,752,813,000; InflaRx's issued capital; eToro's 16,055,650,000
+  beside 1,394,590,000), and believing them removed correct totals at companies with no
+  noncontrolling interests at all.
+- One verdict per day: every filing's pair for the nearest day must agree. Occidental's 10-K of
+  2019 gives 2017-12-31's parent as -258,000,000 beside 20,572,000,000 where its 10-K of 2018 gives
+  the two equal; picking one filing made the result depend on hash order.
+- Materiality against the figure's own size, not the pair's parent: a company whose equity
+  collapsed beside small noncontrolling interests (Boeing's 2008) would otherwise lose years they
+  were under 1% (Boeing's 2007, 9,078M in total for 9,004M).
+- Both sides: interests arise (an acquisition) and end, so the nearest pair alone took correct
+  totals. Mediaco's 2024-03-31 (33,290,000) went on its 2024-06-30 pair, after it bought
+  Estrella, though its 2023-12-31 pair gives the two equal; Lithium Americas' 2024-09-30 likewise.
+  Pairs of either taxonomy judge a total of either: Semilux's 6-K gives only IFRS total equity
+  (2023-06-30 323,400,000 TWD), its 20-Fs us-gaap pairs on both sides (58-71 million of
+  noncontrolling interests on a parent's 224-275 million), so the same-taxonomy rule served it.
+The residuals: a company with no pair within 400 days keeps its totals; one whose only pairs
+within 400 days lie on one side of a day, the interests arising or ending between, loses it
+(Wells Fargo's 2007-12-31 and 2008's second and third quarters, its only pair Wachovia's
+2008-12-31); one that tags a component as the parent's within the tenth (InflaRx's 7,440,510
+beside 61,416,039) loses a day near it; one whose IFRS statements classify the interests as
+liabilities loses IFRS totals its us-gaap pairs judge (Burford's 2019-12-31 1,502M, its funds'
+third-party interests).
+`ops.check_financials` names each date it costs (`series_gap`, reason `equity_basis`, info: a
+balance sheet date gold serves assets for and no equity, where a filing gives the total, read
+through `gold.usable_facts`; never values). Measured on hermes (read-only, inline, a tenth of the 1,145 companies whose
+silver gives a pair more than 5% apart): 141 equity figures at 66 of 120 companies left out, none
+replaced, nothing else changing, 16 since 2024, no latest equity lost in the sample; about 1,350
+dates at 630 companies in all. Cost unchanged (8.1-9.0 s for five large companies, 8.0-8.2 s
+before). Rules and check version 257; the gold,
+known and check catch-ups pause for the owner's rebuild. Test: tests/golden/test_equity_basis.py.

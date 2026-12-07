@@ -960,7 +960,11 @@ and how far the release puts those nine months from the earlier release's, rathe
 or derivable"; a period left out for its sign (245, `reason` `sign_slip`: the filings give it at one
 size with both signs and no figure's own filing confirms its sign, or, `twinned` false, the
 filings giving it slipped another period's sign and don't confirm this one's) says so, with the
-latest filing, rather than calling it unreported.
+latest filing, rather than calling it unreported; and a balance sheet date whose equity is only the
+total with non-controlling interests (257, `reason` `equity_basis`) says that at the nearest dates
+the filings give both the interests are more than 5% of the shareholders' share (what those dates
+show, not what this one holds), that the date is left out rather than mixed, with the latest
+filing, and that its return on equity and debt to equity go with it.
 
 ### Peers
 
