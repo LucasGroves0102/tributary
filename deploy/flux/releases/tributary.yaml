@@ -69,4 +69,4 @@ spec:
       filing-facts:
         suspend: false
     image:
-      tag: main-586-59cdd14322a35645eefdff7351eddb17a6ffef17 # {"$imagepolicy": "flux-system:tributary:tag"}
+      tag: main-591-25a6dbe966408b875a47e509959644701c77e166 # {"$imagepolicy": "flux-system:tributary:tag"}
