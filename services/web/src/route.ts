@@ -130,8 +130,10 @@ export function sameTicker(a: string, b: string): boolean {
 /** saved-work ids (UUIDs from the Query API); anything else goes Home */
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
-/** Section keys as the Query API takes them: 10-K "1A", 10-Q "II-1A", 8-K "2.02", "EX-99.1". */
-export const SECTION = /^[A-Z0-9.?-]{1,8}$/;
+/** Section keys as the Query API takes them (query-api research.SECTION): 10-K "1A", 10-Q "II-1A",
+ * 8-K "2.02", "EX-99.1", a 40-F's exhibit typed by its Form 40-F General Instruction (CIBC's
+ * "EX-99.B3(A)", the owner's decision 26(c)). */
+export const SECTION = /^[A-Z0-9.?()-]{1,16}$/;
 const MAX_Q = 200;
 /** A sealed request to connect an app (query-api oauth.py SEALED): base64url payload and signature. */
 export const SEALED_REQUEST = /^[A-Za-z0-9_-]{1,8000}\.[A-Za-z0-9_-]{43}$/;

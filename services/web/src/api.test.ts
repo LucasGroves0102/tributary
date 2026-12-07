@@ -17,6 +17,7 @@ import {
   NOT_ANSWERING,
   olderState,
   peerCheck,
+  readFiling,
   sectors,
   recentDataNotes,
   refusedByOlderApi,
@@ -234,5 +235,22 @@ describe("a Query API one release older (the minute of a deploy)", () => {
     vi.unstubAllGlobals();
     expect(err).toBeInstanceOf(ApiError);
     expect(failureReason(err)).toBe(NOT_ANSWERING);
+  });
+});
+
+describe("a recent read", () => {
+  it("keeps the section app.recent_filings holds; a 40-F exhibit's longer key is recorded as the filing alone", async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return Response.json({ recorded: true });
+    }));
+    await readFiling("t", "0001045810", "0001045810-26-000075", "II-1A");
+    await readFiling("t", "0001045520", "0001193125-26-485997", "EX-99.B3(A)");
+    vi.unstubAllGlobals();
+    expect(bodies).toEqual([
+      { company_id: "0001045810", accession_no: "0001045810-26-000075", section_key: "II-1A" },
+      { company_id: "0001045520", accession_no: "0001193125-26-485997" },
+    ]);
   });
 });

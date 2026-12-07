@@ -24,6 +24,8 @@ it("round-trips every route", () => {
     { view: "search", search: { q: "export \"controls\" -china", form: "8-K", company: "0001045810", page: 2 } },
     { view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: null },
     { view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: "EX-99.1" },
+    // CIBC's 40-F (owner's decision 26(c)): its annual information form, typed by its General Instruction
+    { view: "filing", companyId: "0001045520", accessionNo: "0001193125-26-485997", section: "EX-99.B3(A)" },
     { view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: "II-1A", at: 1234, q: "export \"controls\" & more?" },
     { view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: null, q: "chips" },
     // 168: a figure's printed line, framed (and whether it agrees)
@@ -53,6 +55,9 @@ it("falls back to Home for anything malformed", () => {
   expect(parse(`${reader}?at=5461&to=5455`)).toEqual({ ...base, at: 5461 });
   expect(parse(`${reader}?at=5455&to=5461&fig=maybe`)).toEqual({ ...base, at: 5455, to: 5461 });
   expect(parse("#/filing/0001045810/0001045810-26-000075/..%2Fadmin?at=-1&q=")).toEqual({
+    view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: null,
+  });
+  expect(parse("#/filing/0001045810/0001045810-26-000075/EX-99.B3(A)(1)(2)(3)")).toEqual({
     view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: null,
   });
   expect(parse("#/company/0001045810/../../etc")).toEqual({

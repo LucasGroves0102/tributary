@@ -313,6 +313,21 @@ def test_a_section_can_be_asked_for_whole_but_not_without_a_cap(client, token):
     assert too_many.status_code == 422
 
 
+def test_a_40f_exhibit_typed_by_its_general_instruction_is_a_section_key(token):
+    """CIBC's 40-F types its annual information form "EX-99.B3(A)" (doc-fetcher index.FORTY_F
+    since the owner's decision 26(c)): the reader asks for it by that key, as for EX-13.1."""
+    store = FakeStore()
+    c = TestClient(create_app(FakeAuthorizer({"bob": {NVDA: {"filings"}}}), store, SECRET))
+    for key in ("EX-99.B3(A)", "EX-99.B6(A)(1)", "EX-13.1"):
+        r = c.get(f"/v1/companies/{NVDA}/sections/{key}", headers=token("bob"))
+        assert r.status_code == 200, (key, r.text)
+    assert [call[:3] for call in store.calls] == [
+        ("sections", "bob", NVDA)] * 3
+    for key in ("EX-99.B3(A);", "EX-99.B3(A)(1)(2)(3)", "ex-99.b3(a)"):
+        assert c.get(f"/v1/companies/{NVDA}/sections/{key}",
+                     headers=token("bob")).status_code == 422, key
+
+
 def test_search_limit_defaults_to_five_and_is_capped(client, token):
     client.get("/v1/companies/search?q=n", headers=token("alice"))
     assert client.store.search_limit == 5

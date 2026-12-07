@@ -5206,3 +5206,39 @@ a majority or a stake of 10 to 50 percent the text's own company holds or is hel
 read Liberty Live's figures). What it changed, on hermes' texts run locally: services/parser
 DESIGN.md (business-3). Tests: services/parser/tests/test_business_db.py, services/query-api
 tests/test_ui_db.py and test_readings_db.py.
+
+### 261_instruction_exhibit_keys.sql
+
+A 40-F's exhibits typed by the Form 40-F General Instruction they answer (finding 99, the owner's
+decision 26(c), 2026-12-07). CIBC types its 40-F's annual information form, audited statements,
+MD&A and other pages of its annual report "EX-99.B3(A)" to "EX-99.B3(D)" (Instruction B.(3)(a) to
+(d)), its certifications "EX-99.B6(A)(1)" and "(2)" (B.(6)(a)) and its auditor's consent "EX-99.D9"
+(D.(9)), each index row described so (its 2026 index, 0001193125-26-485997, saved as a doc-fetcher
+fixture on 2026-12-03); every stored cover of its 12 40-Fs (2015-2026) lists B.3(a) to (d), B.6(a)
+and D.9. 211's `index.FORTY_F` took none of them, so after the owner's 40-F check and back-fill
+(item 26 (a) and (b), 2026-12-07: 358 exhibits of 107 40-Fs stored since 2026-12-06) 12 of the 14
+`cover_only` findings left are CIBC's; Orion Digital's and BriaCell's 2021 40-Fs are the other two
+(certifications and consents only, as the filings say).
+
+doc-fetcher's `index.FORTY_F` now also keeps "EX-99." and a paragraph (a letter and 1-2 digits)
+with up to two one-character subparagraphs (`index.INSTRUCTION`), but B.(6)(a) and D.(9), as it
+keeps out EX-31, EX-32 and EX-23 (`index.DROPPED`). The parser keys each stored exhibit by its type
+(rule 8: key "EX-99.B3(A)", item "99.B3(A)", title the index description), so no parser version.
+261 widens `ops.section_key_valid`'s exhibit pattern to the same shape (twin: services/parser
+`invariants.EXHIBIT`; test_invariants now reads the newest migration replacing each function):
+without it `ops.check_sections` would write an `invalid_key` error on each CIBC 40-F that gains
+them. No stored section has such a key (0 on hermes, 2026-12-07), so no stored finding changes and
+`ops.check_sections_version()` stays 95, as in 199, 210 and 211. Only CIBC's 12 of the 1,335 stored
+40-Fs and 40-F/As and none of the 16,903 stored 6-Ks cite an exhibit by General Instruction
+("Exhibit B.3(a)") or as "Exhibit 99.<letter>" in their stored text; EDGAR's index pages are not
+stored, so a type no cover cites is not counted (doc-fetcher logs and counts each it leaves out).
+The Query API's, the web's and the agent's screen context's section key shape takes up to 16 of
+A-Z, 0-9, ".", "?", "(", ")", "-" (8 without parentheses before); the agent's, the MCP server's and
+the report tools' key patterns still take EX-99 and EX-99.N alone, as for a 40-F's EX-1 or EX-13.1.
+
+Deploy: after 261, `doc-fetcher-exhibits --form 40-F --cover-only` reads the 14 indexes and stores
+CIBC's (about 48 exhibits; it fetches Orion Digital's and BriaCell's 10 stored ones again, since
+`--cover-only` takes every filing the finding names: about 72 requests in all; by Royal Bank of Canada's 2026 annual information form and financial
+review, 0.8 MB stored and 1.06 million characters parsed, about 10 MB and 13 million characters);
+each 40-F that gains exhibits is re-parsed and re-checked. Locks: CREATE OR REPLACE of a function
+(catalog only). No backout guards it; undo: 095's `ops.section_key_valid`.

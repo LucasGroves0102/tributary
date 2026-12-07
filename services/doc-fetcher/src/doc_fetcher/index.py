@@ -26,23 +26,31 @@ EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # Bank of Canada, FirstService), EX-1.1 to 1.3 (Pan American Silver) or EX-13.1 to 13.3
 # (TransCanada PipeLines), which until 2026-12-03 were never stored: 121 stored 40-Fs held only
 # their cover. Every exhibit typed as a section key can be (parser rule 8, ops.section_key_valid:
-# "EX-" 1-3 digits, an optional "." and 1-3 digits, an optional letter) is kept, but those typed
-# as consents (EX-23), certifications (EX-31, EX-32) and clawback policies (EX-97). CIBC's
-# "EX-99.B3(A)" is no such key (left out: the owner's call; ops.check_sections' cover_only shows
-# its 40-Fs).
+# "EX-" 1-3 digits, an optional "." and 1-3 digits, an optional letter; or INSTRUCTION) is kept,
+# but those typed as consents (EX-23), certifications (EX-31, EX-32) and clawback policies (EX-97).
+# CIBC types its 40-F's exhibits by the Form 40-F General Instruction they answer (finding 99, the
+# owner's decision 26(c), 2026-12-07): EX-99.B3(A) to EX-99.B3(D), Instruction B.(3), its annual
+# information form, statements, MD&A and other pages of its annual report; EX-99.B6(A)(1) and
+# (2), B.(6)(a), its certifications; EX-99.D9, D.(9), its auditor's consent. Until then they were
+# no section key, so its 12 stored 40-Fs (2015-2026) held only their cover. They are kept as the
+# others are (a key since migration 261), but the certifications and consents
+# (INSTRUCTION_DROPPED).
 # A 6-K's are numbered as freely (finding 176, the final re-survey, 2026-12-06): EX-1 and EX-2
 # (Elbit Systems, Loma Negra, Pampa Energía, Deutsche Bank), EX-12.1 and EX-13.1
 # (STMicroelectronics), as well as EX-99.x. Until then a 6-K kept EX-99.x alone, so 628 stored
 # results 6-Ks at 113 filers held only their cover (with the type's added word and plain EX-99,
 # fixed 2026-12-03): Elbit's 49 since 2016, Loma Negra's statements. A 6-K keeps FORTY_F's set.
-FORTY_F = re.compile(r"EX-(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?")
+INSTRUCTION = r"99\.[A-Z]\d{1,2}(?:\([A-Z0-9]\)){0,2}"  # "99.B3(A)": paragraph, subparagraphs
+INSTRUCTION_DROPPED = r"99\.(?:B6\(A\)|D9)(?:\([A-Z0-9]\)){0,2}"  # certifications, consents
+FORTY_F = re.compile(r"EX-(?:(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?"
+                     rf"|(?!{INSTRUCTION_DROPPED}$){INSTRUCTION})")
 # 258: an 8-K/A's and a 6-K/A's, as their originals' (an amended release is an exhibit too)
 EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": FORTY_F,
             "40-F": FORTY_F, "40-F/A": FORTY_F,
             "10-KT": re.compile(r"EX-13(\.\d{1,2})?"),  # 204: a transition report's, as a 10-K's
             "8-K/A": EXHIBIT, "6-K/A": FORTY_F}
 # The exhibits FORTY_F leaves out on purpose: consents, certifications, clawback policies.
-DROPPED = re.compile(r"EX-(?:23|31|32|97)(\.\d{1,3})?[A-Z]?")
+DROPPED = re.compile(rf"EX-(?:(?:23|31|32|97)(\.\d{{1,3}})?[A-Z]?|{INSTRUCTION_DROPPED})")
 LEFT_OUT = Counter("tributary_documents_exhibits_left_out_total",
                    "HTML exhibits a stored 6-K's or 40-F's index lists that doc-fetcher didn't"
                    " store (not on purpose): reason type (no section key) or same_type (a second"
@@ -147,10 +155,10 @@ def parse_exhibits(raw: bytes, form: str = "8-K", page_url: str | None = None) -
 def left_out(raw: bytes, form: str, page_url: str | None = None) -> list[tuple[str, str, str]]:
     """(type, document name, reason) of each HTML exhibit a 6-K's or 40-F's index lists that
     parse_exhibits doesn't store, but those DROPPED on purpose: reason "type", a type that is no
-    section key (CIBC's 40-F "EX-99.B3(A)"); "same_type", a second exhibit of a type already kept
-    (bronze.filing_exhibits is keyed by type: Novartis types its two reports plain "EX-99", the
-    owner's call), a 6-K/A's as a 6-K's. None for another form: an 8-K keeps its EX-99.x alone
-    by design."""
+    section key (a tender offer's "EX-99.(A)(1)"); "same_type", a second exhibit of a type
+    already kept (bronze.filing_exhibits is keyed by type: Novartis types its two reports plain
+    "EX-99", the owner's call), a 6-K/A's as a 6-K's. None for another form: an 8-K keeps its
+    EX-99.x alone by design."""
     if EXHIBITS.get(form) is not FORTY_F:
         return []
     kept: set[str] = set()

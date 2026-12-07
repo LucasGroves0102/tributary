@@ -11,7 +11,10 @@ was not stored until 2026-12-03), for 40-Fs the annual information form, MD&A an
 however numbered (`index.FORTY_F`: every exhibit typed like a section key, EX-1, EX-1.1, EX-13.1 or
 EX-99.1, but consents, certifications and clawback policies; until 2026-12-03 only EX-99.x, so 121
 stored 40-Fs of 22 filers, Royal Bank of Canada's and TransCanada's among them, held only their
-cover: `cover_only`, migration 211), for 6-Ks and 6-K/As the same set (a release typed EX-1 at Elbit Systems,
+cover: `cover_only`, migration 211; and since the owner's decision 26(c) a type naming the Form
+40-F General Instruction it answers, CIBC's EX-99.B3(A) to EX-99.B3(D), Instruction B.(3), but
+its certifications, B.(6)(a), and consents, D.(9): `index.INSTRUCTION`, a section key since
+migration 261), for 6-Ks and 6-K/As the same set (a release typed EX-1 at Elbit Systems,
 Loma Negra and Deutsche Bank, EX-12.1 at STMicroelectronics; until 2026-12-06 only EX-99.x, so 628
 stored results 6-Ks of 113 filers held only their cover, finding 176). An exhibit a 6-K's or
 40-F's index types as no section key, or a second one of a type already kept, is logged and counted
@@ -137,6 +140,7 @@ plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filli
     doc-fetcher-exhibits --items 2.02 --since 2016-01-01
     doc-fetcher-exhibits --form 10-K --coverage
     doc-fetcher-exhibits --form 40-F --cover-only   # 211: 121 40-Fs, about 700 requests, 0.2 GB
+                                                    # 261: the 14 left (CIBC's 12), about 72 requests
     doc-fetcher-exhibits --form 6-K --linked        # 176: 628 6-Ks, about 2,000 requests, 0.3 GB
 
 On 2026-12-06, 628 of the 7,318 stored 6-Ks with no exhibit linked 1,485 HTML files of their own
@@ -163,6 +167,21 @@ inflating to 71.1 MB beside a full query). The list of (accession, size) pairs g
 selection (about 25-30 MB for `--form 8-K --linked`'s 168,935), as the list of ids did before. Until then a query read 500
 documents (up to 90.5 MB of gzip, as hex), and the Job was OOM-killed three times that day. The
 back-fill then holds one filing's exhibits at a time (the largest stored set, a 6-K's, is 60 MB).
+
+On 2026-12-07, after the 40-F back-fill (358 exhibits of 107 40-Fs), 14 stored 40-Fs still had a
+`cover_only` finding: CIBC's 12 (2015-2026), whose annual report is typed by General Instruction
+(EX-99.B3(A) to (D) in its 2026 index; every year's cover lists B.3(a) to (d)), and Orion
+Digital's and BriaCell's 2021 40-Fs (certifications and consents only). Once migration 261 is
+applied, the same `--cover-only` run reads those 14 indexes and stores about 4 exhibits each of
+CIBC's (about 48 exhibit requests). It also fetches Orion Digital's and BriaCell's 10 stored
+exhibits again (`--cover-only` takes every filing the finding names, exhibits or not) and queues
+both for re-parsing: about 72 requests in all. Done when the 40-F check (write-up item 26 (a))
+names only those two: `SELECT f.accession_no FROM ops.section_findings f JOIN
+bronze.filing_documents d USING (accession_no) WHERE d.form LIKE '40-F%' AND f.check_name =
+'cover_only'`. Only CIBC's 2026 index is evidence of its exhibit types: an older year typed
+another way stays a finding and its exhibits are logged "not stored: type". Estimated by Royal Bank of Canada's 2026 annual information
+form and financial review (0.8 MB stored, 1.06 million characters parsed): about 10 MB stored and
+13 million characters for CIBC's 12.
 
 ### Results 6-Ks by their covers
 
