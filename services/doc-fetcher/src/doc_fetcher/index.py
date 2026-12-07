@@ -36,16 +36,18 @@ EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # results 6-Ks at 113 filers held only their cover (with the type's added word and plain EX-99,
 # fixed 2026-12-03): Elbit's 49 since 2016, Loma Negra's statements. A 6-K keeps FORTY_F's set.
 FORTY_F = re.compile(r"EX-(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?")
+# 258: an 8-K/A's and a 6-K/A's, as their originals' (an amended release is an exhibit too)
 EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": FORTY_F,
             "40-F": FORTY_F, "40-F/A": FORTY_F,
-            "10-KT": re.compile(r"EX-13(\.\d{1,2})?")}  # 204: a transition report's, as a 10-K's
+            "10-KT": re.compile(r"EX-13(\.\d{1,2})?"),  # 204: a transition report's, as a 10-K's
+            "8-K/A": EXHIBIT, "6-K/A": FORTY_F}
 # The exhibits FORTY_F leaves out on purpose: consents, certifications, clawback policies.
 DROPPED = re.compile(r"EX-(?:23|31|32|97)(\.\d{1,3})?[A-Z]?")
 LEFT_OUT = Counter("tributary_documents_exhibits_left_out_total",
                    "HTML exhibits a stored 6-K's or 40-F's index lists that doc-fetcher didn't"
                    " store (not on purpose): reason type (no section key) or same_type (a second"
                    " exhibit of a type already stored)", ["form", "reason"])
-for _form in ("6-K", "40-F"):  # at 0 from the start, so increase() sees the first
+for _form in ("6-K", "6-K/A", "40-F"):  # at 0 from the start, so increase() sees the first
     for _reason in ("type", "same_type"):
         LEFT_OUT.labels(_form, _reason)
 
@@ -130,8 +132,8 @@ class Exhibit:
 
 
 def parse_exhibits(raw: bytes, form: str = "8-K", page_url: str | None = None) -> list[Exhibit]:
-    """The form's stored HTML exhibits (EXHIBITS: an 8-K's EX-99.x, a 10-K's EX-13), in index
-    order; none for another form."""
+    """The form's stored HTML exhibits (EXHIBITS: an 8-K's or 8-K/A's EX-99.x, a 10-K's EX-13, a
+    6-K's, 6-K/A's or 40-F's FORTY_F), in index order; none for another form."""
     pattern = EXHIBITS.get(form)
     if pattern is None:
         return []
@@ -147,7 +149,8 @@ def left_out(raw: bytes, form: str, page_url: str | None = None) -> list[tuple[s
     parse_exhibits doesn't store, but those DROPPED on purpose: reason "type", a type that is no
     section key (CIBC's 40-F "EX-99.B3(A)"); "same_type", a second exhibit of a type already kept
     (bronze.filing_exhibits is keyed by type: Novartis types its two reports plain "EX-99", the
-    owner's call). None for another form: an 8-K keeps its EX-99.x alone by design."""
+    owner's call), a 6-K/A's as a 6-K's. None for another form: an 8-K keeps its EX-99.x alone
+    by design."""
     if EXHIBITS.get(form) is not FORTY_F:
         return []
     kept: set[str] = set()

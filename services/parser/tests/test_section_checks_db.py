@@ -196,6 +196,21 @@ def test_an_8k_without_a_section_for_an_item_edgar_lists(conn):
     assert summary["missing_listed_item"] == ("warning", 1)
 
 
+def test_an_8ka_carries_only_what_it_amends(conn):
+    """258: EDGAR lists the items an 8-K/A amends; its document often heads only an explanatory
+    note and Item 9.01 (an acquisition's statements filed after the 2.01 8-K), so
+    missing_listed_item reads original 8-Ks only. The same sections in an 8-K still name 2.01."""
+    doc(conn, "amended", "8-K/A", {"9.01": LONG})
+    doc(conn, "original", "8-K", {"9.01": LONG})
+    for acc, form in (("amended", "8-K/A"), ("original", "8-K")):
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date,"
+                     " items) VALUES (%s, %s, %s, '2026-05-01', '2.01,9.01')", (acc, CO, form))
+    check(conn, "amended", "original")
+    assert {k: v for k, v in findings(conn).items() if k[1] == "missing_listed_item"} == {
+        ("original", "missing_listed_item"): (
+            "warning", {"missing": ["2.01"], "listed": ["2.01", "9.01"]})}
+
+
 def test_a_core_item_followed_by_text_in_no_section(conn):
     """199: ServiceNow's 10-K (0001373715-26-000007) as hermes' parser split it: a "Part I" page
     header ended Item 1 at 9,767 and Item 1A starts at 58,292, so 48,525 characters were in no

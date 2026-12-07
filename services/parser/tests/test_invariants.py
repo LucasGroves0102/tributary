@@ -130,15 +130,16 @@ def test_cover_only_finds_a_40f_stored_as_its_cover():
 
 
 def test_cover_only_is_the_databases():
-    """ops.check_sections' cover_only (211) uses the same threshold and form."""
-    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
+    """ops.check_sections' cover_only (211; 258's body, the latest) uses the same threshold and
+    form."""
+    sql = (MIGRATION.parent / "258_current_report_amendments.sql").read_text()
     assert f"WHERE d.form = '40-F' AND c.chars < {invariants.COVER_CHARS}" in sql
 
 
 def test_figures_outside_is_the_databases():
-    """ops.check_sections' figures_outside (210; 211's body, the latest, adds 20-Fs) uses the same
-    threshold, share and forms."""
-    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
+    """ops.check_sections' figures_outside (210; 211 adds 20-Fs; 258's body, the latest) uses the
+    same threshold, share and forms."""
+    sql = (MIGRATION.parent / "258_current_report_amendments.sql").read_text()
     assert f"AND c.facts >= {invariants.FIGURES_MIN} AND c.outside * 2 > c.facts" in sql
     assert "WHERE f->>'c' NOT LIKE 'dei:%'" in sql
     assert ("WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%' OR d.form LIKE '20-F%')"

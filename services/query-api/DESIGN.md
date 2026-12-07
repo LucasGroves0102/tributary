@@ -1933,6 +1933,26 @@ RLS), the excerpts and passages are section text under RLS on `silver.filing_sec
   7.01 and 8.01; since 2026-11-09 the live fetcher and the crawl also store the material-event
   items (`FETCH_8K_ITEMS`, `CRAWL_8K_ITEMS`, doc-fetcher README). An event whose 8-K isn't
   stored is still listed, from the index, with its EDGAR link and no excerpt.
+- **Amended results releases** (migration 258 stores 6-K/As). A 6-K/A is placed at its own period
+  (`events.amended_period`: the release reader's, else its period of report before its filing),
+  not by its filing date as every other release is. Measured on hermes (2026-12-07): of the 121
+  6-K/As filed since 2024 by companies with gold financials that rules A-C call results, 100 came
+  within 92 days of their period, 6 have none before their filing (dated by it, as a 6-K is) and
+  15 came 93-120 days after it, each past the next quarter's end. At 5 of those 15 a stored 6-K
+  maps to that next quarter by the tab's own mapping (at 2 more one was filed in the next quarter's
+  span but maps to the amendment's quarter by its period of report), and at 5 none with release figures was filed before the amendment:
+  by filing date, an amendment read with figures would have been that quarter's release
+  (Prenetics' Q2 2025 6-K/A of 2025-10-21 ahead of its Q3 release of 2025-11-10). Which is shown
+  (`events.six_k_release`): the first original 6-K with release figures, else the first 6-K/A
+  with figures, else the first original, else the first. The original stays because the tab
+  quotes the announcement as the company made it on the day; an amendment re-files it to correct
+  or complete it, is listed beside it (`other_releases` names its `form`), and the quarter's
+  figures are gold's, which takes the later filed of two releases' figures where the release rules
+  read them. Where no original gave figures (none stored, as at IAMGOLD's Q2 2024, or only a call
+  notice) the amendment is the release. Of the crawl window's 382 results 6-K/As, 207 have a
+  stored 6-K of their period with release figures (listed beside it); 175 don't. Original 6-Ks
+  keep 095's placement by filing date: 327 of the 7,039 stored since 2024 came more than 92 days
+  after their own period (187 with release figures), a separate rule change.
 - Per company, bounded: one company's 8-Ks (an index probe per CIK, 1.4 ms for NVIDIA's two
   years on hermes), the sections of at most 25 events or 8 releases. No catalog-wide form.
 

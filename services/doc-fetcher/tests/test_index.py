@@ -124,6 +124,24 @@ def test_a_6ks_exhibits_numbered_otherwise_are_stored():
     assert left_out((SIX_K / "elbit-6-K-index.htm").read_bytes(), "8-K") == []
 
 
+def test_an_amendments_exhibits_are_its_originals():
+    """258: an 8-K/A keeps an 8-K's EX-99.x, a 6-K/A a 6-K's numbered exhibits (Elbit's index,
+    its primary document retyped 6-K/A as EDGAR types an amendment), and a 6-K/A's index that
+    lists an exhibit typed as no section key is named as a 6-K's would be."""
+    from doc_fetcher.index import left_out, parse_exhibits
+
+    raw = (SIX_K / "elbit-6-K-index.htm").read_bytes()
+    amended = raw.replace(b'<td scope="row">6-K</td>', b'<td scope="row">6-K/A</td>')
+    assert amended != raw
+    assert parse_index(amended, "6-K/A").document_name == "coveresltq320266k.htm"
+    assert [e.exhibit_type for e in parse_exhibits(amended, "6-K/A")] == ["EX-1"]
+    assert left_out(amended.replace(b">EX-1<", b">EX-1(A)<"), "6-K/A") == [
+        ("EX-1(A)", "esltq320266k.htm", "type")]
+    eight_k = (Path(__file__).parent / "fixtures" / "nvda-8-K-index.htm").read_bytes()
+    assert [e.exhibit_type for e in parse_exhibits(eight_k, "8-K/A")] == ["EX-99.1", "EX-99.2"]
+    assert left_out(eight_k, "8-K/A") == []  # an 8-K's other exhibits, by design
+
+
 def test_a_40f_exhibit_typed_as_no_section_key_is_named():
     """CIBC's 40-F (0001193125-26-485997) types its annual report "EX-99.B3(A)" and so on: no
     section key, so nothing is stored and each is counted (alert ExhibitLeftOut on 6-Ks)."""

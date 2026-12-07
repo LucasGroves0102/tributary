@@ -5018,3 +5018,48 @@ replaced, nothing else changing, 16 since 2024, no latest equity lost in the sam
 dates at 630 companies in all. Cost unchanged (8.1-9.0 s for five large companies, 8.0-8.2 s
 before). Rules and check version 257; the gold,
 known and check catch-ups pause for the owner's rebuild. Test: tests/golden/test_equity_basis.py.
+
+### 258_current_report_amendments.sql
+
+8-K/As and 6-K/As are stored, as their originals are (finding 199, the owner's decision 40).
+Neither path stored one: the crawl's plan (204) listed the periodic reports' amendments only and
+doc-fetcher's live forms the originals, so bronze held no 8-K/A or 6-K/A and a results release
+re-filed as an amendment was never read (IAMGOLD's Q2 2024 release is its 6-K/A of 2024-08-08,
+which rules A-C take; no 6-K of that period is stored).
+
+- Which: an 8-K/A by the 8-K's items (`CRAWL_8K_ITEMS`, `FETCH_8K_ITEMS`), a 6-K/A by the 6-K's
+  rules (A-C in the plan; live, rule D on the cover after them; the nightly covers run reads a
+  6-K/A rules A-C reject as a 6-K's), each with its original's exhibits (`index.EXHIBITS`). An
+  amendment is filed for the same reasons as its original's form is chosen for: the filters that
+  keep an 8-K or a 6-K out keep its amendment out.
+- Budget (hermes, 2026-12-07, read-only): in the crawl's 11 years the companies with gold
+  financials filed 11,776 8-K/As and 2,509 6-K/As; 8,041 and 382 pass (3,304 companies), all
+  queued by the first plan after the deploy. Modelled on stored 8-Ks and 6-Ks of the same
+  submission size: about 22,800 requests, 134 MB of gzip bronze, 0.35 GB of sections, tables and
+  search rows before indexes; about an hour at the crawl's busiest measured pace. The finding's
+  "about 13,000 requests, 54 + 78 MB" was the filings since 2024 before the filters, at 2025's
+  average sizes; the crawl's window is 11 years, and the filters leave 8,423.
+- Downstream, unchanged and why: both parsers split forms starting "8-K"/"6-K" (rules 13, 16, 19);
+  the release reader reads 6-K/As since 165 and gold reads their figures as any release's
+  (best_facts takes the later filed of two releases for a metric and period, their rank equal:
+  the amendment's where the release rules read it; on today's gold 216 of 246 differing pairs are
+  served from the later filed, the rest are figures those rules refuse); `silver.company_8ks` and
+  `gold.fiscal_year_changes` read 8-K/As already; What changed pairs 10-K/10-Q families only;
+  search indexes any stored form (`/v1/search` takes `8-K/A`, `6-K/A`); coverage expects
+  periodic reports only.
+- `missing_listed_item` reads original 8-Ks only: EDGAR lists the items an 8-K/A amends, and its
+  document often carries an explanatory note and Item 9.01 alone (5,138 of the 8,041 list 9.01,
+  719 list 2.01, an acquisition's statements filed later), so a finding would name no parser
+  miss. missing_core_item and cover_only read originals for the same reason. Nothing stored
+  changes (no 8-K/A is stored); the check version stays 95.
+- The Earnings tab (query-api `events.py`, its DESIGN.md "Amended results releases") places a 6-K/A
+  at its own period (the release reader's, else its period of report; by its filing date only with
+  neither before it, as a 6-K is): of
+  the 121 results 6-K/As filed since 2024, 15 came 93-120 days after their period, past the next
+  quarter's end, which the filing date would give them (5 of them before any stored 6-K of that
+  quarter with release figures). A quarter's release is its first original 6-K with release figures,
+  else its first 6-K/A with figures: an amendment never displaces an original that gave figures and
+  is listed beside it (207 of the 382 have a stored 6-K of their period with figures). An 8-K/A is
+  not a quarter's release (the tab picks the last 2.02 8-K before the report by filing date, which
+  an amendment re-filing an exhibit would displace, and one filed after the next quarter's end would
+  map to it): the Events list shows it, with its text now.

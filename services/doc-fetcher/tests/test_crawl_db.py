@@ -344,6 +344,29 @@ def test_plan_adds_foreign_annual_reports_and_results_releases(conn):
                    "tc-6k-q3": "6-K", "tc-6k-rns": "6-K"}
 
 
+def test_plan_takes_8k_and_6k_amendments_by_their_originals_rules(conn):
+    """258 (finding 199): no 8-K/A or 6-K/A was planned, so IAMGOLD's Q2 2024 results release,
+    its 6-K/A (q220246k.htm, "6-K/A", dated 2024-06-30, filed 2024-08-08), was never read. An
+    8-K/A is taken by the 8-K's items, a 6-K/A by ops.results_release (rules A-C)."""
+    s = submission
+    s(conn, "tc-8ka-results", OPERATING, "8-K/A", date(2025, 8, 4), items="2.02,9.01")
+    s(conn, "tc-8ka-unknown", OPERATING, "8-K/A", date(2025, 8, 4), items=None)
+    s(conn, "tc-8ka-vote", OPERATING, "8-K/A", date(2025, 8, 4), items="5.07")
+    for acc, period, filed, primary, description in (
+            ("tc-6ka-q2", "2024-06-30", "2024-08-08", "q220246k.htm", "6-K/A"),
+            ("tc-6ka-board", "2024-08-09", "2024-08-09", "form6ka.htm", "6-K/A")):
+        conn.execute(
+            "INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date,"
+            " report_date, primary_document, primary_doc_description) VALUES"
+            " (%s, %s, '6-K/A', %s, %s, %s, %s)", (acc, OPERATING, filed, period, primary,
+                                                  description))
+    crawl_db.plan(conn, SINCE, ITEMS)
+    got = {a: f for a, (_, f, _, _) in queued(conn).items() if "ka-" in a}
+    assert got == {"tc-8ka-results": "8-K/A", "tc-8ka-unknown": "8-K/A", "tc-6ka-q2": "6-K/A"}
+    crawl_db.plan(conn, SINCE, None)  # every 8-K, and so every 8-K/A
+    assert "tc-8ka-vote" in queued(conn) and "tc-6ka-board" not in queued(conn)
+
+
 def test_plan_adds_transition_reports_once_the_owner_turns_them_on(conn):
     """204: 10-KT, 10-QT and their amendments (Ferguson's, Greif's, AnaptysBio's annual reports
     for the period between two fiscal years) were never planned; the backfill (167 on hermes)

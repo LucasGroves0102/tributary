@@ -1968,7 +1968,8 @@ export interface EarningsQuarter {
   headline: ReleasePassage | null;
   outlook: ReleasePassage[];
   adjustments: ReleasePassage[];
-  other_releases: { accession_no: string; filed: string; filing_url: string | null }[];
+  /** `form` since migration 258 (a 6-K/A beside its quarter's 6-K); older answers lack it */
+  other_releases: { accession_no: string; form?: string; filed: string; filing_url: string | null }[];
 }
 
 export interface EarningsResponse {

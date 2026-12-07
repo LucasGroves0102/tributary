@@ -13,7 +13,15 @@ import pytest
 
 from doc_fetcher import crawl_db, db
 from doc_fetcher.index import EXHIBITS, parse_items
-from doc_fetcher.main import MATERIAL_8K_ITEMS, Config, Coverage, fetch_live, handle, sweep
+from doc_fetcher.main import (
+    FORMS,
+    MATERIAL_8K_ITEMS,
+    Config,
+    Coverage,
+    fetch_live,
+    handle,
+    sweep,
+)
 from doc_fetcher.retry import Retries
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -362,7 +370,7 @@ def test_scope_takes_foreign_forms_from_the_live_feed():
     for form in ("20-F", "40-F", "6-K"):
         assert cov.scope(event(cik=OTHER, form=form)) == "live"
     assert cov.scope(event(cik=OTHER, form="20-F/A")) is None  # amendments: the crawl's
-    assert cov.scope(event(cik=OTHER, form="6-K/A")) is None
+    assert cov.scope(event(cik=OTHER, form="40-F/A")) is None
 
 
 def test_scope_takes_transition_reports_from_the_live_feed():
@@ -374,6 +382,59 @@ def test_scope_takes_transition_reports_from_the_live_feed():
         assert cov.scope(event(cik=NVDA, form=form, source="daily-index")) == "all"
     assert cov.scope(event(cik=OTHER, form="10-KT/A")) is None  # amendments: the crawl's
     assert EXHIBITS["10-KT"].fullmatch("EX-13")  # its annual report exhibit, as a 10-K's
+
+
+def test_scope_takes_8k_and_6k_amendments_as_their_originals():
+    """258 (finding 199): no 8-K/A or 6-K/A was ever stored, so a results release re-filed as an
+    amendment was never read (IAMGOLD's Q2 2024 release is its 6-K/A, 0001628280-24-036222).
+    Both are taken as their originals are: live from the feed, every source for a tracked
+    company; a periodic report's amendment stays the crawl's."""
+    cov = Coverage(tracked=frozenset({NVDA}), operating=frozenset({OTHER}))
+    for form in ("8-K/A", "6-K/A"):
+        assert form in FORMS
+        assert cov.scope(event(cik=OTHER, form=form)) == "live"
+        assert cov.scope(event(cik=OTHER, form=form, source="recheck")) == "live"
+        assert cov.scope(event(cik=OTHER, form=form, source="daily-index")) is None
+        assert cov.scope(event(cik=NVDA, form=form, source="daily-index")) == "all"
+    assert cov.scope(event(cik=OTHER, form="10-Q/A")) is None
+    # their exhibits are their originals': an 8-K's EX-99.x, a 6-K's numbered ones
+    assert EXHIBITS["8-K/A"] is EXHIBITS["8-K"] and EXHIBITS["6-K/A"] is EXHIBITS["6-K"]
+
+
+# An 8-K/A's filing index, shaped like EDGAR's (the 8-K fixture's page, its primary document typed
+# and described 8-K/A, as EDGAR types an amendment; the items listed are the amendment's own)
+INDEX_8KA = (INDEX_8K
+             .replace(b"<strong>Form 8-K</strong>", b"<strong>Form 8-K/A</strong>")
+             .replace(b'<td scope="row">8-K' + ROW, b'<td scope="row">8-K/A' + ROW)
+             .replace(b'<td scope="row">8-K</td>\n            <td scope="row">26457',
+                      b'<td scope="row">8-K/A</td>\n            <td scope="row">26457'))
+
+
+def test_an_8ka_with_a_fetched_item_is_stored_with_its_releases():
+    assert INDEX_8KA.count(b'<td scope="row">8-K/A</td>') == 2 and parse_items(INDEX_8KA) == {
+        "2.02", "9.01"}
+    requests: list[str] = []
+    conn, producer = FakeConn(), FakeProducer()
+    assert handle(conn, foreign_client(requests, INDEX_8KA), producer, event(form_type="8-K/A"),
+                  eight_k_items=frozenset(MATERIAL_8K_ITEMS)) is True
+    assert requests == ["0001045810-26-000073-index.htm", "nvda-20260826.htm",
+                        "q2fy27pr.htm", "q2fy27cfocommentary.htm"]
+    assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
+                          "INSERT bronze.filing_exhibits", "INSERT ops.document_outbox"]
+    assert [e["form"] for e in producer.events] == ["8-K/A"]
+    assert conn.asked == []  # the 6-K rule never
+
+
+def test_an_8ka_without_a_fetched_item_stops_at_the_index():
+    requests: list[str] = []
+    conn, producer = FakeConn(), FakeProducer()
+    assert handle(conn, foreign_client(requests, INDEX_8KA), producer, event(form_type="8-K/A"),
+                  eight_k_items=frozenset({"5.07"})) is False
+    assert requests == ["0001045810-26-000073-index.htm"]
+    assert not any(s.startswith("INSERT") for s in conn.statements) and producer.events == []
+    # a tracked company's: every one
+    assert handle(FakeConn(), foreign_client([], INDEX_8KA), FakeProducer(),
+                  event(form_type="8-K/A"), eight_k_items=None) is True
 
 
 def foreign_client(requests: list[str], index: bytes) -> httpx.Client:
@@ -499,6 +560,60 @@ def test_a_results_6k_whose_exhibit_fails_records_no_answer():
                None, retries)
     assert conn.checked == [] and len(retries) == 1
     assert not any(s.startswith("INSERT bronze") for s in conn.statements)
+
+
+# A 6-K/A's: the 6-K page's primary document typed and described as the amendment
+INDEX_6KA = (INDEX_6K
+             .replace(b'<td scope="row">FORM 6-K' + ROW, b'<td scope="row">FORM 6-K/A' + ROW)
+             .replace(b'<td scope="row">6-K</td>\n            <td scope="row">26457',
+                      b'<td scope="row">6-K/A</td>\n            <td scope="row">26457'))
+
+
+def test_a_6ka_results_release_is_stored_by_rules_a_c_with_its_exhibits():
+    """An amended results release (IAMGOLD's Q2 2024: q220246k.htm, dated the quarter's end,
+    filed 2024-08-08) is asked ops.results_release as a 6-K is and stored with its exhibits."""
+    assert INDEX_6KA.count(b'<td scope="row">6-K/A</td>') == 1
+    requests: list[str] = []
+    conn, producer = FakeConn(results=True), FakeProducer()
+    assert handle(conn, foreign_client(requests, INDEX_6KA), producer, event(form_type="6-K/A"))
+    assert requests == ["0001045810-26-000073-index.htm", "nvda-20260826.htm",
+                        "q2fy27pr.htm", "q2fy27cfocommentary.htm"]
+    (period, filed, cik, name, description), = conn.asked
+    assert (str(period), name, description) == ("2026-06-30", "nvda-20260826.htm", "FORM 6-K/A")
+    assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
+                          "INSERT bronze.filing_exhibits", "INSERT ops.document_outbox"]
+    assert [e["form"] for e in producer.events] == ["6-K/A"]
+    assert conn.checked == []  # rules A-C took it: no cover read
+
+
+def test_a_6ka_rules_a_c_reject_is_decided_by_its_cover():
+    """Rules A-C say no: rule D reads the cover (one more request) and its answer is recorded, a
+    no alone, a yes with the document (235), as for a 6-K."""
+    requests: list[str] = []
+    conn, producer = FakeConn(results=False), FakeProducer()
+    assert handle(conn, foreign_client(requests, INDEX_6KA), producer,
+                  event(form_type="6-K/A")) is False
+    assert requests == ["0001045810-26-000073-index.htm", "nvda-20260826.htm"]
+    assert conn.checked == [("0001045810-26-000073", False)] and producer.events == []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        if name.endswith("-index.htm"):
+            return httpx.Response(200, content=INDEX_6KA)
+        if name == "nvda-20260826.htm":  # a cover listing the quarter's results
+            return httpx.Response(200, content=b"<html><p>Exhibit Index</p><p>99.1 Press"
+                                               b" release: second quarter 2024 results</p>"
+                                               b"<p>Signatures</p></html>")
+        return httpx.Response(200, content=b"<html>results</html>")
+
+    conn, producer = FakeConn(results=False, cover=True), FakeProducer()
+    assert handle(conn, httpx.Client(transport=httpx.MockTransport(respond)), producer,
+                  event(form_type="6-K/A")) is True
+    assert conn.covers == ["99.1 Press release: second quarter 2024 results"]
+    assert conn.in_tx == ["INSERT bronze.filing_documents", "INSERT bronze.filing_exhibits",
+                          "INSERT bronze.filing_exhibits", "INSERT ops.document_outbox",
+                          "INSERT ops.cover_checks"]
+    assert [e["form"] for e in producer.events] == ["6-K/A"]
 
 
 def test_a_20f_is_its_document_and_a_40f_has_its_exhibits():

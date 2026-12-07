@@ -1,5 +1,5 @@
 """Consume filings.raw → fetch 10-K/10-Q/8-K/20-F/40-F/6-K documents (and 10-KT/10-QT transition
-reports) → bronze → documents.fetched.
+reports, 8-K/As and 6-K/As) → bronze → documents.fetched.
 
 Which filings (`Coverage.scope`):
 - tracked companies: every FORMS event, whatever its source (feed, daily index, seed);
@@ -14,12 +14,15 @@ Which filings (`Coverage.scope`):
   recorded in ops.cover_checks, 235); a 6-K's and a 40-F's exhibits are stored (their numbered
   ones but consents, certifications and clawback policies: index.FORTY_F; one it can't key is
   logged and counted, index.note_left_out).
+- 8-K/As and 6-K/As (migration 258) as their originals: an 8-K/A by its items, a 6-K/A by rules
+  A-C and then its cover, each with its original's exhibits (index.EXHIBITS). An amended results
+  release is read like the release (IAMGOLD's Q2 2024 one is its 6-K/A).
 
 Everything else (the 10-K, 10-Q, 20-F and 40-F amendments, the daily index's late filings, the
-8-Ks left out here) is the document crawl's, which skips whatever this stored first; neither
-stores an 8-K/A or a 6-K/A (ops.doc_crawl_plan's forms). A 6-K rules A-C reject is never the
-crawl's (its plan reads rules A-C only): the nightly covers run (`covers.py`, Helm covers-recent)
-reads the cover of each such 6-K of the last week that nothing has decided.
+8-Ks left out here) is the document crawl's, which skips whatever this stored first. A 6-K or 6-K/A
+rules A-C reject is never the crawl's (its plan reads rules A-C only): the nightly covers run
+(`covers.py`, Helm covers-recent) reads the cover of each such filing of the last week that
+nothing has decided.
 
 A filing in scope whose fetch fails is recorded (ops.live_fetch_failures, migration 187) and
 retried here after 2 min, 10 min, 30 min and an hour (`retry.Retries`); after that, or if the
@@ -95,8 +98,11 @@ IN_TOPIC = "filings.raw"
 OUT_TOPIC = "documents.fetched"
 GROUP_ID = "doc-fetcher"
 # 204: transition reports (the annual or quarterly report for the period between two fiscal
-# years) too; the parser reads them as 10-Ks and 10-Qs
-FORMS = {"10-K", "10-Q", "8-K", "20-F", "40-F", "6-K", "10-KT", "10-QT"}
+# years) too; the parser reads them as 10-Ks and 10-Qs. 258: 8-K/As and 6-K/As, by their
+# originals' rules (EIGHT_K, SIX_K); the parser reads them as 8-Ks and 6-Ks (forms starting so)
+FORMS = {"10-K", "10-Q", "8-K", "20-F", "40-F", "6-K", "10-KT", "10-QT", "8-K/A", "6-K/A"}
+EIGHT_K = ("8-K", "8-K/A")  # stored only with an item in FETCH_8K_ITEMS (operating companies)
+SIX_K = ("6-K", "6-K/A")    # stored only as a results release: rules A-C, else rule D's cover
 TRACKED_REFRESH_SECONDS = 300
 OUTBOX_SWEEP_SECONDS = 60      # republish documents.fetched events Kafka didn't confirm
 INSIDER_IDLE_BUDGET = 10.0     # seconds of queued insider filings per idle poll
@@ -115,8 +121,8 @@ log = logging.getLogger("doc_fetcher")
 DOCUMENTS = Counter("tributary_documents_fetched_total",
                     "Primary documents fetched and stored in bronze", ["form"])
 PASSED = Counter("tributary_documents_passed_total",
-                 "Filings of operating companies read but not stored: 8-Ks with none of the"
-                 " fetched items, 6-Ks that aren't results releases", ["form"])
+                 "Filings of operating companies read but not stored: 8-Ks and 8-K/As with none"
+                 " of the fetched items, 6-Ks and 6-K/As that aren't results releases", ["form"])
 INSIDERS = Counter("tributary_insider_filings_fetched_total",
                    "Insider filings (Forms 3/4/5) fetched from the live feed and stored", ["form"])
 REPUBLISHED = Counter("tributary_documents_republished_total",
@@ -313,9 +319,9 @@ def fetch_live(conn: psycopg.Connection, client: httpx.Client, producer: Produce
 
 def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, event: dict,
            eight_k_items: frozenset[str] | None = None) -> bool:
-    """Fetch, store and announce one filing; False when it was stored already, is an 8-K
-    with none of `eight_k_items` (None: every 8-K) or a 6-K that isn't a results release
-    (db.results_release, then db.results_cover on its cover, whoever's it is). Every file is
+    """Fetch, store and announce one filing; False when it was stored already, is an 8-K or
+    8-K/A with none of `eight_k_items` (None: every 8-K) or a 6-K or 6-K/A that isn't a results
+    release (db.results_release, then db.results_cover on its cover, whoever's it is). Every file is
     fetched before anything is stored (an HTTP error stores nothing); the document, its exhibits
     and the owed event commit together; the event's outbox row goes when Kafka confirms it, else
     `sweep` sends it again. Rule D's answer on a cover is recorded (ops.cover_checks, 235): a
@@ -325,7 +331,7 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
     if already_fetched(conn, accession):
         return False
     page, page_url, _ = fetch_index(client, event["url"])
-    if form == "8-K" and eight_k_items is not None:
+    if form in EIGHT_K and eight_k_items is not None:
         items = parse_items(page)
         if items and not items & eight_k_items:
             PASSED.labels(form).inc()
@@ -336,7 +342,7 @@ def handle(conn: psycopg.Connection, client: httpx.Client, producer: Producer, e
     index = parse_index(page, form, page_url)
     doc_resp = None
     by_cover = False
-    if form == "6-K" and not results_release(conn, cik, index):
+    if form in SIX_K and not results_release(conn, cik, index):
         doc_resp = client.get(index.url)  # rule D reads the cover: the document is the cover
         doc_resp.raise_for_status()
         by_cover = True

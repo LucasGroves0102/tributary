@@ -202,12 +202,12 @@ def test_the_backfill_stores_what_the_covers_name_and_resumes(db):
     from doc_fetcher.db import cover_candidates
 
     def candidates():
-        return [a for a, _ in cover_candidates(db, since=date(2026, 11, 1), silent=True)
+        return [a for a, *_ in cover_candidates(db, since=date(2026, 11, 1), silent=True)
                 if a in SIXKS]
 
     assert candidates() == ["0001104659-26-133074", "0001104659-26-130757",
                             "0001104659-26-130115"]  # newest first
-    assert covers.backfill(db, edgar(), [(a, BABA) for a in candidates()]) == (3, 2)
+    assert covers.backfill(db, edgar(), [(a, BABA, "6-K") for a in candidates()]) == (3, 2)
     assert dict(db.execute("SELECT accession_no, results FROM ops.cover_checks"
                            " WHERE accession_no = ANY(%s)", (list(SIXKS),)).fetchall()) == {
         "0001104659-26-130115": True, "0001104659-26-130757": False,
@@ -223,6 +223,39 @@ def test_the_backfill_stores_what_the_covers_name_and_resumes(db):
                              " WHERE cik = %s", (BABA,)).fetchall()) == [
         ("0001104659-26-130115", "done", None), ("0001104659-26-133074", "done", None)]
     assert candidates() == []  # a second run reads nothing again
+
+
+@needs_db
+def test_a_6ka_rules_a_c_reject_is_read_by_its_cover_and_stored_as_a_6ka(db):
+    """258: 6-K/As are stored as 6-Ks are, so the nightly run reads a 6-K/A's cover too. No
+    results 6-K/A of Alibaba's is recorded: its results 6-K (0001104659-26-130115) stands in,
+    listed and indexed as a 6-K/A (the index page's Type cell, as EDGAR types an amendment)."""
+    from doc_fetcher import covers
+    from doc_fetcher.db import cover_candidates
+
+    acc = "0001104659-26-130115"
+    db.execute("UPDATE bronze.submission_filings SET form = '6-K/A' WHERE accession_no = %s",
+               (acc,))
+    assert [r for r in cover_candidates(db, since=date(2026, 11, 1)) if r[0] == acc] == [
+        (acc, BABA, "6-K/A")]
+    index = (COVERS / "alibaba-results-index.htm").read_bytes().replace(
+        b'<td scope="row">6-K</td>', b'<td scope="row">6-K/A</td>')
+    assert index.count(b'<td scope="row">6-K/A</td>') == 1
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1]
+        if name == f"{acc}-index.htm":
+            return httpx.Response(200, content=index)
+        if name == "tm2630263d1_6k.htm":
+            return httpx.Response(200, content=(COVERS / "alibaba-results.htm").read_bytes())
+        return httpx.Response(200, content=b"<html>release</html>")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    assert covers.backfill(db, client, [(acc, BABA, "6-K/A")]) == (1, 1)
+    assert db.execute(
+        "SELECT d.form, e.exhibit_type FROM bronze.filing_documents d"
+        " JOIN bronze.filing_exhibits e USING (accession_no) WHERE d.accession_no = %s",
+        (acc,)).fetchall() == [("6-K/A", "EX-99.1")]
 
 
 
@@ -293,7 +326,7 @@ def test_the_nightly_run_takes_a_results_6k_the_live_path_never_saw(xp):
     from doc_fetcher.db import cover_candidates
 
     def xps(rows):
-        return [a for a, _ in rows if a in XP_SIXKS]
+        return [a for a, *_ in rows if a in XP_SIXKS]
 
     third_quarter = ["0000950103-26-017560", "0000950103-26-017561", "0000950103-26-017562"]
     assert xps(cover_candidates(xp, since=date(2025, 11, 1), silent=True)) == []

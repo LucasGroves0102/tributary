@@ -59,9 +59,23 @@ quarter's release is the first 6-K mapped to it that the release reader read fig
 announcement; the interim statements behind it come later and are listed in `other_releases`),
 else its first 6-K: ops.results_release also stores notices that only schedule the call or name
 the day, operating statistics and meeting results (ICON's Q3 2026 conference-call notice came
-before its results). Its text is the lowest-numbered EX-99 exhibit, else the lowest-numbered other
-exhibit (Elbit's EX-1), else the 6-K's own document (section "6-K"). `report` is the 20-F/40-F
-for its fiscal year, none for an interim period.
+before its results). A 6-K/A (stored since 258, by the same rules) reports its own period: the
+release reader's (silver.release_reads.period), else its period of report when before its filing,
+however late it came (of the 121 6-K/As filed since 2024 by companies with gold financials that
+rules A-C call results, 15 came 93-120 days after it, past the next quarter's end, which their
+filing date would map them to; measured 2026-12-07); with neither, it is dated by its filing as a
+6-K is. Of a quarter's 6-Ks and 6-K/As, the release is the first original with release figures,
+else the first amendment with figures (IAMGOLD's Q2 2024 release is its 6-K/A: no 6-K of the
+quarter is stored), else the first original, else the first. An amendment never displaces an
+original that gave figures: the release shown is what the company announced on the day; an
+amendment re-files it to correct or complete it, is listed beside it, and its figures are gold's
+where the release rules read them (gold.best_facts takes the later filed of two releases').
+An 8-K/A is not a quarter's release: an amendment re-filing an exhibit would displace the release
+the last-before-the-report rule picks, and one filed after the next quarter's end would map to
+it; the events list shows it. Its text is the lowest-numbered EX-99 exhibit, else the
+lowest-numbered other exhibit (Elbit's EX-1), else the 6-K's own document (section "6-K").
+`report` is the 20-F/40-F for its fiscal year, none for an interim period; each of
+`other_releases` names its form.
 """
 
 import calendar
@@ -146,6 +160,7 @@ EXHIBIT_99 = re.compile(r"^EX-99(?:\.(\d{1,2}))?$")
 EXHIBIT_N = re.compile(r"^EX-(\d{1,3})(?:\.(\d{1,3}))?[A-Z]?$")
 PERIODIC = ("10-K", "10-Q", "10-KT", "10-QT")
 FOREIGN_ANNUAL = ("20-F", "40-F")  # a foreign filer's annual reports (095), originals only
+AMENDED_6K = "6-K/A"  # stored since 258, by the 6-K's rules
 MAX_EVENTS = 25
 RECENT_DAYS = 400
 RELEASE_WINDOW_DAYS = 120
@@ -170,9 +185,11 @@ METHOD_EARNINGS = (
     "exhibit. Outlook passages are the blocks under the release's own Outlook or Guidance "
     "headings; adjustments are its reconciliation tables and the notes under its figures that "
     "state a dollar amount. Quoted as written, found by fixed rules: a release without such a "
-    "heading or table shows none. A foreign filer's results release is a 6-K Tributary stores as "
-    "one (period of report at a quarter end, or a document named or described as results), "
-    "beside its 20-F or 40-F. No beat or miss: Tributary holds no estimates.")
+    "heading or table shows none. A foreign filer's results release is a 6-K (or an amended "
+    "6-K/A) Tributary stores as one (period of report at a quarter end, or a document named or "
+    "described as results), beside its 20-F or 40-F; an amended 6-K/A counts for its own period "
+    "and is shown only where no original 6-K of that period gave figures. No beat or miss: "
+    "Tributary holds no estimates.")
 
 
 # --- items and events ------------------------------------------------------------------------
@@ -415,35 +432,65 @@ def quarter_end_before(d: date, fiscal_month: int) -> date:
     return date(y, m, calendar.monthrange(y, m)[1])
 
 
+def amended_period(r: dict) -> date | None:
+    """A 6-K/A's own period (258): the release reader's (silver.release_reads.period, rule 3),
+    else its period of report, when before its filing date. None for an original, and for an
+    amendment with neither (dated by its filing, as a 6-K)."""
+    if r["form"] != AMENDED_6K:
+        return None
+    own = r.get("release_period") or r.get("report_date")
+    return own if own and own < r["filing_date"] else None
+
+
+def placed_on(r: dict) -> date:
+    """The day a release is placed by: its filing date; a 6-K/A with its own period, the day
+    after that period (258: one filed after the next quarter's end stays at its own quarter)."""
+    own = amended_period(r)
+    return own + timedelta(days=1) if own else r["filing_date"]
+
+
 def foreign_periods(reports: list[dict], releases: list[dict]) -> list[dict]:
     """A foreign filer's period ends, newest first (module docstring, foreign filers): its 20-F
-    and 40-F periods, then each 6-K release's own period or the quarter end before it."""
+    and 40-F periods, then each 6-K release's own period or the quarter end before it (a 6-K/A's
+    by its own period, `placed_on`)."""
     by_end: dict[date, dict | None] = {}
     for r in sorted((r for r in reports if r["form"] in FOREIGN_ANNUAL and r.get("period_end")),
                     key=lambda r: (r["filing_date"], r["accession_no"])):
         by_end.setdefault(r["period_end"], r)
     fiscal_month = max(by_end).month if by_end else 12
     for r in releases:
-        own = r.get("report_date")
-        if own and own < r["filing_date"] and fiscal_quarter_end(own, fiscal_month) \
-                and (r["filing_date"] - own).days <= RELEASE_WINDOW_DAYS:
+        on = placed_on(r)
+        own = amended_period(r) or r.get("report_date")
+        if own and own < on and fiscal_quarter_end(own, fiscal_month) \
+                and (on - own).days <= RELEASE_WINDOW_DAYS:
             by_end.setdefault(own, None)
         else:
-            by_end.setdefault(quarter_end_before(r["filing_date"], fiscal_month), None)
+            by_end.setdefault(quarter_end_before(on, fiscal_month), None)
     return [{"period_end": end, "report": rep, "estimated": False}
             for end, rep in sorted(by_end.items(), key=lambda kv: kv[0], reverse=True)]
 
 
+def six_k_release(pool: list[dict]) -> dict:
+    """A 6-K quarter's release (249, 258): its first original 6-K with release figures, else its
+    first 6-K/A with figures, else its first original 6-K, else its first filing. An amendment
+    never displaces an original that gave figures; it is the release only where none did."""
+    figured = [r for r in pool if (r.get("figures") or 0) > 0]
+    return (next((r for r in figured if r["form"] == "6-K"), None)
+            or next((r for r in figured if r["form"] == AMENDED_6K), None)
+            or next((r for r in pool if r["form"] == "6-K"), pool[0]))
+
+
 def assign_releases(quarters: list[dict], releases: list[dict]) -> None:
     """Each 2.02 8-K (or 6-K results release) to the latest period end before its filing date
-    (within RELEASE_WINDOW_DAYS); then each quarter's `release` and `other_releases`: an 8-K
-    quarter's last release before its report, a 6-K quarter's first with release figures (else
-    its first: a 6-K the reader hasn't read, or none with figures)."""
+    (a 6-K/A's: `placed_on`, its own period) within RELEASE_WINDOW_DAYS; then each quarter's
+    `release` and `other_releases`: an 8-K quarter's last release before its report, a 6-K
+    quarter's `six_k_release`."""
     ends = sorted((q["period_end"] for q in quarters), reverse=True)
     mapped: dict[date, list[dict]] = {}
     for r in releases:
-        end = next((e for e in ends if e < r["filing_date"]), None)
-        if end is not None and (r["filing_date"] - end).days <= RELEASE_WINDOW_DAYS:
+        on = placed_on(r)
+        end = next((e for e in ends if e < on), None)
+        if end is not None and (on - end).days <= RELEASE_WINDOW_DAYS:
             mapped.setdefault(end, []).append(r)
     for q in quarters:
         found = sorted(mapped.get(q["period_end"], []),
@@ -455,9 +502,8 @@ def assign_releases(quarters: list[dict], releases: list[dict]) -> None:
         pool = before or found
         if not pool:
             chosen = None
-        elif pool[0]["form"] == "6-K":
-            chosen = next((r for r in pool if r["form"] == "6-K" and (r.get("figures") or 0) > 0),
-                          pool[0])
+        elif pool[0]["form"].startswith("6-K"):  # 258: a 6-K/A among a quarter's 6-Ks
+            chosen = six_k_release(pool)
         else:
             chosen = pool[-1]
         q["release_row"] = chosen
@@ -475,7 +521,8 @@ def shape_quarter(company_id: str, q: dict, sections: dict[str, list[dict]],
         "report": {"accession_no": report["accession_no"], "form": report["form"],
                    "filed": report["filing_date"]} if report else None,
         "release": None, "headline": None, "outlook": [], "adjustments": [],
-        "other_releases": [{"accession_no": r["accession_no"], "filed": r["filing_date"],
+        "other_releases": [{"accession_no": r["accession_no"], "form": r["form"],
+                            "filed": r["filing_date"],
                             "filing_url": filing_url(r.get("cik"), r["accession_no"])}
                            for r in q.get("others", [])],
     }

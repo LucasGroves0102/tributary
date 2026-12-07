@@ -267,28 +267,28 @@ def filings_linking_exhibits(conn: psycopg.Connection, form: str, *, since: date
 
 def cover_candidates(conn: psycopg.Connection, *, since: date, silent: bool = False,
                      silent_before: date | None = None,
-                     limit: int | None = None) -> list[tuple[str, str]]:
-    """(accession_no, cik) of 6-Ks filed on or after `since` by operating companies (gold
-    financials, the crawl's set) that ops.results_release doesn't take, that aren't stored and
-    whose cover nothing has read (ops.cover_checks: a run, or since 235 the live path), newest
-    first; `silent`: only filers none of whose 6-Ks since `since` the rule takes (183);
-    `silent_before`: the same for 6-Ks filed before that day, every filer's after (235: XP's 3Q26
-    releases, filed under generic names after its 3Q25 one was taken)."""
-    return [(r[0], r[1]) for r in conn.execute(
+                     limit: int | None = None) -> list[tuple[str, str, str]]:
+    """(accession_no, cik, form) of 6-Ks and 6-K/As (258) filed on or after `since` by operating
+    companies (gold financials, the crawl's set) that ops.results_release doesn't take, that
+    aren't stored and whose cover nothing has read (ops.cover_checks: a run, or since 235 the live
+    path), newest first; `silent`: only filers none of whose 6-Ks since `since` the rule takes
+    (183); `silent_before`: the same for 6-Ks filed before that day, every filer's after (235:
+    XP's 3Q26 releases, filed under generic names after its 3Q25 one was taken)."""
+    return [(r[0], r[1], r[2]) for r in conn.execute(
         """
         WITH f AS MATERIALIZED (
-            SELECT s.accession_no, s.cik, k.company_id, s.filing_date,
+            SELECT s.accession_no, s.cik, s.form, k.company_id, s.filing_date,
                    coalesce(ops.results_release(s.report_date, s.filing_date, c.fiscal_year_end,
                                                 s.primary_document, s.primary_doc_description),
                             false) AS taken
             FROM bronze.submission_filings s
             JOIN silver.company_ciks k ON k.cik = s.cik
             JOIN silver.companies c ON c.company_id = k.company_id
-            WHERE s.form = '6-K' AND s.filing_date >= %(since)s
+            WHERE s.form IN ('6-K', '6-K/A') AND s.filing_date >= %(since)s  -- 258
               AND EXISTS (SELECT 1 FROM gold.quarterly_financials q
                           WHERE q.company_id = k.company_id)
         )
-        SELECT DISTINCT ON (f.filing_date, f.accession_no) f.accession_no, f.cik
+        SELECT DISTINCT ON (f.filing_date, f.accession_no) f.accession_no, f.cik, f.form
         FROM f
         WHERE NOT f.taken
           AND NOT EXISTS (SELECT 1 FROM bronze.filing_documents d

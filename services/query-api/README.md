@@ -717,15 +717,22 @@ database before 243. A `series_gap` with `reason: measuring_unit` is a quarter l
 - **Earnings releases**: each quarter's 2.02 release with its headline, outlook and adjustments,
   by fixed rules; no beat or miss. `tables=true` adds the release's own tables as grids (parser v7,
   `silver.filing_tables`, migration 067).
-- **Foreign filers** (migration 095): a company with no 10-Q in the window gets its 20-F/40-F
-  period ends (`Store.foreign_reports`, the public filing index) and its stored 6-Ks
-  (`Store.results_6ks`: doc-fetcher stores only results releases) mapped to the quarter or half
-  each reports, the first 6-K of a period with release figures as its release, else its first (249:
-  a conference-call notice or operating statistics stored before the results don't win; its
-  EX-99.1, else its lowest-numbered other exhibit such as Elbit's EX-1, else the `6-K` section);
-  `report` is the 20-F/40-F for a fiscal year, none for an interim period. Search and the sections
-  route take `form` 20-F, 40-F and 6-K too. The agent's and MCP tools' `form` enums still list
-  10-K, 10-Q and 8-K (a tool-schema change re-records the replays).
+- **Foreign filers** (migration 095): a company with no 10-Q in the window gets its 20-F/40-F period
+  ends (`Store.foreign_reports`, the public filing index) and its stored 6-Ks (`Store.results_6ks`:
+  doc-fetcher stores only results releases) mapped to the quarter or half each reports, the first
+  6-K of a period with release figures as its release, else its first (249: a conference-call notice
+  or operating statistics stored before the results don't win; its EX-99.1, else its lowest-numbered
+  other exhibit such as Elbit's EX-1, else the `6-K` section); `report` is the 20-F/40-F for a
+  fiscal year, none for an interim period. A 6-K/A (stored since migration 258, by the 6-K's rules)
+  is placed at its own period (the release reader's, else its period of report), by its filing date
+  only with neither before it: Prenetics' Q2 2025 6-K/A, filed 2025-10-21 after September's end and before its Q3 release,
+  would map to Q3 and, read with release figures, be Q3's release. It is the quarter's release only
+  where no original 6-K gave release figures (IAMGOLD's Q2 2024 release is a 6-K/A), else listed
+  beside the original; each of `other_releases` names its `form`. An 8-K/A is never a quarter's
+  release (an amendment re-filing an exhibit would displace the release; the events list shows it,
+  with its text since 258). Search takes `form` with `/A` (8-K/A, 6-K/A); the sections route takes
+  `form` 20-F, 40-F and 6-K too. The agent's and MCP tools' `form` enums still list 10-K, 10-Q and
+  8-K (a tool-schema change re-records the replays).
 
 The rules, the stale-figure table and what was measured: [DESIGN.md](DESIGN.md#earnings-and-events).
 

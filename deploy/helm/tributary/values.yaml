@@ -138,8 +138,9 @@ services:
   bronze-loader:
     uses: [kafka, postgres]
   # Live documents: every 10-K/10-Q/8-K of tracked companies, and every operating company's new
-  # 10-K, 10-Q and material 8-K from the feed (FETCH_OPERATING, FETCH_8K_ITEMS; services/doc-fetcher
-  # README), within minutes. SEC class live.
+  # 10-K, 10-Q and material 8-K (and 8-K/A, 258) from the feed (FETCH_OPERATING, FETCH_8K_ITEMS;
+  # services/doc-fetcher README), and 20-F, 40-F and results 6-K (and 6-K/A), within minutes.
+  # SEC class live.
   doc-fetcher:
     uses: [kafka, postgres, sec]
   # image: parser-rs (Rust, live since 2026-10-20) or parser (the Python reference). Both consume
@@ -155,7 +156,8 @@ services:
         memory: 192Mi
       limits:
         memory: 768Mi
-  # Document backfill (doc-fetcher's doc-crawler, migration 020): 10-K, 10-Q and 8-K (+ EX-99.x)
+  # Document backfill (doc-fetcher's doc-crawler, migration 020): 10-K, 10-Q and 8-K (+ EX-99.x;
+  # since 258 8-K/As and 6-K/As by their originals' rules)
   # of every company with gold financials, last CRAWL_YEARS years, tracked companies first, then
   # most recent first. SEC class bulk, so it only gets tokens live and batch callers leave. A
   # long-running worker, not a CronJob: it runs for days, resumes from ops.doc_crawl_targets after
@@ -477,7 +479,7 @@ jobs:
     uses: [postgres, sec]
     secClass: bulk
   # The nightly fallback for results 6-Ks only their cover names (235): every operating filer's
-  # 6-Ks of the last 7 days rules A-C reject, unstored, whose cover nothing has read (the live path
+  # 6-Ks (and 6-K/As, 258) of the last 7 days rules A-C reject, unstored, whose cover nothing has read (the live path
   # records its own answers): a 6-K that came only by the daily index, a live fetch that gave up,
   # a retry a restart lost. The crawl's plan never takes those (rules A-C only). After the 05:30
   # submissions load, which brings them, and the 6 am feed. Usually a handful of requests; the

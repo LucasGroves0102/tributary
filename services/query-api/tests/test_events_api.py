@@ -509,6 +509,120 @@ def test_a_6k_quarter_s_release_is_its_first_with_figures():
         assert q3["release_row"]["accession_no"] == "0001628280-26-065404"
 
 
+def test_an_amended_6k_is_read_as_a_6k():
+    """258: IAMGOLD's 2024 filings as bronze.submission_filings lists them on hermes (2026-12-07):
+    its Q2 2024 results release is a 6-K/A (0001628280-24-036222, q220246k.htm, dated 2024-06-30,
+    filed 2024-08-08), no 6-K of the quarter. Stored now (not read yet: figures None), it is the
+    quarter's release. Beside an earlier 6-K of the quarter with figures (made up here), the
+    amendment is listed after it, by its own form."""
+    iag = [report("0001062993-24-006457", "40-F", date(2024, 3, 15), date(2023, 12, 31))]
+    q1 = {**six_k("0001628280-24-022304", date(2024, 5, 9), date(2024, 3, 31)), "figures": 2}
+    q2 = {**six_k("0001628280-24-036222", date(2024, 8, 8), date(2024, 6, 30)), "form": "6-K/A",
+          "figures": None}
+    q3 = {**six_k("0001628280-24-046388", date(2024, 11, 7), date(2024, 9, 30)), "figures": 0}
+    found = foreign_periods(iag, [q3, q2, q1])
+    assign_releases(found, [q3, q2, q1])
+    assert {q["period_end"]: q["release_row"]["accession_no"] for q in found
+            if q.get("release_row")} == {
+        date(2024, 9, 30): "0001628280-24-046388", date(2024, 6, 30): "0001628280-24-036222",
+        date(2024, 3, 31): "0001628280-24-022304"}
+    original = {**six_k("a-6k", date(2024, 7, 31), date(2024, 6, 30)), "figures": 3}
+    for amended in ({**q2, "figures": 3}, q2):
+        found = foreign_periods(iag, [amended, original, q1])
+        assign_releases(found, [amended, original, q1])
+        q = next(q for q in found if q["period_end"] == date(2024, 6, 30))
+        assert q["release_row"]["accession_no"] == "a-6k"
+        assert [(r["accession_no"], r["form"]) for r in q["others"]] == [
+            ("0001628280-24-036222", "6-K/A")]
+
+
+# Prenetics as hermes has it (2026-12-07): its FY2024 20-F, its Q2 2025 results 6-K (7 release
+# figures), a 6-K/A dated 2025-06-30 filed 2025-10-21, 113 days on and past Sep 30 (not stored
+# yet: its figures are the test's), and its Q3 6-K dated by its filing (the reader: Sep 30, 7)
+PRE_20F = [report("0001628280-25-021127", "20-F", date(2025, 4, 30), date(2024, 12, 31))]
+PRE_Q2 = {**six_k("0001876431-25-000013", date(2025, 9, 12), date(2025, 6, 30)), "figures": 7,
+          "release_period": date(2025, 6, 30)}
+PRE_Q2A = {**six_k("0001876431-25-000016", date(2025, 10, 21), date(2025, 6, 30)),
+           "form": "6-K/A", "figures": 7, "release_period": date(2025, 6, 30)}
+PRE_Q3 = {**six_k("0001628280-25-050792", date(2025, 11, 10), date(2025, 11, 10)), "figures": 7,
+          "release_period": date(2025, 9, 30)}
+
+
+def releases_by_quarter(found):
+    return {q["period_end"]: (q["release_row"] and q["release_row"]["accession_no"],
+                              [r["accession_no"] for r in q["others"]]) for q in found}
+
+
+def test_an_amendment_filed_past_the_next_quarter_end_stays_at_its_own_period():
+    """258: a 6-K/A goes by its own period, not its filing date: Prenetics' Q2 amendment, filed
+    after Sep 30 and before the Q3 release, was mapped to Q3 and, with figures, shown as Q3's
+    release. Q2's original keeps Q2 (the amendment beside it) and Q3's release is Q3's, whether
+    the amendment has figures or the reader hasn't read it."""
+    for amended in (PRE_Q2A, {**PRE_Q2A, "figures": None, "release_period": None}):
+        sixks = [PRE_Q3, amended, PRE_Q2]
+        found = foreign_periods(PRE_20F, sixks)
+        assign_releases(found, sixks)
+        assert releases_by_quarter(found) == {
+            date(2025, 9, 30): ("0001628280-25-050792", []),
+            date(2025, 6, 30): ("0001876431-25-000013", ["0001876431-25-000016"]),
+            date(2024, 12, 31): (None, [])}
+    # before the Q3 release is filed the amendment makes no quarter of its own filing date
+    found = foreign_periods(PRE_20F, [PRE_Q2A, PRE_Q2])
+    assign_releases(found, [PRE_Q2A, PRE_Q2])
+    assert [q["period_end"] for q in found] == [date(2025, 6, 30), date(2024, 12, 31)]
+
+
+def test_an_amendment_s_own_period_is_the_reader_s_else_its_period_of_report():
+    """A 6-K/A dated by its filing (period of report = filing date, as Cellectis dates its 6-Ks)
+    goes by the period the release reader read it as; read as nothing yet, by its filing date,
+    as a 6-K would, and listed beside that quarter's release, never displacing it."""
+    dated = {**six_k("a", date(2025, 10, 14), date(2025, 10, 14)), "form": "6-K/A",
+             "figures": 1, "release_period": date(2025, 6, 30)}
+    q3 = {**six_k("q3", date(2025, 11, 7), date(2025, 11, 7)), "figures": 1,
+          "release_period": date(2025, 9, 30)}
+    found = foreign_periods(PRE_20F, [q3, dated])
+    assign_releases(found, [q3, dated])
+    assert releases_by_quarter(found)[date(2025, 6, 30)] == ("a", [])
+    assert releases_by_quarter(found)[date(2025, 9, 30)] == ("q3", [])
+    unread = {**dated, "figures": None, "release_period": None}
+    found = foreign_periods(PRE_20F, [q3, unread])
+    assign_releases(found, [q3, unread])
+    assert date(2025, 6, 30) not in releases_by_quarter(found)
+    assert releases_by_quarter(found)[date(2025, 9, 30)] == ("q3", ["a"])
+
+
+@pytest.mark.parametrize(("pool", "chosen"), [
+    # an original with figures stays the release, whichever was filed first
+    ([("6-K", 3), ("6-K/A", 3)], 0), ([("6-K/A", 3), ("6-K", 3)], 1),
+    # an amendment with figures replaces an original that gave none (a call notice) or isn't read
+    ([("6-K", 0), ("6-K/A", 4)], 1), ([("6-K", None), ("6-K/A", 4)], 1),
+    # none with figures: the first original, else the first
+    ([("6-K/A", None), ("6-K", None)], 1), ([("6-K/A", 0), ("6-K/A", None)], 0),
+    ([("6-K", 0), ("6-K/A", 0), ("6-K", 5)], 2)])
+def test_a_quarter_s_release_is_an_original_before_an_amendment(pool, chosen):
+    rows = [{**six_k(f"r{i}", date(2025, 8, 1) + timedelta(days=i), date(2025, 6, 30)),
+             "form": form, "figures": figures} for i, (form, figures) in enumerate(pool)]
+    found = foreign_periods(PRE_20F, rows)
+    assign_releases(found, rows)
+    q2 = next(q for q in found if q["period_end"] == date(2025, 6, 30))
+    assert q2["release_row"]["accession_no"] == f"r{chosen}"
+    assert [r["accession_no"] for r in q2["others"]] == [
+        f"r{i}" for i in range(len(pool)) if i != chosen]
+
+
+def test_earnings_place_an_amended_release_at_its_own_quarter(token):
+    store = Store(reports=[], rows=[], foreign=PRE_20F, sixks=[PRE_Q3, PRE_Q2A, PRE_Q2])
+    body = client(store, today=date(2025, 11, 20)).get(
+        f"/v1/companies/{VRT}/earnings?quarters=4", headers=token("bob")).json()
+    got = [(q["period_end"], q["release"] and (q["release"]["accession_no"], q["release"]["form"]),
+            [(o["accession_no"], o["form"]) for o in q["other_releases"]])
+           for q in body["quarters"]]
+    assert got == [
+        ("2025-09-30", ("0001628280-25-050792", "6-K"), []),
+        ("2025-06-30", ("0001876431-25-000013", "6-K"), [("0001876431-25-000016", "6-K/A")]),
+        ("2024-12-31", None, [])]
+
+
 def test_a_6k_release_is_its_exhibit_else_its_own_document():
     assert release_section(["6-K", "EX-99.1"]) == "EX-99.1"
     assert release_section(["6-K"]) == "6-K"
@@ -536,7 +650,8 @@ def test_earnings_of_a_foreign_filer_are_its_6k_releases_beside_its_20f(token):
                    ("2025-12-31", "20-F", ("6-K", None))]
     q3 = body["quarters"][0]
     assert q3["release"]["items"] == [] and q3["headline"]["text"].startswith("TSMC Reports")
-    assert [o["accession_no"] for o in q3["other_releases"]] == ["0001046179-26-000801"]
+    assert [(o["accession_no"], o["form"]) for o in q3["other_releases"]] == [
+        ("0001046179-26-000801", "6-K")]
     assert "6-K" in body["method"]
     assert ("results_6ks", VRT, date(2026, 11, 8) - timedelta(days=4 * 92 + 151)) in store.calls
 
