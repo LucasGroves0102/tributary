@@ -15,6 +15,7 @@ starting from the latest definition listed here (and regenerate the backout guar
 | `silver.filing_facts_caught_up()`, `silver.supersede_filing_facts(text[])` (hand a filing back to companyfacts once it has it) | `055_filing_xbrl_facts.sql` |
 | `silver.unit_fits(metric unit, fact unit)` (an amount in any ISO currency, or per share in one) | `056_ifrs_currencies.sql` |
 | `silver.report_period(accession, form, period, filed)` (a periodic report's period of report given as its filing date read from the filing's own XBRL durations; parser-index's statement lines and index rows) | `205_report_period.sql` |
+| `silver.last_form_15(as_of)` (each company's latest Form 15 filed by the day, a 15-15D filed the same day as S-8 POS or a 15-12G the same day as an 8-A12B left out: the one test of a company that stopped reporting, its filing date on or after the last periodic report's; read time, filter on company_id outside it) | `259_form_15_pairs.sql` |
 | `silver.refresh_company_metadata`, `silver.trading_tickers` (tickers and exchanges: the SEC's that company_tickers.json still lists) | `197_listed_tickers.sql` (before: `175_fiscal_year_ends.sql`, `013_submissions.sql`) |
 | `silver.refresh_segment_facts(text[])` | `018_segments.sql` |
 | `silver.refresh_insider_filings(text[])` (Forms 3/4/5 XML into insider filings and transactions; repeated elements and bad dates recorded as findings), with `silver.xml_date` | `059_fetch_outbox_insider_queue.sql` (before: `054_insider_transactions.sql`, which also has `silver.xml_flag` / `xml_number`) |
@@ -66,7 +67,7 @@ the parser image's `parser-peers` job, not in SQL.
 | `ops.recheck(kind, text[])` | `071_auto_catchup.sql` |
 | `ops.edgar_listing_hours(ts)` (weekdays 06:00 to before 17:30 New York time: EDGAR lists a filing as it accepts it), `ops.public_ingest()` (the status page's latency; with `in_hours`) | `186_ingest_hours.sql` (before: `028_public_status.sql`) |
 | `ops.quality_tier(check, severity)` (the status page's groups), views `ops.quality_tiers` and `ops.quality_summary`, `ops.public_quality()` | `072_data_trust_checks.sql` (`ops.quality_tiers` with `release_quarter`: `248_release_quarter.sql`; with `printed_mismatch`: `167_fact_gate.sql`; with `statement_mismatch`: `074_statement_reconciliation_confidence.sql`) |
-| `ops.check_sections(text[])` (parser-output checks per document; a 20-F laid out by a cross-reference index or split into one `20-F` section has no core items), `ops.check_sections_version()`, `ops.section_key_valid(form, key)` (20-F, 40-F, 6-K keys), `ops.core_section_keys(form)` (a 20-F's 3.D, 4, 5, 18) | `095_foreign_filers.sql` (before: `072_data_trust_checks.sql`) |
+| `ops.check_sections(text[])` (parser-output checks per document; a 20-F laid out by a cross-reference index or split into one `20-F` section has no core items), `ops.check_sections_version()`, `ops.section_key_valid(form, key)` (20-F, 40-F, 6-K keys; an exhibit typed by its Form 40-F General Instruction, CIBC's "EX-99.B3(A)"), `ops.core_section_keys(form)` (a 20-F's 3.D, 4, 5, 18) | `095_foreign_filers.sql` (`ops.check_sections`: `211_cover_only.sql`; `ops.section_key_valid`: `261_instruction_exhibit_keys.sql`; before: `072_data_trust_checks.sql`) |
 | `ops.section_check_backlog(int)`, `ops.public_parser_quality()` | `072_data_trust_checks.sql` |
 | `ops.refresh_extremes(int)`, `ops.extreme_columns()` (the screener's columns), view `ops.extremes_report` | `072_data_trust_checks.sql` |
 | `ops.coverage_found()` (the coverage sweep's rule: every listed company's gaps, cause and reason; a commodity pool's history and latest figures out of scope) | `165_release_figures.sql` (before: `081_coverage_notes.sql`, `076_coverage.sql`) |
@@ -116,6 +117,7 @@ How a stored figure may be read, called by the Query API under RLS or with
 | `gold.annual_per_share(company, years)` (the 10-K's own EPS and weighted shares) | `056_ifrs_currencies.sql` (before: `036_annual_per_share.sql`) |
 | `gold.company_confidence(company, sic, latest)` (high / medium / low and its reasons, from public signals; plain SQL, inlinable, the screener reads it per page row) | `155_analyst_fixes_1.sql` (a later report the figures lack named as Tributary's gap; before: `087_point_in_time_reads.sql`, `074_statement_reconciliation_confidence.sql`) |
 | `gold.disagreeing_figures(companies)` (a tag disagreement's two figures, for the data notes; DEFINER, the access rule its only rule) | `075_disagreeing_figures.sql` |
+| `gold.expected_filings(companies, as_of, periods)`, `gold.expected_filings_recent(as_of, periods)` (the calendar's estimates; none after a stop `silver.last_form_15` gives; change both together) | `259_form_15_pairs.sql` (before: `206_stopped_reporting.sql`, `017_ui_data.sql` and `032_open_access_speed.sql`) |
 
 See [`../migrations/`](../migrations).
 

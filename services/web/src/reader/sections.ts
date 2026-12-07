@@ -83,12 +83,14 @@ const FOREIGN: Record<string, string> = {
   "20-F": "Annual report",
 };
 
-/** "MD&A", "Risk Factors", "Press release", "Exhibit 10.1", "Item 3C" for one it doesn't know. */
+/** "MD&A", "Risk Factors", "Press release", "Exhibit 10.1", "Exhibit 99.B3(A)" (a 40-F's exhibit
+ * typed by its Form 40-F General Instruction: CIBC's annual information form), "Item 3C" for one
+ * it doesn't know. */
 export function sectionName(key: string): string {
   const known = TEN_Q[key] ?? TEN_K[key] ?? EIGHT_K_ITEMS[key] ?? FOREIGN[key];
   if (known) return known;
-  const exhibit = /^EX-(\d+(?:\.\d+)?)/i.exec(key);
-  if (exhibit) return /^99(\.|$)/.test(exhibit[1]!) ? "Press release" : `Exhibit ${exhibit[1]}`;
+  const exhibit = /^EX-(.+)$/i.exec(key);
+  if (exhibit) return /^99(\.\d+)?[A-Z]?$/i.test(exhibit[1]!) ? "Press release" : `Exhibit ${exhibit[1]}`;
   return `Item ${key}`;
 }
 

@@ -3,7 +3,7 @@
 The parity tests prove the Python and Rust parsers agree; these prove what they agree on is right.
 "Item 7.01Regulation FD Disclosure" made both parsers key 3,465 8-K sections "7", an item 8-Ks don't
 have, and every parity test passed. The same rules run in the database on every stored filing
-(migrations 072 and 095, `ops.section_key_valid` and `ops.core_section_keys`, through
+(migrations 072, 095 and 261, `ops.section_key_valid` and `ops.core_section_keys`, through
 `ops.check_sections`):
 KEY_PATTERNS and CORE_KEYS are their twins, and test_invariants.py checks the patterns are the
 migration's, character for character.
@@ -13,7 +13,9 @@ migration's, character for character.
   executive officers item many 10-Ks still number), a 10-Q item of its Part (I-1 to I-4, II-1,
   II-1A, II-2 to II-6), a 20-F item (1-19 with 4A, 16A-16K and 3.D, its risk factors; or 20-F,
   the whole of one laid out by a cross-reference index: parser rules 12 and 13), 40-F and 6-K
-  (their primary document, rule 13), or an exhibit ("EX-99.1"). Other forms: anything.
+  (their primary document, rule 13), or an exhibit ("EX-99.1", or a 40-F's typed by the Form
+  40-F General Instruction it answers: CIBC's "EX-99.B3(A)", migration 261). Other forms:
+  anything.
 - No core item of a 10-K or 10-Q (any: amendments too) is followed by text in no section, over
   5,000 characters and over 3 times its own (ops.check_sections' text_between, migration 199): a
   Part line that ended it (parser rules 4 and 20).
@@ -32,7 +34,7 @@ migration's, character for character.
 import re
 from collections.abc import Iterable
 
-EXHIBIT = r"^EX-[0-9]{1,3}(\.[0-9]{1,3})?[A-Z]?$"
+EXHIBIT = r"^EX-([0-9]{1,3}(\.[0-9]{1,3})?[A-Z]?|99\.[A-Z][0-9]{1,2}(\([A-Z0-9]\)){0,2})$"
 # form prefix -> the keys it has (ops.section_key_valid's patterns, in its order)
 KEY_PATTERNS: dict[str, str] = {
     "8-K": r"^(1\.0[1-5]|2\.0[1-6]|3\.0[1-3]|4\.0[12]|5\.0[1-8]|6\.(0[1-9]|10)|7\.01|8\.01|9\.01)$",

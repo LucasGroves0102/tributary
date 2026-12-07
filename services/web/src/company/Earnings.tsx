@@ -70,6 +70,9 @@ export function EarningsView({ token, companyId, name, canReadFilings, canReadFi
   );
 }
 
+/** A foreign filer's results release: a 6-K, or since migration 258 a 6-K/A. */
+const sixK = (form: string | undefined): boolean => /^6-K/.test(form ?? "");
+
 function exhibitName(key: string | null): string {
   if (!key) return "the 8-K";
   if (key === "6-K") return "the 6-K itself";
@@ -78,9 +81,9 @@ function exhibitName(key: string | null): string {
 }
 
 /** "8-K filed Oct 28, 2026 · Results of operations" or, for a foreign filer (migration 095),
- * "6-K filed Oct 15, 2026 · results release": a 6-K has no items. */
+ * "6-K filed Oct 15, 2026 · results release": a 6-K has no items (a 6-K/A neither, 258). */
 function releaseLine(rel: EarningsRelease): string {
-  if (rel.form === "6-K") return `6-K filed ${day(rel.filed, true)} · results release`;
+  if (sixK(rel.form)) return `${rel.form} filed ${day(rel.filed, true)} · results release`;
   return `8-K filed ${day(rel.filed, true)} · ${rel.items.filter((i) => i.item !== "9.01").map(itemLabel).join(", ") || "Results of operations"}`;
 }
 
@@ -141,11 +144,11 @@ function Quarter({ token, companyId, name, q, canReadFinancials }: {
               </div>
               {q.other_releases.length > 0 && (
                 <p className="faint small">
-                  {rel.form === "6-K" ? "Also stored for this period:" : "Also filed under Item 2.02 for this quarter:"}{" "}
+                  {sixK(rel.form) ? "Also stored for this period:" : "Also filed under Item 2.02 for this quarter:"}{" "}
                   {q.other_releases.map((o, i) => (
                     <span key={o.accession_no}>
                       {i ? ", " : ""}
-                      {o.filing_url ? <a href={o.filing_url} target="_blank" rel="noopener noreferrer">{rel.form} of {day(o.filed, true)} ↗</a> : `${rel.form} of ${day(o.filed, true)}`}
+                      {o.filing_url ? <a href={o.filing_url} target="_blank" rel="noopener noreferrer">{o.form ?? rel.form} of {day(o.filed, true)} ↗</a> : `${o.form ?? rel.form} of ${day(o.filed, true)}`}
                     </span>
                   ))}
                 </p>
@@ -253,8 +256,8 @@ function Figures({ token, companyId, name, q, canReadFinancials }: {
   const load = useLoad(acc, () => recap(token, acc!, companyId));  // a combined report: this company's figures
   const data = load?.state === "ok" ? load.data : null;
   const empty = data ? recapRows(data, RELEASE_FIGURES).rows.every((r) => r.current === NO_DATA) : false;
-  const sixK = !q.report && q.release?.form === "6-K" && canReadFinancials ? q.release : null;
-  const rel = useLoad(sixK ? `${sixK.accession_no}|${q.period_end}` : null, () => releaseRecap(token, sixK!.accession_no, q.period_end));
+  const release6k = !q.report && sixK(q.release?.form) && canReadFinancials ? q.release : null;
+  const rel = useLoad(release6k ? `${release6k.accession_no}|${q.period_end}` : null, () => releaseRecap(token, release6k!.accession_no, q.period_end));
   const relData = rel?.state === "ok" && rel.data && recapRows(rel.data, RELEASE_FIGURES).rows.some((r) => r.current !== NO_DATA) ? rel.data : null;
   const byYear = (
     <p className="empty">
@@ -274,16 +277,16 @@ function Figures({ token, companyId, name, q, canReadFinancials }: {
       </div>
       {!canReadFinancials ? (
         <p className="empty locked">The figures need financials for {name}, which your access doesn't include.</p>
-      ) : sixK ? (
+      ) : release6k ? (
         <Gate load={rel} name={name} what="Financials">
           {() => relData ? (
             <>
               <RecapTable data={relData} only={RELEASE_FIGURES} label="Reported figures" yearAgo companyId={companyId} />
               <div className="foot">
                 {recapFromRelease(relData)
-                  ? "From the 6-K results release, read from its own tables where no XBRL covers the quarter, so those figures carry no " +
+                  ? `From the ${release6k.form} results release, read from its own tables where no XBRL covers the quarter, so those figures carry no ` +
                     "tick; each card names the table and row. As currently reported (hover a row for its filings)."
-                  : "From the 6-K, as currently reported (hover a row for its filings)."}
+                  : `From the ${release6k.form}, as currently reported (hover a row for its filings).`}
               </div>
             </>
           ) : byYear}

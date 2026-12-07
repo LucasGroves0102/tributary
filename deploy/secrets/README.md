@@ -12,6 +12,7 @@ and [age](https://github.com/FiloSottile/age). Flux's `secrets` Kustomization
 | `platform.yaml` | `platform` | platform | the platform chart (Postgres password, OpenFGA datastore URI and keys, Kafka SCRAM passwords) |
 | `monitoring-grafana.yaml` | `grafana-admin` | monitoring | Grafana admin login |
 | `monitoring-discord.yaml` | `alertmanager-discord` | monitoring | Alertmanager webhook |
+| `monitoring-heartbeat.yaml` (optional; or made by kubectl) | `alertmanager-heartbeat` | monitoring | the Watchdog's dead man's switch ping URL ([Heartbeat](../helm/monitoring/README.md#heartbeat)) |
 | `monitoring-postgres.yaml` | `postgres-exporter` | monitoring | postgres-exporter login |
 | `monitoring-kafka-exporter.yaml` | `kafka-exporter-kafka` | monitoring | kafka-exporter's SCRAM login (Kafka SASL; `scripts/kafka-passwords.sh`) |
 | `flux-discord.yaml` | `discord-webhook` | flux-system | Flux deploy notifications |

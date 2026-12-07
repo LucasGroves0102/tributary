@@ -12,6 +12,8 @@ it.each([
   ["EX-99.1", "Press release"],
   ["EX-99", "Press release"],
   ["EX-10.1", "Exhibit 10.1"],
+  ["EX-13.1", "Exhibit 13.1"],
+  ["EX-99.B3(A)", "Exhibit 99.B3(A)"], // CIBC's 40-F: its annual information form, not a release
   ["3C", "Item 3C"],
   ["3.D", "Risk Factors"],
   ["6-K", "Results release"],

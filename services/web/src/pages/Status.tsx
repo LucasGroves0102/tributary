@@ -161,7 +161,7 @@ function Body({ data, now, signedIn, readable }: { data: DataStatus; now: number
           </div>
           <div className="kv">
             <div>
-              <div className="k">10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, their periodic reports' amendments included</div>
+              <div className="k">10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored, amendments included</div>
               <div className="v">{count(c.documents)}</div>
             </div>
             <div>

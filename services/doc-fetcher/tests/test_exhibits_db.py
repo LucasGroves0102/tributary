@@ -147,6 +147,9 @@ def test_a_6k_stored_as_its_cover_gains_the_release_it_links(conn):
             " %s, 'u', %s, 'x', %s)", (acc, ESLT, name, gzip.compress(content), len(content)))
     linked = [r for r in filings_linking_exhibits(conn, "6-K") if r[1] == ESLT]
     assert linked == [(ESLT_6K, ESLT, "6-K")]
+    # a document a query (each above the cap), read as binary: the same answer
+    assert [r for r in filings_linking_exhibits(conn, "6-K", batch_bytes=1)
+            if r[1] == ESLT] == linked
     assert exhibits.backfill(conn, sec(), linked) == (1, 1)
     assert conn.execute("SELECT exhibit_type, document_name FROM bronze.filing_exhibits"
                         " WHERE accession_no = %s", (ESLT_6K,)).fetchall() == [

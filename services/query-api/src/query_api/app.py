@@ -56,7 +56,7 @@ from query_api.oauth import OAuthAuth, OAuthConfig, OAuthStore, add_oauth_routes
 from query_api.password_accounts import PasswordAccounts, add_password_routes
 from query_api.passwords import is_password_user
 from query_api.portfolio import AppPortfolio, add_portfolio_routes, own_prices_from
-from query_api.research import add_research_routes
+from query_api.research import SECTION, add_research_routes
 from query_api.sandbox import (
     DEMO_PLAN,
     SandboxConfig,
@@ -778,9 +778,10 @@ def create_app(authorizer: Authorizer, store: Store, jwt_secret: str,
     @app.get("/v1/companies/{company_id}/sections/{section_key}")
     def sections(
         user_id: User, company_id: CompanyId,
-        section_key: Annotated[str, Path(pattern=r"^[A-Z0-9.?-]{1,8}$",
+        section_key: Annotated[str, Path(pattern=SECTION,
                                          description='10-K "1A", 10-Q "II-1A", 8-K "2.02", 20-F'
-                                                     ' "3.D", 6-K "6-K"')],
+                                                     ' "3.D", 6-K "6-K", 40-F exhibit'
+                                                     ' "EX-99.B3(A)"')],
         form: Annotated[str | None, Query(pattern=r"^(10-K|10-Q|8-K|20-F|40-F|6-K)$")] = None,
         accession_no: Annotated[str | None, Query(pattern=r"^\d{10}-\d{2}-\d{6}$")] = None,
         limit: Annotated[int, Query(ge=1, le=5)] = 1,

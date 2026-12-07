@@ -66,6 +66,7 @@ describe("peers by SIC and size say why there is no business text", () => {
     ["no_annual_report", "Birkenstock", "by SIC and size (Birkenstock has no 10-K or 20-F from the last three years)", "no 10-K or 20-F on file"],
     ["filings_access", "Nvidia", "by SIC and size (Nvidia's filings text isn't in your plan)", "your plan doesn't include for Nvidia"],
     ["not_profiled", "NewCo", "by SIC and size (NewCo's newest Business section isn't compared yet)", "read weekly"],
+    ["stopped_reporting", "Kenvue", "by SIC and size (Kenvue stopped reporting)", "a Form 15 after its last one"],
     ["no_close_peers", "Odd Co", "by SIC and size (no close business match)", "none names it as a competitor"],
   ] as const)("%s", (reason, name, label, sentence) => {
     const part = fallbackPart(sic(reason), name)!;

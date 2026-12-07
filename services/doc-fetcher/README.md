@@ -1,20 +1,24 @@
 # doc-fetcher
 
 FR2b, week 1. Consumes `filings.raw`; for 10-K, 10-Q and 8-K filings, and foreign filers' 20-F,
-40-F and results-release 6-Ks (migration 095, [below](#foreign-filers)), fetches the filing index
+40-F and results-release 6-Ks (migration 095, [below](#foreign-filers)), 8-K/As and 6-K/As by
+their originals' rules (migration 258, [below](#which-filings)), fetches the filing index
 page (where EDGAR's lists no documents, its `-index-headers.html`, which does: Walmart's Q3 FY2027
 earnings 8-K, `index.fetch_index`), then the primary document, stores it gzip-compressed in `bronze.filing_documents` and
-publishes `documents.fetched` for the [parser](../parser). For 8-Ks it also stores the
+publishes `documents.fetched` for the [parser](../parser). For 8-Ks (and 8-K/As) it also stores the
 EX-99 and EX-99.x exhibits (press releases; Target, Pfizer and Eaton type theirs plain `EX-99`, which
 was not stored until 2026-12-03), for 40-Fs the annual information form, MD&A and statements
 however numbered (`index.FORTY_F`: every exhibit typed like a section key, EX-1, EX-1.1, EX-13.1 or
 EX-99.1, but consents, certifications and clawback policies; until 2026-12-03 only EX-99.x, so 121
 stored 40-Fs of 22 filers, Royal Bank of Canada's and TransCanada's among them, held only their
-cover: `cover_only`, migration 211), for 6-Ks the same set (a release typed EX-1 at Elbit Systems,
+cover: `cover_only`, migration 211; and since the owner's decision 26(c) a type naming the Form
+40-F General Instruction it answers, CIBC's EX-99.B3(A) to EX-99.B3(D), Instruction B.(3), but
+its certifications, B.(6)(a), and consents, D.(9): `index.INSTRUCTION`, a section key since
+migration 261), for 6-Ks and 6-K/As the same set (a release typed EX-1 at Elbit Systems,
 Loma Negra and Deutsche Bank, EX-12.1 at STMicroelectronics; until 2026-12-06 only EX-99.x, so 628
 stored results 6-Ks of 113 filers held only their cover, finding 176). An exhibit a 6-K's or
 40-F's index types as no section key, or a second one of a type already kept, is logged and counted
-(`index.note_left_out`; alert `ExhibitLeftOut` for a 6-K's), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
+(`index.note_left_out`; alert `ExhibitLeftOut` for a 6-K's or 6-K/A's), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
 others print their statements, Item 8 only pointing to it; 076), in `bronze.filing_exhibits`
 (`index.EXHIBITS`). Each accession is fetched once. Forms 3, 4
 and 5 in the same feed are queued and stored as [insider filings](#insider-filings-forms-3-4-5).
@@ -48,7 +52,20 @@ never on a normal day, both incident days).
     SELECT attempt, reason, left(error, 80), count(*) FROM ops.live_fetch_failures
     WHERE failed_at > now() - interval '7 days' GROUP BY 1, 2, 3 ORDER BY 4 DESC;
 
-Which filings (`main.py` `Coverage`):
+| | |
+|---|---|
+| Input | `filings.raw` (consumer group `doc-fetcher`); tracked CIKs (`silver.companies.tracked`) and operating CIKs (companies with `gold.quarterly_financials`) via `silver.company_ciks`, re-read every 5 minutes |
+| Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.fetched`; insider filings: `bronze.ownership_documents` → `silver.insider_filings`, `silver.insider_transactions` (below) |
+| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases; their amendments under `8-K/A` and `6-K/A`, 258), `tributary_documents_republished_total` (owed events sent again), `tributary_documents_live_failed_total{form,reason}` (first attempts that failed), `tributary_documents_live_retried_total{outcome}` (done, failed, gave_up), `tributary_documents_live_retry_queued`, `tributary_insider_filings_fetched_total{form}`, `tributary_documents_exhibits_left_out_total{form,reason}` (a 6-K's, 6-K/A's or 40-F's exhibit not stored: `type`, no section key; `same_type`, a second of one type; the crawl counts too), shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
+| Ops tables | `ops.document_outbox` (events owed), `ops.live_fetch_failures` (every failed live attempt and its error, 187), `ops.cover_checks` (rule D's answer on each 6-K cover it read, 235), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
+
+Documents are referenced, not embedded, in `documents.fetched`: a 10-K is ~2 MB of HTML,
+over Kafka's default 1 MB message limit. Event shapes are in
+[streaming/topics.md](../../streaming/topics.md).
+
+## Which filings
+
+`main.py` `Coverage` decides, for each filing in the feed:
 
 - **tracked companies**: every 10-K, 10-Q and 8-K event (and 20-F, 40-F, results 6-K, and since
   204 the 10-KT and 10-QT transition reports a fiscal-year change brings), from any source (feed,
@@ -60,11 +77,17 @@ Which filings (`main.py` `Coverage`):
   `FETCH_8K_ITEMS` (default the material items: 1.01-1.03, 1.05, 2.01-2.06, 3.01-3.03, 4.01, 4.02,
   5.01-5.03, 7.01, 8.01; kept in step with the crawl's `CRAWL_8K_ITEMS`); an index that lists no
   items is fetched. `FETCH_OPERATING=false` goes back to tracked companies only.
+- **8-K/As and 6-K/As** (migration 258, finding 199): as their originals, from the same sources and
+  by the same filters (an 8-K/A by `FETCH_8K_ITEMS`, the items its index lists, which are the ones
+  it amends; a 6-K/A by rules A-C, then rule D on its cover), with their originals' exhibits. Until
+  258 neither path stored one: a results release re-filed as an amendment (IAMGOLD's Q2 2024
+  release is its 6-K/A) was never read. Live, 167 8-K/As and 43 6-K/As came through the feed in
+  the 90 days to 2026-12-06 at operating companies: an index request each.
 
 The [document crawl](#document-crawl) still takes everything else (the 10-K, 10-Q, 20-F and 40-F
 amendments, daily-index filings, the 8-Ks left out here, a filing whose retries all failed) at its
-next plan, and skips what this stored first. Neither stores an 8-K/A or a 6-K/A (the plan's forms,
-`ops.doc_crawl_plan`): a results release re-filed as an amendment is not read. But a 6-K that only
+next plan, and skips what this stored first; since 258 its plan takes 8-K/As and 6-K/As by the
+same rules (`ops.doc_crawl_plan`). But a 6-K (or 6-K/A) that only
 its cover shows to be results (rule D) is the nightly covers run's
 ([below](#results-6-ks-by-their-covers)), whichever way it came. Before 2026-11-09
 untracked companies waited for that plan: over the week to
@@ -82,17 +105,6 @@ hour (127 on 2026-11-23 and -24); without those two days, 991 filings, 56 s and 
 busiest 10 minutes of that fortnight (2026-11-05, 16:00 ET) brought 244 filings, ~1.2 requests/s;
 one consumer takes 1-2 s a filing, so the end of such a burst waits 5-15 minutes, a quiet hour's
 filing a minute or two.
-
-| | |
-|---|---|
-| Input | `filings.raw` (consumer group `doc-fetcher`); tracked CIKs (`silver.companies.tracked`) and operating CIKs (companies with `gold.quarterly_financials`) via `silver.company_ciks`, re-read every 5 minutes |
-| Output | `bronze.filing_documents`, `bronze.filing_exhibits`, `documents.fetched`; insider filings: `bronze.ownership_documents` → `silver.insider_filings`, `silver.insider_transactions` (below) |
-| Metrics | `tributary_documents_fetched_total{form}`, `tributary_documents_passed_total{form}` (8-Ks of operating companies with none of `FETCH_8K_ITEMS`, 6-Ks that aren't results releases), `tributary_documents_republished_total` (owed events sent again), `tributary_documents_live_failed_total{form,reason}` (first attempts that failed), `tributary_documents_live_retried_total{outcome}` (done, failed, gave_up), `tributary_documents_live_retry_queued`, `tributary_insider_filings_fetched_total{form}`, `tributary_documents_exhibits_left_out_total{form,reason}` (a 6-K's or 40-F's exhibit not stored: `type`, no section key; `same_type`, a second of one type; the crawl counts too), shared Kafka counters from [libs/telemetry](../../libs/telemetry) |
-| Ops tables | `ops.document_outbox` (events owed), `ops.live_fetch_failures` (every failed live attempt and its error, 187), `ops.cover_checks` (rule D's answer on each 6-K cover it read, 235), `ops.insider_queue` (Forms 3/4/5 waiting, or `failed` with the error), `ops.insider_findings` (what parsing one noticed) |
-
-Documents are referenced, not embedded, in `documents.fetched`: a 10-K is ~2 MB of HTML,
-over Kafka's default 1 MB message limit. Event shapes are in
-[streaming/topics.md](../../streaming/topics.md).
 
 ## Jobs
 
@@ -128,6 +140,7 @@ plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filli
     doc-fetcher-exhibits --items 2.02 --since 2016-01-01
     doc-fetcher-exhibits --form 10-K --coverage
     doc-fetcher-exhibits --form 40-F --cover-only   # 211: 121 40-Fs, about 700 requests, 0.2 GB
+                                                    # 261: the 14 left (CIBC's 12), about 72 requests
     doc-fetcher-exhibits --form 6-K --linked        # 176: 628 6-Ks, about 2,000 requests, 0.3 GB
 
 On 2026-12-06, 628 of the 7,318 stored 6-Ks with no exhibit linked 1,485 HTML files of their own
@@ -138,6 +151,37 @@ doc-fetcher kept them; some link only certifications (Fresenius), which stay out
 exhibit is 36 KB compressed and 60 KB of parsed text with about 20 KB of tables: about 0.3 GB with
 search passages. The release reader reads them as the parser re-parses them; gold reads the new
 release figures at the company's next rebuild.
+
+`--linked` is the one selection that reads stored documents, so its memory is capped rather than
+counted: at most 8 MiB of gzip a query (`db.size_batches`; a larger document alone), as binary
+results (text would be hex, twice the size), each document inflated into one buffer of its stored
+size (`db.gunzip`; `gzip.decompress` held 2.2-3.4 times the document) and released before the
+next. On 2026-12-07 the 6,715 stored 6-Ks with no exhibit were 600 MB of gzip, a median of 42 KB;
+the largest is a 34.9 MB PDF that doesn't compress, the largest inflated 38.5 MB from 1.05 MB.
+The selection's own peak is about 105 MB, three copies of that PDF: libpq's input buffer (which
+keeps its largest size while the connection is open), the query's result and Python's bytes, then
+the buffer, the bytes and the inflated document (`tests/test_linked_memory.py`'s fake measures the
+Python side), beside the 48 MB the process starts with: about 155 MB, under the Helm default
+256 Mi limit. `--form 10-K --linked` costs about as much (42,397 10-Ks with no exhibit, one
+inflating to 71.1 MB beside a full query). The list of (accession, size) pairs grows with the
+selection (about 25-30 MB for `--form 8-K --linked`'s 168,935), as the list of ids did before. Until then a query read 500
+documents (up to 90.5 MB of gzip, as hex), and the Job was OOM-killed three times that day. The
+back-fill then holds one filing's exhibits at a time (the largest stored set, a 6-K's, is 60 MB).
+
+On 2026-12-07, after the 40-F back-fill (358 exhibits of 107 40-Fs), 14 stored 40-Fs still had a
+`cover_only` finding: CIBC's 12 (2015-2026), whose annual report is typed by General Instruction
+(EX-99.B3(A) to (D) in its 2026 index; every year's cover lists B.3(a) to (d)), and Orion
+Digital's and BriaCell's 2021 40-Fs (certifications and consents only). Once migration 261 is
+applied, the same `--cover-only` run reads those 14 indexes and stores about 4 exhibits each of
+CIBC's (about 48 exhibit requests). It also fetches Orion Digital's and BriaCell's 10 stored
+exhibits again (`--cover-only` takes every filing the finding names, exhibits or not) and queues
+both for re-parsing: about 72 requests in all. Done when the 40-F check (write-up item 26 (a))
+names only those two: `SELECT f.accession_no FROM ops.section_findings f JOIN
+bronze.filing_documents d USING (accession_no) WHERE d.form LIKE '40-F%' AND f.check_name =
+'cover_only'`. Only CIBC's 2026 index is evidence of its exhibit types: an older year typed
+another way stays a finding and its exhibits are logged "not stored: type". Estimated by Royal Bank of Canada's 2026 annual information
+form and financial review (0.8 MB stored, 1.06 million characters parsed): about 10 MB stored and
+13 million characters for CIBC's 12.
 
 ### Results 6-Ks by their covers
 
@@ -169,7 +213,10 @@ queued for parser-backfill (`db.queue_parse`). Each cover read is recorded in `o
 a run resumes where the last stopped, and each finished run in `ops.cover_runs` (235). A cover
 over 8,000 characters is the material itself and reads as no results: PagSeguro's releases are
 the 6-K's own document, `MainDocument.htm` dated the filing day (1.78 MB for 3Q25), which no rule
-takes.
+takes. Since migration 258 a 6-K/A is a candidate as a 6-K is (`db.cover_candidates`), live and
+here: in the crawl's window rules A-C reject 2,127 of the operating companies' 2,509 6-K/As
+(2026-12-07), so the history run below reads at most about 4,250 more requests' worth (fewer with
+`--silent-before`), a night a few more.
 
 - Nightly (Helm `covers-recent`, 07:30 New York, after the submissions load): `--days 7`, every
   filer. Rules A-C reject about 104 6-Ks a filing day on hermes (4,248 of 1,004 filers in the 60 days
@@ -255,7 +302,8 @@ idle, longer while the document crawl runs), ~75 MB and ~30 MB.
 
 Migration 095 (roadmap f). For every operating company (gold financials) the live path and the
 crawl store the 20-F and 40-F (the crawl also 20-F/A and 40-F/A) since the crawl's window (2016 on
-hermes), and only the 6-Ks that are results releases, by one SQL rule,
+hermes), and only the 6-Ks (and since 258 the 6-K/As, 382 of the window's 2,509) that are results
+releases, by one SQL rule,
 `ops.results_release(period, filed, fiscal year end, document, description)`: the crawl plan reads
 it from `bronze.submission_filings`, the live path (`db.results_release`) from the filing's index
 page. A 6-K has no items and most are described just "6-K" or "Form 6-K", so the rule takes one
@@ -280,16 +328,16 @@ requests, about 4 GB stored and about 18 GB with sections and search passages (d
 ## Document crawl
 
 `doc-crawler` (`crawl.py`, `crawl_fetch.py`, `crawl_db.py`; migration `020_doc_crawl.sql`, plan
-replaced in 095 and 204) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 20-F, 20-F/A, 40-F, 40-F/A and
-results-release 6-K primary documents (by rules A-C: a 6-K only its cover shows to be results is the
-covers run's, [above](#results-6-ks-by-their-covers); and the 10-KT, 10-KT/A, 10-QT and 10-QT/A
+replaced in 095, 204 and 258) fetches the 10-K, 10-K/A, 10-Q, 10-Q/A, 8-K, 8-K/A, 20-F, 20-F/A, 40-F,
+40-F/A and results-release 6-K and 6-K/A primary documents (by rules A-C: a 6-K only its cover shows to
+be results is the covers run's, [above](#results-6-ks-by-their-covers); and the 10-KT, 10-KT/A, 10-QT and 10-QT/A
 transition reports once the owner sets `ops.doc_crawl_control.transition_reports`: 167 on hermes, about 37 MB; until
-then none was ever stored), 8-K and 6-K EX-99.x, 40-F `index.FORTY_F` and 10-K EX-13 exhibits (a 10-K,
-6-K or 40-F reads its index first: one more request) of
+then none was ever stored), 8-K EX-99.x, 6-K and 40-F `index.FORTY_F` and 10-K EX-13 exhibits (an
+amendment's as its original's; a 10-K, 8-K, 6-K or 40-F reads its index first: one more request) of
 every company with gold financials (the operating companies, ~6,000) for the last `CRAWL_YEARS`
 years (or since `CRAWL_SINCE`, a date, when that is earlier: a backfill's fixed start), into the same
 bronze tables, in the same gzip format the live doc-fetcher writes and
-both parsers read. 8-Ks only with an item in `CRAWL_8K_ITEMS` (default `2.02,7.01,8.01`:
+both parsers read. 8-Ks (and 8-K/As, 258) only with an item in `CRAWL_8K_ITEMS` (default `2.02,7.01,8.01`:
 results, Reg FD and other events, where the press releases are; `all` for every 8-K).
 Production also takes the material-event items (1.01-1.03, 1.05, 2.01, 2.03-2.06, 3.01-3.03, 4.01,
 4.02, 5.01-5.03: deals, debt, leadership, impairments, auditor changes, non-reliance), set in the

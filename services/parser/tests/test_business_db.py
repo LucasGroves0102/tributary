@@ -162,3 +162,72 @@ def test_a_20f_filer_is_profiled_from_item_4_and_relations_are_stored(conn):
     conn.execute("SELECT set_config('app.user_id', 'u-v', true)")
     assert rows(conn, "SELECT count(*) FROM gold.business_relations WHERE named_id = %s",
                 vrt)[0][0] == 0
+
+
+def filed(c, key, form, days_ago, n=1):
+    """A filing-index row (silver.filings reads bronze.submission_filings), dated from today."""
+    cid = INDEX[key]["company_id"]
+    c.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+              " VALUES (%s, %s, %s, current_date - %s)",
+              (f"{cid}-t-{form}-{days_ago}-{n}", cid, form, days_ago))
+
+
+def lapsed(c, key, report, *since):
+    """The company's last periodic report 500 days ago, then `since`: (form, days ago) pairs."""
+    c.execute("DELETE FROM bronze.submission_filings WHERE cik = %s", (INDEX[key]["company_id"],))
+    filed(c, key, report, 500)
+    for form, days_ago in since:
+        filed(c, key, form, days_ago)
+
+
+def test_a_company_that_stopped_reporting_is_left_out(conn):
+    """business-3, migration 260: silver.stopped_reporting is the one test; the job reads it once
+    a run. A periodic report but none in 400 days (where nothing filed in them since its latest
+    Form 15 says it still reports: a notice of late filing, a 6-K, a registration not withdrawn),
+    or no ticker and a Form 15 after the last one (259's: a 15-15D beside S-8 POS is a plan's),
+    stopped; a ticker, or no report ever, didn't."""
+    for key in INDEX:
+        filed(conn, key, "10-Q", 100)
+    lapsed(conn, "etn", "10-K")                         # nothing in 400 days
+    filed(conn, "nke", "15-12B", 50)                    # no ticker: stopped
+    filed(conn, "deck", "15-15D", 50)                   # a plan's: S-8 POS the same day
+    filed(conn, "deck", "S-8 POS", 50)
+    filed(conn, "crox", "15-12B", 50)                   # a ticker still listed
+    for key, ticker in (("crox", "CROX"), ("intc", "INTC")):
+        conn.execute("UPDATE silver.companies SET tickers = %s WHERE company_id = %s",
+                     ([ticker], INDEX[key]["company_id"]))
+    conn.execute("DELETE FROM bronze.submission_filings WHERE cik = %s",
+                 (INDEX["jpm"]["company_id"],))         # never reported: a new registrant
+    # the 400 days: still reporting by a notice of late filing, a 6-K, a new registration
+    lapsed(conn, "bac", "10-K", ("NT 10-K", 100))
+    lapsed(conn, "nvt", "20-F", ("6-K", 100))
+    lapsed(conn, "vrt", "10-K", ("10-12B", 100))
+    # stopped: an employee plan's notice, a registration withdrawn; a 6-K before a Form 15,
+    # ticker or not
+    lapsed(conn, "mchp", "10-K", ("NT 11-K", 100), ("10-12G", 120), ("RW", 110))
+    lapsed(conn, "intc", "20-F", ("6-K", 100), ("15F-12B", 90))
+    every = [v["company_id"] for v in INDEX.values()]
+    stopped = {r[0] for r in rows(conn, "SELECT company_id FROM silver.stopped_reporting(%s)",
+                                  every)}
+    assert stopped == {INDEX[k]["company_id"] for k in ("etn", "nke", "mchp", "intc")}
+    # as of a day before the Form 15, Nike hadn't stopped
+    assert {r[0] for r in rows(conn, "SELECT company_id FROM silver.stopped_reporting(%s,"
+                                     " current_date - 60)", every)} == {
+        INDEX[k]["company_id"] for k in ("etn", "mchp", "intc")}
+    counts = b.run(conn)
+    assert counts["profiles"] == 6                      # 8, less Eaton and Nike
+    profiled = {r[0] for r in rows(conn, "SELECT company_id FROM gold.business_profiles")}
+    assert not stopped & profiled
+    for sql in ("SELECT peer_id FROM gold.business_peers", "SELECT company_id FROM"
+                " gold.business_peers", "SELECT named_id FROM gold.business_mentions",
+                "SELECT named_id FROM gold.business_relations"):
+        assert not stopped & {r[0] for r in rows(conn, sql)}, sql
+    # gold.peer_candidates (by SIC and size) leaves them out too: Deckers' SIC group holds
+    # Crocs and Nike, Pentair's Eaton
+
+    def candidates(key):
+        return {r[0] for r in rows(conn, "SELECT company_id FROM gold.peer_candidates(%s)",
+                                   INDEX[key]["company_id"])}
+
+    assert candidates("deck") == {INDEX["crox"]["company_id"]}
+    assert candidates("nvt") == set()

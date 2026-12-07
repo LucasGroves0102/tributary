@@ -334,8 +334,8 @@ export function proofFigures(d: DataStatus): { value: string; what: string }[] {
     // one count everywhere (Riley, test 10, finding 36): the catalog's, as the sidebar counts; an older API's quarterly count
     c.catalog_companies ? { value: n(c.catalog_companies), what: "companies to read: XBRL financials or a filing's text" }
       : c.companies_with_financials !== null && { value: n(c.companies_with_financials), what: "companies with quarterly financials from XBRL" },
-    // every primary document stored: foreign filers' 20-F, 40-F and 6-K, and the periodic
-    // reports' amendments (never an 8-K/A or 6-K/A: the crawl plan's forms, migration 204)
+    // every primary document stored: foreign filers' 20-F, 40-F and 6-K, and amendments (8-K/As
+    // and 6-K/As since migration 258, by their originals' filters)
     c.documents !== null && { value: n(c.documents), what: "10-K, 10-Q, 8-K, 20-F, 40-F and 6-K documents stored" },
     // 186: within EDGAR's listing hours; the whole week's p95 is EDGAR's overnight hold, not ours
     i.p50_seconds !== null && {

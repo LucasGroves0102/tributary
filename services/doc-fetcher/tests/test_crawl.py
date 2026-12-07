@@ -139,6 +139,24 @@ def test_8k_reads_the_index_then_document_and_exhibits():
                                        [fetched.document, *(b for _, b in fetched.exhibits)])
 
 
+def test_an_8ka_target_is_stored_with_its_exhibits_as_an_8k():
+    """258: the plan queues 8-K/As (an item in CRAWL_8K_ITEMS); the index page types the primary
+    document 8-K/A (the NVIDIA 8-K's page, retyped as EDGAR types an amendment)."""
+    calls: list[str] = []
+    index = INDEX_8K.replace(b'<td scope="row">8-K</td>\n            <td scope="row">26457',
+                             b'<td scope="row">8-K/A</td>\n            <td scope="row">26457')
+    pages = {
+        f"{BASE}{ACC_8K}-index.htm": index,
+        f"{BASE}nvda-20260826.htm": DOC_8K,
+        f"{BASE}q2fy27pr.htm": b"<html>press release</html>",
+        f"{BASE}q2fy27cfocommentary.htm": b"<html>cfo commentary</html>",
+    }
+    fetched = fetch_target(mock_client(pages, calls), target(ACC_8K, "8-K/A", "nvda-20260826.htm"),
+                           10**8)
+    assert calls == list(pages) and fetched.requests == 4
+    assert [e.exhibit_type for e, _ in fetched.exhibits] == ["EX-99.1", "EX-99.2"]
+
+
 def test_missing_exhibit_fails_the_filing_so_it_is_retried():
     calls: list[str] = []
     pages = {f"{BASE}{ACC_8K}-index.htm": INDEX_8K, f"{BASE}nvda-20260826.htm": DOC_8K}
@@ -165,6 +183,8 @@ def test_download_refuses_large_and_empty_files():
 @pytest.mark.parametrize(("form", "primary", "expected"), [
     ("10-K", "a.htm", True), ("10-Q", "a.htm", False), ("10-Q/A", "a.HTML", False),
     ("8-K", "a.htm", True),
+    # 258: an 8-K/A's and a 6-K/A's exhibits are their originals' (index.EXHIBITS)
+    ("8-K/A", "a.htm", True), ("6-K/A", "a.htm", True),
     ("10-K", None, True), ("10-K", "a.txt", True), ("10-K", "xsl/a.htm", True),
 ])
 def test_needs_index(form, primary, expected):

@@ -425,11 +425,15 @@ export const deleteItem = (token: string, id: string, opts: { keepalive?: boolea
 
 export const recentWork = (token: string, limit = 8) => get<RecentWork>(token, "/v1/recent", { limit });
 
+/** The section a recent read keeps (app.recent_filings, app migration 004: up to 8 characters, no
+ * parentheses): a 40-F exhibit's "EX-99.B3(A)" is recorded as the filing alone. */
+const RECENT_SECTION = /^[A-Z0-9.?-]{1,8}$/;
+
 export const readFiling = (token: string, companyId: string, accessionNo: string, sectionKey: string | null) =>
   sendJson<{ recorded: boolean }>(token, "PUT", "/v1/recent/filings", {
     company_id: companyId,
     accession_no: accessionNo,
-    ...(sectionKey ? { section_key: sectionKey } : {}),
+    ...(sectionKey && RECENT_SECTION.test(sectionKey) ? { section_key: sectionKey } : {}),
   });
 
 /** Tickers, CIKs and any part of a name, best match first (silver.search_companies).

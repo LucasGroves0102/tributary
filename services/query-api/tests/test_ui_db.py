@@ -165,6 +165,52 @@ def test_a_company_that_filed_form_15_is_expected_no_more(conn, token):
     assert [e["period_end"] for e in expected(conn, token, W)] == ["2026-09-26", "2026-12-26"]
 
 
+def test_a_plan_or_a_move_to_12b_is_not_the_company_stopping(conn, token):
+    """259 (finding 211): a 15-15D filed the same day as S-8 POS suspends an employee plan's
+    registration (Magnera, Omega Flex); a 15-12G filed the same day as an 8-A12B moves the class to
+    12(b) (PetMed, with an 8-A12B/A too). Both keep reporting, so both keep their estimates, in
+    the company calendar and the home page's. A day apart is no pair (Qwest's 8-A12B came the day
+    before its 15-12G, and it stopped), nor is a 15-12G beside S-8 POS (a merger's)."""
+    def filed(cid, form, day):
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                     " VALUES (%s, %s, %s, %s)", (f"{cid}-{form}-{day}", cid, form, day))
+
+    for cid in (C, W):
+        conn.execute("INSERT INTO authz.user_access (user_id, company_id, tier)"
+                     " VALUES ('t-nobody', %s, 'financials')", (cid,))
+
+    def periods(company):
+        return [e["period_end"] for e in expected(conn, token, company)]
+
+    def recent():  # gold.expected_filings_recent: every company t-nobody reads
+        return {cid for cid, in as_query_api(
+            conn, "SELECT DISTINCT company_id FROM gold.expected_filings_recent('2026-08-15')")}
+
+    def last_form_15(as_of):
+        return {cid: (form, str(day)) for cid, day, form in as_query_api(
+            conn, "SELECT company_id, filing_date, form FROM silver.last_form_15(%s::date)"
+                  " WHERE company_id = ANY(%s::text[])", (as_of, [C, W]))}
+
+    filed(C, "15-15D", "2026-08-05")  # after C's last 10-Q (2026-07-30), with S-8 POS
+    filed(C, "S-8 POS", "2026-08-05")
+    filed(W, "15-12G", "2026-08-05")  # after W's last 10-Q (2026-08-01), with an 8-A12B/A
+    filed(W, "8-A12B/A", "2026-08-05")
+    assert last_form_15("2026-08-15") == {}
+    assert periods(C) == ["2026-09-30", "2026-12-31"]
+    assert periods(W) == ["2026-09-26", "2026-12-26"]
+    assert recent() == {C, W}
+
+    filed(C, "15-12G", "2026-08-06")  # beside S-8 POS: a merger's, no pair
+    filed(C, "S-8 POS", "2026-08-06")
+    filed(W, "8-A12B", "2026-08-07")  # a day before the 15-12G: no pair
+    filed(W, "15-12G", "2026-08-08")
+    assert last_form_15("2026-08-15") == {C: ("15-12G", "2026-08-06"),
+                                          W: ("15-12G", "2026-08-08")}
+    assert last_form_15("2026-08-07") == {C: ("15-12G", "2026-08-06")}
+    assert periods(C) == [] and periods(W) == []
+    assert recent() == set()
+
+
 def test_last_reports_include_amendments(conn):
     last = Store(OneConnection(conn)).last_reports("t-nobody", [C, W])
     assert (last[C]["form"], str(last[C]["period_end"])) == ("10-Q/A", "2026-06-30")
@@ -429,6 +475,24 @@ def test_peers_say_the_10k_has_no_business_section(peer_conn, token):
     ten_k(peer_conn, P1, f"{P1}-26-000011", 30)
     assert peers(peer_conn, token, "t-free")["basis_reason"] == "no_business_section"
     assert Store(OneConnection(peer_conn)).business_text("t-free", P1, 20) is None  # too old
+
+
+def test_a_company_that_stopped_reporting_is_no_peer_and_says_so(peer_conn, token):
+    """260 (silver.stopped_reporting): P4, a 10-K then a Form 15 and no ticker, is no candidate by
+    SIC and size; P1, no report in 400 days, has a usable Item 1 business-3 leaves unprofiled:
+    its answer says it stopped, not "read weekly"."""
+    peer_conn.execute("INSERT INTO authz.user_access (user_id, company_id, tier)"
+                      " VALUES ('t-free', %s, 'filings')", (P1,))
+    ten_k(peer_conn, P4, f"{P4}-26-000003", 60)
+    peer_conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
+                      " filing_date) VALUES (%s, %s, '15-12B', current_date - 10)",
+                      (f"{P4}-26-000004", P4))
+    ten_k(peer_conn, P1, f"{P1}-25-000012", 500, "x" * 5_000)
+    body = peers(peer_conn, token, "t-free")
+    assert (body["basis"], body["basis_reason"]) == ("sic", "stopped_reporting")
+    assert [p["company_id"] for p in body["peers"]] == [P2, P3]
+    store = Store(OneConnection(peer_conn))
+    assert store.stopped_reporting("t-nobody", P4) and not store.stopped_reporting("t-free", P2)
 
 
 def test_screener_lists_a_data_check_only_for_companies_the_caller_can_read(recap_conn, token):

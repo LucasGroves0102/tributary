@@ -15,25 +15,45 @@ Sources:
     companies plus TSLA (the demo watchlist trap) and LLY (in the adversarial ground truth).
     Every ticker must be in `tests/fixtures/company_tickers.json`
   - `successions.csv`: old CIK → new CIK (e.g. Google Inc. → Alphabet)
-  - `re_registrations.csv`: a predecessor CIK linked to a successor issuer (8-K12B/8-K12G3) that was
-    already a company here, which keeps its id (Broadcom Inc. through Broadcom Ltd and Avago;
-    Marvell). Each row has its evidence: the successor's own figures for periods before the move
-    equal the predecessor's, or (before XBRL) the same name plus address or phone, and the
-    predecessor's 10-K/10-Q/20-F/40-F stop at the move. Candidates the rules refused (mergers,
-    predecessors still reporting, two candidates, figures that disagree) are in
-    `re_registrations_uncertain.csv` beside this README, for the owner;
+  - `re_registrations.csv`: a predecessor CIK linked to a successor that was already a company
+    here, which keeps its id: a re-registration by 8-K12B or 8-K12G3 (Broadcom Inc. through
+    Broadcom Ltd and Avago; Marvell) or a move without one (below). Each row has its evidence:
+    the successor's own figures for periods before the move equal the predecessor's, or (before
+    XBRL) the same name plus address or phone, and the predecessor's 10-K/10-Q/20-F/40-F stop at
+    the move. Candidates the rules refused (mergers, predecessors still reporting, two
+    candidates, figures that disagree) are in `re_registrations_uncertain.csv` beside this README,
+    for the owner;
     `re_registrations_review.md` is the 2026-11-17 review of its 25 worth a look (9 linked).
     ContextLogic Inc. (Wish) to ContextLogic Holdings was linked on 2026-12-03 (8-K12G3, 26 of
     30 shared facts equal); the search had missed it. A predecessor that moved without an 8-K12
-    (Texas Pacific Land Trust, STERIS Ltd, Alkermes Inc.) is coverage's `predecessor` gap (213),
-    not linked here until the owner widens this file's rule
+    (coverage's `predecessor` gap, 213: Texas Pacific Land Trust, STERIS Ltd, Alkermes Inc.,
+    savings banks' second-step conversions) is linked on its figures alone: its evidence starts
+    "no 8-K12; " and then the figures clause, at 213's bar (75% of the periods both give, at least
+    four; `test_build` checks it). 24 such rows (23 companies, STERIS a chain of two) were added on
+    2026-12-07, each re-measured on hermes; Inhibrx Biosciences (a spin-off whose history includes
+    the business sold) and JBS N.V. (its predecessor reported in another currency) stay out as
+    doubtful. A successor issuer with no report of its own yet (coverage's `successor`, 201: BIP,
+    VRSA, CDLR, WQEY, CBAT and GORO on 2026-12-07) has no figures to compare, so no row until it
+    reports
   - `ticker_history.csv`: retired tickers (e.g. FB)
 
 `company_id` is the first CIK in a company's lineage, so it never changes when a successor
 appears; a re-registration link keeps the successor's id instead (its users, grants and saved work
-hold it). A load that links a CIK to a company marks the company's gold as built at the epoch
-(`ops.rebuild_soon`, migration 076): the hourly catch-up rebuilds it first, with the linked CIK's
-companyfacts. The rows came from a read-only search of the stored submissions and facts
+hold it). A load that links a CIK to a company marks the company's gold and its history (`known`)
+as built at the epoch (`ops.rebuild_soon`, migrations 076 and 086): the hourly catch-up rebuilds
+it first, with the linked CIK's companyfacts. Until then the company keeps its old gold, and the
+nightly coverage, which no longer counts the linked CIK as a predecessor, reads the missing years
+as `history_short` cause `companyfacts_gold` (which looks like a gold rule's gap) where its
+late-start test fires, else as no gap (15 of the 23 linked on 2026-12-07 the first way). A
+paused kind in `ops.catchup` rebuilds nothing: while `gold` is paused,
+rebuild the relinked companies by hand right after the load, with the suspended
+`financials-rebuild` CronJob's command given `--ciks` (the linked CIKs and the companies' own:
+the catch-up's gold step, re-projection, silver and gold), then `ops.refresh_coverage()`. Their
+history (`gold.rebuild_known`, five companies a transaction) can wait for the catch-up. A link
+also puts the linked CIK's filings within the doc crawl's window into its plan (the plan reads
+`silver.filings`, which joins through `silver.company_ciks`).
+
+The rows came from a read-only search of the stored submissions and facts
 ([db/research/re_registration_search.sql](../../db/research/re_registration_search.sql): every
 8-K12B and 8-K12G3, candidates by name, address or phone, their filings and figures; its header has
 the rules); the uncertain file's `for_the_owner` column marks the 25 worth a look. The nightly

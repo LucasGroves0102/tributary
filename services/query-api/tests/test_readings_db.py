@@ -388,6 +388,14 @@ def test_size_peers_are_large_same_sic_companies_without_a_profile(conn):
     conn.execute("DELETE FROM authz.user_tiers WHERE user_id = %s AND tier = 'filings'", (USER,))
     got = store.size_peers(USER, target, "6021", None, Decimal("203e9"), floor, 5)
     assert [r["company_id"] for r in got] == [bofa, citi]  # closest in size first
+    # a company that stopped reporting (silver.stopped_reporting, 260) never joins, its last
+    # revenue still current (Kenvue, acquired, beside Colgate-Palmolive): no report in 400 days
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)", (citi, citi))
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                 " VALUES ('t-260-10k', %s, '10-K', current_date - 500)", (citi,))
+    got = store.size_peers(USER, target, "6021", None, Decimal("203e9"), floor, 5)
+    assert [r["company_id"] for r in got] == [bofa]
+    assert store.stopped_reporting(USER, citi) and not store.stopped_reporting(USER, bofa)
 
 
 def test_a_bank_reads_not_applicable_with_or_without_a_figure(conn, token):
@@ -977,6 +985,21 @@ def test_latest_reading_stays_inlinable(conn):
     for name, definer, volatility, config, language, returns_set in rows:
         assert (definer, config, language, returns_set) == (False, None, "sql", True), name
         assert volatility == "s", name
+
+
+def test_last_form_15_stays_inlinable(conn):
+    """259: silver.last_form_15, the one Form 15 test (the calendar and decision 45's peers read
+    it), is filtered on company_id outside it, so it must stay inlinable: SQL, set-returning, not
+    SECURITY DEFINER, no SET, not volatile (one company 3 ms inlined; as an anti-join 1.6 s)."""
+    row = conn.execute(
+        "SELECT p.prosecdef, p.provolatile, p.proconfig, l.lanname, p.proretset"
+        " FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang"
+        " WHERE p.pronamespace = 'silver'::regnamespace AND p.proname = 'last_form_15'"
+    ).fetchone()
+    assert row is not None
+    definer, volatility, config, language, returns_set = row
+    assert (definer, config, language, returns_set) == (False, None, "sql", True)
+    assert volatility == "s"
 
 
 def explain(cur, sql: str, params: dict, generic: bool) -> str:

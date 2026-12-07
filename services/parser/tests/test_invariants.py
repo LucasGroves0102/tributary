@@ -23,6 +23,17 @@ from filing_parser.sections import PrintedFact, Section, exhibit_section, parse,
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MIGRATION = Path(__file__).parents[3] / "db" / "migrations" / "095_foreign_filers.sql"
+
+
+def latest_body(function: str) -> str:
+    """The body of the newest migration that replaces this function (095 for both, 261's
+    ops.section_key_valid since the owner's decision 26(c))."""
+    head = f"CREATE OR REPLACE FUNCTION {function}("
+    sql = [t for t in (p.read_text() for p in sorted(MIGRATION.parent.glob("*.sql")))
+           if head in t][-1]
+    body = sql[sql.index(head):]
+    return body[:body.index("$$;")]
+
 # every stored filing in fixtures/, with its form
 FILINGS = sorted((p.name.removesuffix(".htm.gz"), p.name.split("-", 1)[1].removesuffix(".htm.gz")
                   .removesuffix("-prior").removesuffix("-year-ago"))
@@ -130,15 +141,16 @@ def test_cover_only_finds_a_40f_stored_as_its_cover():
 
 
 def test_cover_only_is_the_databases():
-    """ops.check_sections' cover_only (211) uses the same threshold and form."""
-    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
+    """ops.check_sections' cover_only (211; 258's body, the latest) uses the same threshold and
+    form."""
+    sql = (MIGRATION.parent / "258_current_report_amendments.sql").read_text()
     assert f"WHERE d.form = '40-F' AND c.chars < {invariants.COVER_CHARS}" in sql
 
 
 def test_figures_outside_is_the_databases():
-    """ops.check_sections' figures_outside (210; 211's body, the latest, adds 20-Fs) uses the same
-    threshold, share and forms."""
-    sql = (MIGRATION.parent / "211_cover_only.sql").read_text()
+    """ops.check_sections' figures_outside (210; 211 adds 20-Fs; 258's body, the latest) uses the
+    same threshold, share and forms."""
+    sql = (MIGRATION.parent / "258_current_report_amendments.sql").read_text()
     assert f"AND c.facts >= {invariants.FIGURES_MIN} AND c.outside * 2 > c.facts" in sql
     assert "WHERE f->>'c' NOT LIKE 'dei:%'" in sql
     assert ("WHERE (d.form LIKE '10-K%' OR d.form LIKE '10-Q%' OR d.form LIKE '20-F%')"
@@ -181,16 +193,31 @@ def test_the_rules_catch_what_the_parity_tests_missed():
     assert invariants.valid_key("8-K", exhibit.key)
 
 
+def test_a_40f_exhibit_typed_by_its_general_instruction_is_a_key():
+    """CIBC's 40-F (0001193125-26-485997) types its annual information form "EX-99.B3(A)" (Form
+    40-F General Instruction B.(3)(a)): rule 8 keys the exhibit by its type, a key the form has
+    since the owner's decision 26(c) (migration 261), as its certifications' type would be."""
+    exhibit = exhibit_section("EX-99.B3(A)", "ANNUAL INFORMATION FORM",
+                              b"<p>Annual Information Form</p>")
+    assert (exhibit.key, exhibit.item, exhibit.title) == (
+        "EX-99.B3(A)", "99.B3(A)", "ANNUAL INFORMATION FORM")
+    assert exhibit_section("EX-99.B3(B)", None, b"<p>Statements</p>").title == "Exhibit 99.B3(B)"
+    assert invariants.valid_key("40-F", exhibit.key)
+    assert invariants.valid_key("6-K", "EX-99.B6(A)(1)")
+    assert invariants.valid_key("40-F", "EX-99.D9")
+    for key in ("EX-99.(A)(1)", "EX-99.B3(AA)", "EX-99.B3(A)(1)(2)", "EX-98.B3(A)", "EX-99.B3(a)"):
+        assert not invariants.valid_key("40-F", key), key
+    assert "|99\\.[A-Z]" in latest_body("ops.section_key_valid")  # the newest migration's
+
+
 def test_the_patterns_are_the_databases():
-    """ops.section_key_valid (095) and ops.core_section_keys say the same, pattern for pattern."""
-    sql = MIGRATION.read_text()
-    body = sql[sql.index("CREATE OR REPLACE FUNCTION ops.section_key_valid"):]
-    body = body[:body.index("$$;")]
+    """ops.section_key_valid (095, 261) and ops.core_section_keys (095) say the same, pattern for
+    pattern, in the newest migration that replaces each."""
+    body = latest_body("ops.section_key_valid")
     found = dict(re.findall(r"WHEN p_form ~ '\^([0-9A-Z-]+)' THEN p_key ~ '([^']+)'", body))
     assert found == invariants.KEY_PATTERNS
     assert re.search(r"THEN p_key ~ '([^']+)'", body).group(1) == invariants.EXHIBIT
-    core = sql[sql.index("CREATE OR REPLACE FUNCTION ops.core_section_keys"):]
-    core = core[:core.index("$$;")]
+    core = latest_body("ops.core_section_keys")
     assert {form: tuple(re.findall(r"'([0-9A-Z.-]+)'", keys)) for form, keys in
             re.findall(r"WHEN '([0-9A-Z-]+)' THEN ARRAY\[([^\]]+)\]", core)} == \
         invariants.CORE_KEYS

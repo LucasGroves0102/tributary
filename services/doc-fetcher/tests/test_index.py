@@ -59,8 +59,10 @@ def test_a_40f_stores_its_annual_report_however_numbered():
     (0001171843-26-000985), Pan American Silver (0000771992-26-000019) and TransCanada PipeLines
     (0001232384-26-000015) as the SEC served them on 2026-12-03: the annual information form, MD&A
     and statements typed EX-1, EX-2, EX-1.1 to 1.3, EX-13.1 to 13.3, never stored before; consents,
-    certifications and clawback policies left out. CIBC (0001193125-26-485997) types them
-    "EX-99.B3(A)", no section key: none. CAE's is as the SEC served it on the same day."""
+    certifications and clawback policies left out. CIBC (0001193125-26-485997) types them by the
+    Form 40-F General Instruction they answer, "EX-99.B3(A)" to "(D)" (B.(3): stored since the
+    owner's decision 26(c)), its certifications "EX-99.B6(A)(1)" and "(2)" and its consent
+    "EX-99.D9" (left out). CAE's is as the SEC served it on the same day."""
     from doc_fetcher.index import parse_exhibits
 
     def stored(name: str, form: str = "40-F") -> list[tuple[str, str | None]]:
@@ -77,7 +79,13 @@ def test_a_40f_stores_its_annual_report_however_numbered():
         ("EX-13.1", "ANNUAL INFORMATION FORM"), ("EX-13.2", "MANAGEMENT'S DISCUSSION AND ANALYSIS"),
         ("EX-13.3", "ANNUAL FINANCIAL STATEMENTS"),
         ("EX-99.1", "CODE OF BUSINESS ETHICS POLICY, AS AMENDED")]
-    assert stored("cm") == []
+    assert stored("cm") == [
+        ("EX-99.B3(A)", "ANNUAL INFORMATION FORM"),
+        ("EX-99.B3(B)", "AUDITED CONSOLIDATED FINANCIAL STATEMENTS FOR THE YEAR ENDED OCTOBER 31,"
+                        " 2026"),
+        ("EX-99.B3(C)", "MANAGEMENT'S DISCUSSION AND ANALYSIS"),
+        ("EX-99.B3(D)", "OTHER PAGES OF CIBC'S 2026 ANNUAL REPORT INCORPORATED IN ANNUAL"
+                        " INFORMATION FORM")]
     # CAE's (0001173382-18-000021) Type column adds a word: "EX-99.1 AIF", "EX-99.3 2018 MD&A"
     assert [k for k, _ in stored("cae")] == [
         "EX-99.1", "EX-99.2", "EX-99.3", "EX-99.4", "EX-99.5", "EX-99.6", "EX-99.7", "EX-99.8",
@@ -124,20 +132,60 @@ def test_a_6ks_exhibits_numbered_otherwise_are_stored():
     assert left_out((SIX_K / "elbit-6-K-index.htm").read_bytes(), "8-K") == []
 
 
+def test_an_amendments_exhibits_are_its_originals():
+    """258: an 8-K/A keeps an 8-K's EX-99.x, a 6-K/A a 6-K's numbered exhibits (Elbit's index,
+    its primary document retyped 6-K/A as EDGAR types an amendment), and a 6-K/A's index that
+    lists an exhibit typed as no section key is named as a 6-K's would be."""
+    from doc_fetcher.index import left_out, parse_exhibits
+
+    raw = (SIX_K / "elbit-6-K-index.htm").read_bytes()
+    amended = raw.replace(b'<td scope="row">6-K</td>', b'<td scope="row">6-K/A</td>')
+    assert amended != raw
+    assert parse_index(amended, "6-K/A").document_name == "coveresltq320266k.htm"
+    assert [e.exhibit_type for e in parse_exhibits(amended, "6-K/A")] == ["EX-1"]
+    assert left_out(amended.replace(b">EX-1<", b">EX-1(A)<"), "6-K/A") == [
+        ("EX-1(A)", "esltq320266k.htm", "type")]
+    eight_k = (Path(__file__).parent / "fixtures" / "nvda-8-K-index.htm").read_bytes()
+    assert [e.exhibit_type for e in parse_exhibits(eight_k, "8-K/A")] == ["EX-99.1", "EX-99.2"]
+    assert left_out(eight_k, "8-K/A") == []  # an 8-K's other exhibits, by design
+
+
 def test_a_40f_exhibit_typed_as_no_section_key_is_named():
-    """CIBC's 40-F (0001193125-26-485997) types its annual report "EX-99.B3(A)" and so on: no
-    section key, so nothing is stored and each is counted (alert ExhibitLeftOut on 6-Ks)."""
-    from doc_fetcher.index import LEFT_OUT, left_out, note_left_out
+    """CIBC's 40-F (0001193125-26-485997): its annual report, typed "EX-99.B3(A)" and so on, is
+    stored; its certifications ("EX-99.B6(A)(1)", "(2)"), consent ("EX-99.D9") and clawback policy
+    (EX-97) are left out on purpose, so nothing is named. The same page with one exhibit retyped
+    as a tender offer's "EX-99.(A)(1)", no section key: that one is named and counted (alert
+    ExhibitLeftOut on 6-Ks)."""
+    from doc_fetcher.index import DROPPED, LEFT_OUT, left_out, note_left_out, parse_exhibits
 
     raw = (FORTY_F / "cm-40-F-index.htm").read_bytes()
-    left = left_out(raw, "40-F")
-    assert [kind for kind, _, _ in left] == [
-        "EX-99.B3(A)", "EX-99.B3(B)", "EX-99.B3(C)", "EX-99.B3(D)", "EX-99.B6(A)(1)",
-        "EX-99.B6(A)(2)", "EX-99.D9"]  # its clawback policy, EX-97, left out on purpose
-    assert {reason for _, _, reason in left} == {"type"}
+    assert left_out(raw, "40-F") == []
+    for kind in ("EX-99.B6(A)(1)", "EX-99.B6(A)(2)", "EX-99.D9", "EX-97"):
+        assert DROPPED.fullmatch(kind), kind
+    retyped = raw.replace(b">EX-99.B3(D)<", b">EX-99.(A)(1)<")
+    assert retyped != raw
+    assert left_out(retyped, "40-F") == [("EX-99.(A)(1)", "d426334dex99b3d.htm", "type")]
+    assert [e.exhibit_type for e in parse_exhibits(retyped, "40-F")] == [
+        "EX-99.B3(A)", "EX-99.B3(B)", "EX-99.B3(C)"]
     before = LEFT_OUT.labels("40-F", "type")._value.get()
-    assert note_left_out(raw, "40-F", None, "0001193125-26-485997") == len(left)
-    assert LEFT_OUT.labels("40-F", "type")._value.get() == before + len(left)
+    assert note_left_out(retyped, "40-F", None, "0001193125-26-485997") == 1
+    assert LEFT_OUT.labels("40-F", "type")._value.get() == before + 1
+
+
+def test_an_instruction_typed_exhibit_is_a_section_key_but_certifications_and_consents():
+    """The Form 40-F General Instruction types (CIBC's): a paragraph and up to two
+    subparagraphs. B.(6)(a), the certifications, and D.(9), the consents, are left out, as EX-31,
+    EX-32 and EX-23 are; anything else under 99 so typed is kept (B.(6)(b), management's
+    conclusions on its controls, were it filed apart)."""
+    from doc_fetcher.index import DROPPED, FORTY_F
+
+    for kind in ("EX-99.B3(A)", "EX-99.B3(D)", "EX-99.B6(B)", "EX-99.B14", "EX-99.B3(A)(1)"):
+        assert FORTY_F.fullmatch(kind) and not DROPPED.fullmatch(kind), kind
+    for kind in ("EX-99.B6(A)", "EX-99.B6(A)(1)", "EX-99.D9", "EX-99.D9(A)"):
+        assert DROPPED.fullmatch(kind) and not FORTY_F.fullmatch(kind), kind
+    for kind in ("EX-99.(A)(1)", "EX-99.B3(AA)", "EX-99.B3(A)(1)(2)", "EX-99.B", "EX-98.B3(A)",
+                 "EX-99.B3(a)"):
+        assert not FORTY_F.fullmatch(kind) and not DROPPED.fullmatch(kind), kind
 
 
 def test_a_covers_links_are_its_own_folders_html_files():

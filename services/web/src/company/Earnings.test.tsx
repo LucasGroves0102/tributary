@@ -250,6 +250,29 @@ it("a foreign filer's 6-K results release beside its 20-F, worded as such (migra
     .toEqual(["?period_end=2026-09-30"]);
 });
 
+it("an amended results release (a 6-K/A, stored since migration 258) is worded by its own form", async () => {
+  const q = earnings!.quarters[0]!;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).includes("/recap")
+    ? Response.json({ detail: "recaps are for 10-K and 10-Q filings" }, { status: 422 }) : respond(url))));
+  earnings!.quarters = [
+    // beside a 6-K with figures, a 6-K/A of the quarter is listed by its own form
+    { ...q, period_end: "2026-09-30", estimated: false, report: null,
+      release: { ...q.release!, form: "6-K", items: [], section_key: "EX-99.1" },
+      other_releases: [{ accession_no: "0001046179-26-000801", form: "6-K/A", filed: "2026-11-13", filing_url: null }] },
+    // a quarter whose only results release is a 6-K/A (IAMGOLD's Q2 2024): its release, its recap asked for by its end
+    { ...q, period_end: "2026-06-30", estimated: false, report: null,
+      release: { ...q.release!, form: "6-K/A", items: [], section_key: "EX-99.1", filed: "2026-08-08" },
+      other_releases: [] },
+  ];
+  await render(view());
+  expect($(".release-card")?.textContent).toContain("Also stored for this period: 6-K/A of Nov 13, 2026");
+  await act(async () => $$(".earnings-pick .seg button").find((b) => b.textContent?.startsWith("Jun 30, 2026"))!.click());
+  expect($(".release-card")?.textContent).toContain("6-K/A filed Aug 8, 2026");
+  expect($(".release-card")?.textContent).toContain("results release\u00a0· Exhibit 99.1");
+  expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes("/recap")).map(([u]) => new URL(String(u), "http://x").search))
+    .toEqual(["?period_end=2026-09-30", "?period_end=2026-06-30"]);
+});
+
 it("a foreign filer's quarter read from its 6-K results release: the figures, no tick, the table and row (165)", async () => {
   const q = earnings!.quarters[0]!;
   earnings!.quarters = [{ ...q, period_end: "2026-09-30", estimated: false, report: null,

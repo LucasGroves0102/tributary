@@ -138,8 +138,9 @@ services:
   bronze-loader:
     uses: [kafka, postgres]
   # Live documents: every 10-K/10-Q/8-K of tracked companies, and every operating company's new
-  # 10-K, 10-Q and material 8-K from the feed (FETCH_OPERATING, FETCH_8K_ITEMS; services/doc-fetcher
-  # README), within minutes. SEC class live.
+  # 10-K, 10-Q and material 8-K (and 8-K/A, 258) from the feed (FETCH_OPERATING, FETCH_8K_ITEMS;
+  # services/doc-fetcher README), and 20-F, 40-F and results 6-K (and 6-K/A), within minutes.
+  # SEC class live.
   doc-fetcher:
     uses: [kafka, postgres, sec]
   # image: parser-rs (Rust, live since 2026-10-20) or parser (the Python reference). Both consume
@@ -155,7 +156,8 @@ services:
         memory: 192Mi
       limits:
         memory: 768Mi
-  # Document backfill (doc-fetcher's doc-crawler, migration 020): 10-K, 10-Q and 8-K (+ EX-99.x)
+  # Document backfill (doc-fetcher's doc-crawler, migration 020): 10-K, 10-Q and 8-K (+ EX-99.x;
+  # since 258 8-K/As and 6-K/As by their originals' rules)
   # of every company with gold financials, last CRAWL_YEARS years, tracked companies first, then
   # most recent first. SEC class bulk, so it only gets tokens live and batch callers leave. A
   # long-running worker, not a CronJob: it runs for days, resumes from ops.doc_crawl_targets after
@@ -448,7 +450,10 @@ jobs:
   # 8-Ks since 2016 whose release is typed plain EX-99 (8,590 on 2026-12-03, ~17,000-20,000 SEC
   # requests at the bulk class, ~0.2 GB), each queued for parser-backfill. By hand:
   # kubectl create job --from=cronjob/exhibits-backfill exhibits-1. A run cut off loses nothing:
-  # the next takes only filings still without exhibits.
+  # the next takes only filings still without exhibits. The default 256 Mi limit holds every
+  # selection, --form 6-K --linked included: it reads stored documents at most 8 MiB of gzip a
+  # query, one inflated at a time (README: about 105 MB above the process's 48 MB on
+  # 2026-12-07's documents).
   exhibits-backfill:
     image: doc-fetcher
     command: [doc-fetcher-exhibits, --items, "2.02", --since, "2016-01-01"]
@@ -474,7 +479,7 @@ jobs:
     uses: [postgres, sec]
     secClass: bulk
   # The nightly fallback for results 6-Ks only their cover names (235): every operating filer's
-  # 6-Ks of the last 7 days rules A-C reject, unstored, whose cover nothing has read (the live path
+  # 6-Ks (and 6-K/As, 258) of the last 7 days rules A-C reject, unstored, whose cover nothing has read (the live path
   # records its own answers): a 6-K that came only by the daily index, a live fetch that gave up,
   # a retry a restart lost. The crawl's plan never takes those (rules A-C only). After the 05:30
   # submissions load, which brings them, and the 6 am feed. Usually a handful of requests; the
@@ -630,11 +635,12 @@ jobs:
         memory: 192Mi
       limits:
         memory: 768Mi
-  # Peers by business (parser-peers, migrations 047, 160): reads each company's latest 10-K Item 1
-  # or 20-F Item 4 twice (~320 MB of text), compares them as term vectors and replaces
+  # Peers by business (parser-peers, migrations 047, 160, 260): reads each company's latest 10-K
+  # Item 1 or 20-F Item 4 twice (~320 MB of text), compares them as term vectors and replaces
   # gold.business_profiles / business_peers / business_mentions / business_relations in one
   # transaction. No SEC requests. business-2: 142 s and 382 MB peak on hermes' 5,915 texts of
-  # 2026-11-18 run locally. Weekly:
+  # 2026-11-18 run locally; business-3 (no company that stopped reporting): 137-138 s on 5,940 texts
+  # of 2026-12-07 run locally (business-2's code 136 s on the same machine). Weekly:
   # a new 10-K changes one company's vector; until the first run the Query API ranks peers by SIC
   # and size. First run after the deploy: kubectl -n tributary create job
   # --from=cronjob/business-peers business-peers-1 (docs/analyst-test/b6-runbook.md, F4).

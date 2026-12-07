@@ -13,7 +13,9 @@ citations from the `gold.filing_sections` view.
 | Metrics | `tributary_documents_parsed_total{form}`, `tributary_parse_failures_total{form}`, `tributary_parse_duration_seconds{form}` |
 
 Section keys: 10-K `1A`, 10-Q `II-1A`, 8-K `2.02`, 20-F `3.D` (its items 1-19 like a 10-K's),
-6-K and 40-F `6-K` / `40-F` (the whole primary document), exhibits `EX-99.1`. Re-parsing an
+6-K and 40-F `6-K` / `40-F` (the whole primary document), exhibits their type: `EX-99.1`, a 40-F's
+`EX-1` or `EX-13.1`, CIBC's 40-F `EX-99.B3(A)` (typed by its Form 40-F General Instruction: a key
+since migration 261, no parser version). Re-parsing an
 accession replaces its rows from either parser, so a document always has one parser's sections
 ([parser-rs](../parser-rs) is the Rust build of this service). Production runs the Rust build
 (`services.parser.image: parser-rs` in the Helm values, since 2026-10-20); this service is the
@@ -83,8 +85,8 @@ isn't read as the body; then Item 3 is split at its first 3.D line ("D. Risk Fac
 FACTORS", "Item 3.D. Risk factors", a bare "Risk Factors"), giving the `3.D` section. A 20-F with
 no Item heading (an annual report with a Form 20-F cross-reference index) is one `20-F` section.
 Rule 13: a 6-K's or 40-F's primary document is one section keyed by the form (a 6-K's release is
-often its EX-99.1; a 40-F's annual information form, MD&A and statements are its EX-99.x, rule 8).
-The checks (072, replaced in 095) know their keys; an original 20-F's core items are 3.D, 4, 5 and
+often its EX-99.1; a 40-F's annual information form, MD&A and statements are its exhibits, typed
+as the filer likes, rule 8). The checks (072, replaced in 095; exhibit keys in 261) know their keys; an original 20-F's core items are 3.D, 4, 5 and
 18 unless it is laid out by a cross-reference index. Not yet: Item 18 pointing to F-pages placed
 after Item 19 (the statements then sit in section 19), What changed for 20-Fs, peers by business
 from Item 4. The test documents are shaped like real 20-Fs, 6-Ks and 40-Fs, not copied: none was
@@ -611,16 +613,18 @@ Cost and index size: [DESIGN.md](DESIGN.md#section-diffs-and-search-index-cost).
 ## Peers by business
 
 `parser-peers`, a weekly batch job in the same image (`filing_parser/business.py`, its docstring is
-the spec; `ALGORITHM` stored with each profile, now business-2; migrations 047, 160), compares
+the spec; `ALGORITHM` stored with each profile, now business-3; migrations 047, 160, 260), compares
 what companies say they do: TF-IDF term vectors of each company's latest usable 10-K Item 1 or
 20-F Item 4 (standard library only, no paid embeddings, no external calls). It writes
 `gold.business_profiles` (the filing and section each profile came from, its most distinctive
 terms), `gold.business_peers` (each company's 60 most similar companies and the shared terms, so
 the [Query API](../query-api/README.md#peers) can say why), `gold.business_mentions` (companies
 its text names as competitors, with offsets to cite) and `gold.business_relations` (companies it
-names anywhere else: customers, suppliers, partners, owners), replaced in one transaction per run;
-one run at a time (advisory lock). A cross-reference Item 1 (Intel, GE, McDonald's) gives no
-profile. Method, cost
+names anywhere else: customers, suppliers, partners, owners, `ownership` for a majority or a
+stake of 10 to 50 percent), replaced in one transaction per run; one run at a time (advisory
+lock). A cross-reference Item 1 (Intel, GE, McDonald's) gives no profile, and neither does a
+company that stopped reporting (`silver.stopped_reporting`, 260: an acquired Kenvue is no one's
+peer; nothing names it). Method, cost
 and how the settings were chosen: [DESIGN.md](DESIGN.md#peers-by-business).
 
 ```bash
@@ -643,7 +647,8 @@ Since migration 071 its step 4 happens by itself and steps 2-3 once the parser k
 `pytest services/parser`: `test_business.py` runs the peers rules on the openings of ten real 10-K
 Item 1 sections (`tests/fixtures/business`, hermes 2026-11-09: Vertiv, Eaton, nVent, Deckers, Crocs,
 Nike, JPMorgan, Bank of America, Intel's cross-reference, Microchip's mis-parse);
-`test_business_db.py` runs `parser-peers` on them in Postgres (rerun replaces, stub skipped, RLS); `test_sections.py` parses real NVIDIA 10-K, 10-Q and 8-K documents
+`test_business_db.py` runs `parser-peers` on them in Postgres (rerun replaces, stub skipped, RLS,
+a company that stopped reporting left out); `test_sections.py` parses real NVIDIA 10-K, 10-Q and 8-K documents
 (`tests/fixtures/*.htm.gz`), three real Q3 2026 10-Qs with titled but unnumbered items for rule 9
 (`moh-`, `eix-`, `tnet-10-Q.htm.gz`: Molina, Edison International, TriNet; the hidden inline-XBRL
 header is emptied to save space, the extracted text is unchanged), plus small synthetic cases for

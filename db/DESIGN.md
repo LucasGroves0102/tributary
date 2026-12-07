@@ -2221,7 +2221,11 @@ The same migration files a listed successor issuer with no figures of its own (a
 read "no reports yet" or "no SEC reports", outside the SEC's data: the business's reports are in
 the SEC's data under the registration it succeeded, which isn't linked. 6 on hermes (Brookfield
 Infrastructure Partners Inc., Versa Bancorp, Cadeler plc, WISeQey, CBAK Energy Technology Ltd,
-Goldgroup Mining). Linking each is a re_registrations.csv row with evidence, the owner's call.
+Goldgroup Mining). Linking each is a re_registrations.csv row with evidence, the owner's call. On
+2026-12-07 none of the six had a figure of its own (no 10-K, 10-Q, 20-F or 40-F, no XBRL fact, no
+6-K release figure), so none is linked: the evidence waits for each one's first report. Four of
+their predecessors are companies here with gold of their own (BIP L.P., VersaBank, Cadeler A/S,
+WISeKey), where a link would also retire a company id: a successions.csv decision.
 
 ### 202_roe_year_ago.sql
 
@@ -2540,7 +2544,29 @@ causes coverage holds 1,155 rows (212: 1,132) and the function reads in 63-73 s 
 
 ContextLogic Holdings (OTC, so outside coverage) succeeded ContextLogic Inc. by 8-K12G3 on
 2025-08-07 with 26 of 30 shared facts equal: it is linked in `re_registrations.csv`. The no-8-K12
-predecessors are the owner's to link (the file's rule names an 8-K12): the write-up has their rows.
+predecessors were the owner's to link. On 2026-12-07 the file took 23 of them (24 rows, STERIS a
+chain of two), its rule widened to evidence starting "no 8-K12; " and then the figures clause at
+this bar. Each was re-measured on hermes that day: this rule's counts again, and the six headline
+metrics (revenue, net income, total assets, operating cash flow, equity, cash) that both CIKs give
+for a period ending before the move under one tag, unit and period, in any filing, equal where any
+value agrees: Gyrodyne's 16 of 19 the lowest share. Over every metric, by unit and period against
+the successor's own 10-K/10-Q, NewtekOne (27 of 37), Kearny (125 of 170) and Waterstone (101 of 137)
+run lowest: their share counts and EPS were restated at the move, Kearny's weighted shares by 1.3804
+and Waterstone's by about 1.097 (second-step conversions' exchange ratios), NewtekOne's by 0.2 (a
+1-for-5 reverse split). query_api/notes.py finds no split in the banks' ratios, so EPS for the
+periods only the predecessor reported stays on its share basis. Inhibrx Biosciences (a spin-off
+after Sanofi bought Inhibrx Inc.: its history includes the business sold) and JBS N.V. (JBS S.A.
+reported in another currency, and gold keeps one) stay out as doubtful, so their rows remain.
+
+A link reaches gold only when the company is rebuilt. The companies load stamps its gold and
+history at the epoch (076, 086) and the catch-up takes those first, but a paused kind builds
+nothing; meanwhile this rule no longer sees the CIK (it is the company's now), so the missing
+years read as `history_short` cause `companyfacts_gold` where coverage's late-start test fires (15
+of the 23) and otherwise as no gap (Sibanye Stillwater and Telesat among the other 8). While `gold` is paused the owner rebuilds the relinked companies
+by hand after the load (company-loader README). The doc crawl plans the linked CIKs' filings in
+its window too: 856 for the 23 on 2026-12-07 (253 periodic reports, 592 8-Ks of the crawl's items,
+11 results 6-Ks), none stored yet: about 1,900 SEC requests and 0.2 GB with sections, passages and
+diffs, at the per-form rates in doc-fetcher's README ("Documents before 2021").
 
 ### 214_acquired_statements.sql
 
@@ -4992,3 +5018,227 @@ replaced, nothing else changing, 16 since 2024, no latest equity lost in the sam
 dates at 630 companies in all. Cost unchanged (8.1-9.0 s for five large companies, 8.0-8.2 s
 before). Rules and check version 257; the gold,
 known and check catch-ups pause for the owner's rebuild. Test: tests/golden/test_equity_basis.py.
+
+### 258_current_report_amendments.sql
+
+8-K/As and 6-K/As are stored, as their originals are (finding 199, the owner's decision 40).
+Neither path stored one: the crawl's plan (204) listed the periodic reports' amendments only and
+doc-fetcher's live forms the originals, so bronze held no 8-K/A or 6-K/A and a results release
+re-filed as an amendment was never read (IAMGOLD's Q2 2024 release is its 6-K/A of 2024-08-08,
+which rules A-C take; no 6-K of that period is stored).
+
+- Which: an 8-K/A by the 8-K's items (`CRAWL_8K_ITEMS`, `FETCH_8K_ITEMS`), a 6-K/A by the 6-K's
+  rules (A-C in the plan; live, rule D on the cover after them; the nightly covers run reads a
+  6-K/A rules A-C reject as a 6-K's), each with its original's exhibits (`index.EXHIBITS`). An
+  amendment is filed for the same reasons as its original's form is chosen for: the filters that
+  keep an 8-K or a 6-K out keep its amendment out.
+- Budget (hermes, 2026-12-07, read-only): in the crawl's 11 years the companies with gold
+  financials filed 11,776 8-K/As and 2,509 6-K/As; 8,041 and 382 pass (3,304 companies), all
+  queued by the first plan after the deploy. Modelled on stored 8-Ks and 6-Ks of the same
+  submission size: about 22,800 requests, 134 MB of gzip bronze, 0.35 GB of sections, tables and
+  search rows before indexes; about an hour at the crawl's busiest measured pace. The finding's
+  "about 13,000 requests, 54 + 78 MB" was the filings since 2024 before the filters, at 2025's
+  average sizes; the crawl's window is 11 years, and the filters leave 8,423.
+- Downstream, unchanged and why: both parsers split forms starting "8-K"/"6-K" (rules 13, 16, 19);
+  the release reader reads 6-K/As since 165 and gold reads their figures as any release's
+  (best_facts takes the later filed of two releases for a metric and period, their rank equal:
+  the amendment's where the release rules read it; on today's gold 216 of 246 differing pairs are
+  served from the later filed, the rest are figures those rules refuse); `silver.company_8ks` and
+  `gold.fiscal_year_changes` read 8-K/As already; What changed pairs 10-K/10-Q families only;
+  search indexes any stored form (`/v1/search` takes `8-K/A`, `6-K/A`); coverage expects
+  periodic reports only.
+- `missing_listed_item` reads original 8-Ks only: EDGAR lists the items an 8-K/A amends, and its
+  document often carries an explanatory note and Item 9.01 alone (5,138 of the 8,041 list 9.01,
+  719 list 2.01, an acquisition's statements filed later), so a finding would name no parser
+  miss. missing_core_item and cover_only read originals for the same reason. Nothing stored
+  changes (no 8-K/A is stored); the check version stays 95.
+- The Earnings tab (query-api `events.py`, its DESIGN.md "Amended results releases") places a 6-K/A
+  at its own period (the release reader's, else its period of report; by its filing date only with
+  neither before it, as a 6-K is): of
+  the 121 results 6-K/As filed since 2024, 15 came 93-120 days after their period, past the next
+  quarter's end, which the filing date would give them (5 of them before any stored 6-K of that
+  quarter with release figures). A quarter's release is its first original 6-K with release figures,
+  else its first 6-K/A with figures: an amendment never displaces an original that gave figures and
+  is listed beside it (207 of the 382 have a stored 6-K of their period with figures). An 8-K/A is
+  not a quarter's release (the tab picks the last 2.02 8-K before the report by filing date, which
+  an amendment re-filing an exhibit would displace, and one filed after the next quarter's end would
+  map to it): the Events list shows it, with its text now.
+
+### 259_form_15_pairs.sql
+
+The calendar's Form 15 rule and plan deregistrations (finding 211, the seventh pass; the owner's
+decision 46). 206 ended a company's estimates after any Form 15 filed on or after its last 10-K or
+10-Q. A 15-15D filed beside S-8 POS forms suspends the duty an employee plan's registration
+brought, and a 15-12G beside an 8-A12B moves the class from 12(g) to 12(b): the company goes on
+reporting. Magnera (its 10-K of 2026-11-25, then two 15-15Ds and S-8 POS on 2026-11-30), Omega Flex
+(15-15D and S-8 POS on 2026-11-19) and PetMed (15-12G, 8-A12B and 8-A12B/A on 2026-11-27) had no
+estimate.
+
+259 puts the test in one function, `silver.last_form_15(as_of)`: each company's latest Form 15
+(206's twelve forms) filed by the day, leaving out a 15-15D or 15-15D/A filed the same day as S-8
+POS, and a 15-12G or 15-12G/A filed the same day as an 8-A12B or 8-A12B/A, by the same company. A
+company has stopped reporting when that filing date is on or after its last periodic report's.
+Both calendar functions read it; anything else asking (peers that stopped reporting, decision 45)
+reads it too, never a form list of its own. Callers filter on company_id outside the call: inlined,
+the filter reaches the company index (0.5-3 ms for one company, generic plan included).
+
+How "filed with" was chosen. Measured on hermes (2026-12-07, read-only): every Form 15 of a company
+(1,721 rows since 1994), each against whether the company filed a 10-K or 10-Q within 200 days
+after it:
+- Same day: 98 15-15Ds at 60 companies beside S-8 POS and 10 15-12Gs at 10 companies beside an
+  8-A12B (two only beside its amendment). Every one reported again but Magnera's, Omega Flex's and
+  PetMed's, too recent to tell.
+- One day apart: Qwest's 8-A12B of 2026-06-11 and 15-12G of 2026-06-12, a real stop (no 10-Q since
+  2026-05-05). Same day is the one window that loses no real stop for either pair. A 15-15D alone
+  would lose none of the events 206 acts on (a report in the 400 days before) at up to a week
+  apart either: 112 events against 95. But one window for both pairs is simpler, and a merger's
+  S-8 POS often comes days before its Form 15s (Warner Bros. Discovery: S-8 POS 2026-10-06, 15-12G
+  and 15-15D 2026-10-16).
+- S-8 POS is no pair for a 15-12G: of the 44 same-day ones filed 200 days or more before, 10
+  stopped.
+- The same company, not the same CIK: one pair of 2015 had its 8-A12B under another CIK of the
+  company, and the company reported again; 206 reads Form 15s by company.
+- A Form 25 within 30 days is no counter-sign: the six same-day pairs beside one all reported
+  again.
+No 15-15D/A or 15-12G/A has a pair on hermes; they follow their forms.
+
+Effect and cost (both bodies inline from the migration): over every company the estimates go from
+10,470 to 10,476, the 6 upcoming of Magnera, Omega Flex and PetMed; the home page's (the open
+catalog's companies) from 10,408 to 10,414, the same six; no other company's change. One company
+costs up to about 10 ms more (JPMorgan 62 to 71 ms), custom or generic plan, hash and merge joins
+on or off; every company 2.8-3.1 s both; the home page's body about 1.3-1.5 s both (about 10.5-11 s
+without hash and merge joins; the order varies between runs). `silver.last_form_15` must stay
+inlinable: it is read per company (test_readings_db.py). The pair test is an OR around NOT EXISTS
+so that it runs per Form 15 row: as an anti-join it read every S-8 POS and 8-A12B (1.6 s for one
+company). Read time: nothing stored, no version. Test: services/query-api/tests/test_ui_db.py.
+
+What it leaves (measured, not changed): since 2020, 263 of the Form 15s 206 acts on were followed
+by a report within 200 days: 34 are these pairs, 23 were filed under another CIK of the company than
+its next report's, and 206 are others, not classified (a class deregistered while another stays
+would read so). 113 were real stops, 79 are too recent to tell. Each such company has no estimate
+until its next report: the owner's call. A third pair behaves like 259's: a 15-12B filed the same
+day as an 8-A12B or 8-A12B/A (a class moving between exchanges). On hermes every one was preceded by
+a report within 400 days and followed by one within 200 days; no company is affected today, so it
+is left as a measured candidate for the owner, not changed.
+
+### 260_stopped_reporting.sql
+
+Peers of companies that stopped reporting (the owner's decisions 45 and 33, findings 209 and 117,
+the seventh pass). parser-peers profiled a company's latest usable annual report whether or not the
+company still existed: Kenvue (10-Q 2026-10-30, Form 15 2026-11-12, no ticker) was Colgate-
+Palmolive's, Church & Dwight's, Perrigo's and Prestige Consumer Healthcare's #1 peer, Warner Bros.
+Discovery Sony's, Cumulus Media Townsquare's. On hermes (2026-12-07) 117 of the 5,940 profiles are
+such companies, 218 of the 6,674 companies with financials.
+
+`silver.stopped_reporting(company_ids, as_of)` is the one test. A company stopped when it has no
+ticker and its latest Form 15 (`silver.last_form_15`, 259, so a plan's 15-15D beside S-8 POS isn't
+the company stopping) is on or after its last periodic report (10-K, 10-Q, 10-KT, 10-QT, 20-F,
+40-F), or when it filed a periodic report but none in the 400 days to the day and nothing else
+filed in them after its latest Form 15 says it still reports: a notice of late filing (NT 10-K,
+NT 10-Q, NT 20-F and amendments), a 6-K, or a registration (10-12B, 10-12G, 20FR12B, 20FR12G,
+40FR12B, 40FR12G and amendments) no RW has withdrawn since. Choices, each measured on hermes:
+- The 400 days alone took companies still trading and reporting: of the 185 with financials that
+  filed a periodic report but none in 400 days, 17 file what a reporting company files. Endava
+  (NT 20-F 2026-11-03, a 6-K 2026-12-04: a late 20-F), First Phosphate (15F-12G 2025-04-30, then a
+  40FR12B 2026-07-29 and 6-Ks: registered again), Qualstar (a 10-12G 2026-11-04 after its 15-12B of
+  2020) and BIOMOLECULAR Life Holdings (a 10-12G and amendments 2026-08 to 10, an NT 10-Q
+  2026-12-07); Ambipar Emergency Response, Frontier Nuclear & Minerals, Gauzy, Micropolis AI
+  Robotics, RoyaLand and SVRN by an NT 20-F and 6-Ks, Vestand by an NT 10-K (2026-03-31); Blue Hat
+  Interactive, ICZOOM, Maxeon Solar, Premium Catering, Scully Royalty and SRIVARU by 6-Ks. All 17
+  are kept, 14 of them with a profile. Twelve hold a ticker and filed nothing since that ends it;
+  five may have stopped all the same: Maxeon Solar (no ticker; a 6-K 2026-10-01, a 25-NSE the
+  next day), Vestand (no ticker; its NT 10-K, then a 25-NSE 2026-10-09), Ambipar Emergency
+  Response (no ticker; 6-Ks to 2026-08-06 after a 25-NSE of 2025-10-29), SRIVARU (no ticker; 6-Ks
+  to 2026-07-13 after a 25-NSE of 2025-07-15) and Blue Hat (BHATF over the counter; its last 6-K
+  2026-03-13, a 25-NSE 2026-07-14). Whether having no ticker, or a 25-NSE after the filing that
+  keeps a company, outweighs a 6-K or a notice is the owner's call: until then the four with a
+  profile (all but SRIVARU) stay peers, as they were in business-2.
+- Only what was filed after the latest Form 15 counts: eight companies whose last 6-K or notice
+  came before or on the day of their Form 15 stay stopped (Telefonica's 6-K and 15F-12B both
+  2026-01-20; Magic Software's 6-K 17 days before its 15-12G; Granite REIT, Sendas, Opthea,
+  MingZhu Logistics, Nitches, Aphoenity). A registration withdrawn since counts for nothing: TX
+  Rail's 10-12G of 2026-05-22, then an RW 2026-06-02, stays stopped.
+- Not counted: an NT 11-K (an employee plan's report, not the company's; none of the 185 filed
+  one) and 8-Ks (9 of the 168 still stopped filed one in the 400 days: Daxor and Ellington Credit
+  report as funds, N-CEN, N-PORT and N-CSRS; Green Stream, Alkaline Water, Lucent, Aphoenity and
+  TX Rail have a Form 15 on file, Bollinger Innovations was delisted, 25-NSE 2026-01-08, and
+  NewStream Energy has no ticker). Of the 168, 150 hold a ticker, four on NYSE or Nasdaq: Credit
+  Suisse AG's notes and Maiden Holdings (a 15-12G 2025-06-10) have stopped; Daxor (DXR) and
+  Ellington Credit (EARN; an N-CSRS 2026-11-20, an NPORT-P 2026-11-25) report as funds, not as
+  companies, so they are no peers, and Ellington's page, profiled in business-2, will say it
+  stopped reporting. Whether fund reports count is the owner's call.
+- A company that never filed a periodic report has stopped only by such a Form 15: read
+  literally, "none in 400 days" took the 12 with financials that are new registrants.
+- A Form 15 counts on its own only without a ticker (the owner's rule): 169 companies with
+  financials have a ticker and a Form 15 on or after their last periodic report. 46 of them filed
+  that report within the 400 days: some gone dark while their shares trade over the counter,
+  others with one class deregistered beside others still listed (Brookfield Infrastructure
+  Partners' 15-12G of 2026-12-04, seven tickers): not stopped. The other 123 are the 400 days' to
+  judge: 120 stopped, three registered again (First Phosphate, Qualstar, BIOMOLECULAR).
+- One call for a set of companies (`ANY(p_company_ids)`). The Form 15 is a probe per company
+  (`LATERAL ... OFFSET 0`), asked only where a branch reads it (no ticker, or no report in the 400
+  days: 307 of 6,674): flattened, the planner read every company's Form 15s (165-195 ms for one
+  company) and ran the "ever filed a report" test for every company with a ticker (0.95-1.1 s for
+  all).
+
+Of the 218: 168 have no periodic report in 400 days (15 of them also no ticker and a Form 15), 50
+no ticker and a Form 15 after their last report (49 with a report in the 400 days, one that never
+filed one). The 117 profiles: 102 10-K Item 1s and 15 20-F Item 4s.
+
+Who reads it: parser-peers once a run (business.py STOPPED_SQL, spec 1: no profile; the texts still
+count in the document frequencies and the names stay in the name list, so no other pair moves);
+`gold.peer_candidates` (the by-SIC fallback, 017's body, one call for every candidate); the Query
+API's size fallback (`Store.size_peers`: Kenvue, acquired with its last revenue still current,
+would otherwise come back to Colgate's list as a size peer, its profile gone) and the peers route's
+`basis_reason` `stopped_reporting` for a usable section left unprofiled (`Store.stopped_reporting`).
+
+Cost (2026-12-07, read-only, PG 16; 259's body inline, a SQL function's body planned generic; this
+body against the first draft's, which had only the 400 days, in interleaved runs): every company
+with financials 0.54-0.67 s (draft 0.53-0.75 s; hash and merge joins off 1.51-1.72 s, draft
+1.33-1.71 s); gold.peer_candidates' candidates for Colgate (942 in its 2-digit group, 27 stopped),
+JPMorgan (392, 14), Microsoft (838, 28) and Prologis (539, 16): 017's body 10-26 ms, the stopped
+test on them 44-98 ms (draft 39-112 ms); 20 companies 1.3-2.2 ms, one 0.3-0.5 ms (draft 1.4-2.0
+and 0.2-0.4 ms). Read time: nothing stored, no version.
+
+The same migration's comment on `gold.business_relations.ownership` says what business-3 stores:
+a majority or a stake of 10 to 50 percent the text's own company holds or is held by (Liberty Live's
+30% of Live Nation, finding 117: Live Nation's #1 by text at 0.782, first for a reader who can't
+read Liberty Live's figures). What it changed, on hermes' texts run locally: services/parser
+DESIGN.md (business-3). Tests: services/parser/tests/test_business_db.py, services/query-api
+tests/test_ui_db.py and test_readings_db.py.
+
+### 261_instruction_exhibit_keys.sql
+
+A 40-F's exhibits typed by the Form 40-F General Instruction they answer (finding 99, the owner's
+decision 26(c), 2026-12-07). CIBC types its 40-F's annual information form, audited statements,
+MD&A and other pages of its annual report "EX-99.B3(A)" to "EX-99.B3(D)" (Instruction B.(3)(a) to
+(d)), its certifications "EX-99.B6(A)(1)" and "(2)" (B.(6)(a)) and its auditor's consent "EX-99.D9"
+(D.(9)), each index row described so (its 2026 index, 0001193125-26-485997, saved as a doc-fetcher
+fixture on 2026-12-03); every stored cover of its 12 40-Fs (2015-2026) lists B.3(a) to (d), B.6(a)
+and D.9. 211's `index.FORTY_F` took none of them, so after the owner's 40-F check and back-fill
+(item 26 (a) and (b), 2026-12-07: 358 exhibits of 107 40-Fs stored since 2026-12-06) 12 of the 14
+`cover_only` findings left are CIBC's; Orion Digital's and BriaCell's 2021 40-Fs are the other two
+(certifications and consents only, as the filings say).
+
+doc-fetcher's `index.FORTY_F` now also keeps "EX-99." and a paragraph (a letter and 1-2 digits)
+with up to two one-character subparagraphs (`index.INSTRUCTION`), but B.(6)(a) and D.(9), as it
+keeps out EX-31, EX-32 and EX-23 (`index.DROPPED`). The parser keys each stored exhibit by its type
+(rule 8: key "EX-99.B3(A)", item "99.B3(A)", title the index description), so no parser version.
+261 widens `ops.section_key_valid`'s exhibit pattern to the same shape (twin: services/parser
+`invariants.EXHIBIT`; test_invariants now reads the newest migration replacing each function):
+without it `ops.check_sections` would write an `invalid_key` error on each CIBC 40-F that gains
+them. No stored section has such a key (0 on hermes, 2026-12-07), so no stored finding changes and
+`ops.check_sections_version()` stays 95, as in 199, 210 and 211. Only CIBC's 12 of the 1,335 stored
+40-Fs and 40-F/As and none of the 16,903 stored 6-Ks cite an exhibit by General Instruction
+("Exhibit B.3(a)") or as "Exhibit 99.<letter>" in their stored text; EDGAR's index pages are not
+stored, so a type no cover cites is not counted (doc-fetcher logs and counts each it leaves out).
+The Query API's, the web's and the agent's screen context's section key shape takes up to 16 of
+A-Z, 0-9, ".", "?", "(", ")", "-" (8 without parentheses before); the agent's, the MCP server's and
+the report tools' key patterns still take EX-99 and EX-99.N alone, as for a 40-F's EX-1 or EX-13.1.
+
+Deploy: after 261, `doc-fetcher-exhibits --form 40-F --cover-only` reads the 14 indexes and stores
+CIBC's (about 48 exhibits; it fetches Orion Digital's and BriaCell's 10 stored ones again, since
+`--cover-only` takes every filing the finding names: about 72 requests in all; by Royal Bank of Canada's 2026 annual information form and financial
+review, 0.8 MB stored and 1.06 million characters parsed, about 10 MB and 13 million characters);
+each 40-F that gains exhibits is re-parsed and re-checked. Locks: CREATE OR REPLACE of a function
+(catalog only). No backout guards it; undo: 095's `ops.section_key_valid`.

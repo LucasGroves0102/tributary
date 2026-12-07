@@ -1,14 +1,15 @@
 """Store the results 6-Ks that ops.results_release (rules A-C, 095) missed, by what their covers say
-(rule D, migration 183): 6-Ks of operating companies filed on or after --since (or in the last
---days days), not stored, not taken by rules A-C and not read before (ops.cover_checks), newest
-first.
+(rule D, migration 183): 6-Ks (and since 258 6-K/As) of operating companies filed on or after
+--since (or in the last --days days), not stored, not taken by rules A-C and not read before
+(ops.cover_checks), newest first.
 
     doc-fetcher-covers --days 7                       # nightly (Helm covers-recent)
     doc-fetcher-covers --since 2015-11-17 --silent-before 2025-01-01   # history (covers-backfill)
     doc-fetcher-covers --silent --since 2015-11-17   # filers none of whose 6-Ks rules A-C take
     doc-fetcher-covers --since 2025-01-01 --limit 500
 
-The nightly run is the fallback for a 6-K rules A-C reject that the live path didn't decide: one
+The nightly run is the fallback for a 6-K or 6-K/A rules A-C reject that the live path didn't
+decide (the live path asks rule D of both): one
 that reached bronze only through the daily index, whose live fetch gave up after its retries, or
 whose retry a consumer restart lost (235). The crawl's plan never takes such a 6-K (rules A-C
 only); the live path records its own rule D answers in ops.cover_checks, so the nightly run reads
@@ -58,25 +59,25 @@ log = logging.getLogger("doc_fetcher.covers")
 
 
 def backfill(conn: psycopg.Connection, client: httpx.Client,
-             candidates: list[tuple[str, str]]) -> tuple[int, int]:
-    """(covers read, results 6-Ks stored)."""
+             candidates: list[tuple[str, str, str]]) -> tuple[int, int]:
+    """(covers read, results 6-Ks stored); candidates (accession, CIK, form: 6-K or 6-K/A)."""
     read = stored = 0
-    for accession, cik in candidates:
+    for accession, cik, form in candidates:
         try:
             page, page_url, _ = fetch_index(client, index_url(cik, accession))
-            index = parse_index(page, "6-K", page_url)
+            index = parse_index(page, form, page_url)
             cover = client.get(index.url)
             cover.raise_for_status()
             results = results_cover(conn, cover_material(cover.content))
-            bodies = exhibit_bodies(client, page, "6-K", page_url) if results else []
+            bodies = exhibit_bodies(client, page, form, page_url) if results else []
             if results:
-                note_left_out(page, "6-K", page_url, accession)
+                note_left_out(page, form, page_url, accession)
         except (httpx.HTTPError, ValueError) as e:
             log.error("%s: %s", accession, e)
             continue
         with conn.transaction():
             if results:
-                insert_document(conn, accession, cik, "6-K", index, Blob.of(cover.content))
+                insert_document(conn, accession, cik, form, index, Blob.of(cover.content))
                 for exhibit, content in bodies:
                     insert_exhibit(conn, accession, exhibit, content)
                 queue_parse(conn, accession)

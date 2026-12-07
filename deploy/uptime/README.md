@@ -1,7 +1,8 @@
 # Uptime check
 
 An outside check of the live site, so an outage is noticed even when hermes itself is down
-(Prometheus and Alertmanager run on hermes and can't report their own server going away).
+(Prometheus and Alertmanager run on hermes and can't report their own server going away). The
+alert path itself has an outside heartbeat once on ([monitoring README](../helm/monitoring/README.md#heartbeat)).
 
 `.github/workflows/uptime.yml` runs `check.py` on GitHub Actions. Its schedule asks for every 5
 minutes, but GitHub runs it far less often (see Limits). It checks:

@@ -30,7 +30,11 @@ from query_api.store import SearchTooBroad, Store
 
 CompanyId = Annotated[str, Path(pattern=r"^\d{10}$", description="canonical company_id")]
 Accession = Annotated[str, Path(pattern=r"^\d{10}-\d{2}-\d{6}$")]
-SECTION = r"^[A-Z0-9.?-]{1,8}$"
+# a section key's shape: 10-K "1A", 10-Q "II-1A", 8-K "2.02", "EX-99.1", and since the owner's
+# decision 26(c) a 40-F exhibit typed by its Form 40-F General Instruction, CIBC's "EX-99.B3(A)"
+# (doc-fetcher index.FORTY_F); the sections route takes the same. app.recent_filings (app 004)
+# still holds 8 characters without parentheses: the web records such a read without its section.
+SECTION = r"^[A-Z0-9.?()-]{1,16}$"
 FORM = r"^(10-K|10-Q|8-K|20-F|40-F|6-K)(/A)?$"
 Kind = Literal["new", "removed", "rewritten"]
 View = Literal["reading", "ranked"]

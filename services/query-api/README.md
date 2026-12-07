@@ -76,8 +76,8 @@ request parameters. Dev tokens: `make token USER=alice`.
 | `GET /v1/companies/{id}/filing-index?form=&from=&to=&limit=&offset=` | token | every filing in the SEC index (public metadata), newest first; `sections` count only where the caller reads filings |
 | `GET /v1/filing-index?company_id=&form=&from=&to=&limit=&offset=` | token | the same across up to 50 companies (default: the caller's readable companies), one row a filing: the company it is about where the feed names it (a 13G's subject, a Form 4's issuer; migration 219), not the holder |
 | `GET /v1/filings/latest?limit=` | token | newest parsed filings the caller can read |
-| `GET /v1/companies/{id}/sections/{key}?form=&accession_no=&limit=&max_chars=` | filings | section text + citation; `form` 10-K, 10-Q, 8-K, 20-F, 40-F or 6-K; `max_chars` default 8,000, up to 1,000,000 |
-| `GET /v1/companies/{id}/relations?limit=` | filings | companies its business section (10-K Item 1, 20-F Item 4) names outside competition, and those whose business sections name it (`names`, `named_by`): each with the sentence as filed and its filing; not classified; `limit` sentences a side 1-500 (default 200), `truncated` (`gold.business_relations`, 160) |
+| `GET /v1/companies/{id}/sections/{key}?form=&accession_no=&limit=&max_chars=` | filings | section text + citation; `key` up to 16 of A-Z, 0-9, `.`, `?`, `(`, `)`, `-` (`research.SECTION`: "1A", "II-1A", "2.02", "EX-99.1", a 40-F's "EX-99.B3(A)"); `form` 10-K, 10-Q, 8-K, 20-F, 40-F or 6-K; `max_chars` default 8,000, up to 1,000,000 |
+| `GET /v1/companies/{id}/relations?limit=` | filings | companies its business section (10-K Item 1, 20-F Item 4) names outside competition, and those whose business sections name it (`names`, `named_by`): each with the sentence as filed and its filing; not classified; `limit` sentences a side 1-500 (default 200), `truncated` (`gold.business_relations`, 160). A company that stopped reporting (`silver.stopped_reporting`, 260) is in neither list and has no relations of its own from business-3's first run on: on 2026-12-07, 1,076 of hermes' 32,774 rows were in or named one of the 218 companies the function names |
 | `GET /v1/companies/{id}/filings/{accession}/changes?section=&basis=&kind=&view=&q=&numbers=` | filings | new / removed / rewritten Risk Factors and MD&A paragraphs against the earlier filing; `view` reads them for materiality ([What changed](#what-changed)) |
 | `GET /v1/search?q=&company=&form=&section=&from=&to=&limit=&offset=&sort=&window=` | filings (every company searched) | best passage per section, with snippet, citation and a total ([Search](#search)) |
 | `GET /v1/companies/{id}/events` | filings | 8-Ks since the latest 10-Q/10-K period end: items, an excerpt, the press release, `announced`, `stale` figures ([Earnings and events](#earnings-and-events)) |
@@ -164,7 +164,7 @@ Saved work, preferences and the routes only agent-api calls (all owner-only, app
 | `POST /v1/workspace-items/{id}/open` | token | the state, recorded for Home |
 | `POST /v1/workspace-items/{id}/duplicate` | token | a copy in the same or another workspace |
 | `GET /v1/workspace-items/{id}/versions[/{version_id}]` | token | a thesis's or model's earlier versions / one with its state |
-| `GET /v1/recent`, `PUT /v1/recent/filings` | token | recently opened items and filings / record a filing read |
+| `GET /v1/recent`, `PUT /v1/recent/filings` | token | recently opened items and filings / record a filing read (its `section_key` up to 8 characters, no parentheses: app 004's column; the web sends a 40-F exhibit's longer key's read without it) |
 | `POST /v1/workspaces/{id}/reports`, `PUT /v1/workspaces/{id}/reports/{item_id}` | agent-api only (nginx 404s them) | store or regenerate a report ([Reports](#reports)) |
 | `POST /v1/thesis-checks/{item_id}` | agent-api only (nginx 404s it) | store a thesis check ([Thesis checks](#thesis-checks)) |
 | `GET /v1/workspace-items/{id}/checks[/{check_id}]` | token | a thesis's checks, newest first / one with its result |
@@ -328,7 +328,9 @@ the period end for large accelerated / accelerated / non-accelerated filers, mov
 (Rule 0-3; holidays not modelled). `status`: `upcoming`, `due` (period over, before the
 deadline), `overdue`. Companies with no periodic report in 400 days get none, nor a company that filed a
 Form 15 (15-12B, 15-12G, 15-15D, 15F, or an amendment) after its last 10-K or 10-Q: it has
-stopped reporting (206).
+stopped reporting (206). A 15-15D filed the same day as S-8 POS (an employee plan) or a 15-12G the
+same day as an 8-A12B (a move to 12(b)) isn't the company stopping (259: `silver.last_form_15`,
+the one Form 15 test).
 
 ## Filing recap
 
@@ -351,8 +353,10 @@ release's table has `citation.release`. Details: [DESIGN.md](DESIGN.md#filing-re
 first, then peers by business (the similarity of a 10-K's Item 1 or a 20-F's Item 4 and
 competitors named, built weekly by parser-peers,
 [services/parser](../parser/README.md#peers-by-business)) when the company has a profile, else by
-SIC and size. A customer, supplier, partner or owner either text names is left out (160), and so is a
-related company whose business section is nearly its own (a parent and its operating partnership). Each peer
+SIC and size. A customer, supplier, partner or owner either text names is left out (160; an owner
+of 10% or more always), and so is a related company whose business section is nearly its own (a
+parent and its operating partnership) or a company that stopped reporting (260, by business, size
+or SIC). Each peer
 says why (`match`); `basis_reason` says why there was no business text; a bank gets bank columns. `/peers/check/{candidate}` says whether a company can join
 the comps. Scoring, the fallback and what was measured: [DESIGN.md](DESIGN.md#peers).
 
@@ -717,15 +721,22 @@ database before 243. A `series_gap` with `reason: measuring_unit` is a quarter l
 - **Earnings releases**: each quarter's 2.02 release with its headline, outlook and adjustments,
   by fixed rules; no beat or miss. `tables=true` adds the release's own tables as grids (parser v7,
   `silver.filing_tables`, migration 067).
-- **Foreign filers** (migration 095): a company with no 10-Q in the window gets its 20-F/40-F
-  period ends (`Store.foreign_reports`, the public filing index) and its stored 6-Ks
-  (`Store.results_6ks`: doc-fetcher stores only results releases) mapped to the quarter or half
-  each reports, the first 6-K of a period with release figures as its release, else its first (249:
-  a conference-call notice or operating statistics stored before the results don't win; its
-  EX-99.1, else its lowest-numbered other exhibit such as Elbit's EX-1, else the `6-K` section);
-  `report` is the 20-F/40-F for a fiscal year, none for an interim period. Search and the sections
-  route take `form` 20-F, 40-F and 6-K too. The agent's and MCP tools' `form` enums still list
-  10-K, 10-Q and 8-K (a tool-schema change re-records the replays).
+- **Foreign filers** (migration 095): a company with no 10-Q in the window gets its 20-F/40-F period
+  ends (`Store.foreign_reports`, the public filing index) and its stored 6-Ks (`Store.results_6ks`:
+  doc-fetcher stores only results releases) mapped to the quarter or half each reports, the first
+  6-K of a period with release figures as its release, else its first (249: a conference-call notice
+  or operating statistics stored before the results don't win; its EX-99.1, else its lowest-numbered
+  other exhibit such as Elbit's EX-1, else the `6-K` section); `report` is the 20-F/40-F for a
+  fiscal year, none for an interim period. A 6-K/A (stored since migration 258, by the 6-K's rules)
+  is placed at its own period (the release reader's, else its period of report), by its filing date
+  only with neither before it: Prenetics' Q2 2025 6-K/A, filed 2025-10-21 after September's end and before its Q3 release,
+  would map to Q3 and, read with release figures, be Q3's release. It is the quarter's release only
+  where no original 6-K gave release figures (IAMGOLD's Q2 2024 release is a 6-K/A), else listed
+  beside the original; each of `other_releases` names its `form`. An 8-K/A is never a quarter's
+  release (an amendment re-filing an exhibit would displace the release; the events list shows it,
+  with its text since 258). Search takes `form` with `/A` (8-K/A, 6-K/A); the sections route takes
+  `form` 20-F, 40-F and 6-K too. The agent's and MCP tools' `form` enums still list 10-K, 10-Q and
+  8-K (a tool-schema change re-records the replays).
 
 The rules, the stale-figure table and what was measured: [DESIGN.md](DESIGN.md#earnings-and-events).
 

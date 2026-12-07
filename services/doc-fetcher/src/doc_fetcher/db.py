@@ -2,6 +2,8 @@
 
 import gzip
 import hashlib
+import zlib
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date
 
@@ -66,6 +68,35 @@ class Blob:
     @classmethod
     def of(cls, content: bytes) -> "Blob":
         return cls(gzip.compress(content), hashlib.sha256(content).hexdigest(), len(content))
+
+
+def gunzip(content_gzip: bytes, size: int) -> bytes:
+    """A stored file's bytes from its gzip and its stored size (size_bytes), inflated into one
+    buffer of that size: the file costs its own size once. gzip.decompress copies its input and
+    joins the blocks it grows, 2.2 to 3.4 times the file at once beyond the gzip (measured
+    2026-12-07 on 38 MB of markup from 0.13 MB and on 35 MB that doesn't compress). Both writers
+    store one gzip member (Blob.of, the crawl's zlib wbits 31); a file that inflates to another
+    size (several members, a wrong size) is read again by gzip.decompress."""
+    content = zlib.decompress(content_gzip, wbits=31, bufsize=max(size, 1))
+    if len(content) == size:
+        return content
+    del content  # released before the second read, so the bound holds on this path too
+    return gzip.decompress(content_gzip)
+
+
+def size_batches[K](items: Iterable[tuple[K, int]], cap: int) -> Iterator[list[K]]:
+    """The items' keys in order, in consecutive groups whose sizes sum to at most `cap`; an item
+    larger than `cap` is a group of its own, never with another."""
+    group: list[K] = []
+    total = 0
+    for key, size in items:
+        if group and total + size > cap:
+            yield group
+            group, total = [], 0
+        group.append(key)
+        total += size
+    if group:
+        yield group
 
 
 def insert_document(
@@ -180,16 +211,32 @@ def filings_without_exhibits(conn: psycopg.Connection, form: str, *,
     ).fetchall()
 
 
+# --linked reads stored documents at most this much gzip a query, a larger one alone. On
+# 2026-12-07, 6,715 stored 6-Ks had no exhibit: 600 MB of gzip, a median of 42 KB, the largest
+# 34.9 MB (a PDF stored as the 6-K's document, which doesn't compress); the largest inflated
+# 38.5 MB, from 1.05 MB.
+LINKED_BATCH_BYTES = 8 << 20
+
+
 def filings_linking_exhibits(conn: psycopg.Connection, form: str, *, since: date | None = None,
                              limit: int | None = None,
-                             batch: int = 500) -> list[tuple[str, str, str]]:
+                             batch_bytes: int = LINKED_BATCH_BYTES) -> list[tuple[str, str, str]]:
     """(accession_no, cik, form) of stored filings of the form with no exhibit stored whose stored
     primary document links another HTML file of the filing (index.linked_files), oldest first:
     176's 6-Ks stored as their cover, whose exhibits were typed EX-1, EX-12.1, "EX-99.1 CHARTER"
-    or plain EX-99 before doc-fetcher kept them. Reads the documents `batch` at a time."""
-    ids = conn.execute(
+    or plain EX-99 before doc-fetcher kept them.
+
+    Memory is bounded by `batch_bytes` and the largest document, whatever their sizes: the
+    documents come at most `batch_bytes` of gzip a query (size_batches; a larger one alone), as
+    bytes (binary results: text is hex, twice the size), and are inflated one at a time (gunzip),
+    each released before the next. The peak is a query's gzip three times (libpq's input buffer,
+    which keeps its largest size, the result, then the rows), or twice with one inflated document.
+    Only the (accession, size) list grows with the number of documents. Until 2026-12-07 a query
+    read 500 documents as hex and gzip.decompress inflated them: 500 held up to 90.5 MB of gzip,
+    and the exhibits-backfill Job's 256 Mi limit was OOM-killed three times."""
+    sizes = conn.execute(
         """
-        SELECT d.accession_no FROM bronze.filing_documents d
+        SELECT d.accession_no, octet_length(d.content_gzip) FROM bronze.filing_documents d
         WHERE d.form = %(form)s
           AND NOT EXISTS (SELECT 1 FROM bronze.filing_exhibits e
                           WHERE e.accession_no = d.accession_no)
@@ -197,13 +244,21 @@ def filings_linking_exhibits(conn: psycopg.Connection, form: str, *, since: date
         ORDER BY d.filed, d.accession_no
         """, {"form": form, "since": since}).fetchall()
     found: list[tuple[str, str, str]] = []
-    for i in range(0, len(ids), batch):
+    for group in size_batches(sizes, batch_bytes):
+        # One expression: the cursor and its result (the group's gzip a second time) are freed as
+        # soon as the rows are read.
         rows = conn.execute(
-            "SELECT accession_no, cik, form, document_name, content_gzip, filed"
+            "SELECT accession_no, cik, form, document_name, content_gzip, size_bytes"
             " FROM bronze.filing_documents WHERE accession_no = ANY(%s)"
-            " ORDER BY filed, accession_no", ([r[0] for r in ids[i:i + batch]],)).fetchall()
-        for accession, cik, kind, name, content, _ in rows:
-            if linked_files(gzip.decompress(content), name):
+            " ORDER BY filed, accession_no", (group,), binary=True).fetchall()
+        rows.reverse()
+        while rows:  # popped, so each document's gzip goes once it is read
+            accession, cik, kind, name, content, size = rows.pop()
+            document = gunzip(content, size)
+            del content
+            linked = linked_files(document, name)
+            del document  # before the next document is inflated
+            if linked:
                 found.append((accession, cik, kind))
                 if limit is not None and len(found) >= limit:
                     return found
@@ -212,28 +267,28 @@ def filings_linking_exhibits(conn: psycopg.Connection, form: str, *, since: date
 
 def cover_candidates(conn: psycopg.Connection, *, since: date, silent: bool = False,
                      silent_before: date | None = None,
-                     limit: int | None = None) -> list[tuple[str, str]]:
-    """(accession_no, cik) of 6-Ks filed on or after `since` by operating companies (gold
-    financials, the crawl's set) that ops.results_release doesn't take, that aren't stored and
-    whose cover nothing has read (ops.cover_checks: a run, or since 235 the live path), newest
-    first; `silent`: only filers none of whose 6-Ks since `since` the rule takes (183);
-    `silent_before`: the same for 6-Ks filed before that day, every filer's after (235: XP's 3Q26
-    releases, filed under generic names after its 3Q25 one was taken)."""
-    return [(r[0], r[1]) for r in conn.execute(
+                     limit: int | None = None) -> list[tuple[str, str, str]]:
+    """(accession_no, cik, form) of 6-Ks and 6-K/As (258) filed on or after `since` by operating
+    companies (gold financials, the crawl's set) that ops.results_release doesn't take, that
+    aren't stored and whose cover nothing has read (ops.cover_checks: a run, or since 235 the live
+    path), newest first; `silent`: only filers none of whose 6-Ks since `since` the rule takes
+    (183); `silent_before`: the same for 6-Ks filed before that day, every filer's after (235:
+    XP's 3Q26 releases, filed under generic names after its 3Q25 one was taken)."""
+    return [(r[0], r[1], r[2]) for r in conn.execute(
         """
         WITH f AS MATERIALIZED (
-            SELECT s.accession_no, s.cik, k.company_id, s.filing_date,
+            SELECT s.accession_no, s.cik, s.form, k.company_id, s.filing_date,
                    coalesce(ops.results_release(s.report_date, s.filing_date, c.fiscal_year_end,
                                                 s.primary_document, s.primary_doc_description),
                             false) AS taken
             FROM bronze.submission_filings s
             JOIN silver.company_ciks k ON k.cik = s.cik
             JOIN silver.companies c ON c.company_id = k.company_id
-            WHERE s.form = '6-K' AND s.filing_date >= %(since)s
+            WHERE s.form IN ('6-K', '6-K/A') AND s.filing_date >= %(since)s  -- 258
               AND EXISTS (SELECT 1 FROM gold.quarterly_financials q
                           WHERE q.company_id = k.company_id)
         )
-        SELECT DISTINCT ON (f.filing_date, f.accession_no) f.accession_no, f.cik
+        SELECT DISTINCT ON (f.filing_date, f.accession_no) f.accession_no, f.cik, f.form
         FROM f
         WHERE NOT f.taken
           AND NOT EXISTS (SELECT 1 FROM bronze.filing_documents d

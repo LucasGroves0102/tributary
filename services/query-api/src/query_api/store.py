@@ -362,7 +362,8 @@ class Store:
         sides): its profile (None: no usable business section, or the caller can't read its
         filings), its stored neighbours, competitor mentions both ways with the sentence to cite,
         and business relations both ways (which pairs, and whether one holds a majority of the
-        other). Primary-key and index reads of one company only."""
+        other or, since business-3, a stake of 10% or more). Primary-key and index reads of one
+        company only."""
         with self._session(user_id) as cur:
             cur.execute("SELECT accession_no, section_key, filed, terms, computed_at"
                         " FROM gold.business_profiles WHERE company_id = %s", (company_id,))
@@ -484,27 +485,44 @@ class Store:
         """The size fallback's peers (query_api/peers.py): companies of this 4-digit SIC with no
         business profile the caller can see, TTM revenue read as the screener reads it (stored
         figures, gold.screen_reading: a value only when current or behind) of at least `floor`,
-        closest to `revenue` first. Values only for `granted` (None: RLS alone, the catalog
-        public); the profile under RLS at filings. One SIC's companies, never the catalog."""
+        closest to `revenue` first, never one that stopped reporting (silver.stopped_reporting,
+        260: an acquired company has no profile and its last revenue is still current). Values
+        only for `granted` (None: RLS alone, the catalog public); the profile under RLS at
+        filings. One SIC's companies, never the catalog."""
         gate = "" if granted is None else "AND c.company_id = ANY(%(granted)s)"
         with self._session(user_id) as cur:
             cur.execute(
                 f"""
-                SELECT c.company_id, r.value AS revenue
-                FROM silver.companies c
-                CROSS JOIN LATERAL gold.screen_company(c.company_id) s
-                CROSS JOIN LATERAL gold.screen_reading(c.company_id, 'ttm', 'revenue', c.sic,
-                                                       s.latest, s.cached, s.equity, s.currency,
-                                                       s.recent) r
-                WHERE c.sic = %(sic)s AND c.company_id <> %(company)s {gate}
-                  AND (r.status IS NULL OR r.status = 'behind') AND r.value >= %(floor)s
-                  AND NOT EXISTS (SELECT 1 FROM gold.business_profiles b
-                                  WHERE b.company_id = c.company_id)
-                ORDER BY abs(ln(r.value / %(revenue)s::numeric)), c.company_id
+                WITH big AS (
+                    SELECT c.company_id, r.value AS revenue
+                    FROM silver.companies c
+                    CROSS JOIN LATERAL gold.screen_company(c.company_id) s
+                    CROSS JOIN LATERAL gold.screen_reading(c.company_id, 'ttm', 'revenue', c.sic,
+                                                           s.latest, s.cached, s.equity,
+                                                           s.currency, s.recent) r
+                    WHERE c.sic = %(sic)s AND c.company_id <> %(company)s {gate}
+                      AND (r.status IS NULL OR r.status = 'behind') AND r.value >= %(floor)s
+                      AND NOT EXISTS (SELECT 1 FROM gold.business_profiles b
+                                      WHERE b.company_id = c.company_id))
+                SELECT b.company_id, b.revenue
+                FROM big b
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM silver.stopped_reporting(ARRAY(SELECT company_id FROM big)) x
+                    WHERE x.company_id = b.company_id)
+                ORDER BY abs(ln(b.revenue / %(revenue)s::numeric)), b.company_id
                 LIMIT %(limit)s
                 """, {"sic": sic, "company": company_id, "granted": granted, "floor": floor,
                       "revenue": revenue, "limit": limit})
             return cur.fetchall()
+
+    def stopped_reporting(self, user_id: str, company_id: str) -> bool:
+        """Whether the company stopped reporting (silver.stopped_reporting, 260: public
+        filing-index metadata), to say why it has no business profile."""
+        with self._session(user_id) as cur:
+            cur.execute("SELECT EXISTS (SELECT 1 FROM silver.stopped_reporting(ARRAY[%s::text]))"
+                        " AS stopped", (company_id,))
+            row = cur.fetchone()
+            return bool(row and row["stopped"])
 
     def sectors(self, user_id: str) -> list[dict]:
         """The sector classification (migration 046): one row per SIC range, and how many
@@ -1177,20 +1195,21 @@ class Store:
             return cur.fetchall()
 
     def results_6ks(self, user_id: str, company_id: str, since: date) -> list[dict]:
-        """The company's stored 6-Ks filed on or after `since`, newest first: results releases,
-        the only 6-Ks doc-fetcher stores (migration 095). Read from the parsed sections under
-        RLS (the filings tier), so a 6-K not parsed yet isn't listed; no text. `figures`: how many
-        figures the release reader read from it (silver.release_reads, 249; RLS the filings tier),
-        None before it was read."""
+        """The company's stored 6-Ks and 6-K/As (258) filed on or after `since`, newest first:
+        results releases, the only 6-Ks doc-fetcher stores (migration 095). Read from the parsed
+        sections under RLS (the filings tier), so a 6-K not parsed yet isn't listed; no text.
+        `figures`: how many figures the release reader read from it (silver.release_reads, 249;
+        RLS the filings tier), None before it was read; `release_period`: the period the reader
+        read it as (rule 3; a 6-K/A's own period, events.amended_period), None likewise."""
         with self._session(user_id) as cur:
             cur.execute(
                 """
                 SELECT DISTINCT ON (s.accession_no) s.accession_no, s.cik, s.form,
                        s.filed AS filing_date, s.period_of_report AS report_date,
-                       (SELECT r.figures FROM silver.release_reads r
-                        WHERE r.accession_no = s.accession_no) AS figures
+                       r.figures, r.period AS release_period
                 FROM gold.filing_sections s
-                WHERE s.company_id = %s AND s.form = '6-K' AND s.filed >= %s
+                LEFT JOIN silver.release_reads r ON r.accession_no = s.accession_no
+                WHERE s.company_id = %s AND s.form IN ('6-K', '6-K/A') AND s.filed >= %s
                 ORDER BY s.accession_no
                 """, (company_id, since))
             rows = cur.fetchall()

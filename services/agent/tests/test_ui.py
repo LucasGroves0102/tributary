@@ -288,6 +288,8 @@ def test_context_is_strict_and_size_capped():
                                        "accession_no": "0001045810-26-000075",
                                        "section_key": "II-1A"})
     assert reader.section_key == "II-1A"
+    assert UiContext.model_validate({"page": "filing", "company_id": NVDA,  # CIBC's 40-F's AIF
+                                     "section_key": "EX-99.B3(A)"}).section_key == "EX-99.B3(A)"
     assert UiContext.model_validate({"page": "search", "query": "export controls"}).query \
         == "export controls"
     for bad in ({"page": "chart", "user_id": "bob"},

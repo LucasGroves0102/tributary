@@ -59,5 +59,54 @@
   "form": "20-F",
   "text": "ITEM 4.\nINFORMATION ON THE COMPANY\nA.\nHistory and Development of the Company\nWe commenced our business in June 1999. In March 2000, we established an exempted company with limited liability under the Companies Act in the Cayman Islands, Ctrip.com International, Ltd., as our new holding company. We started to consolidate Qunar in December 2015 and Skyscanner in December 2016. In October 2019, we changed our company name to “Trip.com Group Limited.” Since our inception, we have conducted the majority of our operations in China. We have also expanded our operations overseas since 2009.\nOn March 18, 2021, we effected a change to our authorized share capital by a one-to-eight subdivision of shares. Concurrently, we effected a proportionate change in our ADS to ordinary share ratio from eight ADSs representing one ordinary share to one ADS representing one ordinary share. Such changes have been reflected retrospectively throughout this document.\nIn April 2021, our ordinary shares commenced trading on the Main Board of the Hong Kong Stock Exchange under the stock code “9961.”\nOur principal executive offices are located at 30 Raffles Place, #29-01, Singapore 048622, and our telephone number is +65 3138-9736. Our principal website address is group.trip.com. The information on our websites should not be deemed to be part of this annual report. All information we file with the SEC can be obtained over the internet at the SEC’s website at www.sec.gov.\n54\nTable of Contents\nB.\nBusiness Overview\nWe are a leading global one-stop travel service provider, integrating a comprehensive suite of travel products and services and differentiated travel content. Leveraging our one-stop-shop model, high-quality service, and advanced technology, we are consistently expanding our global reach. We are the go-to destination for travelers in Asia, and increasingly for travelers around the world, to explore travel, get inspired, make informed and cost-effective travel bookings, enjoy hassle-free on-the-go support, and share travel experience. Founded in 1999 and listed on Nasdaq in 2003 and the Hong Kong Stock Exchange in 2021, we currently operate under a portfolio of brands, including (i) Ctrip, a leading provider of travel and related services in China, (ii) Qunar, a leading online travel agency in China, (iii) Trip.com, an online travel agency for global travelers, and (iv) Skyscanner, a leading global travel search company, with the mission “to pursue the perfect trip for a better world.”\nOur Platform\nOur one-stop travel platform connects our users and our ecosystem partners. Leveraging our AI capabilities and travel insights accumulated over the past years, we have evolved from an emerging online travel transaction platform to a one-stop travel platform integrating a comprehensive suite of travel products and services and differentiated travel content and connecting users and ecosystem partners from around the world. Our platform aggregates our product and service offerings, reviews and other content shared by our users based on their real travel experiences, and original content from our ecosystem partners to enable leisure and business travelers to have easy access to enjoyable travel experiences and make informed and cost-effective bookings.\nGovernment Regulations\nAs a global business, we are subject to changing government regulations across multiple jurisdictions. New laws and regulations may be adopted from time to time. This section sets forth the most important laws and regulations that govern our current business activities in multiple jurisdictions across the globe, including the PRC, the European Union, Singapore, the United Ki",
   "note": "the first lines of Item 4, then the regulation heading and what follows (cut between)"
+ },
+ "llyv": {
+  "company_id": "0002078416",
+  "accession_no": "0001104659-26-020657",
+  "form": "10-K",
+  "text": "At December 31, 2025, the Company beneficially owned approximately 69.6 million shares of Live Nation Common Stock (“LYV”), which represented approximately 30% of the issued and outstanding shares of Live Nation as of December 31, 2025.",
+  "note": "business-3: a stake of 10-50% in another company, the text's own company holding it"
+ },
+ "kg": {
+  "company_id": "0002055116",
+  "accession_no": "0001628280-26-017506",
+  "form": "10-K",
+  "text": "As of December 31, 2025, Maiden Reinsurance owns 22.4% of the Company's total outstanding common shares and subject to our amended bye-laws, has the ability to vote all of these shares.",
+  "note": "business-3: a stake in the text's own company (\"of the Company's ... shares\")"
+ },
+ "mufg": {
+  "company_id": "0000067088",
+  "accession_no": "0001628280-26-047095",
+  "form": "20-F",
+  "text": "As of March 31, 2026, we held approximately 23.9% of the voting rights in Morgan Stanley and had two representatives appointed to Morgan Stanley’s board of directors.",
+  "note": "business-3: \"we held ... of the voting rights in\" a company"
+ },
+ "cvx_bunge": {
+  "company_id": "0000093410",
+  "accession_no": "0000093410-26-000078",
+  "form": "10-K",
+  "text": "Chevron holds a 50 percent working interest in Bunge Chevron Ag Renewables LLC, which produces soybean oil from processing facilities in Destrehan, Louisiana, and Cairo, Illinois.",
+  "note": "no Bunge stake: the name run is a joint venture's"
+ },
+ "parr": {
+  "company_id": "0000821483",
+  "accession_no": "0000821483-26-000005",
+  "form": "10-K",
+  "text": "On June 1, 2023, we purchased distribution and logistics assets in the upper Rockies region, including the wholly owned Silvertip Pipeline, a 40% interest in the Yellowstone refined products pipeline, and four wholly owned and three joint venture refined product terminals located in Montana and Washington.",
+  "note": "no company stake: an interest in a pipeline"
+ },
+ "rush": {
+  "company_id": "0001012019",
+  "accession_no": "0001437749-26-005424",
+  "form": "10-K",
+  "text": "The remaining 50% equity interest is owned by a subsidiary of Cummins, Inc.",
+  "note": "no stake of Rush's: the holder follows \"by\""
+ },
+ "mercer": {
+  "company_id": "0001967306",
+  "accession_no": "0001104659-25-123303",
+  "form": "10-K",
+  "text": "Since its incorporation, Mercer Bancorp’s primary business activities have included holding the common stock of the Bank, contributions to the Mercer Savings Charitable Foundation, Inc., retaining approximately 50.0% of the net proceeds of our initial stock offering, and making a loan to the Bank’s Employee Stock Ownership Plan.",
+  "note": "no stake: a percent of proceeds"
  }
 }

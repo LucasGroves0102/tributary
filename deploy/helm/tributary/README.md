@@ -57,7 +57,7 @@ with the Flux release's overrides:
 |---|---|---|---|
 | `poller` | poller | 1 | EDGAR's latest-filings feed every 30 s, paged back to the last poll (up to 20 pages) → `filings.raw` |
 | `bronze-loader` | bronze-loader | 1 | `filings.raw` → `bronze.filings` |
-| `doc-fetcher` | doc-fetcher | 1 | tracked companies' 10-K/10-Q/8-K, every operating company's new 10-K, 10-Q (and 10-KT/10-QT) and material 8-K, and Forms 3/4/5 → bronze, `documents.fetched` |
+| `doc-fetcher` | doc-fetcher | 1 | tracked companies' 10-K/10-Q/8-K, every operating company's new 10-K, 10-Q (and 10-KT/10-QT), material 8-K (and 8-K/A, 258), 20-F, 40-F and results 6-K (and 6-K/A), and Forms 3/4/5 → bronze, `documents.fetched` |
 | `parser` | parser-rs | 1 | `documents.fetched` → `silver.filing_sections` |
 | `doc-crawler` | doc-fetcher (`doc-crawler`) | 1 (chart default 0) | the document crawl (below) → bronze, `documents.backfill` |
 | `parser-backfill` | parser-rs | 1 (chart default 0) | `documents.backfill` → `silver.filing_sections` |
@@ -80,7 +80,7 @@ first).
 | `financials` | facts-fetcher | daily 04:00 | on | tracked companies' XBRL companyfacts → bronze, silver, gold |
 | `financials-bulk` | facts-fetcher (`facts-fetcher-bulk`) | daily 05:00 | on | every filer's XBRL facts from `companyfacts.zip`, in batches of 500 changed companies; then the extremes report (072, `ops.extremes`) and the coverage report (076, `ops.coverage`) |
 | `submissions` | company-loader (`company-loader-submissions`) | daily 05:30 | on | every filer's filing history and metadata from `submissions.zip` |
-| `covers-recent` | doc-fetcher (`doc-fetcher-covers --days 7`) | daily 07:30 | on | results 6-Ks only their cover names (183) of the last 7 days that the live path didn't decide (a daily-index arrival, a fetch that gave up, a retry a restart lost; the crawl's plan never takes them) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks`, `ops.cover_runs` (235) |
+| `covers-recent` | doc-fetcher (`doc-fetcher-covers --days 7`) | daily 07:30 | on | results 6-Ks (and 6-K/As, 258) only their cover names (183) of the last 7 days that the live path didn't decide (a daily-index arrival, a fetch that gave up, a retry a restart lost; the crawl's plan never takes them) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks`, `ops.cover_runs` (235) |
 | `insiders-catchup` | doc-fetcher (`doc-fetcher-insiders`) | daily 08:45 | on | Forms 3/4/5 of the last 90 days not stored: what the live doc-fetcher missed, and a newly operating company's history (059, 192) |
 | `filing-facts` | facts-fetcher (`facts-fetcher-filings`) | daily 09:30 | on (Flux release) | filings companyfacts lacks, from their own XBRL (055; 6-Ks since 2026-12-04, finding 147) |
 | `demo-cleanup` | query-api (`query-api-demo-cleanup`) | hourly at :15 | on | deletes expired demo sandboxes |
@@ -90,7 +90,7 @@ first).
 | `business-peers` | parser (`parser-peers`) | Sundays 05:30 | on | peers by business (047, 160) |
 | `financials-rebuild` | facts-fetcher (`facts-fetcher --rebuild`) | suspended | emergency only | re-derives silver and gold from bronze, all at once (the `segments` catch-up does it by itself) |
 | `exhibits-backfill` | doc-fetcher (`doc-fetcher-exhibits --items 2.02 --since 2016-01-01`) | suspended | by hand | stored earnings 8-Ks' missing releases → `bronze.filing_exhibits`, queued for parser-backfill |
-| `covers-backfill` | doc-fetcher (`doc-fetcher-covers --since 2015-11-17 --silent-before 2025-01-01`) | suspended | by hand | results 6-Ks rules A-C missed, by their covers (183): every filer's since 2025, before that the filers none of whose 6-Ks rules A-C take (235) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks` |
+| `covers-backfill` | doc-fetcher (`doc-fetcher-covers --since 2015-11-17 --silent-before 2025-01-01`) | suspended | by hand | results 6-Ks (and 6-K/As, 258) rules A-C missed, by their covers (183): every filer's since 2025, before that the filers none of whose 6-Ks rules A-C take (235) → `bronze.filing_documents` + exhibits, queued for parser-backfill; `ops.cover_checks` |
 | `insiders-backfill` | doc-fetcher (`doc-fetcher-insiders`, 90 days) | suspended | by hand | Forms 3/4/5 history |
 | `seed-documents` | doc-fetcher (`doc-fetcher-seed`) | suspended | by hand | tracked companies' recent 10-K/10-Q/8-K → `filings.raw` |
 | `section-passages` | parser (`parser-index --passages`) | suspended | emergency only | rebuilds older search passages all at once; no diffs (the `section-index` catch-up does it by itself) |
