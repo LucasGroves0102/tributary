@@ -448,7 +448,10 @@ jobs:
   # 8-Ks since 2016 whose release is typed plain EX-99 (8,590 on 2026-12-03, ~17,000-20,000 SEC
   # requests at the bulk class, ~0.2 GB), each queued for parser-backfill. By hand:
   # kubectl create job --from=cronjob/exhibits-backfill exhibits-1. A run cut off loses nothing:
-  # the next takes only filings still without exhibits.
+  # the next takes only filings still without exhibits. The default 256 Mi limit holds every
+  # selection, --form 6-K --linked included: it reads stored documents at most 8 MiB of gzip a
+  # query, one inflated at a time (README: about 105 MB above the process's 48 MB on
+  # 2026-12-07's documents).
   exhibits-backfill:
     image: doc-fetcher
     command: [doc-fetcher-exhibits, --items, "2.02", --since, "2016-01-01"]

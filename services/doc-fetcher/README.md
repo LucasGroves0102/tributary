@@ -139,6 +139,22 @@ exhibit is 36 KB compressed and 60 KB of parsed text with about 20 KB of tables:
 search passages. The release reader reads them as the parser re-parses them; gold reads the new
 release figures at the company's next rebuild.
 
+`--linked` is the one selection that reads stored documents, so its memory is capped rather than
+counted: at most 8 MiB of gzip a query (`db.size_batches`; a larger document alone), as binary
+results (text would be hex, twice the size), each document inflated into one buffer of its stored
+size (`db.gunzip`; `gzip.decompress` held 2.2-3.4 times the document) and released before the
+next. On 2026-12-07 the 6,715 stored 6-Ks with no exhibit were 600 MB of gzip, a median of 42 KB;
+the largest is a 34.9 MB PDF that doesn't compress, the largest inflated 38.5 MB from 1.05 MB.
+The selection's own peak is about 105 MB, three copies of that PDF: libpq's input buffer (which
+keeps its largest size while the connection is open), the query's result and Python's bytes, then
+the buffer, the bytes and the inflated document (`tests/test_linked_memory.py`'s fake measures the
+Python side), beside the 48 MB the process starts with: about 155 MB, under the Helm default
+256 Mi limit. `--form 10-K --linked` costs about as much (42,397 10-Ks with no exhibit, one
+inflating to 71.1 MB beside a full query). The list of (accession, size) pairs grows with the
+selection (about 25-30 MB for `--form 8-K --linked`'s 168,935), as the list of ids did before. Until then a query read 500
+documents (up to 90.5 MB of gzip, as hex), and the Job was OOM-killed three times that day. The
+back-fill then holds one filing's exhibits at a time (the largest stored set, a 6-K's, is 60 MB).
+
 ### Results 6-Ks by their covers
 
 `ops.results_release` (rules A-C, 095) reads a 6-K's name, description and period of report. Many
