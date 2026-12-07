@@ -192,6 +192,99 @@ def test_careers_deals_and_lowercase_phrases_are_not_relations():
     assert NAMES.find("•Coca-Cola FEMSA, S.A.B. de C.V. (“Coca-Cola FEMSA”), which") == {"kof"}
 
 
+# business-3 (the owner's decisions 33 and 45): minority stakes and companies that stopped
+# reporting, on real excerpts (fixtures/business/relations.json, hermes 2026-12-07)
+
+STAKES = b.Names([
+    ("lyv", "Live Nation Entertainment, Inc."), ("lyv", "Live Nation, Inc."),
+    ("llyv", "Liberty Live Holdings, Inc."),
+    ("mhla", "Maiden Holdings, Ltd."), ("kg", "Kestrel Group Ltd"), ("ms", "MORGAN STANLEY"),
+    ("mufg", "MITSUBISHI UFJ FINANCIAL GROUP INC"), ("bg", "Bunge Global SA"),
+    ("cvx", "CHEVRON CORP"), ("cmi", "CUMMINS INC"), ("rush", "RUSH ENTERPRISES INC TX"),
+    ("merc", "MERCER INTERNATIONAL INC."), ("ystone", "Yellowstone Group Ltd."),
+    ("mnst", "Monster Beverage Corp")], common=frozenset())
+
+
+def stake_relations(key, company_id):
+    competitors, relations = b.named(company_id, REL[key]["text"], STAKES)
+    assert not competitors
+    return {(r.named_id, r.ownership) for r in relations}
+
+
+def test_a_stake_of_ten_to_fifty_percent_is_ownership():
+    """Liberty Live holds 30% of Live Nation (finding 117: its #1 peer by text, 0.782)."""
+    assert stake_relations("llyv", "llyv") == {("lyv", True)}
+    assert stake_relations("mufg", "mufg") == {("ms", True)}      # "of the voting rights in"
+    assert stake_relations("kg", "kg") == {("mhla", True)}        # "of the Company's ... shares"
+    # still not a majority (spec 6's first rule), but a stake the text's own company holds
+    own, objects = b.stakes("We own 19.3 percent of Monster Beverage Corporation's shares.",
+                            STAKES, "ko")
+    assert (own, objects) == (False, {"mnst"})
+    assert not b.ownership("We own 19.3 percent of Monster Beverage Corporation's shares.")
+
+
+def test_a_stake_found_stands_and_the_company_holds_at_a_sentence_start():
+    """A later percent of something else doesn't undo a stake read at an earlier one; "The
+    Company" opening a sentence is the text's own company, as "the Company" inside one."""
+    held = ("Monster Beverage Corporation holds 20% of our common stock and its purchases "
+            "represent 12% of our total revenue.")
+    assert b.stakes(held, STAKES, "ko") == (True, set())
+    assert {(r.named_id, r.ownership) for r in b.named("ko", held, STAKES)[1]} == {("mnst", True)}
+    for holder in ("The Company", "the Company", "The Corporation", "We"):
+        owns = (f"{holder} owns approximately 20% of the outstanding common stock of Monster "
+                "Beverage Corporation.")
+        assert b.stakes(owns, STAKES, "ko") == (False, {"mnst"}), holder
+        assert {(r.named_id, r.ownership) for r in b.named("ko", owns, STAKES)[1]} == {
+            ("mnst", True)}, holder
+
+
+def test_a_percent_of_something_else_is_no_stake():
+    assert stake_relations("cvx_bunge", "cvx") == {("bg", False)}  # a joint venture's name
+    assert stake_relations("parr", "parr") == {("ystone", False)}  # a pipeline, not a company
+    assert stake_relations("rush", "rush") == {("cmi", False)}     # "owned by ... Cummins"
+    assert stake_relations("mercer", "mercer") == {("merc", False)}  # "of the net proceeds"
+    for sentence in (
+            # a fund's stake is no stake between the text's company and another
+            "BlackRock holds 12% of Monster Beverage Corporation's outstanding shares.",
+            # a part of the company, not the company
+            "Monster Beverage Corporation holds a 20% interest in our Brazilian rail business.",
+            # under STAKE_MIN, and over 50 (the majority rule's)
+            "We hold 5% of the outstanding shares of Monster Beverage Corporation.",
+            "We hold 60% of the outstanding shares of Monster Beverage Corporation."):
+        assert b.stakes(sentence, STAKES, "ko") == (False, set()), sentence
+    # inside a deal a stake is no relation at all, as before
+    assert b.named("ko", "We acquired a 15% interest in Monster Beverage Corporation in a "
+                         "merger that closed last year after the proxy vote.", STAKES)[1] == []
+
+
+def test_a_company_that_stopped_reporting_is_nobodys_peer(small):
+    """Spec 1 (business-3): no profile, no peer row, mention or relation names it; nothing else
+    moves (its text still counts in pass 1, its names stay ambiguous where they were)."""
+    full = run()
+    docs, texts, inputs = corpus()
+    gone = ids("etn")                                            # Vertiv names Eaton
+    assert (ids("vrt"), gone) in {(m.company_id, m.named_id) for m in full.found}
+    inputs = b.Inputs(inputs.docs, inputs.names, inputs.tickers, frozenset({gone}))
+    cut = b.compute(lambda ds: ((d, texts[d.company_id]) for d in ds), inputs)
+    assert gone not in cut.vectors and gone not in cut.similar
+    assert all(d.company_id != gone for d in cut.docs)
+    assert all(n.company_id != gone for rows in cut.similar.values() for n in rows)
+    assert all(gone not in (m.company_id, m.named_id) for m in cut.found)
+    assert all(gone not in (r.company_id, r.named_id) for r in cut.related)
+    assert cut.vocab.docs == full.vocab.docs                     # pass 1 read every document
+    for c, rows in cut.similar.items():
+        before = {n.company_id: n.similarity for n in full.similar[c]}
+        assert all(abs(before[n.company_id] - n.similarity) < 1e-12 for n in rows)
+    assert {(m.company_id, m.named_id) for m in cut.found} == {
+        (m.company_id, m.named_id) for m in full.found if gone not in (m.company_id, m.named_id)}
+
+
+def test_stopped_reporting_is_read_from_the_one_test():
+    """The job asks silver.stopped_reporting (migration 260), never a form list of its own."""
+    assert "silver.stopped_reporting(" in b.STOPPED_SQL
+    assert "15-1" not in b.STOPPED_SQL and "10-K" not in b.STOPPED_SQL
+
+
 def test_a_20f_reads_item_4_up_to_its_regulation_part():
     """Trip.com's Item 4 runs into tens of thousands of characters of PRC rules every Chinese
     issuer shares; the profile stops at "Government Regulations"."""

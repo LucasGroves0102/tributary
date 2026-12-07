@@ -25,6 +25,7 @@ const FALLBACK_SHORT: Record<PeerFallback, (name: string) => string> = {
   no_business_section: (n) => `no Business section found in ${possessive(n)} annual report`,
   cross_reference: (n) => `${possessive(n)} Business section is a cross-reference`,
   not_profiled: (n) => `${possessive(n)} newest Business section isn't compared yet`,
+  stopped_reporting: (n) => `${n} stopped reporting`,
   no_close_peers: () => "no close business match",
 };
 
@@ -36,6 +37,7 @@ const FALLBACK_SENTENCE: Record<PeerFallback, (name: string) => string> = {
   // no quoted line: it would be one company's words (Intel's "Pages 3-5") under every other name
   cross_reference: (n) => `${possessive(n)} latest annual report gives its Business section only as a cross-reference to pages elsewhere in the report, so there is no business text to compare.`,
   not_profiled: (n) => `${possessive(n)} latest Business section hasn't been compared with other companies' yet (new annual reports are read weekly).`,
+  stopped_reporting: (n) => `${n} has stopped reporting (no 10-K, 10-Q, 20-F or 40-F in over a year, nor a notice that one is late, a 6-K or a new registration; or a Form 15 after its last one), so its Business section isn't compared with companies that still report.`,
   no_close_peers: (n) => `No other company's Business section reads close to ${possessive(n)}, and none names it as a competitor.`,
 };
 

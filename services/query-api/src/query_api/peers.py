@@ -22,12 +22,14 @@ platforms, Southwest sells through "Expedia, Priceline", Coca-Cola's bottlers, B
 business.py spec 6 says which sentences count). `not_a_peer` drops it unless either names the
 other as a competitor or they share a 4-digit SIC (TSMC and Micron supply NVIDIA and are
 semiconductor companies too), and always when the sentence says one holds a majority of the other
-(Imperial Oil, 69.6% Exxon's), or when the two business sections are nearly one text (similarity
+(Imperial Oil, 69.6% Exxon's) or, since business-3, a stake of 10 to 50 percent (Liberty Live's
+30% of Live Nation, its #1 by text at 0.782: a holding, not a business like it), or when the two
+business sections are nearly one text (similarity
 at least SAME_TEXT): a parent and its operating partnership file the same business section, so
 Restaurant Brands International's top peer was its own limited partnership (0.995, then Yum at
 0.225) and Empire State Realty Trust's its OP (0.993). On hermes (2026-12-03) every other related
-pair outside commodity pools and blank checks is under 0.94. The size fallback drops a majority
-holder too. Measured on hermes' texts
+pair outside commodity pools and blank checks is under 0.94. The size fallback drops an owner
+too. Measured on hermes' texts
 of 2026-11-18 run locally, 45 targets: the rule drops 17 top-10 candidates, each a relation the
 filings state (above, plus Monster, Titan for Deere, Hexcel and RTX for Boeing, Micron and
 GlobalFoundries for Qualcomm); against hand-written competitor sets for 18 of them (README
@@ -69,8 +71,10 @@ business-matched peers, up to SIZE_PEER_MAX large companies the text can't compa
 the same 4-digit SIC, no business profile (no usable Item 1, a 20-F filer, or a 10-K whose filings
 the caller can't read), TTM revenue read as the screener reads it and at least SIZE_PEER_SHARE
 (25%) of the target's and SIZE_PEER_MIN ($5B), closest in size first, never one already
-listed. Only for a target of at least $5B whose revenue the caller reads (a small company's
-peers are its text's). Measured on the same 38 targets: ten get one or more (JPMorgan and Bank
+listed, nor one that stopped reporting (silver.stopped_reporting, migration 260: Kenvue, acquired
+with its last revenue still current, lost its profile in business-3 and would join Colgate's).
+Only for a target of at least $5B whose revenue the caller reads (a small company's peers are its
+text's). Measured on the same 38 targets: ten get one or more (JPMorgan and Bank
 of America Citigroup; Exxon BP, Phillips 66, Valero, Equinor; NextEra five utilities; AMD Intel
 and STMicro; Lilly AstraZeneca; Coca-Cola Diageo; Duke Con Edison; American Tower and Prologis
 Equinix and Weyerhaeuser); NVIDIA and every target under $5B none. Goldman Sachs files under
@@ -78,7 +82,8 @@ Equinix and Weyerhaeuser); NVIDIA and every target under $5B none. Goldman Sachs
 
 No text on file for the company (no 10-K Item 1 or 20-F Item 4 in the last three years, or the
 caller can't read its filings): SIC and size, as before F4 (`basis` "sic"). Blank-check shells
-(SIC 6770) are never suggested for an operating company. The answer says what made each one
+(SIC 6770) are never suggested for an operating company, nor a company that stopped reporting
+(gold.peer_candidates, 260). The answer says what made each one
 similar (`why`), in words the web app shows as they are.
 
 Why SIC and size (`basis_reason`, `fallback_reason`), from the company's latest annual report (10-K
@@ -93,6 +98,8 @@ test, business.py's spec):
   the report ("Item 1. Business: Pages 3-5": Intel, General Electric, McDonald's; TotalEnergies'
   Item 4), not text to compare;
 * `not_profiled`: a usable section the weekly parser-peers job hasn't read yet;
+* `stopped_reporting`: a usable section, but the company stopped reporting (business-3 profiles
+  none: silver.stopped_reporting, 260), so it is compared with no company still reporting;
 * `no_close_peers`: a profile, but no stored neighbour or named competitor is a company here.
 """
 
@@ -123,7 +130,7 @@ SHELL = "6770"
 TEXT_MAX_AGE_DAYS = 1100
 TEXT_MIN_CHARS = 3_000
 FALLBACK_REASONS = ("filings_access", "no_annual_report", "no_business_section",
-                    "cross_reference", "not_profiled", "no_close_peers")
+                    "cross_reference", "not_profiled", "stopped_reporting", "no_close_peers")
 # what `method` says after "By SIC and size: " for each reason
 FALLBACK_METHOD = {
     "filings_access": "business descriptions are part of filings text, which your plan doesn't "
@@ -138,6 +145,10 @@ FALLBACK_METHOD = {
                        "text to compare.",
     "not_profiled": "this company's latest Business section hasn't been read for peers yet "
                     "(new annual reports are read weekly).",
+    "stopped_reporting": "this company has stopped reporting (no 10-K, 10-Q, 20-F or 40-F in "
+                         "over a year, nor a notice that one is late, a 6-K or a new "
+                         "registration; or a Form 15 after its last one), so its Business "
+                         "section isn't compared with companies that still report.",
     "no_close_peers": "no other company's Business section reads close to this one's, and none "
                       "is named as a competitor.",
 }
@@ -219,7 +230,8 @@ class Candidate:
     # the $10M floor
     size_unknown: bool = False
     # either text names the other outside competition (a customer, supplier, partner: business.py
-    # spec 6), and whether that sentence says one holds a majority of the other
+    # spec 6), and whether that sentence says one holds a majority of the other (business-3: or a
+    # stake of 10 to 50 percent)
     related: bool = False
     owned: bool = False
     filer_category: str | None = None  # the SEC's (gold.filer_category): public metadata
@@ -251,18 +263,20 @@ def rank(target_sic: str | None, target_revenue: Decimal | None,
 
 def not_a_peer(c: Candidate, match: int | None) -> bool:
     """A business relation, not a competitor (module docstring, Relations): one holds a majority
-    of the other, or the two business sections are nearly one text, or one names the other
-    outside competition while neither names the other as a competitor and they don't share a
-    4-digit SIC."""
+    of the other or a stake in it, or the two business sections are nearly one text, or one names
+    the other outside competition while neither names the other as a competitor and they don't
+    share a 4-digit SIC."""
     if c.owned or (c.related and c.similarity >= SAME_TEXT):
         return True
     return c.related and not (c.named_by_target or c.names_target) and match != 4
 
 
-def fallback_reason(profile: bool, can_read_filings: bool, text: dict | None) -> str:
+def fallback_reason(profile: bool, can_read_filings: bool, text: dict | None,
+                    stopped: bool = False) -> str:
     """Why peers are by SIC and size (module docstring). `profile`: the company has a stored
     business profile; `text`: its latest stored 10-K in the window and Item 1's length and title
-    (Store.business_text; None or empty: no 10-K stored)."""
+    (Store.business_text; None or empty: no 10-K stored); `stopped`: it stopped reporting
+    (Store.stopped_reporting, asked only when the text is usable)."""
     if profile:
         return "no_close_peers"
     if not can_read_filings:
@@ -274,4 +288,4 @@ def fallback_reason(profile: bool, can_read_filings: bool, text: dict | None) ->
         return "no_business_section"
     if chars < TEXT_MIN_CHARS:
         return "cross_reference"
-    return "not_profiled"
+    return "stopped_reporting" if stopped else "not_profiled"

@@ -388,6 +388,14 @@ def test_size_peers_are_large_same_sic_companies_without_a_profile(conn):
     conn.execute("DELETE FROM authz.user_tiers WHERE user_id = %s AND tier = 'filings'", (USER,))
     got = store.size_peers(USER, target, "6021", None, Decimal("203e9"), floor, 5)
     assert [r["company_id"] for r in got] == [bofa, citi]  # closest in size first
+    # a company that stopped reporting (silver.stopped_reporting, 260) never joins, its last
+    # revenue still current (Kenvue, acquired, beside Colgate-Palmolive): no report in 400 days
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)", (citi, citi))
+    conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form, filing_date)"
+                 " VALUES ('t-260-10k', %s, '10-K', current_date - 500)", (citi,))
+    got = store.size_peers(USER, target, "6021", None, Decimal("203e9"), floor, 5)
+    assert [r["company_id"] for r in got] == [bofa]
+    assert store.stopped_reporting(USER, citi) and not store.stopped_reporting(USER, bofa)
 
 
 def test_a_bank_reads_not_applicable_with_or_without_a_figure(conn, token):

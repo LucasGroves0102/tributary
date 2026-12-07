@@ -559,7 +559,7 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
         profile = business["profile"]
         matches: dict[str, dict] = {}
         # business relations either way (peers.py docstring, Relations): which pairs, and whether
-        # one holds a majority of the other
+        # one holds a majority of the other or a stake of 10% or more
         related: dict[str, bool] = {}
         if profile is not None:
             mentions = business["mentions"]
@@ -670,6 +670,9 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
             text = (store.business_text(user_id, company_id, PEER_TEXT_DAYS)
                     if profile is None and can_read_text else None)
             reason = peer_fallback_reason(profile is not None, can_read_text, text or None)
+            if reason == "not_profiled":  # a usable section: not read yet, or stopped reporting
+                reason = peer_fallback_reason(False, True, text,
+                                              store.stopped_reporting(user_id, company_id))
             method = (f"By SIC and size: {PEER_FALLBACK_METHOD[reason]} Same 4-digit SIC first, "
                       "then 3- and 2-digit groups; within a level, the same TTM revenue size band "
                       "(companies you can read), the same SEC filer category, then closest "
@@ -724,7 +727,7 @@ def add_ui_routes(app: FastAPI, *, store: Store, current_user: Callable[..., str
                     "outside competition: suppliers, customers, partners, subsidiaries and "
                     "owners. Each sentence is quoted as the filing states it and says what the "
                     "relation is; Tributary doesn't classify direction. ownership: a sentence "
-                    "says one holds a majority of the other.",
+                    "says one holds a majority of the other or a stake of 10% or more.",
             "names": names, "named_by": named_by,
             "truncated": names_cut or named_by_cut,
         }

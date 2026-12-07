@@ -611,16 +611,18 @@ Cost and index size: [DESIGN.md](DESIGN.md#section-diffs-and-search-index-cost).
 ## Peers by business
 
 `parser-peers`, a weekly batch job in the same image (`filing_parser/business.py`, its docstring is
-the spec; `ALGORITHM` stored with each profile, now business-2; migrations 047, 160), compares
+the spec; `ALGORITHM` stored with each profile, now business-3; migrations 047, 160, 260), compares
 what companies say they do: TF-IDF term vectors of each company's latest usable 10-K Item 1 or
 20-F Item 4 (standard library only, no paid embeddings, no external calls). It writes
 `gold.business_profiles` (the filing and section each profile came from, its most distinctive
 terms), `gold.business_peers` (each company's 60 most similar companies and the shared terms, so
 the [Query API](../query-api/README.md#peers) can say why), `gold.business_mentions` (companies
 its text names as competitors, with offsets to cite) and `gold.business_relations` (companies it
-names anywhere else: customers, suppliers, partners, owners), replaced in one transaction per run;
-one run at a time (advisory lock). A cross-reference Item 1 (Intel, GE, McDonald's) gives no
-profile. Method, cost
+names anywhere else: customers, suppliers, partners, owners, `ownership` for a majority or a
+stake of 10 to 50 percent), replaced in one transaction per run; one run at a time (advisory
+lock). A cross-reference Item 1 (Intel, GE, McDonald's) gives no profile, and neither does a
+company that stopped reporting (`silver.stopped_reporting`, 260: an acquired Kenvue is no one's
+peer; nothing names it). Method, cost
 and how the settings were chosen: [DESIGN.md](DESIGN.md#peers-by-business).
 
 ```bash
@@ -643,7 +645,8 @@ Since migration 071 its step 4 happens by itself and steps 2-3 once the parser k
 `pytest services/parser`: `test_business.py` runs the peers rules on the openings of ten real 10-K
 Item 1 sections (`tests/fixtures/business`, hermes 2026-11-09: Vertiv, Eaton, nVent, Deckers, Crocs,
 Nike, JPMorgan, Bank of America, Intel's cross-reference, Microchip's mis-parse);
-`test_business_db.py` runs `parser-peers` on them in Postgres (rerun replaces, stub skipped, RLS); `test_sections.py` parses real NVIDIA 10-K, 10-Q and 8-K documents
+`test_business_db.py` runs `parser-peers` on them in Postgres (rerun replaces, stub skipped, RLS,
+a company that stopped reporting left out); `test_sections.py` parses real NVIDIA 10-K, 10-Q and 8-K documents
 (`tests/fixtures/*.htm.gz`), three real Q3 2026 10-Qs with titled but unnumbered items for rule 9
 (`moh-`, `eix-`, `tnet-10-Q.htm.gz`: Molina, Edison International, TriNet; the hidden inline-XBRL
 header is emptied to save space, the extracted text is unchanged), plus small synthetic cases for

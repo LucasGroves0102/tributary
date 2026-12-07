@@ -519,7 +519,8 @@ else by SIC and size (`basis: "sic"`). The ranking is specified in `query_api/pe
 - **Relations** (business-2, Morgan 11-14; `gold.business_relations`, 160, RLS like the mentions): a
   company either text names outside competition (a customer, supplier, partner, distributor or
   owner) is no peer unless one names the other as a competitor or they share a 4-digit SIC; one
-  that holds a majority of the other never is, by business, size or SIC, and neither is one whose
+  that holds a majority of the other (business-3: or a stake of 10 to 50 percent, Liberty Live's 30%
+  of Live Nation) never is, by business, size or SIC, and neither is one whose
   business section is nearly the company's own (similarity at least 0.98, `SAME_TEXT`: a parent
   and its operating partnership, Restaurant Brands International and its LP at 0.995, Empire State
   Realty Trust and its OP at 0.993; every other related pair on hermes outside commodity pools and
@@ -537,6 +538,17 @@ else by SIC and size (`basis: "sic"`). The ranking is specified in `query_api/pe
   ten get some (JPMorgan and Bank of America: Citigroup; Exxon: BP, Phillips 66, Valero, Equinor;
   NextEra: five utilities), NVIDIA and every target under $5B none. Goldman (SIC 6211, profiled)
   isn't one.
+- **Stopped reporting** (business-3, the owner's decision 45, finding 209; migration 260): a company
+  `silver.stopped_reporting` names (no ticker and a Form 15 after its last periodic report, or a
+  periodic report but none in 400 days and nothing filed in them since its latest Form 15 that says
+  it still reports: a late-filing notice, a 6-K, a registration) is never a peer. parser-peers
+  gives it no profile and no row names it; the size fallback (`Store.size_peers`) and the SIC
+  fallback (`gold.peer_candidates`) ask the same function, one call for all their candidates:
+  Kenvue, acquired with its last revenue still current, would otherwise come back to
+  Colgate-Palmolive's list as a size peer. Its own page says `stopped_reporting`. Cost on hermes
+  (2026-12-07, generic plans): the SIC fallback's candidates 10-26 ms before, 44-98 ms more (942
+  candidates for Colgate's group); the size fallback's few, 0.3-2.2 ms more (db/migrations/260's
+  header).
 - **`match`** says why: `similarity`, `terms` (the shared terms that add the most), `named_by_target` /
   `names_target` (the sentence: accession, section, offsets, to cite), `sic_level`, `same_sector`,
   `same_industry`, `same_filer_category`, `revenue_band`, `same_revenue_band`. `business` is the
@@ -553,7 +565,8 @@ else by SIC and size (`basis: "sic"`). The ranking is specified in `query_api/pe
   `no_annual_report`, `no_business_section` (Citigroup: its 10-K follows the annual report's own
   layout and the parser finds no Item heading), `cross_reference` (Item 1 under 3,000 characters,
   parser-peers' own threshold: Intel's "Business: ... Pages 3-5", GE's, McDonald's), `not_profiled`
-  (the weekly job hasn't read it yet), `no_close_peers`. `method` says the same in words.
+  (the weekly job hasn't read it yet), `stopped_reporting` (a usable section business-3 leaves out:
+  `Store.stopped_reporting`, asked only then), `no_close_peers`. `method` says the same in words.
 
 Measured on hermes' Item 1 texts of 2026-11-09 (run locally through this route; before = production's
 SIC and size answer the same day; the root README has the full table):
@@ -583,6 +596,18 @@ the bottlers that don't name Coca-Cola as a competitor, partners, gone). JPMorga
 (Goldman still outside the 10). Still missing: ConocoPhillips ("Items 1 and 2" isn't parsed as
 Item 1), Shell and TotalEnergies (their 20-F Item 4 is a cross-reference or unparsed), Expedia
 (its stored Item 1 is the table of contents): the parser batch.
+
+Business-3 (the owner's decisions 45 and 33; companies that stopped reporting, minority stakes as
+ownership), hermes' texts of 2026-12-07 run locally through this ranking ([services/parser
+DESIGN.md](../parser/DESIGN.md#peers-by-business) has the counts): of the 45 targets eight top 10s
+change, seven by a company that stopped reporting leaving it (Kenvue from Colgate's, Church &
+Dwight's, Perrigo's and Prestige's first place; Warner Bros. Discovery from Disney's and Sony's;
+Cumulus Media from Townsquare's) and Microsoft's by one leaving its stored 60 (Magic Software:
+Accenture enters 8th, HP leaves 10th); hits against the 18 competitor sets (rewritten for this run
+and now kept there: business-2's weren't) 102 of 180 before and after. Liberty Live (30% of Live
+Nation) was already off Live Nation's top 10 for a reader of both companies' figures (1.6% of its
+revenue, under the 2% floor) but first for one who can't read Liberty Live's; it is off for
+everyone now, and Live Nation (0.665) off Liberty Live's.
 
 `GET /v1/companies/{id}/peers/check/{candidate}`: `require(financials)` on the comps' company, then
 public filing-index metadata about the candidate: `ok`, `reason` (`null`; `metadata_only`: it has

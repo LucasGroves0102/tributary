@@ -77,7 +77,7 @@ request parameters. Dev tokens: `make token USER=alice`.
 | `GET /v1/filing-index?company_id=&form=&from=&to=&limit=&offset=` | token | the same across up to 50 companies (default: the caller's readable companies), one row a filing: the company it is about where the feed names it (a 13G's subject, a Form 4's issuer; migration 219), not the holder |
 | `GET /v1/filings/latest?limit=` | token | newest parsed filings the caller can read |
 | `GET /v1/companies/{id}/sections/{key}?form=&accession_no=&limit=&max_chars=` | filings | section text + citation; `form` 10-K, 10-Q, 8-K, 20-F, 40-F or 6-K; `max_chars` default 8,000, up to 1,000,000 |
-| `GET /v1/companies/{id}/relations?limit=` | filings | companies its business section (10-K Item 1, 20-F Item 4) names outside competition, and those whose business sections name it (`names`, `named_by`): each with the sentence as filed and its filing; not classified; `limit` sentences a side 1-500 (default 200), `truncated` (`gold.business_relations`, 160) |
+| `GET /v1/companies/{id}/relations?limit=` | filings | companies its business section (10-K Item 1, 20-F Item 4) names outside competition, and those whose business sections name it (`names`, `named_by`): each with the sentence as filed and its filing; not classified; `limit` sentences a side 1-500 (default 200), `truncated` (`gold.business_relations`, 160). A company that stopped reporting (`silver.stopped_reporting`, 260) is in neither list and has no relations of its own from business-3's first run on: on 2026-12-07, 1,076 of hermes' 32,774 rows were in or named one of the 218 companies the function names |
 | `GET /v1/companies/{id}/filings/{accession}/changes?section=&basis=&kind=&view=&q=&numbers=` | filings | new / removed / rewritten Risk Factors and MD&A paragraphs against the earlier filing; `view` reads them for materiality ([What changed](#what-changed)) |
 | `GET /v1/search?q=&company=&form=&section=&from=&to=&limit=&offset=&sort=&window=` | filings (every company searched) | best passage per section, with snippet, citation and a total ([Search](#search)) |
 | `GET /v1/companies/{id}/events` | filings | 8-Ks since the latest 10-Q/10-K period end: items, an excerpt, the press release, `announced`, `stale` figures ([Earnings and events](#earnings-and-events)) |
@@ -353,8 +353,10 @@ release's table has `citation.release`. Details: [DESIGN.md](DESIGN.md#filing-re
 first, then peers by business (the similarity of a 10-K's Item 1 or a 20-F's Item 4 and
 competitors named, built weekly by parser-peers,
 [services/parser](../parser/README.md#peers-by-business)) when the company has a profile, else by
-SIC and size. A customer, supplier, partner or owner either text names is left out (160), and so is a
-related company whose business section is nearly its own (a parent and its operating partnership). Each peer
+SIC and size. A customer, supplier, partner or owner either text names is left out (160; an owner
+of 10% or more always), and so is a related company whose business section is nearly its own (a
+parent and its operating partnership) or a company that stopped reporting (260, by business, size
+or SIC). Each peer
 says why (`match`); `basis_reason` says why there was no business text; a bank gets bank columns. `/peers/check/{candidate}` says whether a company can join
 the comps. Scoring, the fallback and what was measured: [DESIGN.md](DESIGN.md#peers).
 

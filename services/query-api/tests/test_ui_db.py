@@ -477,6 +477,24 @@ def test_peers_say_the_10k_has_no_business_section(peer_conn, token):
     assert Store(OneConnection(peer_conn)).business_text("t-free", P1, 20) is None  # too old
 
 
+def test_a_company_that_stopped_reporting_is_no_peer_and_says_so(peer_conn, token):
+    """260 (silver.stopped_reporting): P4, a 10-K then a Form 15 and no ticker, is no candidate by
+    SIC and size; P1, no report in 400 days, has a usable Item 1 business-3 leaves unprofiled:
+    its answer says it stopped, not "read weekly"."""
+    peer_conn.execute("INSERT INTO authz.user_access (user_id, company_id, tier)"
+                      " VALUES ('t-free', %s, 'filings')", (P1,))
+    ten_k(peer_conn, P4, f"{P4}-26-000003", 60)
+    peer_conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
+                      " filing_date) VALUES (%s, %s, '15-12B', current_date - 10)",
+                      (f"{P4}-26-000004", P4))
+    ten_k(peer_conn, P1, f"{P1}-25-000012", 500, "x" * 5_000)
+    body = peers(peer_conn, token, "t-free")
+    assert (body["basis"], body["basis_reason"]) == ("sic", "stopped_reporting")
+    assert [p["company_id"] for p in body["peers"]] == [P2, P3]
+    store = Store(OneConnection(peer_conn))
+    assert store.stopped_reporting("t-nobody", P4) and not store.stopped_reporting("t-free", P2)
+
+
 def test_screener_lists_a_data_check_only_for_companies_the_caller_can_read(recap_conn, token):
     """The status page's drill-through: same RLS as everything, so an unreadable company with a
     finding simply isn't there (no oracle), and the check's name goes in as a bind parameter."""

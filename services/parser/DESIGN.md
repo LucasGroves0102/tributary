@@ -248,6 +248,81 @@ TCOM TOUR YTRA ALK TRVG~ SABR TRIP VIK +EXPE. KO KDP* PEP~ COKE~ MNST FIZZ~ PRMB
 +DEO -> PEP* KDP* COKE~ FMX~ BUD* ABEV~ FIZZ~ CCU PRMB CELH~ +DEO. JPM unchanged: PNC BAC MS USB COF
 HBAN WFC TFC KEY CFG +C. TSM (no profile before) -> UMC TSEM ATOM ASX GSIT NXPI AMKR QUIK AMBQ STM.
 
+**business-3** (the owner's decisions 45 and 33, findings 209 and 117: companies that stopped
+reporting, minority stakes). Measured as business-2 was, on hermes' texts of 2026-12-07 (4,904 10-K
+Item 1s and 1,036 20-F Item 4s, the documents business-2 profiled that day, dumped once,
+read-only), run locally through the Query API's ranking and size fallback, business-2's code and
+business-3's over the same texts.
+- Stopped reporting (spec 1, `silver.stopped_reporting`, migration 260): 117 of the 5,940 (102
+  10-Ks, 15 20-Fs; 71 with no periodic report in 400 days, 5 of them also a Form 15, and 46 with
+  no ticker and a Form 15 after a report in them). The job drops what names any company the
+  function names among those with financials (218, `STOPPED_SQL`), a profile or not: 28 of the
+  101 without one are named in other texts. The test's first draft, the 400 days alone, also took
+  14 profiled companies the refinement keeps: 13 from a 20-F (late-filing notices, 6-Ks or a new
+  registration: Endava, First Phosphate, Gauzy among them) and Vestand (an NT 10-K). Four of the
+  14 have no ticker or a 25-NSE after the filing that keeps them (Maxeon, Vestand, Ambipar
+  Emergency Response, Blue Hat): profiled as in business-2 until the owner decides (db/DESIGN.md
+  260). The stopped companies' texts still count in pass 1 and their names stay in `Names`: no
+  other pair's similarity moves, and no mention or relation appears. The job's first draft did
+  neither: without their texts every document frequency moved (Par Pacific fell out of Exxon's
+  60); without their names, names they shared became one company's ("Cosmos" read as Cosmos Health
+  in NVIDIA's "Cosmos for physical AI" and Coinbase's staking assets: 14 new relations, 7
+  mentions).
+- Over all 5,823 profiled companies 674 top 10s change (338 top 5s): 753 entries leave, 745 of
+  them companies that stopped reporting (361 from a top 5), 7 tenth places pushed out where a
+  stopped company freed a place in the stored 60 (Microsoft: Magic Software was 3rd there by
+  similarity, outside the top 10; Accenture, 0.058, enters the 60 and ranks 8th, HP leaves 10th)
+  and 1 by a stake (below). Profiles 5,823 (4,802 10-Ks, 1,021 20-Fs), peer rows 349,380 (356,400
+  before), mentions 6,109 (6,275: 166 rows, 58 in a stopped company's text, 110 naming one, 2
+  both), relations 31,701 (32,777: 1,076 rows, 425 in a stopped company's text, 688 naming one, 37
+  both), ownership 248 pairs (352 rows; 251 and 354 before).
+- Minority stakes (spec 6, `stakes`), on all 5,940 texts: relations 32,777 before and after,
+  ownership 251 -> 260 pairs (354 -> 368 rows). The nine new: Liberty Live and Live Nation (30%),
+  MUFG and Morgan Stanley (23.9% of the voting rights), Kestrel and Maiden (22.4%), AMTD Digital
+  and AMTD IDEA (37.2%), Atlas Lithium and Atlas Critical Minerals (28.06%), Versamet and B2Gold,
+  Bunker Hill and Teck (each "for as long as ... holds 10% or more"), and two false, each already a
+  relation of another 4-digit SIC that ranks nothing: Vinci Compass ("the existing Compass
+  partners came to hold approximately 18% of our total share capital": another Compass than
+  Compass, Inc.) and Nuburu's 10.7% of "Orbit" (Orbit S.r.l., an Italian software company, not
+  Orbit International, which stopped reporting: the row goes with business-3's stopped rule, as
+  Kestrel's of Maiden). A review's two fixes (a stake read at an earlier percent stands when a later
+  one measures revenue; "The Company" opening a sentence holds, as "the Company" inside one) add
+  none on these texts. Left out by the rules (each one a draft read as a stake): Chevron's 50%
+  working interest in Bunge Chevron Ag Renewables, Par Pacific's 40% of the Yellowstone pipeline,
+  Rush's joint venture 50% "owned by a subsidiary of Cummins", Mercer Bancorp's "50.0% of the net
+  proceeds", Brookfield Infrastructure's 21% of its Brazilian rail business, and every stake
+  inside a deal (Patria's 10% "beneficially owned by Blackstone", long sold; Chevron's 38% of Hess
+  Midstream "following the acquisition of Hess" goes with it). Top 10s the stake rule changes: one
+  (Liberty Live loses Live Nation, first at 0.665); Kestrel's loses Maiden (0.788) too, but Maiden
+  also stopped reporting.
+- The 45 targets: eight top 10s change. Seven lose a company that stopped reporting: Kenvue first
+  at Colgate-Palmolive, Church & Dwight, Perrigo and Prestige Consumer Healthcare, Warner Bros.
+  Discovery first at Sony and third at Disney, Cumulus Media first at Townsquare. Microsoft's
+  changes by one leaving its stored 60 (Magic Software: Accenture enters 8th, HP leaves 10th).
+  Against the 18 competitor sets (rewritten for this run, below: business-2's weren't kept) 102 of
+  180 before and after. Live Nation's list doesn't change for a reader of both companies' figures
+  (Liberty Live's revenue is 1.6% of Live Nation's, under peers.py's 2% floor); for one who can't
+  read Liberty Live's it was first (0.592) and is gone.
+- Cost, the same machine: 136 s business-2, 137-138 s business-3.
+The harness, for the next rule change (its stopped set is silver.stopped_reporting's whole answer
+over the companies with financials, as `STOPPED_SQL` asks, never the profiled ones alone: a first
+count from the 117 profiled missed 238 relation rows and 58 mentions naming the other 101):
+targets NVDA XOM BKNG KO JPM TSM VRT DECK RCKY UNH HD QCOM
+JNJ BA DE DIS NKE AAPL TSLA AMD LLY NEE DUK AMT PLD BAC QSR ESRT LYV CL CHD PRGO PBH SONY TSQ KMB
+MSFT WMT PEP MAR CAT COST NFLX CVX FDX; competitor sets (hits: a set's company in the top 10 by
+business): NVDA AMD INTC AVGO QCOM MRVL ARM CSCO ANET GOOGL AMZN MSFT AMBA CRDO ALAB LSCC MCHP. XOM
+CVX SHEL BP TTE COP E EQNR OXY PSX VLO MPC SU CVE PBR DOW LYB. BKNG EXPE ABNB TRIP TCOM MMYT TRVG
+DESP YTRA GOOGL MAR HLT H. KO PEP KDP CELH FIZZ PRMB BUD TAP STZ DEO SAM ZVIA. JPM BAC C WFC GS MS
+USB PNC TFC COF SCHW BK STT. VRT ETN JCI HUBB NVT AAON MOD TT CARR LII GNRC AYI POWL. DECK NKE CROX
+SKX ONON BIRK WWW SHOO COLM UAA VFC LULU CAL RCKY AS. HD LOW FND TSCO FERG SITE WSO POOL BLDR GWW
+FAST. UNH CVS CI ELV HUM CNC MOH OSCR ALHC CLOV AGL PRVA EVH. CL PG KMB CHD CLX EL UL HLN EPC COTY
+PBH SPB ENR HELE IPAR ELF. LYV MSGE SPHR TKO SEAT EB STUB MSGS FUN PRKS BOWL IMAX CNK. NKE UAA LULU
+DECK ONON SKX CROX VFC COLM BIRK AS WWW SHOO. BA LMT NOC GD RTX LHX TXT ERJ HII KTOS AVAV LDOS. DE
+CAT CNH AGCO TTC LNN ALG TEX OSK ASTE MTW. DIS CMCSA NFLX PSKY FOXA SONY AMZN AAPL GOOGL ROKU LION
+AMCX FUN PRKS. QCOM AVGO INTC AMD NVDA SWKS QRVO MRVL NXPI ARM TXN MCHP SLAB SYNA. MAR HLT H IHG WH
+CHH ABNB VAC HGV TNL ATAT HTHT. FDX UPS XPO ODFL SAIA CHRW EXPD GXO ZTO RXO KNX JBHT ARCB LSTR TFII
+HUBG.
+
 ## Catch-up (migration 071)
 
 Why it is built this way (rules in the README, "Catch-up"):

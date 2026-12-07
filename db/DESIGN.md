@@ -5063,6 +5063,7 @@ which rules A-C take; no 6-K of that period is stored).
   not a quarter's release (the tab picks the last 2.02 8-K before the report by filing date, which
   an amendment re-filing an exhibit would displace, and one filed after the next quarter's end would
   map to it): the Events list shows it, with its text now.
+
 ### 259_form_15_pairs.sql
 
 The calendar's Form 15 rule and plan deregistrations (finding 211, the seventh pass; the owner's
@@ -5119,3 +5120,89 @@ until its next report: the owner's call. A third pair behaves like 259's: a 15-1
 day as an 8-A12B or 8-A12B/A (a class moving between exchanges). On hermes every one was preceded by
 a report within 400 days and followed by one within 200 days; no company is affected today, so it
 is left as a measured candidate for the owner, not changed.
+
+### 260_stopped_reporting.sql
+
+Peers of companies that stopped reporting (the owner's decisions 45 and 33, findings 209 and 117,
+the seventh pass). parser-peers profiled a company's latest usable annual report whether or not the
+company still existed: Kenvue (10-Q 2026-10-30, Form 15 2026-11-12, no ticker) was Colgate-
+Palmolive's, Church & Dwight's, Perrigo's and Prestige Consumer Healthcare's #1 peer, Warner Bros.
+Discovery Sony's, Cumulus Media Townsquare's. On hermes (2026-12-07) 117 of the 5,940 profiles are
+such companies, 218 of the 6,674 companies with financials.
+
+`silver.stopped_reporting(company_ids, as_of)` is the one test. A company stopped when it has no
+ticker and its latest Form 15 (`silver.last_form_15`, 259, so a plan's 15-15D beside S-8 POS isn't
+the company stopping) is on or after its last periodic report (10-K, 10-Q, 10-KT, 10-QT, 20-F,
+40-F), or when it filed a periodic report but none in the 400 days to the day and nothing else
+filed in them after its latest Form 15 says it still reports: a notice of late filing (NT 10-K,
+NT 10-Q, NT 20-F and amendments), a 6-K, or a registration (10-12B, 10-12G, 20FR12B, 20FR12G,
+40FR12B, 40FR12G and amendments) no RW has withdrawn since. Choices, each measured on hermes:
+- The 400 days alone took companies still trading and reporting: of the 185 with financials that
+  filed a periodic report but none in 400 days, 17 file what a reporting company files. Endava
+  (NT 20-F 2026-11-03, a 6-K 2026-12-04: a late 20-F), First Phosphate (15F-12G 2025-04-30, then a
+  40FR12B 2026-07-29 and 6-Ks: registered again), Qualstar (a 10-12G 2026-11-04 after its 15-12B of
+  2020) and BIOMOLECULAR Life Holdings (a 10-12G and amendments 2026-08 to 10, an NT 10-Q
+  2026-12-07); Ambipar Emergency Response, Frontier Nuclear & Minerals, Gauzy, Micropolis AI
+  Robotics, RoyaLand and SVRN by an NT 20-F and 6-Ks, Vestand by an NT 10-K (2026-03-31); Blue Hat
+  Interactive, ICZOOM, Maxeon Solar, Premium Catering, Scully Royalty and SRIVARU by 6-Ks. All 17
+  are kept, 14 of them with a profile. Twelve hold a ticker and filed nothing since that ends it;
+  five may have stopped all the same: Maxeon Solar (no ticker; a 6-K 2026-10-01, a 25-NSE the
+  next day), Vestand (no ticker; its NT 10-K, then a 25-NSE 2026-10-09), Ambipar Emergency
+  Response (no ticker; 6-Ks to 2026-08-06 after a 25-NSE of 2025-10-29), SRIVARU (no ticker; 6-Ks
+  to 2026-07-13 after a 25-NSE of 2025-07-15) and Blue Hat (BHATF over the counter; its last 6-K
+  2026-03-13, a 25-NSE 2026-07-14). Whether having no ticker, or a 25-NSE after the filing that
+  keeps a company, outweighs a 6-K or a notice is the owner's call: until then the four with a
+  profile (all but SRIVARU) stay peers, as they were in business-2.
+- Only what was filed after the latest Form 15 counts: eight companies whose last 6-K or notice
+  came before or on the day of their Form 15 stay stopped (Telefonica's 6-K and 15F-12B both
+  2026-01-20; Magic Software's 6-K 17 days before its 15-12G; Granite REIT, Sendas, Opthea,
+  MingZhu Logistics, Nitches, Aphoenity). A registration withdrawn since counts for nothing: TX
+  Rail's 10-12G of 2026-05-22, then an RW 2026-06-02, stays stopped.
+- Not counted: an NT 11-K (an employee plan's report, not the company's; none of the 185 filed
+  one) and 8-Ks (9 of the 168 still stopped filed one in the 400 days: Daxor and Ellington Credit
+  report as funds, N-CEN, N-PORT and N-CSRS; Green Stream, Alkaline Water, Lucent, Aphoenity and
+  TX Rail have a Form 15 on file, Bollinger Innovations was delisted, 25-NSE 2026-01-08, and
+  NewStream Energy has no ticker). Of the 168, 150 hold a ticker, four on NYSE or Nasdaq: Credit
+  Suisse AG's notes and Maiden Holdings (a 15-12G 2025-06-10) have stopped; Daxor (DXR) and
+  Ellington Credit (EARN; an N-CSRS 2026-11-20, an NPORT-P 2026-11-25) report as funds, not as
+  companies, so they are no peers, and Ellington's page, profiled in business-2, will say it
+  stopped reporting. Whether fund reports count is the owner's call.
+- A company that never filed a periodic report has stopped only by such a Form 15: read
+  literally, "none in 400 days" took the 12 with financials that are new registrants.
+- A Form 15 counts on its own only without a ticker (the owner's rule): 169 companies with
+  financials have a ticker and a Form 15 on or after their last periodic report. 46 of them filed
+  that report within the 400 days: some gone dark while their shares trade over the counter,
+  others with one class deregistered beside others still listed (Brookfield Infrastructure
+  Partners' 15-12G of 2026-12-04, seven tickers): not stopped. The other 123 are the 400 days' to
+  judge: 120 stopped, three registered again (First Phosphate, Qualstar, BIOMOLECULAR).
+- One call for a set of companies (`ANY(p_company_ids)`). The Form 15 is a probe per company
+  (`LATERAL ... OFFSET 0`), asked only where a branch reads it (no ticker, or no report in the 400
+  days: 307 of 6,674): flattened, the planner read every company's Form 15s (165-195 ms for one
+  company) and ran the "ever filed a report" test for every company with a ticker (0.95-1.1 s for
+  all).
+
+Of the 218: 168 have no periodic report in 400 days (15 of them also no ticker and a Form 15), 50
+no ticker and a Form 15 after their last report (49 with a report in the 400 days, one that never
+filed one). The 117 profiles: 102 10-K Item 1s and 15 20-F Item 4s.
+
+Who reads it: parser-peers once a run (business.py STOPPED_SQL, spec 1: no profile; the texts still
+count in the document frequencies and the names stay in the name list, so no other pair moves);
+`gold.peer_candidates` (the by-SIC fallback, 017's body, one call for every candidate); the Query
+API's size fallback (`Store.size_peers`: Kenvue, acquired with its last revenue still current,
+would otherwise come back to Colgate's list as a size peer, its profile gone) and the peers route's
+`basis_reason` `stopped_reporting` for a usable section left unprofiled (`Store.stopped_reporting`).
+
+Cost (2026-12-07, read-only, PG 16; 259's body inline, a SQL function's body planned generic; this
+body against the first draft's, which had only the 400 days, in interleaved runs): every company
+with financials 0.54-0.67 s (draft 0.53-0.75 s; hash and merge joins off 1.51-1.72 s, draft
+1.33-1.71 s); gold.peer_candidates' candidates for Colgate (942 in its 2-digit group, 27 stopped),
+JPMorgan (392, 14), Microsoft (838, 28) and Prologis (539, 16): 017's body 10-26 ms, the stopped
+test on them 44-98 ms (draft 39-112 ms); 20 companies 1.3-2.2 ms, one 0.3-0.5 ms (draft 1.4-2.0
+and 0.2-0.4 ms). Read time: nothing stored, no version.
+
+The same migration's comment on `gold.business_relations.ownership` says what business-3 stores:
+a majority or a stake of 10 to 50 percent the text's own company holds or is held by (Liberty Live's
+30% of Live Nation, finding 117: Live Nation's #1 by text at 0.782, first for a reader who can't
+read Liberty Live's figures). What it changed, on hermes' texts run locally: services/parser
+DESIGN.md (business-3). Tests: services/parser/tests/test_business_db.py, services/query-api
+tests/test_ui_db.py and test_readings_db.py.

@@ -351,25 +351,35 @@ CITI = {"accession_no": "0000831001-26-000011", "chars": None, "title": None}  #
     (False, True, CITI, "no_business_section"),
     (False, True, {"chars": 40_000, "title": "Financial Statements"}, "no_business_section"),
     (False, True, {"chars": 40_000, "title": "Business"}, "not_profiled"),
+    (False, True, {"chars": 40_000, "title": "Business", "stopped": True}, "stopped_reporting"),
     (False, True, None, "no_annual_report"),
     (False, False, None, "filings_access"),
     (True, True, None, "no_close_peers"),
 ])
 def test_why_peers_fall_back_to_sic_and_size(profile, can_read, text, reason):
-    assert P.fallback_reason(profile, can_read, text) == reason
+    stopped = bool(text and text.get("stopped"))
+    assert P.fallback_reason(profile, can_read, text, stopped) == reason
+    # stopping explains only a usable section left unread
+    assert P.fallback_reason(profile, can_read, text, True) == (
+        "stopped_reporting" if reason == "not_profiled" else reason)
     assert reason in P.FALLBACK_REASONS and P.FALLBACK_METHOD[reason].endswith(".")
 
 
 class TextStore(PeerStore):
-    """No business profile; the latest 10-K's Item 1 is `text` (Store.business_text)."""
+    """No business profile; the latest 10-K's Item 1 is `text` (Store.business_text); `stopped`:
+    the company stopped reporting (Store.stopped_reporting, migration 260)."""
 
-    def __init__(self, text):
+    def __init__(self, text, stopped=False):
         super().__init__()
-        self.text = text
+        self.text, self.stopped = text, stopped
 
     def business_text(self, user_id, company_id, days):
         self.calls.append(("business_text", company_id, days))
         return self.text
+
+    def stopped_reporting(self, user_id, company_id):
+        self.calls.append(("stopped_reporting", company_id))
+        return self.stopped
 
 
 @pytest.mark.parametrize("text,reason,words", [
@@ -384,6 +394,24 @@ def test_peers_by_sic_and_size_say_why_there_is_no_business_text(token, text, re
     assert "Same 4-digit SIC first" in body["method"]
     assert ("business_text", NVDA, P.TEXT_MAX_AGE_DAYS) in c.store.calls
     assert [p["company_id"] for p in body["peers"]] == [NVDA, TSLA]  # SIC and size, as before
+
+
+@pytest.mark.parametrize("stopped,reason,words", [
+    (False, "not_profiled", "read weekly"),
+    (True, "stopped_reporting", "a Form 15 after its last one")])
+def test_a_usable_section_without_a_profile_says_whether_the_company_stopped(token, stopped,
+                                                                            reason, words):
+    """business-3 profiles no company that stopped reporting (Kenvue): its page says so, not
+    "read weekly". Asked only for a usable section."""
+    usable = {"accession_no": "x", "chars": 40_000, "title": "Business"}
+    c = client({"alice": {NVDA: {"financials", "filings"}}}, TextStore(usable, stopped))
+    body = c.get(f"/v1/companies/{NVDA}/peers", headers=token("alice")).json()
+    assert body["basis_reason"] == reason and words in body["method"]
+    assert ("stopped_reporting", NVDA) in c.store.calls
+    c = client({"alice": {NVDA: {"financials", "filings"}}}, TextStore(INTEL, True))
+    assert c.get(f"/v1/companies/{NVDA}/peers",
+                 headers=token("alice")).json()["basis_reason"] == "cross_reference"
+    assert not any(call[0] == "stopped_reporting" for call in c.store.calls)
 
 
 def test_without_filings_the_text_isnt_read_and_the_plan_is_why(token):

@@ -990,8 +990,10 @@ When there is no business text to compare, peers are by SIC code and size, and e
 by saying so and why, from the API's `basis_reason` (`compare/peers.ts` `fallbackPart`, the full
 sentence in its hover and above the table: `fallbackSentence`): "by SIC and size (Intel's 10-K
 Business section is a cross-reference)", "no Business section found in Citigroup's 10-K", "no 10-K
-from the last three years", "filings text isn't in your plan", "isn't compared yet", "no close business
-match". An older API without `basis_reason` reads "by SIC and size", its `method` in the hover.
+from the last three years", "filings text isn't in your plan", "isn't compared yet", "Kenvue stopped
+reporting" (`stopped_reporting`, migration 260: a Form 15 after its last report, or in over a year no
+report, late-filing notice, 6-K or new registration; business-3 compares it with nobody), "no close
+business match". An older API without `basis_reason` reads "by SIC and size", its `method` in the hover.
 
 ### Banks, finance arms, co-registrants and sectors
 

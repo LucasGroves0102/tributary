@@ -635,11 +635,12 @@ jobs:
         memory: 192Mi
       limits:
         memory: 768Mi
-  # Peers by business (parser-peers, migrations 047, 160): reads each company's latest 10-K Item 1
-  # or 20-F Item 4 twice (~320 MB of text), compares them as term vectors and replaces
+  # Peers by business (parser-peers, migrations 047, 160, 260): reads each company's latest 10-K
+  # Item 1 or 20-F Item 4 twice (~320 MB of text), compares them as term vectors and replaces
   # gold.business_profiles / business_peers / business_mentions / business_relations in one
   # transaction. No SEC requests. business-2: 142 s and 382 MB peak on hermes' 5,915 texts of
-  # 2026-11-18 run locally. Weekly:
+  # 2026-11-18 run locally; business-3 (no company that stopped reporting): 137-138 s on 5,940 texts
+  # of 2026-12-07 run locally (business-2's code 136 s on the same machine). Weekly:
   # a new 10-K changes one company's vector; until the first run the Query API ranks peers by SIC
   # and size. First run after the deploy: kubectl -n tributary create job
   # --from=cronjob/business-peers business-peers-1 (docs/analyst-test/b6-runbook.md, F4).

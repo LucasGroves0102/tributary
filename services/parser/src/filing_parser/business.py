@@ -13,7 +13,20 @@ Spec (the Query API's peer ranking reads what this writes; query_api/peers.py ha
    (Intel's, GE's and McDonald's Item 1 is a cross-reference, "Item 1. Business: Pages 3-5"; so is
    TotalEnergies' Item 4) and not titled financial statements (a mis-parse: Microchip's held its
    balance sheet). 74 of 4,983 latest 10-Ks failed this on 2026-11-09; 1,015 20-Fs passed on
-   2026-11-18.
+   2026-11-18. Since business-3, never a company that stopped reporting (`silver.stopped_reporting`,
+   migration 260, read once per run: STOPPED_SQL): one with no ticker whose latest Form 15
+   (`silver.last_form_15`, 259: a plan's 15-15D beside S-8 POS is not the company) is on or after
+   its last periodic report (10-K, 10-Q, 20-F, 40-F, transition reports), or one that filed a
+   periodic report but none in 400 days and nothing else in them after its latest Form 15 that
+   says it still reports (a notice of late filing, a 6-K, a registration not withdrawn: Endava's
+   late 20-F, First Phosphate registering again). It gets no profile and no peer row, mention or
+   relation names it (spec 5, 6): an acquired company (Kenvue, Colgate-Palmolive's #1 peer in
+   business-2) leaves every list at the next run. Nothing else moves: its text still counts in
+   pass 1's document frequencies (spec 3), and its names stay in `Names`, so a name it shares with
+   a company still reporting stays as ambiguous as before (the old Six Flags, "Cosmos": a hit is
+   dropped, never handed to the other holder). On 2026-12-07 the function named 218 companies
+   with financials, 117 of them among the 5,940 profiles; a hit on any of the 218 is dropped, a
+   profile or not (28 of the 101 without one are named in other companies' texts).
 2. Terms. Lowercased letters-only words of 3+ letters, cut into runs at anything else (digits,
    punctuation, line breaks), each word made a simple singular (`normal`). Stop words (English,
    filing furniture, places: being based in Ohio says nothing about what a company does) end a
@@ -47,15 +60,31 @@ Spec (the Query API's peer ranking reads what this writes; query_api/peers.py ha
    Not a relation (`relation`): a deal (acquisition, merger, spin-off, proxy, repurchase: corporate
    history, often between competitors), a career (executive biographies: "held positions at Home
    Depot"), a bare name under RELATION_MIN_WORDS words (a table cell). Stored like a mention, with
-   `ownership` when the sentence says one holds a majority of the other (a share over 50 percent
-   beside own/hold, majority-owned, majority stock ownership, majority or controlling
-   shareholder: Imperial Oil's "Exxon Mobil Corporation owns approximately 69.6 percent").
-   query_api/peers.py decides what a relation does to a ranking.
+   `ownership` when the sentence says one holds a stake in the other: a majority (a share over 50
+   percent beside own/hold, majority-owned, majority stock ownership, majority or controlling
+   shareholder: Imperial Oil's "Exxon Mobil Corporation owns approximately 69.6 percent"; for
+   every company the sentence names) or, since business-3, a stake of STAKE_MIN to 50 percent in
+   a sentence that is a relation (`stakes`; never a deal's or a career's: Patria's "10% of our
+   existing common shares that were beneficially owned by Blackstone", long sold). Beside
+   own/hold, a percent followed within STAKE_REACH characters by "of" or "in" and either the
+   text's own company ("of our common stock", "a 32% limited partner interest in us", "of the
+   Company's total outstanding common shares": every company the sentence names holds it) or a
+   company the text's own company holds ("we", "the Company", "The Company" opening the sentence,
+   or its own name before the percent), named by a whole run of capitalised words that ends there
+   ("in Bunge Chevron Ag Renewables" names no Bunge stake, "the Yellowstone refined products
+   pipeline" no company); what is held is shares, stock, interests, a stake, equity, voting power
+   or units, never proceeds, revenue, sales, assets, capacity or a market, nor a part of the
+   company ("an interest in our Brazilian rail business"). A stake read at one percent stands
+   whatever a later one measures ("holds 20% of our common stock and its purchases represent 12%
+   of our total revenue"). Liberty Live's "approximately 30% of the issued and outstanding shares
+   of Live Nation". query_api/peers.py decides what a relation does to a ranking.
 
 Everything is replaced in one transaction per run, so readers see the old or the new answer.
-Cost, measured on hermes' texts of 2026-11-18 run locally (business-2): 5,915 usable documents
-(4,900 10-Ks, 1,015 20-Fs), 142 s wall, peak 382 MB; 5,915 profiles, 354,900 peer rows, 6,260
-mentions and 32,456 relations. See services/parser/README.md "Peers by business".
+Cost, measured on hermes' texts of 2026-12-07 run locally (business-3): 5,940 usable documents
+(4,904 10-Ks, 1,036 20-Fs), 117 of them from the 218 companies with financials that stopped
+reporting; 137-138 s wall (business-2's code on the same texts 136 s); 5,823 profiles, 349,380
+peer rows, 6,109 mentions and 31,701 relations. See services/parser/README.md "Peers by business"
+and DESIGN.md (business-3).
 """
 
 from __future__ import annotations
@@ -71,8 +100,9 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
-ALGORITHM = "business-2"  # bump when the spec above changes; stored with each profile
+ALGORITHM = "business-3"  # bump when the spec above changes; stored with each profile
 # business-2: 20-F Item 4, competitor lists, capitalised names, relations (spec 1, 5, 6)
+# business-3: no company that stopped reporting (spec 1), minority stakes are ownership (spec 6)
 MAX_AGE_DAYS = 1100
 MIN_CHARS = 3_000
 TEXT_CHARS = 80_000
@@ -528,6 +558,98 @@ def relation(sentence: str) -> bool | None:
     return False
 
 
+# spec 6 (business-3): a stake of STAKE_MIN to 50 percent of a company's shares or interests
+STAKE_MIN = 10
+STAKE_REACH = 80  # characters from the percent to "of"/"in" and the company
+_PERCENT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)", re.I)
+_STAKE_WORD = re.compile(r"\b(?:interests?|stakes?|shares|stock|equity|voting (?:power|rights)|"
+                         r"share capital|units)\b(?! (?:offering|options?|price|exchange|market))",
+                         re.I)
+# what a percent of something else measures ("50.0% of the net proceeds of our initial stock
+# offering", "a 20% share of the market"); "owned by a subsidiary of Cummins" names the holder
+_NOT_STAKE = re.compile(r"\b(?:proceeds|revenues?|sales|income|earnings|assets|production|"
+                        r"capacity|market|deposits|loans|portfolio|by)\b", re.I)
+# "of"/"in", then the text's own company or a run of capitalised words (connectors inside)
+_STAKE_OF = re.compile(r"\b(?:of|in)[ \t]+(?:(?P<us>our\b|us\b|the [Cc]ompany\b)|(?:the[ \t]+)?"
+                       r"(?P<name>[A-Z][\w.&\-]*(?:[ \t]+(?:[A-Z][\w.&\-]*|of|and|&|de))*))")
+_POSSESSIVE = re.compile(r"^[’'](?:s\b)?")
+# a name run ends the noun phrase: a word after it is punctuation or one of these ("Live Nation as
+# of", "Orbit in October"), never "the Yellowstone refined products pipeline"
+_AFTER_NAME = frozenset("""
+a an and as at by during for from had has in is its of on or since that the their through to until
+was were which while with
+""".split())
+# a part of the company, not the company ("an interest in our Medical-Surgical segment")
+_PART = re.compile(r"\b(?:subsidiar\w*|segments?|business\w*|operations?|divisions?|units?|"
+                   r"ventures?|projects?|funds?|partnerships?|propert\w*)\b", re.I)
+# words a share class adds after a name ("Live Nation Common Stock")
+_CLASS = re.compile(r"(?: (?:COMMON|ORDINARY|PREFERRED|CLASS|SERIES|STOCK|SHARES?|UNITS|"
+                    r"[A-C]))+$")
+# the text's own company holding: "we", "the Company" (or its own name) before the percent, at a
+# sentence's start too ("The Company owns approximately 20% of ...")
+_WE = re.compile(r"\b(?:[Ww]e|[Tt]he Company|[Tt]he Corporation)\b")
+
+
+def stakes(sentence: str, names: Names, company_id: str) -> tuple[bool, set[str]]:
+    """Spec 6 (business-3): (a stake of STAKE_MIN to 50 percent is in the text's own company,
+    the other companies the text's own company holds such a stake in). The stake's object follows
+    the percent within STAKE_REACH characters, after "of" or "in", with nothing but shares between
+    (never proceeds, revenue, a market..., nor "by": the holder): "our" or "the Company's" with
+    shares, stock, interests... in the five words after it, or before it when what follows is
+    lower-case and no part of the company ("of the outstanding shares of our common"); "us" or "the
+    Company" with one between the percent and it; or a company whose name is a whole run of
+    capitalised words ending there ("in Bunge Chevron Ag Renewables LLC" names no Bunge stake),
+    with one between or just after its possessive ("Calyxt's common stock"), held by the text's
+    own company ("we", "the Company", "the Corporation", capitalised or not, or its own name
+    before the percent: a fund's 10% of a company is no stake between two companies). A stake in
+    the text's own company, once read, stands at the percents after it."""
+    own, objects = False, set()
+    if not _HOLDS.search(sentence):
+        return own, objects
+    percents = list(_PERCENT.finditer(sentence))
+    for i, m in enumerate(percents):
+        if not STAKE_MIN <= float(m.group(1)) <= 50:
+            continue
+        end = percents[i + 1].start() if i + 1 < len(percents) else len(sentence)
+        tail = sentence[m.end():min(end, m.end() + STAKE_REACH)]
+        for o in _STAKE_OF.finditer(tail):
+            before, after = tail[:o.start()], sentence[m.end() + o.end():m.end() + o.end() + 40]
+            if _NOT_STAKE.search(before):
+                break
+            us = o.group("us")
+            if us:
+                if us == "our" or _POSSESSIVE.match(after):
+                    # "of our common stock", "shares of our common"; never "an interest in our
+                    # Brazilian rail business" or "in our subsidiary"
+                    words = after.split()[:5]
+                    held = bool(_STAKE_WORD.search(" ".join(words)) or (
+                        _STAKE_WORD.search(before) and words and words[0][:1].islower()
+                        and not _PART.search(" ".join(words))))
+                else:
+                    held = bool(_STAKE_WORD.search(before))  # "an interest in us"
+                # a stake read at an earlier percent stands ("holds 20% of our common stock and
+                # its purchases represent 12% of our total revenue")
+                own = own or held
+                break
+            key = _CLASS.sub("", normalize_name(o.group("name")))
+            named_id = names.by_name.get(key)
+            nxt = re.match(r"[ \t]+([a-z]\w*)", after)
+            if named_id is None or nxt and nxt.group(1) not in _AFTER_NAME:
+                break
+            stake = (_STAKE_WORD.search(before)
+                     or _POSSESSIVE.match(after) and _STAKE_WORD.search(
+                         " ".join(after.split()[:4])))
+            if not stake:
+                break
+            if named_id == company_id:
+                own = True
+            elif _WE.search(sentence, 0, m.start()) or company_id in names.find(
+                    sentence[:m.start()]):
+                objects.add(named_id)
+            break
+    return own, objects
+
+
 def mentions(company_id: str, text: str, names: Names, own: Iterable[str] = (),
              base: int = 0) -> list[Mention]:
     """Spec 5: other companies named about competition, with the sentence's offsets (+ base:
@@ -551,8 +673,14 @@ def named(company_id: str, text: str, names: Names, own: Iterable[str] = (),
             found.extend(Mention(company_id, n, base + start, base + end) for n in hits)
             continue
         owns = relation(s)
-        if owns is not None:
-            related.extend(Relation(company_id, n, base + start, base + end, owns) for n in hits)
+        if owns is None:
+            continue
+        # business-3: a minority stake is ownership too (never inside a deal or a career: Patria
+        # "acquired ... 10% of our existing common shares that were beneficially owned by
+        # Blackstone", long sold)
+        held, objects = (True, set()) if owns else stakes(s, names, company_id)
+        related.extend(Relation(company_id, n, base + start, base + end, held or n in objects)
+                       for n in hits)
     return found, related
 
 
@@ -608,6 +736,12 @@ TICKERS_SQL = """
 SELECT company_id, alias FROM silver.company_aliases WHERE alias_type = 'ticker'
 """
 
+# spec 1 (business-3): companies that stopped reporting, by the database's one rule (migration 260)
+STOPPED_SQL = """
+SELECT s.company_id
+FROM silver.stopped_reporting(ARRAY(SELECT v.company_id FROM gold.financials_coverage v)) s
+"""
+
 
 def texts(conn, docs: Sequence[Doc],
           batch: int = FETCH_BATCH) -> Iterator[tuple[Doc, str, int]]:
@@ -643,6 +777,7 @@ class Inputs:
     docs: list[Doc]
     names: list[tuple[str, str]]          # (company_id, a name it has had)
     tickers: dict[str, list[str]]
+    stopped: frozenset[str] = frozenset()  # spec 1: pass 1 only, never named
 
 
 def compute(read: Callable[[Sequence[Doc]], Iterable[tuple]], inputs: Inputs) -> Result:
@@ -657,6 +792,7 @@ def compute(read: Callable[[Sequence[Doc]], Iterable[tuple]], inputs: Inputs) ->
     log.info("pass 1: %d documents, %d usable terms, %.0f s", vocab.docs, len(vocab.names),
              time.monotonic() - t0)
     names = Names(inputs.names, vocab.common | ORDINARY)
+    stopped = inputs.stopped
     by_company: dict[str, list[str]] = {}
     for c, n in inputs.names:
         by_company.setdefault(c, []).append(n)
@@ -664,13 +800,13 @@ def compute(read: Callable[[Sequence[Doc]], Iterable[tuple]], inputs: Inputs) ->
     found: list[Mention] = []
     related: list[Relation] = []
     kept: list[Doc] = []
-    for d, text, *base in read(inputs.docs):
+    for d, text, *base in read([d for d in inputs.docs if d.company_id not in stopped]):
         text = business_part(text, d.section_key)
         own = own_words(by_company.get(d.company_id, []), inputs.tickers.get(d.company_id, []))
         vectors[d.company_id] = vector(terms(text), vocab, own)
         competitors, relations = named(d.company_id, text, names, base=base[0] if base else 0)
-        found.extend(competitors)
-        related.extend(relations)
+        found.extend(m for m in competitors if m.named_id not in stopped)
+        related.extend(r for r in relations if r.named_id not in stopped)
         kept.append(d)
     log.info("pass 2: %d vectors, %d competitor mentions, %d relations, %.0f s", len(vectors),
              len(found), len(related), time.monotonic() - t0)
@@ -723,11 +859,17 @@ def write(conn, result: Result) -> dict[str, int]:
 
 
 def load_inputs(conn) -> Inputs:
+    """The documents, names and tickers a run reads, and the companies that stopped reporting
+    (spec 1: their documents count in pass 1 only, a hit on their names is dropped)."""
+    stopped = frozenset(r[0] for r in conn.execute(STOPPED_SQL).fetchall())
     docs = [Doc(*r) for r in conn.execute(DOCS_SQL).fetchall()]
     tickers: dict[str, list[str]] = {}
     for c, t in conn.execute(TICKERS_SQL).fetchall():
         tickers.setdefault(c, []).append(t)
-    return Inputs(docs, [(c, n) for c, n in conn.execute(NAMES_SQL).fetchall()], tickers)
+    log.info("%d companies stopped reporting: %d documents get no profile", len(stopped),
+             sum(d.company_id in stopped for d in docs))
+    return Inputs(docs, [(c, n) for c, n in conn.execute(NAMES_SQL).fetchall()], tickers,
+                  stopped)
 
 
 def run(conn) -> dict[str, int]:

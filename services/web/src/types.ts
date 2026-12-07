@@ -1278,7 +1278,7 @@ export interface PeerMatch {
 /** /v1/companies/{id}/peers: suggested peers, screener-style rows, values only where the caller
  * can read financials. `basis` (absent from an API older than F4): "business" = by 10-K Item 1
  * text, "sic" = by SIC and size. */
-export type PeerFallback = "filings_access" | "no_annual_report" | "no_business_section" | "cross_reference" | "not_profiled" | "no_close_peers";
+export type PeerFallback = "filings_access" | "no_annual_report" | "no_business_section" | "cross_reference" | "not_profiled" | "stopped_reporting" | "no_close_peers";
 
 export interface Peers {
   company_id: string;
