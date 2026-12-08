@@ -5242,3 +5242,51 @@ CIBC's (about 48 exhibits; it fetches Orion Digital's and BriaCell's 10 stored o
 review, 0.8 MB stored and 1.06 million characters parsed, about 10 MB and 13 million characters);
 each 40-F that gains exhibits is re-parsed and re-checked. Locks: CREATE OR REPLACE of a function
 (catalog only). No backout guards it; undo: 095's `ops.section_key_valid`.
+
+### 270_instruction_exhibit_dots.sql
+
+A 40-F exhibit typed by Form 40-F General Instruction with a dot after the paragraph's letter (a
+follow-up to 261; finding 99, the owner's decision 26(c)). CIBC's 2022-2026 40-Fs type their annual
+report "EX-99.B3(A)" to "(D)", 261's shape; its 2015-2021 40-Fs type the same exhibits
+"EX-99.B.3(A)" to "(D)", their certifications "EX-99.B.6(A)(1)" and "(2)" and their consent
+"EX-99.D.9", none of which 261's `index.INSTRUCTION` took. After 261's `doc-fetcher-exhibits --form
+40-F --cover-only` run (2026-12-07), CIBC's 2022-2026 40-Fs held 4 exhibits each (20 sections keyed
+EX-99.B3(A) to (D), 0.98-1.08 million characters a filing) and were re-checked the same day; on
+hermes on 2026-12-08, 9 `cover_only` findings were left: CIBC's 7 2015-2021 40-Fs (no exhibit
+stored; covers of 7,095-16,816 characters) and Orion Digital's and BriaCell's 2021 40-Fs
+(certifications and consents only, as the filings say). Each of CIBC's 12 stored covers lists
+B.3(a) to (d), B.6(a)(1) and (2) and D.9 as its exhibits. No other stored 40-F or 40-F/A (1,199 and
+136) and no stored 6-K or 6-K/A (16,905 and 382) cites an exhibit by General Instruction or as
+"99.<letter>" (five 6-K table cells read "Exhibit A" before a figure). EDGAR's index pages are not
+stored, so no stored row shows the dotted types themselves: what hermes shows is that 261's run
+stored none of the 7.
+
+doc-fetcher's `index.INSTRUCTION` and `index.INSTRUCTION_DROPPED` take an optional dot after the
+letter, so B.(6)(a) certifications and D.(9) consents stay out in both spellings. The stored type is
+the one filed (bronze keeps the SEC's), so CIBC's annual information form is keyed "EX-99.B.3(A)"
+before 2022 and "EX-99.B3(A)" since; no What changed diff reads a 40-F (0 `gold.section_diffs` rows
+of a 40-F or 6-K on hermes, 2026-12-08), so nothing pairs across the two. 270 replaces
+`ops.section_key_valid` with 261's body and `\.?` after the paragraph's letter (twin: services/parser
+`invariants.EXHIBIT`, which test_invariants compares with this, the newest migration replacing the
+function). The longest key it allows, "EX-99.B.10(A)(1)", is 16 characters: the Query API's
+`research.SECTION`, the web route's `SECTION` and the agent screen context's `section_key` (up to 16
+of A-Z 0-9 . ? ( ) -) take every one, "EX-99.B.6(A)(1)" included (tests pin it in each). The agent's,
+MCP's and report tools' key patterns still take EX-99 and EX-99.N alone.
+
+No stored finding changes, so `ops.check_sections_version()` stays 95 (as in 199, 210, 211 and 261):
+on hermes on 2026-12-08, 0 of the 393,051 stored sections keyed EX- fail 261's pattern or 270's,
+and none of the 5,549 `invalid_key` findings names an EX- key. Cost: a million keys (ten shapes,
+dotted and not) took 0.99-1.15 s under 261's pattern and 1.08-1.09 s under 270's, 0.29 s of it
+making the keys.
+
+Deploy: after 270, the owner runs `doc-fetcher-exhibits --form 40-F --cover-only` once more. It
+takes the 9 filings the finding names: 9 index requests, CIBC's 7 x 4 annual report exhibits (28)
+and Orion Digital's and BriaCell's 10 stored exhibits again (an insert skips a stored type; both are
+queued for re-parsing again), 47 requests in all. By CIBC's 2022-2026 exhibits (0.71-0.76 MB of gzip
+a filing), at most about 5.3 MB stored and 7.6 million characters parsed; each 40-F that gains
+exhibits is re-parsed and re-checked. Done when `SELECT f.accession_no FROM ops.section_findings f
+JOIN bronze.filing_documents d USING (accession_no) WHERE d.form LIKE '40-F%' AND f.check_name =
+'cover_only'` names only Orion Digital's (0001564590-21-015848) and BriaCell's
+(0001493152-21-026729). Were CIBC's older indexes typed yet another way, those 40-Fs stay findings
+and the run logs each exhibit "not stored: type" (`index.note_left_out`). Locks: CREATE OR REPLACE of
+a function (catalog only). No backout guards it; undo: 261's `ops.section_key_valid`.

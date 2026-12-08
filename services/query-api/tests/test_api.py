@@ -318,11 +318,12 @@ def test_a_40f_exhibit_typed_by_its_general_instruction_is_a_section_key(token):
     since the owner's decision 26(c)): the reader asks for it by that key, as for EX-13.1."""
     store = FakeStore()
     c = TestClient(create_app(FakeAuthorizer({"bob": {NVDA: {"filings"}}}), store, SECRET))
-    for key in ("EX-99.B3(A)", "EX-99.B6(A)(1)", "EX-13.1"):
+    # 270: its 2015-2021 40-Fs put a dot after the letter; the longest such key is 16 characters
+    for key in ("EX-99.B3(A)", "EX-99.B6(A)(1)", "EX-13.1", "EX-99.B.6(A)(1)", "EX-99.B.10(A)(1)"):
         r = c.get(f"/v1/companies/{NVDA}/sections/{key}", headers=token("bob"))
         assert r.status_code == 200, (key, r.text)
     assert [call[:3] for call in store.calls] == [
-        ("sections", "bob", NVDA)] * 3
+        ("sections", "bob", NVDA)] * 5
     for key in ("EX-99.B3(A);", "EX-99.B3(A)(1)(2)(3)", "ex-99.b3(a)"):
         assert c.get(f"/v1/companies/{NVDA}/sections/{key}",
                      headers=token("bob")).status_code == 422, key

@@ -34,14 +34,17 @@ EXHIBIT = re.compile(r"EX-99(\.\d{1,2})?")
 # (2), B.(6)(a), its certifications; EX-99.D9, D.(9), its auditor's consent. Until then they were
 # no section key, so its 12 stored 40-Fs (2015-2026) held only their cover. They are kept as the
 # others are (a key since migration 261), but the certifications and consents
-# (INSTRUCTION_DROPPED).
+# (INSTRUCTION_DROPPED). Its 2015-2021 40-Fs put a dot after the letter (EX-99.B.3(A),
+# EX-99.B.6(A)(1), EX-99.D.9): after 261's back-fill on 2026-12-07 those 7 still held their cover
+# alone (cover_only), so either spelling is kept or left out alike (a key since migration 270).
 # A 6-K's are numbered as freely (finding 176, the final re-survey, 2026-12-06): EX-1 and EX-2
 # (Elbit Systems, Loma Negra, Pampa Energía, Deutsche Bank), EX-12.1 and EX-13.1
 # (STMicroelectronics), as well as EX-99.x. Until then a 6-K kept EX-99.x alone, so 628 stored
 # results 6-Ks at 113 filers held only their cover (with the type's added word and plain EX-99,
 # fixed 2026-12-03): Elbit's 49 since 2016, Loma Negra's statements. A 6-K keeps FORTY_F's set.
-INSTRUCTION = r"99\.[A-Z]\d{1,2}(?:\([A-Z0-9]\)){0,2}"  # "99.B3(A)": paragraph, subparagraphs
-INSTRUCTION_DROPPED = r"99\.(?:B6\(A\)|D9)(?:\([A-Z0-9]\)){0,2}"  # certifications, consents
+# "99.B3(A)" or "99.B.3(A)": paragraph (270: a dot after its letter or not), subparagraphs
+INSTRUCTION = r"99\.[A-Z]\.?\d{1,2}(?:\([A-Z0-9]\)){0,2}"
+INSTRUCTION_DROPPED = r"99\.(?:B\.?6\(A\)|D\.?9)(?:\([A-Z0-9]\)){0,2}"  # certifications, consents
 FORTY_F = re.compile(r"EX-(?:(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?"
                      rf"|(?!{INSTRUCTION_DROPPED}$){INSTRUCTION})")
 # 258: an 8-K/A's and a 6-K/A's, as their originals' (an amended release is an exhibit too)

@@ -14,8 +14,9 @@ stored 40-Fs of 22 filers, Royal Bank of Canada's and TransCanada's among them, 
 cover: `cover_only`, migration 211; and since the owner's decision 26(c) a type naming the Form
 40-F General Instruction it answers, CIBC's EX-99.B3(A) to EX-99.B3(D), Instruction B.(3), but
 its certifications, B.(6)(a), and consents, D.(9): `index.INSTRUCTION`, a section key since
-migration 261), for 6-Ks and 6-K/As the same set (a release typed EX-1 at Elbit Systems,
-Loma Negra and Deutsche Bank, EX-12.1 at STMicroelectronics; until 2026-12-06 only EX-99.x, so 628
+migration 261; with a dot after the letter, its 2015-2021 EX-99.B.3(A), since 270), for 6-Ks and
+6-K/As the same set (a release typed EX-1 at Elbit Systems, Loma Negra and Deutsche Bank, EX-12.1
+at STMicroelectronics; until 2026-12-06 only EX-99.x, so 628
 stored results 6-Ks of 113 filers held only their cover, finding 176). An exhibit a 6-K's or
 40-F's index types as no section key, or a second one of a type already kept, is logged and counted
 (`index.note_left_out`; alert `ExhibitLeftOut` for a 6-K's or 6-K/A's), for 10-Ks the EX-13 (the annual report to shareholders, where IBM, Wells Fargo and
@@ -141,6 +142,7 @@ plain `EX-99`, which `index.EXHIBIT` took only as EX-99.N until then. Back-filli
     doc-fetcher-exhibits --form 10-K --coverage
     doc-fetcher-exhibits --form 40-F --cover-only   # 211: 121 40-Fs, about 700 requests, 0.2 GB
                                                     # 261: the 14 left (CIBC's 12), about 72 requests
+                                                    # 270: the 9 left (CIBC's 7), 47 requests
     doc-fetcher-exhibits --form 6-K --linked        # 176: 628 6-Ks, about 2,000 requests, 0.3 GB
 
 On 2026-12-06, 628 of the 7,318 stored 6-Ks with no exhibit linked 1,485 HTML files of their own
@@ -182,6 +184,18 @@ bronze.filing_documents d USING (accession_no) WHERE d.form LIKE '40-F%' AND f.c
 another way stays a finding and its exhibits are logged "not stored: type". Estimated by Royal Bank of Canada's 2026 annual information
 form and financial review (0.8 MB stored, 1.06 million characters parsed): about 10 MB stored and
 13 million characters for CIBC's 12.
+
+The run stored CIBC's 2022-2026 annual reports (4 exhibits each, EX-99.B3(A) to (D)) and nothing
+of its 2015-2021 40-Fs, whose indexes put a dot after the letter (EX-99.B.3(A) to (D),
+EX-99.B.6(A)(1), EX-99.D.9). On hermes on 2026-12-08, 9 `cover_only` findings were left: CIBC's 7
+and Orion Digital's and BriaCell's. Since migration 270 `index.INSTRUCTION` and
+`INSTRUCTION_DROPPED` take either spelling (certifications and consents stay out in both), and the
+stored type is the one filed, so CIBC's annual information form is "EX-99.B.3(A)" before 2022 and
+"EX-99.B3(A)" since. Once 270 is applied, the same `--cover-only` run reads the 9 indexes, stores
+CIBC's 7 x 4 exhibits and fetches Orion Digital's and BriaCell's 10 again: 47 requests. By CIBC's
+2022-2026 exhibits (0.71-0.76 MB of gzip, 0.98-1.08 million parsed characters a filing), at most
+about 5.3 MB stored and 7.6 million characters. Done when the same query names only Orion
+Digital's (0001564590-21-015848) and BriaCell's (0001493152-21-026729) 40-Fs.
 
 ### Results 6-Ks by their covers
 

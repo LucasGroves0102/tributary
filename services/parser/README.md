@@ -15,7 +15,8 @@ citations from the `gold.filing_sections` view.
 Section keys: 10-K `1A`, 10-Q `II-1A`, 8-K `2.02`, 20-F `3.D` (its items 1-19 like a 10-K's),
 6-K and 40-F `6-K` / `40-F` (the whole primary document), exhibits their type: `EX-99.1`, a 40-F's
 `EX-1` or `EX-13.1`, CIBC's 40-F `EX-99.B3(A)` (typed by its Form 40-F General Instruction: a key
-since migration 261, no parser version). Re-parsing an
+since migration 261, no parser version; its 2015-2021 `EX-99.B.3(A)`, a dot after the letter, since
+270). Re-parsing an
 accession replaces its rows from either parser, so a document always has one parser's sections
 ([parser-rs](../parser-rs) is the Rust build of this service). Production runs the Rust build
 (`services.parser.image: parser-rs` in the Helm values, since 2026-10-20); this service is the
@@ -86,7 +87,7 @@ FACTORS", "Item 3.D. Risk factors", a bare "Risk Factors"), giving the `3.D` sec
 no Item heading (an annual report with a Form 20-F cross-reference index) is one `20-F` section.
 Rule 13: a 6-K's or 40-F's primary document is one section keyed by the form (a 6-K's release is
 often its EX-99.1; a 40-F's annual information form, MD&A and statements are its exhibits, typed
-as the filer likes, rule 8). The checks (072, replaced in 095; exhibit keys in 261) know their keys; an original 20-F's core items are 3.D, 4, 5 and
+as the filer likes, rule 8). The checks (072, replaced in 095; exhibit keys in 261 and 270) know their keys; an original 20-F's core items are 3.D, 4, 5 and
 18 unless it is laid out by a cross-reference index. Not yet: Item 18 pointing to F-pages placed
 after Item 19 (the statements then sit in section 19), What changed for 20-Fs, peers by business
 from Item 4. The test documents are shaped like real 20-Fs, 6-Ks and 40-Fs, not copied: none was

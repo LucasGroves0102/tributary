@@ -188,6 +188,40 @@ def test_an_instruction_typed_exhibit_is_a_section_key_but_certifications_and_co
         assert not FORTY_F.fullmatch(kind) and not DROPPED.fullmatch(kind), kind
 
 
+def test_an_instruction_type_with_a_dot_after_its_letter_is_the_same():
+    """CIBC's 2015-2021 40-Fs put a dot after the paragraph's letter: "EX-99.B.3(A)" to "(D)",
+    certifications "EX-99.B.6(A)(1)", consent "EX-99.D.9" (after 261's back-fill those 7 still
+    held their cover alone). Migration 270: either spelling is kept, or left out on purpose,
+    alike; one dot only, right after the letter."""
+    from doc_fetcher.index import DROPPED, FORTY_F
+
+    for kind in ("EX-99.B.3(A)", "EX-99.B.3(D)", "EX-99.B.6(B)", "EX-99.B.14",
+                 "EX-99.B.3(A)(1)", "EX-99.B.10(A)(1)"):
+        assert FORTY_F.fullmatch(kind) and not DROPPED.fullmatch(kind), kind
+    for kind in ("EX-99.B.6(A)", "EX-99.B.6(A)(1)", "EX-99.B.6(A)(2)", "EX-99.D.9",
+                 "EX-99.D.9(A)"):
+        assert DROPPED.fullmatch(kind) and not FORTY_F.fullmatch(kind), kind
+    for kind in ("EX-99.B..3(A)", "EX-99.B3.(A)", "EX-99.B.3.(A)", "EX-99.B.(3)", "EX-99..B3(A)",
+                 "EX-99.B.3(A)(1)(2)", "EX-99.B.", "EX-99.b.3(A)", "EX-99.B.3(a)", "EX-99.(A).1"):
+        assert not FORTY_F.fullmatch(kind) and not DROPPED.fullmatch(kind), kind
+
+
+def test_a_40f_index_typed_with_dots_stores_its_annual_report():
+    """CIBC's 2026 index (0001193125-26-485997) retyped as its 2015-2021 indexes type the same
+    exhibits (a dot after the letter): its annual report is stored under the types as filed, its
+    certifications and consent are left out on purpose (nothing named), as on the 2026 page."""
+    from doc_fetcher.index import left_out, parse_exhibits
+
+    raw = (FORTY_F / "cm-40-F-index.htm").read_bytes()
+    dotted = raw.replace(b">EX-99.B3(", b">EX-99.B.3(").replace(
+        b">EX-99.B6(", b">EX-99.B.6(").replace(b">EX-99.D9<", b">EX-99.D.9<")
+    assert dotted.count(b">EX-99.B.") == 6 and b">EX-99.D.9<" in dotted
+    assert [(e.exhibit_type, e.document_name) for e in parse_exhibits(dotted, "40-F")] == [
+        ("EX-99.B.3(A)", "d426334dex99b3a.htm"), ("EX-99.B.3(B)", "d426334dex99b3b.htm"),
+        ("EX-99.B.3(C)", "d426334dex99b3c.htm"), ("EX-99.B.3(D)", "d426334dex99b3d.htm")]
+    assert left_out(dotted, "40-F") == []
+
+
 def test_a_covers_links_are_its_own_folders_html_files():
     """Elbit's stored cover (0001027664-26-000025, as hermes stores it) links its EX-1 by name."""
     from doc_fetcher.index import linked_files
