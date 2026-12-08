@@ -12,7 +12,8 @@ a new filing:
    day's requests wait for parser-backfill. A document is re-queued once per version: a crawl
    target published since the catch-up first saw the version counts as requested. Paused, it
    measures again only PAUSED_MEASURE_HOURS after its last measurement and keeps that count between
-   (the selection is the catch-up's dearest query: 48-91 s at version 10's scope, 104 s at 11's).
+   (the selection is the catch-up's dearest query: 48-91 s at version 10's scope, 104 s at 11's,
+   135-141 s at 12's, when 11's took 106-117 s).
 2. check_sections: ops.check_sections (migration 072, the parser-output checks) on every stored
    document no check of ops.check_sections_version() has seen, oldest filing first, SECTIONS_BATCH
    documents a transaction, for up to SECTIONS_SECONDS of the budget. section-index itself checks

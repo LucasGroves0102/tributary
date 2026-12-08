@@ -45,6 +45,7 @@ runbooks: [DESIGN.md](DESIGN.md).
 | `python-9` / `rust-9` | printed facts beside the text (rule 14, migration 166; text, keys and offsets unchanged); a 10-Q's Part I items 1 and 2 placed by its contents when the body heads neither (rule 15: JPMorgan, BRT); [below](#printed-facts-rule-14-python-9--rust-9) |
 | `python-10` / `rust-10` | an 8-K's items headed "Item. 2.02", "Item2.02", "Items 5.02" or a bare "5.02." when rule 2 finds no Item heading (rule 16); a cross-reference line naming an earlier Part ("Part I, Item 1A of our Annual Report" inside Part II) no longer sets it (rule 4); a 10-K item's own next heading ends no contents and a 10-Q's Part-less contents items are Part I (rule 3); a 10-K's statements headed "Item 1. Financial Statements" are no Item 1, nor a Part I heading over them after Part IV (rule 17); "ITEM 8FINANCIAL STATEMENTS" and "Items 1 and 2. Business and Properties" read as items when titled as theirs (rule 18); an 8-K line "Item 7.01, including Exhibit 99.1, shall not ..." is no item heading (rule 19) and an 8-K has no table of contents (rule 3); a 20-F's "D." / "Risk" / "Factors" and titles over lines read whole (rules 12b, 10d); a page header naming the Part of the items before any Part heading ("Part I" inside ServiceNow's Item 1) ends no item (rule 4), nor a Part line that reads as a sentence ("Part II, Item 1A of this Quarterly Report": rule 20); "Part I. Item 1. Consolidated Financial Statements" is Item 1's heading too when no contents is found (rule 21, Expedia); an 8-K item number inside a 10-K, 10-Q or 20-F ("Item 5.02." in ICE's Item 9B) is no heading (rule 22); "ITEM 1 (A).", "Item 1(a) \| Risk Factors" and "Item 1.A." are the lettered item (rule 23); an item's running page header ("ITEM 7 \| Executive Summary", "Item 7. MD&A - Critical Accounting Estimates", "(Continued)") is no new heading of it (rule 4); "Items 1. and 2." read (rule 18b); a 10-K item's own next heading after another Part's heading is a repeat, and the body starts at the first item's own next heading when its key repeats later (rule 3); rule 21's items read by rule 23 ("Part II: Item 9.A"); a 10-Q's items 1 and 2 placed by the body's Part I heading or their titles (rule 15); [below](#8-k-items-written-otherwise-and-backward-cross-references-python-10--rust-10), [contents and statements](#contents-a-10-ks-statements-unread-item-headings-python-10--rust-10) |
 | `python-11` / `rust-11` | Item 1 the parser lost (finding 142): the form's first item, unlisted in the contents ("PART I Item 1. Business", a Part heading), right before rule 3's first repeat starts the body, never its own contents entry (rule 3: P&G, Prudential, Trane); "ITEM I. BUSINESS", "ITEM l.", "ITEM1.", "ITEM. 1", "Items 1.Business" read as Item 1 when titled as it, never a list of items (rule 18c: PulteGroup, Herc; Interparfums' list); a 10-K's Item 1 placed by its body's Part I heading (rule 15: Hamilton, BioCardia); [below](#item-1-the-parser-lost-python-11--rust-11) |
+| `python-12` / `rust-12` | a 20-F's 3.D heading after an en or em space or run in ("3.DRisk Factors") read, a sub-item run into its title ("Item 4.BBusiness") no item (rule 12: POSCO, Coincheck); Item 7 by reference starts at no MD&A line of the contents, before Item 7 or, when the item after it is a short titled reference, inside it, and takes no text under 2,000 characters (rule 7: Deere, JPMorgan, First Horizon, FedEx); an Item line that is a sentence going on ("See" / "Item 1A of this Report", "Item 1. “Business”; (b)") and the Part line right before one leave the body where the item has its own titled heading or the key is none of the form's, still ending the spans and the item before (rules 4, 5), and no contents entry (rule 15); never after a page header, an answer or a heading's own line, and kept after a Part heading or where its text would be in no section (rule 24: Geron, Popular, Capital City, Coronado, Madison, First BanCorp, Pure Cycle); only such lines repeating a key make no contents, and then an untitled heading before the start leaves the body (rule 3: InnSuites); [below](#item-7-by-reference-sentences-on-an-item-line-3d-after-an-en-space-python-12--rust-12) |
 
 ## Run
 
@@ -337,6 +338,66 @@ line gets Item 1 at that line (its text opens with contents lines). Fixtures
 `contents/pg-10-K.htm.gz`, `phm-10-K`, `hri-10-K`, `bcda-10-K`, `wsbf-10-Q` (Waterstone,
 0001437749-22-011317) and `ipar-10-Q` (Interparfums, 0001753926-26-000771).
 
+## Item 7 by reference, sentences on an Item line, 3.D after an en space (`python-12` / `rust-12`)
+
+Findings 200, 203 and 204 (sections.py's docstring, rules 12, 7 and 24):
+
+- Rule 7. A 10-K whose Item 7 is a short reference to its MD&A had Item 7 replaced by the stretch
+  with the most "Management's Discussion and Analysis" lines, and the contents' own line counted:
+  Item 7 started there and ran over Items 1-6 (Deere's FY2025 10-K: 129,230 characters; 162
+  10-Ks at 43 companies in the measurement below, JPMorgan's too). The contents' line still counts
+  toward the stretch, but Item 7 starts at the first line outside the contents from its own start
+  on (a line before it is another item's cross-reference: First Horizon's), from its end on when
+  the section after it is a stop (a short reference titled for its item: Item 7's own lines are
+  then its reference), and takes no text under 2,000 characters (FedEx's financial section's own
+  contents); otherwise Item 7 stays its own short item. Not stopped, Item 7 starts at its own
+  start (Lifetime Brands' MD&A after its "Item 7A"), and with its own title line the only one runs
+  to the first stop (Southern's, AmBase's MD&A). Item 7's own lines count (Citigroup's and
+  Synchrony's MD&A starts at theirs). 8 10-Ks at 4 companies still run Item 7 over Item 1, as they
+  did (GE's index at the end, AT&T's bare-number contents: no table of contents is found).
+- Rule 24. "See" / "Item 1A of this Report.", "Item 10 is incorporated by reference ...", "refer
+  to" / "Item 5," / "“Market for ...” for further information", "in Part I," / "Item 1. “Business”;
+  (b)" were item headings, and rule 5 kept the longest: Geron's Item 1 and 1A, Popular's Item 1 cut
+  at "Part II," (the Part line right before the sentence), Coronado's Item 1 at
+  "Business—Regulatory Matters—Australia", Capital City's 10-Qs' I-1 a 243-character note. A label
+  ("a."), an answer ("none") or a name ("eBay") is no word of a sentence; a title followed by a
+  line going on is one only after a line ending in ",", a lower-case word or "See", never "Table of
+  Contents", "None" or a heading's own line (lululemon's Item 8 over "lululemon athletica inc.",
+  Dover's Item 6 over "in thousands", Madison's "part" / "I – financial information" / "Item" /
+  "1. Financial Statements." / "interim"). Rule 4 leaves such a line out of the body where the
+  body heads its key with a title of the item, or the key is none of the form's (a 10-Q's "Item 1A
+  of our Annual Report" in Part I); otherwise it stays while rule 5 would keep it or an untitled
+  heading for the key (Morgan Stanley's FY2015 Risk Factors). Left out, it still ends the item
+  before (no running header follows it) and every heading's span (rule 5), so a key keeps version
+  11's heading unless that was the sentence; its text joins the section before. Kept, it opens no
+  item. Rule 3 counts it as any heading unless only such lines repeat a key (InnSuites' "See" /
+  "Item 1 for related discussion of seasonality." inside Item 7 had made Items 1-7 contents;
+  Saker's "Item 2 contains forward-looking statements" still starts its body), and then leaves out
+  of the body an untitled heading before version 11's start whose key a later heading titles
+  (InnSuites' "Item 7A" / "GENERAL"); rule 15 takes it for no contents entry. A sentence stays in
+  the body after a Part heading (First BanCorp's 10-Qs' MD&A after "Part II" / "presents,"), where
+  its text would be in no section and rule 5 keeps no heading of its key (Pure Cycle's 10-Q's
+  "Item 8"), and in a 10-Q while the key's other heading is not titled for its Part's item.
+- Rule 12. POSCO's "Item 3.D." and "Risk Factors" an en space apart, and "Item 3.DRisk
+  Factors", are 3.D; "Item 4AUnresolved" in Coincheck's contents is a sub-item, not Item 4 (it had
+  ended the contents there and made Items 13-19 of the contents sections).
+
+Old 11 against new 12 (Python, 2026-12-07) on 7,783 stored documents: the whole of migration 262's
+scope as listed on hermes at 23:24 UTC (3,176) and 4,607 outside it (from the findings', the
+reviews' and random samples): 2,125 change at 610 companies (1,236 10-Q, 773 10-K, 91 amendments,
+20 20-F, 5 transition reports), every one in the scope; none outside it changes. No document loses
+a key its form has: the 666 keys gone from 611 documents are keys no 10-K or 10-Q has (a 10-Q's
+"I-1A", "I-7", "I-9A": cross-references to the annual report). Where text went and the moves out
+of every section, counted and named: [DESIGN.md](DESIGN.md#item-7-by-reference-and-sentences-on-an-item-line-parser-v12).
+Known limits, each as in version 11: a stopped Item 7 whose MD&A follows later starts there and
+leaves its own reference (24 10-Ks, 240-416 characters: JPMorgan, Exxon Mobil); Morgan Stanley's
+FY2015 split; AmBase's Item 8 starting at its "Item 8 – Note 7" sentence; a sentence's wrapped
+"Part II." line ending an item (First Horizon's FY2017 Item 1); GE's and AT&T's Item 7 over Item
+1; a quoted risk factor title over 200 characters is not read on. Fixtures
+`contents/de-10-K.htm.gz` (Deere, 0001104659-25-122321), `gern-10-K` (Geron,
+0000886744-26-000008) and `posco-20-F` (POSCO, 0001193125-24-119728). Re-parse: migration 262,
+below.
+
 ## A 10-Q's Part I items placed by its contents (rule 15, `python-9` / `rust-9`)
 
 JPMorgan's 10-Q lists "Item 1. Financial Statements" and "Item 2. MD&A" in its contents, each with its
@@ -600,7 +661,12 @@ an 8-K item number or titled with a letter mark, 181 listed with a lettered item
 before the current one (228: at most 9), so an unscoped version re-queues it. Version 11 (rules 3,
 18c and 15's 10-K Item 1) is scoped too (migration 228): a 10-K or 10-K/A without section 1 but
 with 1A-4, a 10-Q or 10-Q/A without I-1, or one whose I-1 starts on no Item line; 17,325 on hermes,
-9,550 outside 185's (2026-12-04), 3.2 hours more.
+9,550 outside 185's (2026-12-04), 3.2 hours more. Version 12 (rules 12, 7 and 24) is scoped too
+(migration 262): a 20-F whose section 3 holds a 3.D line after an en or em space or run in, or a
+section titled by a sub-item run in; a 10-K whose Item 7 starts with the MD&A line before every
+other section; a 10-K or 10-Q section whose head reads as a sentence on an Item line (a title then
+a line going on only when the section before ends no sentence); 3,176 on hermes (2026-12-07), of
+which 2,125 change, about 1.1 hours; 262 sets no pause (a paused kind starts it once unpaused).
 
 From the next `section-index` run (hourly at :40) it re-queues 3,000 documents an hour, which
 `doc-crawler` publishes within about 30 minutes and `parser-backfill` parses: on 2026-11-16, 595,775

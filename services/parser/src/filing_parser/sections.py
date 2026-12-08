@@ -33,9 +33,21 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    was the first, and Item 1 (14,285 characters of P&G's FY2026 10-K) was in no section: 41 of the
    84 10-Ks of 2024-2026 that version 10 left without Item 1 (with rules 15 and 18c all but one:
    Western New England's cross-reference), and 10-Qs' Item 1 alike.
-   Headings before it are ignored. No repeat means no table of contents: the body is the whole
-   document. An 8-K (forms starting "8-K") has none: its body is the whole document, and rule 5
-   keeps each item's longest heading (a contents entry's span is a line). Its repeats were
+   Rule 24's headings count as any other, unless they alone repeat a key: when, with each of them
+   whose key was already seen passed over, no heading repeats one, there is no table of contents
+   (12: InnSuites' "See" / "Item 1 for related discussion of seasonality." inside Item 7 was the
+   only repeat, and Items 1-7 were taken for contents; Saker's "Item 2 contains forward-looking
+   statements ..." right after its MD&A heading still starts its body, as in version 11: passed
+   over, the contents ran to its Part II and I-2 was lost). With no table of contents for that
+   reason, an Item heading before the start rule 3 finds counting rule 24's headings as any
+   other (version 11's), not titled for its key (rule 18's test; a 10-Q's by the item of its
+   key's Part), is left out of rule 4's body when a heading of that key at or after that start,
+   not one of rule 24's, is titled for it (InnSuites' "Item 7A" / "GENERAL" over its MD&A,
+   version 11's contents, before its "Item 7A. QUANTITATIVE AND QUALITATIVE DISCLOSURES ABOUT
+   MARKET RISK": kept, rule 5 gave 7A the MD&A and Item 7 its heading line). Headings before the
+   start are ignored. No repeat means no table of contents: the body is the whole document. An
+   8-K (forms starting "8-K") has none: its body is the whole document, and rule 5 keeps each
+   item's longest heading (a contents entry's span is a line). Its repeats were
    cross-references ("See" / "Item 1.01. The issuance of ..."), and rule 3 left every item before
    one in no section: 11 of 768 recorded 8-Ks (2026-12-03) gain an item EDGAR lists for them, none
    loses one; one of 500 random 8-Ks has an index (Peoples Bancorp's), split as before.
@@ -72,8 +84,20 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    of its number, items 1-4 I, 5-9 II, 10-14 III, 15-16 IV): a Part heading equal to it is a
    running page header, skipped, and becomes the current Part (ServiceNow's body starts at "Item
    1. Business" and each page repeats "Part I"; kept, the first ended Item 1).
+   In a 10-K or 10-Q, rule 24 says which of its headings this pass skips. One skipped still ends
+   the current heading here: the next Item heading with the current key is no running header (12:
+   as when version 11 kept it, so rule 5 keeps the heading version 11 kept; a 10-Q's "Item 2 -
+   Management's Discussion" on every page after "Item 1A in this Form 10-Q."). One kept opens no
+   item: it is never the current heading, so no later heading is its running header (12: Capital
+   City's "Item 1." inside a sentence took the statements' own "Item 1." for one).
 5. For each section key keep the occurrence with the longest span (distance to the next
-   kept heading of any kind), which skips line-leading cross-references like "Item 7 of". In
+   kept heading of any kind), which skips line-leading cross-references like "Item 7 of" (in a
+   10-K or 10-Q rule 24 takes them out of rule 4's body first: a cross-reference with the longer
+   span won here until version 12, Geron's "Item 1A" inside its 1A). A heading's span also ends
+   at the first of rule 24's headings (kept by rule 4 or not) that starts after it and before that
+   next kept heading (12: which heading a key keeps stays version 11's unless that one was rule
+   24's; a 10-K/A's contents entry "Item 15" after its body's start outran its own "Item
+   15(a)(3)" once the sentence after the entry left the body). In
    forms starting "10-K" or "10-Q", when an Item heading's title (the rest of its line after rule
    2's match, stripped, else the next line), without leading "|", "/" and spaces, is not titled
    for its item (rule 18's test, the form's table), its span ends instead at the first heading
@@ -90,8 +114,31 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    "Management's discussion and analysis", and end lines start with "Management's report on
    internal control" or "Report of independent registered public accounting firm" (case
    insensitive; either apostrophe). Splitting the text at end lines, the stretch with the most
-   MD&A lines (at least 2; the earliest on a tie) becomes Item 7: from its first MD&A line to
-   the end line that closes the stretch, or the end of the text. Key and title are unchanged.
+   MD&A lines (at least 2; the earliest on a tie) becomes Item 7: from its first MD&A line to the
+   end line that closes the stretch (its end), or the end of the text. Key and title are
+   unchanged. 12: when rule 3 found a table of contents (from the first of the headings it read
+   to the heading its body starts at, or to the first rule 24 heading before that) and a line of
+   the stretch lies in it, no such line starts Item 7 (Deere's, JPMorgan's and Capital City's
+   Item 7 started at the contents' MD&A line and ran over Items 1-6, 129,230 characters of Deere's
+   FY2025 10-K; the line still counts toward the stretch: a 10-K whose MD&A follows in its annual
+   report has one line of its own there), nor does a line before Item 7's start (another item's
+   cross-reference wrapped onto a line, "Management's Discussion and Analysis ... section of our
+   2015 Annual Report, which is part of the material ..."), nor, when Item 7 is stopped, a line of
+   Item 7's own (its reference: its MD&A is elsewhere). A stop is a section (rule 6, in text
+   order) whose heading's title, without leading "|", "/" and spaces, is titled for its item
+   (rule 18's test) and whose text is under 2,000 characters or does not hold "discussion and
+   analysis" (case insensitive); Item 7 is stopped when the section after it starts where it
+   ends and is a stop. With no line left, Item 7 is unchanged. Item 7 then runs from the first
+   line left to the stretch's end, except: when that line starts at or after Item 7's end and
+   Item 7 is not stopped, from Item 7's own start (Lifetime Brands' MD&A went on under 'Item 7A
+   “Quantitative and Qualitative Disclosures Regarding Market Risk.” The Company undertakes
+   ...'); when it is the only one and lies inside Item 7 (Item 7's own title line), from its own
+   start to the first start of a stop at or after its end, or the stretch's end when that comes
+   first (Southern Company's MD&A after its "Item 7A" reference "See MANAGEMENT'S DISCUSSION AND
+   ANALYSIS ...", AmBase's after "Item 8 – Note 7 to the Company's consolidated financial
+   statements."). Item 7 is unchanged, too, when the text it would become is under 2,000
+   characters once stripped (FedEx's MD&A line in its financial section's own table of
+   contents). Item 7's own lines count (Citigroup's and Synchrony's MD&A starts at theirs).
 8. Exhibits (8-K EX-99.x, a 10-K's EX-13, a 6-K's or 40-F's EX-99.x: whatever doc-fetcher
    stores) are parsed on their own: one section per exhibit, key the exhibit type ("EX-99.1"),
    item its number, title the index description or "Exhibit 99.1", text html_to_text of the
@@ -174,17 +221,22 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
       item's text, and a table of contents listing sub-items isn't taken for a repeat. A sub-item
       heading is an Item heading whose item number (the `\\d{1,2}[a-z]?` branch) is followed
       directly by "." and one ASCII letter that is not followed by a word character ("Item 3.D",
-      "ITEM 5.A."), or whose item number, upper-cased, ends in something other than a decimal
+      "ITEM 5.A."), or by "." and an ASCII upper-case letter followed by an ASCII upper-case and
+      an ASCII lower-case letter (12: a title run on, "Item 3.DRisk Factors", "Item 5.AOperating
+      Results"), or whose item number, upper-cased, ends in something other than a decimal
       digit and isn't 4A or 16A-16K ("Item 5A", "Item 3D").
    b. Item 3.D, Risk Factors: when a section "3" is kept, the first line of it after its first line
       (the text split at "\\n") that is a 3.D heading ends section "3" there and starts section
       "3.D" (key and item "3.D", section 3's part), which runs to section 3's old end; section 3's
       text and 3.D's are their stretches stripped, as in rule 6. A 3.D heading is a line of at most
       120 characters whose rule 9 core, folded, ends with "risk factors" and before it has either
-      nothing, or a prefix that loses at least one trailing character of " .:-–—" and, without
-      those and without whitespace (str.isspace), is "d", "3d", "3.d", "item3d", "item3.d" or
-      "(d)" ("D. Risk Factors", "3.D RISK FACTORS", "Item 3.D. Risk factors", "Risk Factors",
-      "(D) RISK FACTORS": 22 stored 20-Fs had no 3.D for "(d)" until 2026-12-03). A line is
+      nothing, or a prefix that, without its trailing characters of " .:-–—" and whitespace
+      (str.isspace) and without whitespace, is "d", "3d", "3.d", "item3d", "item3.d" or "(d)",
+      when it loses at least one such character or else its last character and the line's next
+      are "D" and "R" as written ("D. Risk Factors", "3.D RISK FACTORS", "Item 3.D. Risk
+      factors", "Risk Factors", "(D) RISK FACTORS": 22 stored 20-Fs had no 3.D for "(d)" until
+      2026-12-03; 12: "Item 3.D.<en space>Risk Factors", "Item 3.DRisk Factors", never "dRisk"
+      or "(D)RISK"). A line is
       also a 3.D heading's first when it and the next one, two or three lines (the text split at
       "\n", all inside section 3), each of at most 20 characters, joined with one space between,
       are a 3.D heading and the last of them alone is not (that line is one, as before), the
@@ -227,15 +279,16 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    (the body starts at heading index s > 0) and rule 4's body has an Item heading. The contents are
    rule 2's headings before s, each Item heading with the Part tracked as in rule 3 (a Part heading
    sets it; none before the first). The gap runs from the end of the contents' last Item heading's
-   title line (its title_end, rule 10; a Part heading after it is the body's) to the body's first
-   heading. Lines are the text split at "\\n"; a line "after p" starts after offset p. For item
-   "1", then "2", when no body Item heading has key "I-<n>": its contents heading is the first
-   contents Item heading of that item whose Part is "I" or none. Its entries are the lines after
-   its title_end that start before the next contents heading (or the gap's start, when it is the
-   last), except a line of only ASCII digits and spaces, and a line whose rule 9 core, folded, is
-   "page". A gap line (one that starts after the gap's start and before its end) of at most 120
-   characters matches when its core, folded (rule 9), is not empty and equals an entry's, or has at
-   least 2 words (split on whitespace, str.split) and, followed by one space, starts an entry's.
+   (not one of rule 24's) title line (its title_end, rule 10; a Part heading after it is the body's)
+   to the body's first heading. Lines are the text split at "\\n"; a line "after p" starts after
+   offset p. For item "1", then "2", when no body Item heading has key "I-<n>": its contents heading
+   is the first contents Item heading of that item whose Part is "I" or none. Its entries are the
+   lines after its title_end that start before the next contents heading (or the gap's start, when
+   it is the last), except a line of only ASCII digits and spaces, and a line whose rule 9 core,
+   folded, is "page". A gap line (one that starts after the gap's start and before its end) of at
+   most 120 characters matches when its core, folded (rule 9), is not empty and equals an entry's,
+   or has at least 2 words (split on whitespace, str.split) and, followed by one space, starts an
+   entry's.
    The first matching gap line, unless the other item took it, starts a body heading for the item;
    with none, item 1's starts at the first Part I heading after the contents' last Item heading
    that is not a cross-reference, and then an item without entries takes its title's core, folded
@@ -375,6 +428,85 @@ The algorithm is specified precisely so the Rust rewrite (week 4) can match it e
    item before (rule 4 skips only an empty or identical title): rule 5 kept one span of them, and
    the rest, the risk factors among them, went into another item (87 of 107 recorded 10-Ks with
    such headings, until 2026-12-03).
+24. Sentences wrapped onto an Item line (forms starting "10-K" or "10-Q"), after rule 20: an Item
+   heading of rule 2 that reads as a sentence going on is no heading of rule 4's body (rule 4 skips
+   it; rule 18 still reads it, rule 3 as above, rule 15 takes it for no contents entry and rule 7's
+   contents end at it; its line stays in the text of the section before it), nor is a rule 2 Part
+   heading that is a cross-reference (its text after the numeral starts with ",", rule 9) whose
+   line (rule 2's match, to the end of its rest) ends right before such an Item heading
+   (Popular's "Refer to" / "Part II," / "Item 5," / "“Market for" / ... / "Equity Securities” for
+   further information"; First BanCorp's and Cato's "Part" / "II," / "Item" / "5,"). An Item
+   heading's same-line title (rule 2's rest, stripped; after rule 23) loses, from its start, the
+   longest run of: whitespace (str.isspace); one of , ; & . : - – — ” ’; "and", "or", "item" or
+   "items" (ASCII letters in any case) not followed by an ASCII letter; one or two ASCII digits and
+   at most one ASCII letter, not followed by an ASCII letter or digit; "(", 1-3 ASCII letters or
+   digits and ")"; an ASCII letter then "." or ")". What is left is the read text.
+   A line's text, with the text after the line (the 200 characters after its "\n", each "\n"
+   read as " "), reads on when:
+   (a) the text starts with an ASCII lower-case letter not followed by "." or ")" (a label), its
+       first word (its run of ASCII letters) holds no ASCII upper-case letter (a name: "eBay",
+       "theMaven"), and that word, without one trailing "s", is neither the first word, so read,
+       of a title in the form's rule 9 table (TITLES_10Q for forms starting "10-Q", else
+       TITLES_10K; any item: 12, a misnumbered "Item 17. form 10-k summary") nor "none", "not" or
+       "reserved";
+   (b) or it starts with " or “ and, after the closing " or ” (in the text after its first
+       character, else in the text after the line), past any of ",", ";" and " ", comes an ASCII
+       lower-case letter; when nothing but those follows the closing quote on the line, the text
+       after the line, past them, starts with one; or the closing quote on the line is followed,
+       past any of "," and " ", by ";" (a list going on: Capital City's "Item 1. “Business”; (b)
+       “Risk Factors”");
+   (c) or it holds a ” with no “ before it (it closes a quotation opened before the line) that is
+       followed, past any of "," and " ", by ";", or, past any of ",", ";" and " ", by an ASCII
+       lower-case letter; when nothing but ",", ";", "." and " " follows that ”, the text after
+       the line, past any of ",", ";" and " ", starts with one ('Item 3.' / 'Legal
+       Proceedings,”' / "is uncertain", Capital City's "Item 1. Business” above.").
+   The Item heading reads on when:
+   1. its read text, not empty, reads on as its line's: "Item 1A of this Report" and "Item 10 is
+      incorporated by reference" (a), Deckers' 'Item 7, “Management’s Discussion and Analysis
+      ...,” of our Annual' (b); not "Item 1A. Risk Factors", "Items 1 and 2. Business and
+      Properties", "Item 1B. None", "Item 9B. a. Not applicable", 'Item 7. “Management’s
+      Discussion ...”'.
+   2. or its read text is empty or is a title of the item (rule 9's core, folded, a key of the
+      table above with this item), the line before the heading's (from the "\n" before it, or the
+      text's start, to the character before the heading's start) ends with "," or with a run of
+      ASCII letters that holds no ASCII upper-case letter or is "See", and the next line reads
+      on: Capital City Bank Group's "see the Introductory Note and" / "Item 1A Risk Factors" /
+      "of ...", Cal-Maine's "See" / "Item 1A. Risk Factors" / "for"; not "Table of Contents" /
+      "Item 2. Unregistered Sales of Equity Securities and Use of Proceeds" / "Items 2(a) and 2(b)
+      are not applicable." (the next line starts upper-case), lululemon's "Table of Contents" /
+      "ITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA" / "lululemon athletica inc.", Dover's
+      "Table of Contents" / "ITEM 6. SELECTED FINANCIAL DATA" / "in thousands except per share
+      data" or a 10-Q's "None" / "Item 6. Exhibits" / "and Reports" (a page header or an answer
+      ends the line before; 19 of 2,396 sampled documents head an item so); nor when the heading
+      before it (rule 2's, after rule 20) is not one of rule 24's (a Part heading: not a
+      cross-reference, rule 9) and its line ends right before the heading's start ("\n" between:
+      a Part heading's rule 2 match, an Item heading's title line to its title_end), Madison's
+      "part" / "I – financial information" / "Item" / "1. Financial Statements." / "interim".
+      The next line is rule 2's title when the same-line title is empty (its line is the
+      title's), else the line after the heading's (from one after its title_end, rule 10, to the
+      next "\n" or the text's end).
+   A cross-reference's span (to the next heading) was often the longer, so rule 5 kept it: Geron's
+   "Item 1A" inside its 1A, Deckers' Item 7 cross-reference, UMB Financial's two (its Item 1 began
+   on "Item 1 of this report beginning on page 4"), and its text went to the item before.
+   Which of them rule 4 skips (the form's keys: TITLES_10K's items for forms starting "10-K",
+   TITLES_10Q's "<Part>-<item>" for "10-Q"): a heading of rule 24 is skipped when its key is none
+   of the form's, or rule 4's body with all of them skipped has a heading of that key titled for
+   its item (rule 18's test); a Part line of rule 24 goes with its Item heading, by the key that
+   heading has with the line read as no Part. While rule 5 would then keep for such a key one of
+   rule 24's headings, or for a key of the form's a heading not titled for its item, or in a 10-Q
+   one not titled for the item of its key's Part while a heading of the key that is not one of
+   rule 24's is (12), that key's are kept instead (Morgan Stanley's FY2015 10-K: with its
+   sentences keyed 1 skipped, "in Part I," / "Item 1." / "Further, ...", untitled, inside its Risk
+   Factors became Item 1 and cut them 22,356 characters short; First BanCorp's 10-Q's Part I
+   "ITEM 2. MANAGEMENT'S", read as II-2, took II-2 from its "ITEM 2. UNREGISTERED SALES"). When
+   no Item heading would be left, all are kept. A heading of rule 24 is kept when the last
+   heading of the body so far is one kept, a Part heading or none: its text never joins a kept
+   one's, nor goes in no section (First BanCorp's 10-Qs' "Part II" / "presents," before "Part
+   II," / "Item 7, “Management’s ..." left 121,326 characters of MD&A in none). So is one skipped
+   whose text rule 6 would leave in no section: the last heading of the body before it that is a
+   Part heading or the one rule 5 keeps for its key is a Part heading, or there is none, and rule
+   5 keeps no heading of its key (Pure Cycle's 10-Q's "Item 8" sentence after its contents,
+   34,276 characters, keyed I-8 as in version 11); rules 4 and 5 then run again with it kept.
 """
 
 import re
@@ -383,6 +515,9 @@ from dataclasses import dataclass, field, replace
 
 from lxml import html
 
+# 12: a 20-F's 3.D heading after an en or em space, or run in ("3.DRisk Factors"), read (rule 12),
+# Item 7 by reference from no MD&A line of the contents (rule 7), a sentence wrapped onto an Item
+# line no heading of the body (rule 24);
 # 11: the form's first item, unlisted in the contents, right before rule 3's first repeat starts the
 # body (rule 3: "PART I Item 1. Business" contents lines), Item 1 written "ITEM I.", "ITEM l.",
 # "ITEM1." read (rule 18c), a 10-K's Item 1 placed by its body's Part I heading (rule 15);
@@ -401,7 +536,7 @@ from lxml import html
 # dropped (rule 12), 6-K / 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the
 # text is 6's); 6: "Item 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title
 # headings (rule 9); 3: MD&A by reference, exhibits, SGML
-PARSER_VERSION = "python-11"
+PARSER_VERSION = "python-12"
 
 _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section"}
 _CELL = {"td", "th"}
@@ -430,6 +565,9 @@ _ITEM_8K = re.compile(  # rule 16
 )
 _PARTS = ("I", "II", "III", "IV")
 _JOINED_3D = 20  # rule 12b: a line of a 3.D heading split over lines has at most this many
+_MDNA_LINES = 2  # rule 7: the fewest MD&A lines of the stretch Item 7 becomes
+_REFERENCE = 2000  # rule 7: an Item 7 shorter than this is a reference (a stop's text too, 12)
+_MDNA_WORDS = "discussion and analysis"  # rule 7: what a reference to the MD&A holds
 
 
 _MDNA_TITLES = (
@@ -533,8 +671,9 @@ TITLES_20F = (
     ("18", "financial statements"),
     ("19", "exhibits"),
 )
-# rule 12a: a sub-item letter right after an item number ("Item 3.D", "ITEM 5.A.")
-_SUB_ITEM = re.compile(r"\.[A-Za-z](?!\w)")
+# rule 12a: a sub-item letter right after an item number ("Item 3.D", "ITEM 5.A."), or run into
+# its title ("Item 3.DRisk Factors")
+_SUB_ITEM = re.compile(r"\.(?:[A-Za-z](?!\w)|[A-Z](?=[A-Z][a-z]))")
 # rule 12a: the lettered items of a 20-F (any other letter makes a sub-item: "Item 5A")
 _LETTERED_20F = frozenset({"4A"} | {f"16{c}" for c in "ABCDEFGHIJK"})
 # rule 12b: what may come before "risk factors" on a 3.D heading line, its separators and
@@ -904,6 +1043,7 @@ class _Heading:
     sentence: bool = False  # rule 20: a Part line that reads as a sentence
     title_end: int = 0  # rule 10: where the title's line ends (its "\n", or the text's end)
     sub: bool = False  # rule 12a: an item number followed by ".<letter>" ("Item 3.D")
+    cross: bool = False  # rule 24: a sentence wrapped onto a line starting "Item"
 
 
 def find_sections(text: str, form: str) -> list[Section]:
@@ -918,6 +1058,13 @@ def find_sections(text: str, form: str) -> list[Section]:
     if form.startswith(("10-K", "10-Q")):
         headings = [_lettered(text, h, form) for h in headings]  # rule 23
         headings = [h for h in headings if not h.sentence]  # rule 20
+        for i, h in enumerate(headings):  # rule 24: no heading of the body (rule 4)
+            h.cross = _xref_item(text, h, form, headings[i - 1] if i else None)
+        for h, nxt in zip(headings, headings[1:], strict=False):
+            # rule 24: its Part line ("Refer to" / "Part II," / "Item 5,"; "Part" / "II," too)
+            m = _HEADING.match(text, h.start) if h.xref and nxt.cross else None
+            if m is not None and m.end() + 1 == nxt.start:
+                h.cross = True
     if form.startswith("8-K"):
         headings = [h for h in headings if not _xref_8k(h)]  # rule 19
     if form.startswith(("10-K", "10-Q")):
@@ -948,10 +1095,16 @@ def find_sections(text: str, form: str) -> list[Section]:
             if any(h.item is not None for h in body):
                 return _sections(text, body, form, dropped)
     start = _contents_end(headings, form)
-    body = _body(headings, form, start)
+    cuts = [h.start for h in headings if h.cross]  # rule 5: they still end a heading's span
+    body = _body(headings, form, start, text, dropped, cuts)
+    if start == 0 and cuts and (first := _repeat(headings, form, True)):
+        body = _titled_body(body, form, headings[first].start)  # rule 3: no contents (rule 24)
     if form.startswith(("10-K", "10-Q")):
         body = _contents_items(text, headings, start, body, form)  # rule 15
-    return _sections(text, body, form, dropped)
+    # rule 7: the contents, to the body's start or a rule 24 heading before it
+    contents = (headings[0].start, next((h.start for h in headings[:start] if h.cross),
+                                        headings[start].start)) if start else None
+    return _sections(text, body, form, dropped, contents, cuts)
 
 
 def _contents_items(text: str, headings: list[_Heading], start: int,
@@ -972,7 +1125,7 @@ def _contents_items(text: str, headings: list[_Heading], start: int,
         if h.item is None:
             part = h.part
         parts.append(part)
-    items = [i for i, h in enumerate(contents) if h.item is not None]
+    items = [i for i, h in enumerate(contents) if h.item is not None and not h.cross]  # rule 24
     if not items:
         return body
     last = items[-1]  # a Part heading after the contents' last Item heading is the body's
@@ -1042,11 +1195,38 @@ def _entry_line(text: str, gap: int, stop: int, entries: list[str],
     return None
 
 
-def _sections(text: str, body: list[_Heading], form: str,
-              dropped: list[int]) -> list[Section]:
-    """Rules 5-7 on the body's headings (dropped: the starts of the headings rule 22 dropped)."""
+def _sections(text: str, body: list[_Heading], form: str, dropped: list[int],
+              contents: tuple[int, int] | None = None, cuts: list[int] | None = None
+              ) -> list[Section]:
+    """Rules 5-7 on the body's headings (dropped: the starts of the headings rule 22 dropped;
+    contents: where rule 3's table of contents runs, rule 7)."""
     if not body:
         raise ValueError("no Part or Item headings")
+    kept = sorted(_best(text, body, form, dropped, cuts or []).values(), key=lambda h: h.start)
+    part_starts = [h.start for h in body if h.item is None]
+    sections = []
+    for i, h in enumerate(kept):
+        end = kept[i + 1].start if i + 1 < len(kept) else len(text)
+        end = min([end] + [p for p in part_starts if h.start < p < end])
+        sections.append(Section(h.key, h.part, h.item, _title(h, text, form),
+                                text[h.start:end].strip(), h.start, end))
+    if form.startswith("10-K"):
+        # rule 7: a section that ends Item 7's text, its heading titled for its item and itself a
+        # reference (under 2,000 characters) or no MD&A
+        stops = [_titled(h.title.lstrip("|/ "), h.item or "", TITLES_10K)
+                 and (len(s.text) < _REFERENCE or _MDNA_WORDS not in s.text.lower())
+                 for h, s in zip(kept, sections, strict=True)]
+        sections = [_mdna_by_reference(text, sections, i, stops, contents) if s.key == "7" else s
+                    for i, s in enumerate(sections)]
+    if form.startswith("20-F"):
+        sections = _risk_factors_3d(text, sections, form)
+    return sections
+
+
+def _best(text: str, body: list[_Heading], form: str, dropped: list[int],
+          cuts: list[int]) -> dict[str, _Heading]:
+    """Rule 5: for each key the heading with the longest span (`cuts`: rule 24's headings,
+    which end any heading's span)."""
     titles = (TITLES_10Q if form.startswith("10-Q") else TITLES_10K
               if form.startswith("10-K") else None)
     for h, nxt in zip(body, body[1:] + [None], strict=True):
@@ -1056,25 +1236,14 @@ def _sections(text: str, body: list[_Heading], form: str,
                 and dropped[i] < h.start + h.span
                 and not _titled(h.title.lstrip("|/ "), h.item, titles)):
             h.span = dropped[i] - h.start
-
+        i = bisect_right(cuts, h.start)  # rule 5: the first rule 24 heading after h
+        if i < len(cuts) and cuts[i] < h.start + h.span:
+            h.span = cuts[i] - h.start
     best: dict[str, _Heading] = {}
     for h in body:
         if h.item is not None and (h.key not in best or h.span > best[h.key].span):
             best[h.key] = h
-
-    kept = sorted(best.values(), key=lambda h: h.start)
-    part_starts = [h.start for h in body if h.item is None]
-    sections = []
-    for i, h in enumerate(kept):
-        end = kept[i + 1].start if i + 1 < len(kept) else len(text)
-        end = min([end] + [p for p in part_starts if h.start < p < end])
-        sections.append(Section(h.key, h.part, h.item, _title(h, text, form),
-                                text[h.start:end].strip(), h.start, end))
-    if form.startswith("10-K"):
-        sections = [_mdna_by_reference(text, s) if s.key == "7" else s for s in sections]
-    if form.startswith("20-F"):
-        sections = _risk_factors_3d(text, sections, form)
-    return sections
+    return best
 
 
 def _starts_folded(t: str, word: str) -> bool:
@@ -1181,13 +1350,20 @@ def _is_3d_heading(line: str) -> bool:
     head = core[:-len("risk factors")]
     if not head:
         return True
-    bare = head.rstrip(_SEPARATORS)
-    return len(bare) < len(head) and "".join(bare.split()) in _RISK_PREFIXES
+    i = len(head)
+    while i and (head[i - 1] in _SEPARATORS or head[i - 1].isspace()):
+        i -= 1  # 12: an en or em space too ("Item 3.D.\u2002Risk Factors")
+    if i == len(head) and line[i - 1:i + 1] != "DR":
+        return False  # run in only as "DR" (12: "Item 3.DRisk Factors"), never "dRisk", "(D)RISK"
+    return "".join(head[:i].split()) in _RISK_PREFIXES
 
 
-def _mdna_by_reference(text: str, item7: Section) -> Section:
-    """Rule 7."""
-    if len(item7.text) >= 2000 or "discussion and analysis" not in item7.text.lower():
+def _mdna_by_reference(text: str, sections: list[Section], i: int, stops: list[bool],
+                       contents: tuple[int, int] | None) -> Section:
+    """Rule 7 on section `i`, Item 7 (`stops`: whether each section ends Item 7's text;
+    `contents`: from rule 3's first heading to its body's, when it found contents)."""
+    item7 = sections[i]
+    if len(item7.text) >= _REFERENCE or _MDNA_WORDS not in item7.text.lower():
         return item7
     ends = [m.start() for m in _MDNA_END.finditer(text)]
     stretches: dict[int, list[int]] = {}  # closing end line (or len(text)) -> MD&A lines
@@ -1199,11 +1375,34 @@ def _mdna_by_reference(text: str, item7: Section) -> Section:
     if not stretches:
         return item7
     close, lines = max(stretches.items(), key=lambda kv: (len(kv[1]), -kv[0]))
-    if len(lines) < 2:
+    if len(lines) < _MDNA_LINES:
         return item7
-    start = lines[0]
-    return Section(item7.key, item7.part, item7.item, item7.title, text[start:close].strip(),
-                   start, close)
+    start, end = lines[0], close
+    # 12: with a line of the table of contents in the stretch, Item 7 starts at the first line
+    # outside it from Item 7's start on (a line before is another item's cross-reference), from
+    # its end on when stopped (its own lines are its reference; its MD&A is elsewhere); none:
+    # Item 7 stays its own. At its own start while its text goes on past its end (no stop starts
+    # right there: Lifetime Brands' MD&A under a cross-reference "Item 7A"), and with its own line
+    # the only one, from its start to the first stop after it (AmBase's, Southern's MD&A). Under
+    # 2,000 characters it is no MD&A (FedEx's financial section's contents): Item 7 stays its own
+    outside = [p for p in lines if not (contents and contents[0] <= p < contents[1])]
+    if len(outside) < len(lines):
+        stopped = (i + 1 < len(sections) and sections[i + 1].char_start == item7.char_end
+                   and stops[i + 1])
+        outside = [p for p in outside if p >= (item7.char_end if stopped else item7.char_start)]
+        if not outside:
+            return item7
+        start = outside[0]
+        if start >= item7.char_end and not stopped:
+            start = item7.char_start
+        elif len(outside) == 1 and start < item7.char_end:
+            start = item7.char_start
+            end = min([close] + [s.char_start for j, s in enumerate(sections)
+                                 if j > i and stops[j] and s.char_start >= item7.char_end])
+        if len(text[start:end].strip()) < _REFERENCE:
+            return item7
+    return Section(item7.key, item7.part, item7.item, item7.title, text[start:end].strip(),
+                   start, end)
 
 
 def exhibit_section(exhibit_type: str, description: str | None, raw: bytes) -> Section:
@@ -1397,6 +1596,100 @@ def _xref_8k(h: _Heading) -> bool:
     return title is None or word.removesuffix("s") != title.removesuffix("s")
 
 
+# rule 24: what may come before a cross-reference's words: whitespace, separators, closing quotes,
+# "and", "or", "Item(s)" (ASCII letters in any case), item numbers, labels ("(a)", "a.")
+_XREF_SKIP = re.compile(
+    r"(?:\s|[,;&.:\-–—”’]|(?:[Aa][Nn][Dd]|[Oo][Rr]|[Ii][Tt][Ee][Mm][Ss]?)(?![A-Za-z])"
+    r"|[0-9]{1,2}[A-Za-z]?(?![A-Za-z0-9])|\([A-Za-z0-9]{1,3}\)|[A-Za-z][.)])*")
+_ANSWERS = frozenset({"none", "not", "reserved"})  # rule 24: "Item 1B. none", "not applicable"
+_MORE = 200  # rule 24: the characters after a line read for a sentence going on
+_LAST_LETTERS = re.compile(r"[A-Za-z]+\Z")  # rule 24: the run of ASCII letters a line ends with
+
+
+def _xref_item(text: str, h: _Heading, form: str, prev: _Heading | None = None) -> bool:
+    """Rule 24: a 10-K's or 10-Q's Item heading that is a sentence wrapped onto a line starting
+    "Item" ("Item 1A of this Report.", "Item 1 “Business” in this Report."; `prev`: the heading
+    before it)."""
+    if h.item is None:
+        return False
+    titles = TITLES_10Q if form.startswith("10-Q") else TITLES_10K
+    rest, at = h.inline_title, h.title_end + 1  # `at`: where the text after the title's line starts
+    if rest:
+        nl = text.find("\n", at)
+        nl = len(text) if nl == -1 else nl
+        nxt, after = text[at:nl], nl + 1  # the next line, and where the text after it starts
+    else:
+        nxt, after = h.title, at  # rule 2's title: the next line
+    skip = _XREF_SKIP.match(rest)
+    read = rest[skip.end() if skip else 0:]
+    if read:
+        if _reads_on(read, _more(text, at), h.item, titles):
+            return True  # 24-1
+        if titles.get(_title_core(read).translate(_FOLD), ("", ""))[1] != h.item:
+            return False  # a heading: 24-2 reads on only after the item's own whole title
+    before = text[text.rfind("\n", 0, max(h.start - 1, 0)) + 1:max(h.start - 1, 0)]
+    word = _LAST_LETTERS.search(before)
+    word = word.group() if word else ""
+    if not (before[-1:] == "," or word and (word.lower() == word or word == "See")):
+        return False  # 24-2: the line before ends no sentence ("Table of Contents", "None")
+    if prev is not None and _line_of(text, prev) + 1 == h.start and not (
+            prev.xref if prev.item is None else prev.cross):
+        return False  # 24-2: the line before is a heading's ("part" / "I – financial information")
+    return _reads_on(nxt, _more(text, after), h.item, titles)  # 24-2: the next line goes on
+
+
+def _line_of(text: str, h: _Heading) -> int:
+    """Where a heading's line ends: a Part heading's rule 2 match, an Item heading's title line
+    (rule 10's title_end)."""
+    if h.item is None:
+        m = _HEADING.match(text, h.start)
+        return m.end() if m is not None else h.start
+    return h.title_end
+
+
+def _letters(s: str) -> str:
+    """The run of ASCII letters `s` starts with."""
+    m = _LETTERS.match(s)
+    return m.group() if m else ""
+
+
+def _more(text: str, at: int) -> str:
+    """Rule 24: the text after a line, _MORE characters from `at`, each "\n" read as " "."""
+    return text[at:at + _MORE].replace("\n", " ")
+
+
+def _reads_on(read: str, more: str, item: str, titles: dict[str, tuple[str, str]]) -> bool:
+    """Rule 24a-c: whether a line's text read after an Item number goes on as a sentence (`more`:
+    the text after the line, where a quotation may close and the sentence go on)."""
+    if "a" <= read[:1] <= "z":
+        if read[1:2] in (".", ")"):
+            return False  # a label ("a. Disclosure Controls", "a) General")
+        word = _letters(read)
+        if word.lower() != word:
+            return False  # a name ("eBay", "theMaven"), no word of a sentence
+        word = word.removesuffix("s")
+        firsts = {_letters(t).removesuffix("s") for t in titles}  # 12: any item's (a misnumbered
+        return word not in firsts and word not in _ANSWERS          # "Item 17. form 10-k summary")
+    if read[:1] in _CLOSE_QUOTE:  # (b) a quoted title, then the sentence goes on
+        quote = _CLOSE_QUOTE[read[0]]
+        close = read.find(quote, 1)
+        if close != -1:
+            if read[close + 1:].lstrip(", ")[:1] == ";":
+                return True  # 12: a list going on ("“Business”; (b) “Risk Factors”")
+            tail = read[close + 1:].lstrip(",; ") or more.lstrip(",; ")
+        else:
+            tail = more[more.find(quote) + 1:].lstrip(",; ") if quote in more else ""
+        return "a" <= tail[:1] <= "z"
+    close = read.find("”")
+    if close != -1 and "“" not in read[:close]:  # (c) it closes a quotation opened before
+        tail = read[close + 1:]  # 12: anywhere on the line ("Item 1. Business” above.")
+        if tail.lstrip(", ")[:1] == ";":
+            return True
+        tail = tail.lstrip(",; ") if tail.strip(",;. ") else more.lstrip(",; ")
+        return "a" <= tail[:1] <= "z"
+    return False
+
+
 def _item_heading(text: str, m: re.Match, sub: bool) -> _Heading:
     """An Item heading's title: the rest of its line, else the next line (rule 2)."""
     inline = title = m.group("rest").strip()
@@ -1481,6 +1774,34 @@ def _contents_end(headings: list[_Heading], form: str) -> int:
     """Rule 3: the index of the heading the body starts at (0: no table of contents)."""
     if form.startswith("8-K"):
         return 0  # an 8-K has none
+    if any(h.cross for h in headings) and _repeat(headings, form, False) == 0:
+        return 0  # rule 24: only a sentence on an Item line repeats a key (InnSuites)
+    return _repeat(headings, form, True)
+
+
+def _titled_body(body: list[_Heading], form: str, repeat: int) -> list[_Heading]:
+    """Rule 3, 12: with no table of contents only because rule 24's headings alone repeat a key
+    (`repeat`: where the first of them starts, version 11's body), an Item heading before it not
+    titled for its key (rule 18's test, a 10-Q's by its Part) leaves the body when one after it is
+    (InnSuites' "Item 7A" / "GENERAL" over its MD&A, before its "Item 7A. Quantitative and
+    Qualitative Disclosures About Market Risk")."""
+    titled = {h.key for h in body if h.item is not None and not h.cross and h.start >= repeat
+              and _key_titled(h, form)}
+    return [h for h in body if h.item is None or h.cross or h.start >= repeat
+            or h.key not in titled or _key_titled(h, form)]
+
+
+def _key_titled(h: _Heading, form: str) -> bool:
+    """Rule 18's test of a heading's title for its key, a 10-Q's item of its Part (12: rules 3
+    and 24; First BanCorp's Part I "ITEM 2. MANAGEMENT'S" read as II-2 is not)."""
+    if form.startswith("10-Q"):
+        part, _, item = h.key.partition("-")
+        return _titled(h.title, item, _TITLES_10Q_PART.get(part, {}))
+    return _titled(h.title, h.item or "", TITLES_10K)
+
+
+def _repeat(headings: list[_Heading], form: str, cross: bool) -> int:
+    """Rule 3's first repeat (`cross`: rule 24's headings count, as any other)."""
     seen, part, start, last = set(), None, 0, None
     ten_q, ten_k = form.startswith("10-Q"), form.startswith("10-K")
     crossed = False  # a Part heading of another Part than the last Item heading's since it
@@ -1497,6 +1818,9 @@ def _contents_end(headings: list[_Heading], form: str) -> int:
             keys.append(None)
             continue
         key = _key(form, h.title_part or part or ("I" if ten_q else None), h.item)
+        if h.cross and not cross and key in seen:
+            keys.append(None)
+            continue  # rule 24: a sentence wrapped onto an Item line repeats no key
         keys.append(key)
         if key in seen and ten_k and key == last and not crossed:
             if len(seen) == 1 and first is None:
@@ -1517,18 +1841,92 @@ def _contents_end(headings: list[_Heading], form: str) -> int:
     return start
 
 
-def _body(headings: list[_Heading], form: str, start: int | None = None) -> list[_Heading]:
+def _body(headings: list[_Heading], form: str, start: int | None = None,
+          text: str = "", dropped: list[int] | None = None,
+          cuts: list[int] | None = None) -> list[_Heading]:
     """Headings after the table of contents (rule 3), with page headers dropped and keys
-    assigned (rule 4)."""
+    assigned (rule 4); rule 24's headings left out where its rule says (`text`, `dropped`: rule
+    5's spans)."""
     if start is None:
         start = _contents_end(headings, form)
+    if not any(h.cross for h in headings[start:]):
+        return _body_keys(headings, form, start, None)
+    # rule 24: a sentence on an Item line leaves the body when a heading of the body titled for
+    # its item has its key, or its key is none of the form's; and stays while rule 5 would then
+    # keep for its key a heading not titled for it, or one of rule 24's
+    titles = TITLES_10Q if form.startswith("10-Q") else TITLES_10K
+    keys = {h.key for h in _body_keys(headings, form, start, None)
+            if h.item is not None and _titled(h.title, h.item, titles)}
+    asked: list[str] = []
+    _body_keys(headings, form, start, set(), asked)
+    form_keys = _FORM_KEYS[form[:4]]
+    keys |= {k for k in asked if k not in form_keys}
+    stay: set[int] = set()  # rule 24's headings kept as their text would be in no section
+    while True:
+        body = _body_keys(headings, form, start, keys, stay=stay)
+        if not any(h.item is not None for h in body):
+            return _body_keys(headings, form, start, set())  # none left: rule 24's all stay
+        best = _best(text, body, form, dropped or [], cuts or [])
+        orphans = _orphans(headings[start:], body, best) - stay
+        if orphans:
+            stay |= orphans
+            continue
+        bad = {k for k in keys if k in best and (best[k].cross or k in form_keys and (
+            not _titled(best[k].title, best[k].item or "", titles)
+            or not _key_titled(best[k], form) and any(  # 12: a 10-Q's item of another Part
+                h.key == k and not h.cross and _key_titled(h, form) for h in body)))}
+        if not bad:
+            return body
+        keys -= bad
+
+
+def _orphans(headings: list[_Heading], body: list[_Heading],
+             best: dict[str, _Heading]) -> set[int]:
+    """Rule 24: the starts of rule 24's headings left out of `body` whose text would be in no
+    section (rule 6: after a Part heading or none, the Item headings between not kept by rule 5)
+    and whose key rule 5 keeps no heading for (kept, it would take that key from the heading)."""
+    inside = {h.start for h in body}
+    sections = {h.start for h in best.values()}
+    open_, out = False, set()
+    for h in headings:
+        if h.start in inside:
+            if h.item is None:
+                open_ = False
+            elif h.start in sections:
+                open_ = True
+        elif h.cross and h.item is not None and not open_ and h.key not in best:
+            out.add(h.start)
+    return out
+
+
+def _body_keys(headings: list[_Heading], form: str, start: int, keys: set[str] | None,
+               asked: list[str] | None = None, stay: set[int] | None = None) -> list[_Heading]:
+    """Rule 4 from heading `start` on. Rule 24's headings: all left out (`keys` None), else those
+    whose key is in `keys` (a Part line with its Item heading, by the key that heading has with
+    the line read as no Part) and whose start is not in `stay`; `asked` collects the keys
+    asked."""
     body: list[_Heading] = []
     part, current, implied = None, None, None
-    titles = (TITLES_10Q if form.startswith("10-Q") else TITLES_10K
+    ten_q = form.startswith("10-Q")
+    titles = (TITLES_10Q if ten_q else TITLES_10K
               if form.startswith("10-K") else None)  # rule 4's running headers: these forms only
     kept: list[str] = []  # the folded same-line titles of the Item headings kept with current's key
     part_since = False  # a Part heading kept since the current heading: no running header tests
-    for h in headings[start:]:
+    keep = False  # rule 24: a Part line was kept, so is its Item heading
+    for i in range(start, len(headings)):
+        h = headings[i]
+        if h.cross and keys is None:
+            if h.item is not None:
+                current = None  # rule 24: it still ends the item before for running headers
+            continue  # rule 24
+        if h.cross and keys is not None and h.item is None and i + 1 < len(headings):
+            nxt = headings[i + 1]
+            key = _key(form, nxt.title_part or part or ("I" if ten_q else None), nxt.item or "")
+            if asked is not None:
+                asked.append(key)
+            if key in keys and _joins(body) and nxt.start not in (stay or ()):
+                continue  # rule 24, with its Item heading
+            keep = True
         if h.item is None:
             if part is None and h.part == implied:  # a page header naming the items' Part
                 part = h.part
@@ -1545,12 +1943,22 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
                 continue
             h.part = h.title_part
         else:
-            h.part = part or ("I" if form.startswith("10-Q") else None)
+            h.part = part or ("I" if ten_q else None)
         h.key = _key(form, h.part, h.item)
+        if h.cross and not keep and keys is not None:
+            if asked is not None:
+                asked.append(h.key)
+            if h.key in keys and _joins(body) and h.start not in (stay or ()):
+                current = None  # it still ends the item before for running headers
+                continue  # rule 24 (its text joins the Item heading's before)
+        keep = False
         if current and h.key == current.key and (
                 h.inline_title in ("", current.inline_title)
                 or titles is not None and not part_since
                 and _running_header(h, current, kept, titles)):
+            continue
+        if h.cross:  # rule 24, kept: it opens no item, so no later heading repeats it
+            body.append(h)
             continue
         if not current or h.key != current.key:
             kept = []
@@ -1563,6 +1971,19 @@ def _body(headings: list[_Heading], form: str, start: int | None = None) -> list
     return body
 
 
+def _joins(body: list[_Heading]) -> bool:
+    """Rule 24: whether a heading left out after the body so far gives its text to an item: the
+    last heading kept is an Item heading, not one of rule 24's (after a Part heading, or none, its
+    text would be in no section: First BanCorp's "Part II" / "presents," before "Part II," /
+    "Item 7, “Management’s ...” in the 2021 Annual Report", 121,326 characters of MD&A)."""
+    return bool(body) and body[-1].item is not None and not body[-1].cross
+
+
+# 12: a 10-Q's titles by Part (rule 18's test of a key)
+_TITLES_10Q_PART = {p: {t: v for t, v in TITLES_10Q.items() if v[0] == p} for p in _PARTS}
+# rule 24: the keys of a 10-K's and a 10-Q's items
+_FORM_KEYS = {"10-K": frozenset(i for _, i in TITLES_10K.values()),
+              "10-Q": frozenset(f"{p}-{i}" for p, i in TITLES_10Q.values())}
 _PAGE_NUMBER = re.compile(r" [0-9]+")
 _CONTINUED = (" (", " - ", " \u2013 ", " \u2014 ")
 
