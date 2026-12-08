@@ -400,6 +400,19 @@ function explainOne(n: DataNote, now: number): Explained {
             "One of them slipped and nothing tells which, so the period is left out rather than guessed.",
         };
       }
+      if (str(d.reason) === "recast_nine_months") {
+        // 264: Honeywell's Q4 2025 cost of sales. Its 2025 10-K re-presented 2024 for the Solstice
+        // spin-off; a 2026 10-Q recast 2025's nine months again for the Aerospace separation, so
+        // neither its nine months nor the 2025 10-Q's are on the 10-K's basis
+        return {
+          title: `${m}: fourth quarter left out`,
+          text:
+            `The quarter from ${date(d.missing_from)} to ${date(d.missing_to)} would be the year in ${filingPhrase(n, "annual")} less the nine months before it, ` +
+            `but no filing gives those nine months on the year's basis: the annual report restated the year before, and ${filingPhrase(n, "source")} recast the nine months again ` +
+            "(they no longer add up from the half year and the third quarter as later filed, a second change such as a business sold or spun off). " +
+            "The difference would mix two bases, so the quarter is left out rather than guessed; the year and the other quarters are shown as filed.",
+        };
+      }
       if (str(d.reason) === "equity_basis") {
         // 257: KKR's 10-Qs tag only total equity with non-controlling interests (60.4 billion at
         // 2023-06-30), its parent's line (20.0 billion) only under a dimension. The rule infers

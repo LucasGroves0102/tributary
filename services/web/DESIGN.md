@@ -964,7 +964,11 @@ latest filing, rather than calling it unreported; and a balance sheet date whose
 total with non-controlling interests (257, `reason` `equity_basis`) says that at the nearest dates
 the filings give both the interests are more than 5% of the shareholders' share (what those dates
 show, not what this one holds), that the date is left out rather than mixed, with the latest
-filing, and that its return on equity and debt to equity go with it.
+filing, and that its return on equity and debt to equity go with it; a fourth quarter whose nine
+months no filing gives on the year's basis (264, `reason` `recast_nine_months`: the annual report
+restated the year before and a later filing recast the nine months again, Honeywell's Q4 2025)
+names the year's report and the filing that recast them and says the quarter is left out rather
+than mixed.
 
 ### Peers
 

@@ -5377,6 +5377,108 @@ off. Rules version 263 (the check stays 257); the gold, known and check catch-up
 owner's rebuild. Test: tests/golden/test_copied_instants.py (Mediaco's and KBR's companyfacts,
 trimmed, and Apple's, which nothing changes). Backout `copied_instants_263.sql`.
 
+### 264_q4_recast.sql
+
+Fiscal Q4s whose nine months a second event recast (the owner's decision 43, finding 205). 172
+derives a fiscal Q4 as the year less the nine months on the year's basis: as filed by the day the
+year was, where a later filing changed them. Its exception, a year whose own annual report restated
+the year before, has no basis of its own and subtracts the latest nine months. That is right where
+the report and the later 10-Qs are one re-presentation (Bank of America's 2025: its 10-K gave
+2024's revenue 105,856M for 101,887M, its 2026 10-Qs 2025's nine months 84,730M for 81,917M; Q4
+28,367M, as its release prints) and wrong where a later filing recast the nine months again:
+Honeywell's 2025 10-K re-presented 2024 for Solstice, its Q3 2026 10-Q recast 2025's nine months
+for Aerospace (cost of sales: Q4 read 14,685M, its release prints 6,288M; the 2025 10-Q's nine
+months leave 4,386M); Sun Communities' 2025 10-Qs had already re-presented 2024 for the marinas it
+sold, as its 10-K did, and its 2026 10-Qs recast 2025 again (revenue: Q4 read 860.1M, its release
+prints 515.2M, the year less the Q3 2025 10-Q's nine months).
+
+264 decides, in a restating year, which nine months a Q4 subtracts where a later filing changed
+them, from the tag's own figures (`gold.best_facts`, window passes over 172's sorted versions, no
+joins):
+- As filed by the year's day where those were on the report's basis already and a later filing
+  moved them more than 2%: every change the report made to the tag's year before is a rounding
+  (the two figures within half a unit of the coarser one's last digit other than a trailing zero,
+  both ends included as 234's, and within 0.5%: Celcuity's 2024 R&D, 104,203,230 in its 2024 10-K
+  and 104,203,000 in its 2025 10-K), or the nine months' own filing had re-presented the year
+  before's nine months as the report restated that year (each over its first filed figure, the
+  two ratios within 1%, and the filing's nearer the report's than 1; Sun's 0.705 and 0.702).
+- None where the latest nine months are more than 2% from the latest half year (filed after the
+  year) plus their own filing's third quarter: that filing recast the year's months after the half
+  year's, a second event, so no filing gives the nine months on the year's basis (Honeywell's
+  8,928M against 11,121M + 3,155M). best_facts says so with a `basis_accession` (the latest's
+  filing) and no `basis_value`; `gold.quarterly_candidates` derives no Q4 by either path (the
+  three quarters' path would take the recast third quarter), computes no gross profit from revenue
+  and cost in place of a tagged one so left out (043's step takes it as a line: the two Q4s may
+  stand on two bases, HeartCore's 2025 would read -3,569,384), and `ops.check_financials` names it
+  (`series_gap`, reason `recast_nine_months`, info: the quarter, the year's tag and report, the
+  nine months' filing). The year, its quarters and the TTM at its end (the stated year) stay. A left-out Q4 also leaves the metric no TTM at the three quarter ends after it (derived_rows sums four contiguous quarters: Honeywell's cost of sales, SG&A, R&D, operating and pretax income from 2026-03-31 to 2026-09-30), none rather than a sum over two bases.
+- The latest otherwise: 172's exception (Bank of America's: 84,730M = 55,690M + 29,040M).
+
+Why so:
+- The evidence is the filings' own figures for the same months. The latest nine months against the
+  latest half year plus the nine months' own third quarter compares one period's parts as two later
+  filings give them, so a volatile line (taxes, a small company's pretax income) moves both sides
+  alike. A proportional test first tried (the latest nine months over those filed by the year's day
+  against the report's restated year over the year before, within half the restatement) kept 42 of
+  the 86 Q4s whose release prints the latest nine months' quarter: years re-present unevenly.
+- As filed by the year's day needs evidence that those nine months were on the report's basis, not
+  only that the latest moved: Strata Critical Medical's Q3 2025 10-Q had re-presented the year
+  before's nine months to 0.580, its 10-K the year to 0.618, and its release prints the latest
+  nine months' Q4 (cost of revenue 52,375K); Sun's 0.705 and 0.702 print the other. Hence 1%.
+- A small restatement is not that evidence: an immaterial correction moves the year before a
+  little and the year's own months more, and the later 10-Qs revise the nine months to the
+  report's basis. CrowdStrike's FY2026 10-K gave FY2025's stock-based compensation 861,391K for
+  865,421K (0.995; its release: "revised to reflect immaterial prior period adjustments"), its
+  FY2027 10-Qs FY2026's nine months 802,042K for 822,728K; the year, 1,096,679K, is on their basis
+  (172's Q4, 294,637K, makes the quarters sum to it; the year's day's nine months would leave
+  273,951K, 1.9% short). A first draft read any restatement of 0.5% or less as none and took the
+  year's day's nine months there (30 of the 66 Q4s it read so, by the survey's ratios); only a
+  rounding is none now. Nor is a nine months' filing that re-presented nothing (its ratio 1) a
+  match for a report that restated a little: its ratio must be nearer the report's than 1.
+- Leaving the quarter out beats either wrong figure: no filing gives Honeywell's nine months on
+  the 10-K's basis (its release's 6,288M is neither 14,685M nor 4,386M).
+Limits: a cash flow line has no third quarter in a 10-Q, so the test can't run (Honeywell's capex
+and stock-based compensation keep 172's Q4); a second event the half year already carries (a
+recast by the second quarter's 10-Q) passes the test; nine months the year's day's filing
+re-presented otherwise than the report, by more than 1%, or not at all, keep the latest; revenue
+and cost Q4s on two bases still make 043's computed gross profit where no gross profit is tagged
+(as before 264).
+
+Measured on hermes (2026-12-07, read-only). The evidence: 941 fiscal Q4s at 289 companies that 172's
+exception derives from nine months other than those filed by the year's day; 150 have a results
+release printing the quarter (read from its text: 86 print the latest nine months' quarter, 31 the
+as-filed nine months', 24 both, 9 neither; US Bancorp's 2025 operating cash flow, first counted as
+the as-filed one's, is not: its "2,836" is Q1 2025 noninterest income). 264 keeps all 110 the
+latest's or both print (one of both now as filed), reads 11 of the 31 as filed and leaves 4 out,
+and leaves 7 of the 9 out (Honeywell's): right kept 110, right broken 0, wrong fixed 11, wrong left
+out 11, wrong left 18 (16 of the 31, whose nine months moved 2% or less or whose filing
+re-presented the year before otherwise than the report, and Honeywell's capex and stock-based
+compensation). Of the 791 no release prints, 700 are unchanged, 35 read as filed (15 on a
+rounding, 20 on a matched re-presentation, by the survey's figures; no release evidence either
+way, the rule's own), 56 left out.
+263's best_facts and 247's candidates beside 264's, inline: 134 rows changed at 69 companies under
+the first draft over the 397 companies whose served Q4 subtracts changed nine months filed after the
+year; it was run again over those 69: 114 rows change at 54 companies, every one a fiscal Q4
+(82 of 2025): 67 left out (28 companies), 46 read as filed by the year's day (30), 1 gross profit
+computed from revenue and cost (S&P Global's 2025: its revenue and cost Q4s both now as filed, 043's
+margin test passes). A review ran both bodies again over a wider population, every company where a year's own report restated the year before and a later filing changed that year's nine months (1,506 tag-years at 519 companies, from silver, 26 sequential chunks): 120 rows change at 60 companies, 69 left out (30), 48 read as filed (32), 3 gained, 84 of 2025. All 114 are among them; the 6 more lie outside the served-gold population above (Wolverine World Wide's 2012 interest expense, Celcuity's 2025 R&D on the rounding branch: 48,397,000 now 37,631,000, as its 8-K prints), so the draft was no bound. Over the golden fixture companies, inside a fixture's periods only the test's
+Honeywell, Sun and HeartCore Q4 2025 move (CrowdStrike's and US Bancorp's not); over the 231 not in
+that population (best_facts beside 263's), 23 rows at 7 companies change only their basis, no value
+and no Q4 (EPS's, share counts' and net income's nine months, quarters, half years). Cost: each
+body alone, warm, for Honeywell, Bank of America, Apple, JPMorgan, GE and Southern Co: best_facts
+0.81-1.41 s before and 0.85-1.47 s after (4-7%: the new window passes), the candidates over it
+0.89-1.51 s and 0.94-1.55 s; with hash and merge joins off 0.98-1.66 s and 1.02-1.71 s, 1.27-2.05 s
+and 1.33-2.15 s. The plans gain four window aggregates, three incremental sorts and a subquery scan
+(best_facts' new windows) and a small aggregate, an anti join and recast_years' CTE scans (the
+candidates), nothing else, with hash and merge joins off too.
+Honeywell's 2025 Q4 under the new bodies: cost of sales, D&A, income tax, operating and pretax
+income, R&D and SG&A none (cost of sales 14,685M before; its nine months' row 8,928M with
+`basis_accession` its Q3 2026 10-Q and no `basis_value`); its revenue Q4, which its 10-K reports,
+stays; the check names the seven. Rules and check versions 264; the gold, known and check catch-ups
+pause for the owner's rebuild. Test: tests/golden/test_q4_recast.py (Sun Communities', Strata's and
+HeartCore's companyfacts, trimmed; Honeywell's, Bank of America's and CrowdStrike's fixtures).
+Backout `q4_recast_264.sql`.
+
 ### 270_instruction_exhibit_dots.sql
 
 A 40-F exhibit typed by Form 40-F General Instruction with a dot after the paragraph's letter (a

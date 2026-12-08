@@ -315,7 +315,15 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    2026-12-07, and basis_breaks' Apple: a 10-Q's balance sheet figure copied under another day
    ranked after the day's own report, Mediaco's 2024-03-31 total assets 96,954,000 and KBR's
    three 2024 quarters their own, the copies' own days kept, only those rows changed against
-   257's best_facts, today and as of 2025-06-01, Apple's unchanged).
+   257's best_facts, today and as of 2025-06-01, Apple's unchanged)
+   and [`test_q4_recast.py`](test_q4_recast.py) for 264 (`fixtures/q4_recast/`: Sun Communities',
+   Strata Critical Medical's and HeartCore's companyfacts trimmed to 2026-09-30, from bronze on
+   hermes 2026-12-07, basis_breaks' Honeywell and the reference set's Bank of America and
+   CrowdStrike: a fiscal Q4 whose nine months a second event recast left out and named
+   (`series_gap`, `recast_nine_months`), no gross profit computed in place of one so left out,
+   nine months already on the year's basis subtracted as filed by the year's day, one
+   re-presentation's and an immaterial correction's latest nine months kept, only fiscal Q4 2025
+   rows changed against 263's best_facts and 247's candidates).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 
