@@ -3,6 +3,7 @@
 Skipped unless TEST_DATABASE_URL is set; every test is rolled back."""
 
 import os
+import re
 from datetime import timedelta
 from pathlib import Path
 
@@ -180,3 +181,127 @@ def test_the_exporter_query_runs_as_ops_reader(conn):
     assert rows["gold"][:5] == (3, 0, 0, 1, 0)
     assert rows["parser"][4] == 0  # the fixture unpaused it; paused = 1 keeps the alert quiet
     assert all(v is not None for r in rows.values() for v in r)
+
+
+# ops.company_backlog (271: 253's set, faster). Made-up companies: A files under its second CIK.
+A, A2, B, C, D, E, F, G, H = (f"99000271{i:02d}" for i in range(9))
+OTHER = "9900027199"  # a co-registrant that is no company of ours: releases stored under it
+BACKLOG_IDS = [A, B, C, D, E, F, G, H]
+KINDS = ("check_segments", "check_financials", "gold", "known")  # catchup.KINDS
+
+
+def backlog_253(conn) -> None:
+    """253's ops.company_backlog as pg_temp.company_backlog_253 (its NOT IN calling itself)."""
+    sql = (Path(__file__).parents[2] / "db" / "migrations" / "253_release_owners.sql").read_text()
+    body = re.search(r"^CREATE OR REPLACE FUNCTION ops\.company_backlog\(.*?^\$\$;\n", sql,
+                     re.M | re.S).group(0)
+    body = body.replace("FUNCTION ops.company_backlog(", "FUNCTION pg_temp.company_backlog_253(")
+    assert body.count("ops.company_backlog('gold')") == 1
+    conn.execute(body.replace("ops.company_backlog('gold')", "pg_temp.company_backlog_253('gold')"))
+
+
+def backlog(conn, kind: str, function: str = "ops.company_backlog") -> set[tuple]:
+    return set(conn.execute(f"SELECT company_id, built_at, failed FROM {function}(%s)"
+                            " WHERE company_id = ANY(%s)", (kind, BACKLOG_IDS)))
+
+
+@pytest.fixture
+def builds(conn):
+    """Each company built and checked at today's versions (stamps: the transaction's now())."""
+    for company in BACKLOG_IDS:
+        conn.execute("INSERT INTO silver.companies (company_id, name, current_cik, tracked)"
+                     " VALUES (%s, %s, %s, true)", (company, company, company))
+        conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)",
+                     (company, company))
+    conn.execute("INSERT INTO silver.company_ciks (cik, company_id) VALUES (%s, %s)", (A2, A))
+    for kind in KINDS:
+        conn.execute("SELECT ops.stamp_builds(%s, %s, ops.company_rule_version(%s))",
+                     (kind, [c for c in BACKLOG_IDS if c != H], kind))
+    conn.execute("INSERT INTO gold.known_companies (company_id, dates, facts, ids, replayed_at)"
+                 " SELECT c, '{}', '{}', '{}', now() FROM unnest(%s::text[]) c",
+                 ([A, C, D, E, F, H],))
+    return conn
+
+
+def release(conn, n: int, stored: str, filers: list[tuple], after: bool = True) -> str:
+    """A 6-K read stored under `stored`; filers (cik, form, feed form or None)."""
+    acc = f"9900027199-26-{n:06d}"
+    conn.execute("INSERT INTO silver.release_reads (accession_no, cik, form, period, filed,"
+                 " reader, figures, read_at) VALUES (%s, %s, '6-K', '2026-09-30', '2026-11-02',"
+                 " 'releases-4', 1, now() + %s * interval '1 hour')",
+                 (acc, stored, 1 if after else -1))
+    for cik, form, feed in filers:
+        conn.execute("INSERT INTO bronze.submission_filings (accession_no, cik, form,"
+                     " filing_date) VALUES (%s, %s, %s, '2026-11-02')", (acc, cik, form))
+        if feed:
+            conn.execute("INSERT INTO bronze.filings (accession_no, cik, form_type, filed_at,"
+                         " payload, kafka_partition, kafka_offset) VALUES (%s, %s, %s,"
+                         " '2026-11-02 12:00+00', '{}', 0, %s)", (acc, cik, feed, n))
+    return acc
+
+
+def test_a_release_filed_with_other_registrants_makes_each_filers_gold_due(builds):
+    """253: a release stored under a co-registrant's CIK makes a company's gold due when one of its
+    CIKs filed it as a 6-K and the read is after its build. The filers as silver.filings gives
+    them: the feed's row, else the submissions' (271 reads the bronze tables by accession)."""
+    conn = builds
+    assert backlog(conn, "gold") == {(H, None, False)}  # never built
+    release(conn, 1, OTHER, [(OTHER, "6-K", "6-K"), (A2, "6-K", None)])  # A's second CIK
+    release(conn, 2, OTHER, [(B, "6-K/A", "6-K/A")])  # the feed's row, and the submissions'
+    release(conn, 3, OTHER, [(C, "6-K", "SC 13G")])  # the feed's form is the filing's
+    release(conn, 4, OTHER, [(D, "425", None)])  # not a 6-K of D's
+    release(conn, 5, OTHER, [(E, "6-K", None)], after=False)  # read before E's build
+    release(conn, 6, F, [])  # 165: stored under F's own CIK
+    assert {r[0] for r in backlog(conn, "gold")} == {A, B, F, H}
+
+
+def test_271_backlog_is_253s_for_every_kind(builds):
+    """271 replaced 253's ops.company_backlog for speed only: the same rows for every kind the
+    catch-up runs, each clause hit (074, 165, 167, 232, 253, 086 and the NOT IN on gold)."""
+    conn = builds
+    backlog_253(conn)
+    release(conn, 1, OTHER, [(A2, "6-K", None)])
+    release(conn, 2, OTHER, [(B, "6-K/A", "6-K/A")])
+    release(conn, 3, OTHER, [(C, "6-K", "SC 13G")])
+    release(conn, 4, OTHER, [(D, "425", None)])
+    release(conn, 5, OTHER, [(E, "6-K", None)], after=False)
+    release(conn, 6, F, [])
+    # G's gold rebuild raised at today's version: due, failed, so its check and history aren't
+    # held back by it
+    version = conn.execute("SELECT gold.rules_version()").fetchone()[0]
+    conn.execute("UPDATE ops.company_builds SET version = %s - 1 WHERE kind = 'gold'"
+                 " AND company_id = %s", (version, G))
+    conn.execute("SELECT ops.build_failed('gold', %s, %s, 'test')", (G, version))
+    # 074 (A's waits for its gold, E's doesn't), 167 (D's gate)
+    for acc, cik in (("9900027199-26-000101", A), ("9900027199-26-000105", E)):
+        conn.execute("INSERT INTO silver.statement_reads (accession_no, cik, form, period, filed,"
+                     " reader, lines, read_at) VALUES (%s, %s, '10-Q', '2026-09-30',"
+                     " '2026-11-02', 'statements-1', 1, now() + interval '1 hour')", (acc, cik))
+    conn.execute("INSERT INTO bronze.filing_documents (accession_no, cik, form, filed,"
+                 " document_name, url, content_gzip, content_sha256, size_bytes)"
+                 " VALUES ('9900027199-26-000104', %s, '10-Q', '2026-11-02', 'q.htm', 'u',"
+                 " '\\x00', 'x', 1)", (D,))
+    conn.execute("INSERT INTO silver.fact_gates (accession_no, cik, parser, parser_version,"
+                 " printed_at, gate_version, gated_at, facts, agrees, disagrees, not_located,"
+                 " not_applicable, lines) VALUES ('9900027199-26-000104', %s, 'rust', 'rust-9',"
+                 " now(), 167, now() + interval '1 hour', 1, 1, 0, 0, 0, '[]')", (D,))
+    # 232: F's gold built after its segments were checked
+    conn.execute("UPDATE ops.company_builds SET built_at = built_at - interval '1 hour'"
+                 " WHERE kind = 'check_segments' AND company_id = %s", (F,))
+    conn.execute(
+        "INSERT INTO gold.segment_financials (company_id, span, axis, member, member_label,"
+        " member_aliases, metric, period_start, period_end, value, unit, value_source,"
+        " source_tag, axis_qname, accession_no, filer_cik, form, filed, source_accessions,"
+        " ingested_at) VALUES (%s, 'quarter', 'business_segment', 'f:AMember', 'A', '{}',"
+        " 'revenue', '2026-07-01', '2026-09-30', 1, 'USD', 'reported', 'us-gaap:Revenues',"
+        " 'us-gaap:StatementBusinessSegmentsAxis', 'acc', %s, '10-Q', '2026-11-02',"
+        " ARRAY['acc'], now())", (F, F))
+    due = {}
+    for kind in KINDS:
+        rows = backlog(conn, kind)
+        assert rows == backlog(conn, kind, "pg_temp.company_backlog_253"), kind
+        due[kind] = {r[0] for r in rows}
+    assert due == {"gold": {A, B, F, G, H}, "check_financials": {D, E},
+                   "known": {G},  # B's history waits for its gold, H's too; G's failed
+                   "check_segments": {F, H}}  # H never checked
+    assert {r[0] for r in backlog(conn, "gold") if r[2]} == {G}

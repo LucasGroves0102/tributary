@@ -5373,3 +5373,92 @@ JOIN bronze.filing_documents d USING (accession_no) WHERE d.form LIKE '40-F%' AN
 (0001493152-21-026729). Were CIBC's older indexes typed yet another way, those 40-Fs stay findings
 and the run logs each exhibit "not stored: type" (`index.note_left_out`). Locks: CREATE OR REPLACE of
 a function (catalog only). No backout guards it; undo: 261's `ops.section_key_valid`.
+
+### 271_backlog_speed.sql
+
+The hourly catch-up stalled once the rules-257 rebuild had stamped every company. On hermes on
+2026-12-08 `ops.catchup_status` read gold stalled 1,302 behind with 0 done in a day, known 6,845
+behind and check_financials 3,733; the segments job's log of 17:09-19:04 UTC: check_financials 200
+done in 76 minutes, then gold and known 0 done after 19 minutes each. `catchup.py` calls
+`ops.company_backlog(kind)` to pick each batch and to record each run, and check_financials' and
+known's backlogs call the gold backlog inside (their NOT IN): each call took about 19 minutes, so
+the job's budget went to measuring.
+
+253's clause made a company's gold due when a release one of its CIKs filed with other registrants,
+stored under another's CIK, is read after the build. It joined `silver.filings` for each company
+as a correlated SubPlan. The view is bronze.filings UNION ALL the bronze.submission_filings rows
+bronze.filings lacks (an anti-join), and the company's CIK never reached that branch: each
+execution produced the view's every 6-K and 6-K/A row and kept the company's (the installed plan's
+estimates: 590,706 rows from 597,970 submission rows, cost 725,519 a company), about 0.18 s each.
+The version test comes first in the OR, so while companies were behind on version the SubPlan
+seldom ran; once the rebuild stamped them it ran for nearly all of the 7,144 companies current on
+version (the 165 clause's loops in the new body's EXPLAIN ANALYZE): 21 minutes for the gold backlog.
+
+271 finds those companies once a call, a hashed SubPlan: from `silver.release_reads`, each read's
+filers by its accession (bronze.filings' 6-K and 6-K/A rows by their key, and the submissions' 6-K
+and 6-K/A rows whose accession_no and cik bronze.filings lacks), their companies through
+`silver.company_ciks`, kept where the read is later than the company's gold build
+(`ops.company_builds`' gold row, the outer query's `b` when the kind is gold). Those are exactly the
+rows `silver.filings` (219's view) gives those forms: every bronze.filings row, its form the
+form_type (the view's LEFT JOINs drop no row, and EXISTS ignores the rows they repeat), and every
+submissions row with no bronze.filings row of its accession_no and cik; no cast, no normalisation,
+every column text NOT NULL in the default collation, no RLS on either table. The other clauses
+(074, 165, 167, 232, 086) were already index probes for each company (4-37 us each); the NOT IN
+is a hashed SubPlan computed once a call, so it costs the gold backlog's second. The indexes it
+reads (bronze.filings' and the submissions' (accession_no, cik) keys, company_ciks' and
+company_builds' keys) were there: none added.
+
+Measured on hermes (2026-12-08, read-only). Each kind's old (253) and new body inlined as queries
+(`p_kind` as the literal, the NOT IN's gold backlog inlined from the same body), run back to back
+in one REPEATABLE READ snapshot, every row printed and compared as (company_id, built_at, failed):
+
+| Kind | Rows (each) | Symmetric difference | Failed (each) | Old | New |
+|---|---|---|---|---|---|
+| gold | 1,302 | 0 | 0 | 1,273.2 s | 1.16 s |
+| check_financials | 3,733 | 0 | 0 | 1,273.3 s | 1.83 s |
+| known | 6,845 | 0 | 0 | 1,273.3 s | 1.11 s |
+| check_segments | 0 | 0 | 0 | 58 ms | 49 ms |
+
+(Snapshots at 21:01, 21:23 and 21:44 UTC; check_segments at 21:01.) No company is due by 253's
+clause alone today: it names 305, each also due by version or by 165's clause. So the clause itself
+was compared too, over all 16,666 release reads in one statement (22:06 UTC): their 6-K filer
+rows through `silver.filings` and through the bronze tables by accession give 16,987 (accession,
+CIK) pairs each, symmetric difference 0; 321 of them are filers other than the storing CIK, and 4
+companies have a co-filed release stored outside their lineage. No failed flag is set on hermes;
+the DB test sets one. The clause's build test was then made a NOT EXISTS anti-join (db/CLAUDE.md's
+rule for backlogs) in place of a LEFT JOIN on company_builds; against that draft (22:36 UTC) the
+clause names the same 305 companies and the gold backlog the same 1,302 rows, 0 different.
+
+EXPLAIN (ANALYZE, BUFFERS) of the new body alone (about 21:01 UTC): gold 677 ms, check_financials
+1,037 ms, known 630 ms, check_segments 47 ms. The gold kind's plan, condensed:
+
+```
+Hash Left Join (companies x catchup, company_builds b)                    rows=1302
+  Filter: version < 257 OR (SubPlan 1) OR (hashed SubPlan 2)
+  SubPlan 1 (165): company_ciks_company -> release_reads_cik (cik, read_at)  7,144 loops, 4 us
+  SubPlan 2 (253, once): Seq Scan release_reads (16,666 rows)
+    -> Append: filings_pkey (accession_no), form 6-K/6-K/A
+             | submission_filings_pkey (accession_no), form 6-K/6-K/A,
+               anti-join filings_pkey (accession_no, cik)
+    -> Memoize company_ciks_pkey (cik) -> Hash Anti Join company_builds (gold)   266 ms
+Execution 544 ms, JIT 245 ms (the NOT EXISTS form, 22:36 UTC)
+```
+
+check_financials' and known's carry the same as their NOT IN's hashed SubPlan (about 0.3 s, once);
+074's and 167's probes take 19 and 37 us a company.
+
+The new plan's estimate (about 950,000: the planner's 16,421 reads at about 58 each) is above
+`jit_above_cost`, so it compiles: 238 ms of the gold backlog's 677 ms. `SET jit = off` would keep
+the function from being inlined (`p_kind` would no longer fold to a constant), so JIT stays on.
+
+Speed only, the same rows: no version bump (063's precedent), nothing paused or stamped, nothing
+to run after the deploy (the next hourly run's catch-up picks its batches in about a second). The
+backouts' guards of `equity_basis_257.sql` to `release_owners_253.sql` expect 271's body: the one
+line `scripts/backout_guards.py` changes at the head is `ops.company_backlog`'s md5 in those five
+files, the md5 of the migration's body (as test_backouts' `migration_md5` reads it; written without
+a database here, checked by CI's test_backouts). `release_owners_253.sql` puts back 232's, which
+undoes this too. No backout file: 253's body undoes it by hand. Locks: CREATE OR REPLACE of one
+function (catalog only). Test:
+tests/integration/test_catchup.py (253's body as a temporary function beside 271's for every kind
+over a fixture hitting each clause, and 253's co-filed release by the feed's and the submissions'
+rows).
