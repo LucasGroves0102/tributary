@@ -1483,6 +1483,130 @@ fn mdna_needs_a_run_of_headings() {
     assert!(section(&sections, "7").text.starts_with("Item 7."));
 }
 
+/// Rule 7 (sections.py's _mdna_contents_10k): a 10-K whose contents list Item 7's title on its own
+/// line (Deere's shape), Item 7 a reference to the MD&A that follows Item 8.
+fn mdna_contents_10k(body_lines: &[&str]) -> String {
+    let business = "We make chips. ".repeat(30);
+    let mut lines = vec![
+        "PART I",
+        "Item 1. Business 3",
+        "PART II",
+        "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 30",
+        "PART I",
+        "Item 1. Business",
+        &business,
+        "PART II",
+        "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations",
+        "See the information under the caption “Management’s Discussion and Analysis.”",
+        "Item 8. Financial Statements",
+        "See the Financial Section.",
+    ];
+    lines.extend(body_lines);
+    lines.join("\n")
+}
+
+/// Rule 7 (sections.py's test_rule_7_reads_no_mdna_line_of_the_contents): version 11 counted the
+/// contents' line among the MD&A lines; with Item 7's own title line it made a stretch of two.
+#[test]
+fn rule_7_reads_no_mdna_line_of_the_contents() {
+    let revenue = "Revenue grew. ".repeat(30);
+    let text = mdna_contents_10k(&[&revenue]);
+    let sections = find_sections(&text, "10-K").unwrap();
+    // one MD&A line: Item 7 its own
+    let mdna = section(&sections, "7");
+    assert!(mdna.text.starts_with("Item 7.\nManagement’s Discussion"));
+    assert_eq!(
+        mdna.char_end,
+        at(&text, "Item 8. Financial Statements\nSee")
+    );
+    // Item 7's own lines still count (Citigroup's MD&A starts at its own Item 7 title line)
+    let grew = "Revenue grew. ".repeat(100);
+    let liquidity = "Liquidity. ".repeat(100);
+    let text = mdna_contents_10k(&[
+        "Management’s discussion and analysis",
+        &grew,
+        "Management’s discussion and analysis",
+        &liquidity,
+        "Report of Independent Registered Public Accounting Firm",
+        "We audited.",
+    ]);
+    let sections = find_sections(&text, "10-K").unwrap();
+    let mdna = section(&sections, "7");
+    let title = "Management’s Discussion and Analysis of Financial Condition and Results of \
+                 Operations\nSee";
+    assert_eq!(mdna.char_start, at(&text, title));
+    assert!(mdna.text.ends_with("Liquidity."));
+}
+
+/// Rule 7 (sections.py's test_rule_7_a_contents_line_counts_where_the_body_has_one): the
+/// contents' MD&A line and the annual report's make the stretch; Item 7, stopped by its titled
+/// reference "Item 7A", starts at the annual report's, the first outside the contents.
+#[test]
+fn rule_7_a_contents_line_counts_where_the_body_has_one() {
+    let chips = "We make chips. ".repeat(30);
+    let grew = "Revenue grew. ".repeat(150);
+    let text = [
+        "PART I",
+        "Item 1. Business 3",
+        "PART II",
+        "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 30",
+        "PART I",
+        "Item 1. Business",
+        &chips,
+        "PART II",
+        "Item 7. Management’s Discussion and Analysis of Financial Condition and Results of \
+         Operations",
+        "The information under “Management’s Discussion and Analysis” in our Annual Report is \
+         incorporated by reference.",
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+        "See page 40.",
+        "Item 8. Financial Statements",
+        "See the Annual Report.",
+        "ANNUAL REPORT",
+        "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS",
+        &grew,
+        "Report of Independent Registered Public Accounting Firm",
+        "We audited.",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let mdna = sections.iter().find(|s| s.key == "7").unwrap();
+    let want = (
+        at(&text, "MANAGEMENT’S DISCUSSION AND ANALYSIS OF"),
+        at(&text, "Report of Independent"),
+    );
+    assert_eq!((mdna.char_start, mdna.char_end), want);
+}
+
+/// Rule 7 (sections.py's test_rule_7_without_contents_reads_every_mdna_line): Intel's 10-K lists
+/// its own sections, no Item, before its MD&A; rule 3 reads no contents, so every line counts.
+#[test]
+fn rule_7_without_contents_reads_every_mdna_line() {
+    let revenue = "Revenue grew. ".repeat(30);
+    let text = [
+        "Contents",
+        "Management’s Discussion and Analysis",
+        "Results 14",
+        "Management’s Discussion and Analysis",
+        &revenue,
+        "Report of Independent Registered Public Accounting Firm",
+        "We audited.",
+        "PART II",
+        "Item 7. Management’s Discussion and Analysis",
+        "Pages 13-27",
+        "Item 8. Financial Statements",
+        "Pages 60-90",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    assert_eq!(section(&sections, "7").char_start, "Contents\n".len());
+}
+
 #[test]
 fn exhibit() {
     let raw =
@@ -1716,12 +1840,832 @@ fn rule_10_leading_punctuation_and_quotes() {
 #[test]
 fn rule_10_cross_reference_title_is_the_quoted_one() {
     let heading = "Item 7, \u{201c}Management\u{2019}s Discussion and Analysis of Financial \
-                   Condition and Results of Operations,\u{201d} of our Annual";
+                   Condition and Results of Operations,\u{201d}";
     let text = format!("{heading}\n{}", "Report. ".repeat(30));
     let s = find_sections(&text, "10-K").unwrap();
     let mdna = "Management\u{2019}s Discussion and Analysis of Financial Condition and Results \
                 of Operations";
     assert_eq!(section(&s, "7").title, mdna);
+}
+
+/// Rule 24 (sections.py's test_rule_24_a_quoted_title_read_on_in_lower_case_is_a_sentence):
+/// Deckers' 10-K, whose cross-reference version 11 kept by rule 5 (the longer span).
+#[test]
+fn rule_24_a_quoted_title_read_on_in_lower_case_is_a_sentence() {
+    let refer = "The following discussion should be read together with our financial statements. \
+                 For 2024, refer to Part II,";
+    let quoted = "Item 7, “Management’s Discussion and Analysis of Financial Condition and \
+                  Results of Operations,” of our Annual";
+    let revenue = "Revenue grew. ".repeat(30);
+    let rates = "Rates. ".repeat(30);
+    let text = [
+        "ITEM 7. MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL",
+        "CONDITION AND RESULTS OF OPERATIONS",
+        refer,
+        quoted,
+        "Report on Form 10-K for the fiscal year ended March 31, 2025.",
+        &revenue,
+        "ITEM 7A. QUANTITATIVE AND QUALITATIVE DISCLOSURES ABOUT MARKET RISK",
+        &rates,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [("7", 0), ("7A", at(&text, "ITEM 7A"))];
+    assert_eq!(starts(&sections), want);
+    let title = "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF \
+                 OPERATIONS";
+    assert_eq!(sections[0].title, title);
+}
+
+/// Rule 24 (sections.py's test_rule_24_a_sentence_wrapped_onto_an_item_line_is_no_heading):
+/// Geron's shape, "... in Part I," / "Item 1A of this Report." inside Item 1.
+#[test]
+fn rule_24_a_sentence_wrapped_onto_an_item_line_is_no_heading() {
+    let drugs = "We develop drugs. ".repeat(20);
+    let sell = "We sell drugs. ".repeat(60);
+    let risky = "Risky. ".repeat(30);
+    let offices = "We lease offices. ".repeat(20);
+    let text = [
+        "Item 1. Business",
+        &drugs,
+        "Our risks are described in Part I,",
+        "Item 1A of this Report. Our approval may be delayed.",
+        &sell,
+        "Item 1A. Risk Factors",
+        &risky,
+        "Item 1B. none.",
+        "Item 2. Properties",
+        &offices,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("1", 0),
+        ("1A", at(&text, "Item 1A. Risk")),
+        ("1B", at(&text, "Item 1B.")),
+        ("2", at(&text, "Item 2.")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 24 (sections.py's test_rule_24_a_part_line_over_a_cross_reference_is_none): Popular's
+/// "Refer to" / "Part II," / "Item 5," / "“Market for" ... inside Item 1; First BanCorp's, where
+/// the Part heading wraps too ("Part" / "II,").
+#[test]
+fn rule_24_a_part_line_over_a_cross_reference_is_none() {
+    let popular = [
+        "Refer to",
+        "Part II,",
+        "Item 5,",
+        "“Market for",
+        "Registrant’s Common",
+        "Equity” for further information.",
+    ];
+    let first_bancorp = [
+        "Refer",
+        "to",
+        "Part",
+        "II,",
+        "Item",
+        "5,",
+        "“Market for Registrant’s Common Equity” of this",
+        "Form 10-K for further information.",
+    ];
+    let bank = "We are a bank. ".repeat(30);
+    let lend = "We lend. ".repeat(30);
+    let risky = "Risky. ".repeat(30);
+    let stock = "Our stock trades. ".repeat(20);
+    for refer in [&popular[..], &first_bancorp[..]] {
+        let mut lines = vec![
+            "PART I",
+            "Item 1. Business 3",
+            "Item 1A. Risk Factors 9",
+            "PART II",
+            "Item 5. Market 20",
+            "PART I",
+            "Item 1. Business",
+            &bank,
+        ];
+        lines.extend_from_slice(refer);
+        lines.extend_from_slice(&[
+            lend.as_str(),
+            "Item 1A. Risk Factors",
+            &risky,
+            "PART II",
+            "Item 5. Market for Registrant’s Common Equity",
+            &stock,
+        ]);
+        let text = lines.join("\n");
+        let sections = find_sections(&text, "10-K").unwrap();
+        let want = [
+            ("1", at(&text, "Item 1. Business\n")),
+            ("1A", at(&text, "Item 1A. Risk Factors\n")),
+            ("5", at(&text, "Item 5. Market for")),
+        ];
+        assert_eq!(starts(&sections), want, "{}", refer[0]);
+        // the Part line no longer ends Item 1
+        assert_eq!(sections[0].char_end, sections[1].char_start);
+    }
+}
+
+/// Rule 24 (sections.py's test_rule_24_capital_city_statements_keep_item_1): Capital City Bank
+/// Group's 10-Qs; reading only "Item 1A Risk Factors" as a sentence left "Part I," / "Item 1." /
+/// "“Business”; (b)" as I-1, and rule 4 took the statements' own "Item 1." for its running header.
+#[test]
+fn rule_24_capital_city_statements_keep_item_1() {
+    let sheet = "Balance sheet. ".repeat(40);
+    let grew = "Revenue grew. ".repeat(30);
+    let text = [
+        "PART I",
+        "Item 1. Financial Statements 3",
+        "Item 2. Management’s Discussion 30",
+        "PART II",
+        "Item 1A. Risk Factors 40",
+        "Item 6. Exhibits 41",
+        "FORWARD-LOOKING STATEMENTS",
+        "See the following sections of our Annual Report:",
+        "(a) “Introductory Note” in",
+        "Part I,",
+        "Item 1.",
+        "“Business”; (b)",
+        "“Risk Factors” in Part I,",
+        "Item 1A, as",
+        "updated in our quarterly reports; and (c)",
+        "Part II, Item 7, as well as:",
+        "our ability to grow.",
+        "Other factors besides those listed in",
+        "Item 1A Risk Factors",
+        "or discussed in this Form 10-Q also could affect us.",
+        "PART",
+        "I.",
+        "FINANCIAL INFORMATION",
+        "Item 1.",
+        "CAPITAL CITY BANK",
+        &sheet,
+        "Item 2. Management’s Discussion and Analysis",
+        &grew,
+        "PART II",
+        "Item 1A. Risk Factors",
+        "None.",
+        "Item 6. Exhibits",
+        "31.1",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let found = starts(&sections);
+    let start_of = |key: &str| found.iter().find(|(k, _)| *k == key).map(|&(_, p)| p);
+    assert_eq!(start_of("I-1"), Some(at(&text, "Item 1.\nCAPITAL")));
+    let mdna = at(&text, "Item 2. Management’s Discussion and");
+    assert_eq!(start_of("I-2"), Some(mdna));
+    // "Item 1A, as" right after the kept "Item 1." stays, as in version 11: a sentence's text never
+    // joins one of rule 24's kept headings
+    assert_eq!(start_of("I-1A"), Some(at(&text, "Item 1A, as")));
+}
+
+/// Rule 24 (sections.py's test_rule_24_a_heading_line_before_is_no_sentence): Madison's 10-Q/A,
+/// "part" / "I – financial information" / "Item" / "1. Financial Statements." / "interim": the
+/// line before the Item heading is a heading's.
+#[test]
+fn rule_24_a_heading_line_before_is_no_sentence() {
+    let assets = "Assets. ".repeat(40);
+    let grew = "Revenue grew. ".repeat(30);
+    let text = [
+        "part",
+        "I – financial information",
+        "Item",
+        "1. Financial Statements.",
+        "interim",
+        "Consolidated Balance Sheets",
+        &assets,
+        "Item",
+        "2. Management’s Discussion and Analysis",
+        &grew,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let want = [
+        ("I-1", at(&text, "Item\n1.")),
+        ("I-2", at(&text, "Item\n2.")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 3 (sections.py's test_rule_3_a_sentence_still_repeats_a_key): Saker's "Item 2 contains
+/// forward-looking statements ..." is rule 3's first repeat, as in version 11.
+#[test]
+fn rule_3_a_sentence_still_repeats_a_key() {
+    let assets = "Assets. ".repeat(40);
+    let grew = "Revenue grew. ".repeat(40);
+    let text = [
+        "Index",
+        "PART I - FINANCIAL INFORMATION",
+        "ITEM 1. FINANCIAL STATEMENTS",
+        "Balance Sheets",
+        "1",
+        "ITEM 2. MANAGEMENT’S DISCUSSION AND ANALYSIS 7",
+        "PART II - OTHER INFORMATION",
+        "ITEM 6. EXHIBITS 12",
+        "BALANCE SHEETS",
+        &assets,
+        "Item 2 - Management’s Discussion and Analysis of Financial",
+        "Condition and Results",
+        "Item 2 contains forward-looking statements that involve risks.",
+        &grew,
+        "Item 3 – Quantitative and Qualitative Disclosures about",
+        "Market Risk",
+        "None.",
+        "PART II – OTHER INFORMATION",
+        "Item 6. Exhibits",
+        "31.1",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let want = [
+        ("I-2", at(&text, "Item 2 contains")),
+        ("I-3", at(&text, "Item 3 –")),
+        ("II-6", at(&text, "Item 6. Exhibits\n31.1")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 24 (sections.py's test_rule_24_with_no_item_left_every_sentence_stays): a 10-Q whose only
+/// Item heading is a sentence with a key no 10-Q has.
+#[test]
+fn rule_24_with_no_item_left_every_sentence_stays() {
+    let words = "Words. ".repeat(40);
+    let text = [
+        "Quarterly report",
+        "Our risks are described in Part I,",
+        "Item 1A of our Annual Report on Form 10-K for 2016.",
+        &words,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    assert_eq!(starts(&sections), [("I-1A", at(&text, "Item 1A of"))]);
+}
+
+/// A 10-K whose contents set Item 7's title on its own line, Item 7 a reference with its own
+/// title line and the lines `seven_a` after it, then Item 8, titled and a reference
+/// (sections.py's `_mdna_7a_10k`).
+fn mdna_7a_10k(seven_a: &[&str]) -> String {
+    let power = "We make power. ".repeat(30);
+    let balance = "Balance sheet. ".repeat(30);
+    let mut lines = vec![
+        "PART I",
+        "Item 1. Business 3",
+        "PART II",
+        "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 50",
+        "PART I",
+        "Item 1. Business",
+        &power,
+        "PART II",
+        "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations",
+        "The registrant’s discussion and analysis follows.",
+    ];
+    lines.extend(seven_a);
+    lines.extend([
+        "Item 8. Financial Statements and Supplementary Data",
+        "See page F-1.",
+        &balance,
+    ]);
+    lines.join("\n")
+}
+
+/// Rule 7 (sections.py's test_rule_7_an_item_7_whose_mdna_follows_it_runs_to_a_stop): Southern
+/// Company's shape, its MD&A under "Item 7A", no stop: Item 7 runs from its start to Item 8, the
+/// first stop; with the section after Item 7 a stop, Item 7 is its own.
+#[test]
+fn rule_7_an_item_7_whose_mdna_follows_it_runs_to_a_stop() {
+    let revenue = "Revenue grew. ".repeat(200);
+    let market = "Item 7A. Quantitative and Qualitative Disclosures About Market Risk";
+    let text = mdna_7a_10k(&[
+        market,
+        "See Management’s Discussion and Analysis – Market Price Risk herein.",
+        &revenue,
+    ]);
+    let sections = find_sections(&text, "10-K").unwrap();
+    let seven = section(&sections, "7");
+    let title = "Item 7.\nManagement’s Discussion and Analysis of Financial Condition and Results \
+                 of Operations\nThe";
+    assert_eq!(seven.char_start, at(&text, title));
+    assert_eq!(
+        seven.char_end,
+        at(&text, "Item 8. Financial Statements and")
+    );
+    let seven_a = section(&sections, "7A");
+    assert_eq!(seven_a.char_start, at(&text, &format!("{market}\nSee")));
+    // the section after Item 7 a stop (a reference titled for its item): its MD&A is elsewhere
+    let text = mdna_7a_10k(&[market, "Not applicable."]);
+    let sections = find_sections(&text, "10-K").unwrap();
+    let seven = section(&sections, "7");
+    assert_eq!(seven.char_end, at(&text, &format!("{market}\nNot")));
+}
+
+/// Rule 7 (sections.py's test_rule_7_an_mdna_after_a_section_no_stop_keeps_item_7s_start):
+/// Lifetime Brands' shape, the MD&A after an "Item 7A" that is no stop: Item 7 starts at its own
+/// start and ends at the stretch's end.
+#[test]
+fn rule_7_an_mdna_after_a_section_no_stop_keeps_item_7s_start() {
+    let knives = "We make knives. ".repeat(30);
+    let revenue = "Revenue grew. ".repeat(150);
+    let balance = "Balance sheet. ".repeat(30);
+    let text = [
+        "PART I",
+        "Item 1. Business 3",
+        "PART II",
+        "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 50",
+        "PART I",
+        "Item 1. Business",
+        &knives,
+        "PART II",
+        "Item 7. Management’s Discussion and Analysis of Financial Condition and Results of \
+         Operations",
+        "The discussion and analysis follows below.",
+        "Item 7A. Market risk",
+        "The Company undertakes no hedging.",
+        "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS",
+        &revenue,
+        "Report of Independent Registered Public Accounting Firm",
+        "We audited.",
+        "Item 8. Financial Statements",
+        &balance,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let seven = section(&sections, "7");
+    assert_eq!(seven.char_start, at(&text, "Item 7. Management’s"));
+    assert_eq!(seven.char_end, at(&text, "Report of Independent"));
+}
+
+/// Rule 7 (sections.py's test_rule_7_an_mdna_under_a_reference_long_keeps_item_7): FedEx's shape,
+/// the one MD&A line outside the contents in its financial section's own table of contents, an
+/// end line a few lines on: Item 7 keeps its own reference.
+#[test]
+fn rule_7_an_mdna_under_a_reference_long_keeps_item_7() {
+    let parcels = "We ship parcels. ".repeat(30);
+    let revenue = "Revenue grew. ".repeat(100);
+    let text = [
+        "PART I",
+        "Item 1. Business 3",
+        "PART II",
+        "Item 7.",
+        "Management’s Discussion and Analysis of Results of Operations and Financial Condition 31",
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk 31",
+        "Item 8. Financial Statements 32",
+        "PART I",
+        "Item 1. Business",
+        &parcels,
+        "PART II",
+        "Item 7. Management’s Discussion and Analysis of Results of Operations and Financial \
+         Condition",
+        "The information required is in the Financial Section.",
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+        "The information required is in the Financial Section.",
+        "Item 8. Financial Statements and Supplementary Data",
+        "The information required is in the Financial Section.",
+        "FINANCIAL SECTION TABLE OF CONTENTS",
+        "Management’s Discussion and Analysis of Results of Operations and Financial Condition",
+        "Overview 33",
+        "Management’s Report on Internal Control over Financial Reporting 101",
+        &revenue,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let seven = section(&sections, "7");
+    assert_eq!(seven.char_start, at(&text, "Item 7. Management’s"));
+    assert_eq!(
+        seven.char_end,
+        at(
+            &text,
+            "Item 7A. Quantitative and Qualitative Disclosures About Market Risk\nThe"
+        )
+    );
+}
+
+/// Rule 7 (sections.py's test_rule_7_no_line_before_item_7_nor_its_own_when_stopped): a line
+/// before Item 7 is another item's cross-reference; with Item 7 stopped its own lines are its
+/// reference. Both leave Item 7 its own.
+#[test]
+fn rule_7_no_line_before_item_7_nor_its_own_when_stopped() {
+    fn ten_k(item_1: &str, seven: &[&str]) -> String {
+        let lend = "We lend. ".repeat(30);
+        let balance = "Balance sheet. ".repeat(200);
+        let head = [
+            "PART I",
+            "Item 1. Business 3",
+            "PART II",
+            "Item 7.",
+            "Management’s Discussion and Analysis of Financial Condition and Results of Operations \
+             20",
+            "Item 8. Financial Statements 30",
+            "PART I",
+            "Item 1. Business",
+            &lend,
+            item_1,
+            &lend,
+            "PART II",
+        ];
+        let tail = [
+            "Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+            "Not required for smaller reporting companies.",
+            "Item 8. Financial Statements",
+            "See the Annual Report.",
+            &balance,
+            "Report of Independent Registered Public Accounting Firm",
+            "We audited.",
+        ];
+        [&head[..], seven, &tail[..]].concat().join("\n")
+    }
+    let before = ten_k(
+        "Management’s Discussion and Analysis section of our Annual Report, which is part of the \
+         material",
+        &[
+            "Item 7. Management’s Discussion and Analysis of Financial Condition and Results of \
+             Operations",
+            "Incorporated by reference to the Annual Report.",
+        ],
+    );
+    let own = ten_k(
+        "We borrow.",
+        &[
+            "ITEM 7.",
+            "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS",
+            "Management’s Discussion and Analysis of Financial Condition and Results of Operations",
+            "3-14",
+        ],
+    );
+    for (text, heading) in [
+        (&before, "Item 7. Management’s"),
+        (&own, "ITEM 7.\nMANAGEMENT"),
+    ] {
+        let sections = find_sections(text, "10-K").unwrap();
+        let seven = section(&sections, "7");
+        assert_eq!(seven.char_start, at(text, heading));
+        assert_eq!(seven.char_end, section(&sections, "7A").char_start);
+    }
+}
+
+/// Rule 3 (sections.py's test_rule_3_no_contents_an_untitled_heading_before_leaves_the_body):
+/// InnSuites' shape, "Item 7A" / "GENERAL" over its MD&A before the first sentence, no contents:
+/// left out, 7A is "Item 7A. Quantitative ...".
+#[test]
+fn rule_3_no_contents_an_untitled_heading_before_leaves_the_body() {
+    let hotels = "We own hotels. ".repeat(30);
+    let revenue = "Revenue grew. ".repeat(30);
+    let rooms = "Rooms. ".repeat(30);
+    let balance = "Balance sheet. ".repeat(30);
+    let text = [
+        "PART I",
+        "Item 1. Business",
+        &hotels,
+        "PART II",
+        "Item 7. Management’s Discussion and Analysis",
+        "Overview.",
+        "Item 7A",
+        "GENERAL",
+        &revenue,
+        "SEASONALITY",
+        "See",
+        "Item 1 for related discussion of seasonality.",
+        &rooms,
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+        "Not applicable.",
+        "Item 8. Financial Statements",
+        &balance,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("1", at(&text, "Item 1. Business")),
+        ("7", at(&text, "Item 7.")),
+        ("7A", at(&text, "Item 7A. Quantitative")),
+        ("8", at(&text, "Item 8.")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 24 (sections.py's test_rule_24_a_10q_item_of_another_part_keeps_the_sentences): First
+/// BanCorp's shape, Part I's MD&A heading read as II-2: not titled for Part II's item 2 while
+/// "Item 2. Unregistered Sales" is, it keeps II-2's sentences, as version 11 did.
+#[test]
+fn rule_24_a_10q_item_of_another_part_keeps_the_sentences() {
+    let assets = "Assets. ".repeat(40);
+    let revenue = "Revenue grew. ".repeat(30);
+    let risks = "Risks. ".repeat(100);
+    let none = "None. ".repeat(5);
+    let text = [
+        "PART I",
+        "Item 1. Financial Statements 3",
+        "Item 2. Management’s Discussion and Analysis 20",
+        "PART II",
+        "Item 1A. Risk Factors 40",
+        "Item 2. Unregistered Sales of Equity Securities 41",
+        "Item 6. Exhibits 42",
+        "PART I",
+        "Item 1. Financial Statements",
+        &assets,
+        "PART II",
+        "Item 2. Management’s Discussion and Analysis",
+        &revenue,
+        "Item 1A. Risk Factors",
+        "Our risks are described in",
+        "Item 2, “Management’s Discussion and Analysis” of our Annual Report.",
+        &risks,
+        "Item 2. Unregistered Sales of Equity Securities",
+        &none,
+        "Item 6. Exhibits",
+        "31.1",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let want = [
+        ("I-1", at(&text, "Item 1. Financial Statements\nAssets")),
+        ("II-1A", at(&text, "Item 1A. Risk Factors\nOur")),
+        ("II-2", at(&text, "Item 2, “")),
+        ("II-6", at(&text, "Item 6. Exhibits\n31.1")),
+    ];
+    assert_eq!(starts(&sections), want);
+    assert!(sections[2].text.contains("Item 2. Unregistered Sales"));
+}
+
+/// Rule 24 (sections.py's test_rule_24_a_sentence_after_a_part_heading_stays): First BanCorp's
+/// "Part II" / "presents ..." then "Part II," / "Item 7, ...": left out after a Part heading,
+/// the sentence's text would be in no section; kept, as in version 11.
+#[test]
+fn rule_24_a_sentence_after_a_part_heading_stays() {
+    let assets = "Assets. ".repeat(40);
+    let revenue = "Revenue grew. ".repeat(30);
+    let describes = "describes them. ".repeat(30);
+    let text = [
+        "PART I",
+        "Item 1. Financial Statements",
+        &assets,
+        "Item 2. Management’s Discussion and Analysis",
+        &revenue,
+        "Our 2021 Annual Report, in",
+        "Part II",
+        "presents our policies, and",
+        "Part II,",
+        "Item 7, “Management’s Discussion and Analysis” in the 2021 Annual Report,",
+        &describes,
+        "PART II",
+        "Item 6. Exhibits",
+        "31.1",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let want = [
+        ("I-1", 7),
+        ("I-2", at(&text, "Item 2.")),
+        ("II-7", at(&text, "Item 7, “")),
+        ("II-6", at(&text, "Item 6.")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 24 (sections.py's test_rule_24_a_sentence_whose_text_no_section_holds_stays): Pure
+/// Cycle's shape, "Item 8 of the 2015 Annual Report) ..." after an Item 1 heading rule 5 does not
+/// keep: left out, its text would be in no section; no heading of its key is kept, so it stays.
+#[test]
+fn rule_24_a_sentence_whose_text_no_section_holds_stays() {
+    let assets = "Assets. ".repeat(5);
+    let statements = "Statements. ".repeat(100);
+    let revenue = "Revenue grew. ".repeat(30);
+    let water = "Water. ".repeat(200);
+    let text = [
+        "PART I",
+        "Item 1. Financial Statements 3",
+        "Item 2. Management’s Discussion and Analysis 20",
+        "Item 4. Controls and Procedures 30",
+        "PART I",
+        "Item 1. Financial Statements",
+        &assets,
+        "Royalties (described in Part I,",
+        "Item 8 of the 2015 Annual Report) are shown net of the royalties to the Land Board.",
+        &statements,
+        "Item 2. Management’s Discussion and Analysis",
+        &revenue,
+        "Item 1. Financial Statements (continued)",
+        &water,
+        "Item 4. Controls and Procedures",
+        "Effective.",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let want = [
+        ("I-8", at(&text, "Item 8 of")),
+        (
+            "I-2",
+            at(
+                &text,
+                "Item 2. Management’s Discussion and Analysis\nRevenue",
+            ),
+        ),
+        ("I-1", at(&text, "Item 1. Financial Statements (")),
+        (
+            "I-4",
+            at(&text, "Item 4. Controls and Procedures\nEffective"),
+        ),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 5 (sections.py's test_rule_5_a_sentence_still_ends_a_span): a 10-K/A whose contents'
+/// "Item 15" entry is a body heading; the sentence after it still ends its span, so Item 15 is
+/// its own "Item 15(a)(3)".
+#[test]
+fn rule_5_a_sentence_still_ends_a_span() {
+    let words = "Words. ".repeat(400);
+    let things = "We sell things. ".repeat(200);
+    let risky = "Risky. ".repeat(200);
+    let fees = "Fees. ".repeat(100);
+    let exhibits = "31.1 Certification. ".repeat(120);
+    let text = [
+        "EXPLANATORY NOTE",
+        "This amendment amends Part III (Part III,",
+        "Item 14) to update the fees billed by our auditors.",
+        "PART I",
+        "Item 1.",
+        "Business",
+        "7",
+        "Item 1A.",
+        "Risk Factors",
+        "29",
+        "PART III",
+        "Item 14.",
+        "Principal Accountant Fees and Services",
+        "96",
+        "PART IV",
+        "Item 15",
+        "Exhibits and Financial Statement Schedules",
+        "97",
+        "Signatures",
+        "103",
+        "FORWARD-LOOKING STATEMENTS",
+        "Our results may differ, as described in Part I,",
+        "Item 1A under the heading “Risk Factors.” The risks are many.",
+        &words,
+        "PART I",
+        "Item 1.",
+        "BUSINESS",
+        &things,
+        "Item 1A.",
+        "RISK FACTORS",
+        &risky,
+        "PART III",
+        "Item 14. PRINCIPAL ACCOUNTANT FEES AND SERVICES",
+        &fees,
+        "PART IV",
+        "Item 15. EXHIBITS AND FINANCIAL STATEMENT SCHEDULES",
+        "Item 15(a).",
+        "The following documents are filed:",
+        "Item 15(a)(3)",
+        "Exhibits",
+        &exhibits,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K/A").unwrap();
+    let want = [
+        ("1", at(&text, "Item 1.\nBUSINESS")),
+        ("1A", at(&text, "Item 1A.\nRISK")),
+        ("14", at(&text, "Item 14. PRINCIPAL")),
+        ("15", at(&text, "Item 15(a)(3)")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 4 (sections.py's test_rule_4_a_sentence_left_out_still_ends_the_item_before): an MD&A
+/// heading repeated on every page, a sentence after the first; left out, the sentence still ends
+/// the item before for running headers and rule 5's spans, so I-2 is version 11's.
+#[test]
+fn rule_4_a_sentence_left_out_still_ends_the_item_before() {
+    let assets = "Assets. ".repeat(300);
+    let looking = "Forward-looking statements. ".repeat(20);
+    let words = "Words. ".repeat(100);
+    let grew = "Revenue grew. ".repeat(200);
+    let fell = "Costs fell. ".repeat(100);
+    let effective = "Effective. ".repeat(20);
+    let text = [
+        "PART I",
+        "Item 1. Financial Statements 3",
+        "Item 2. Management’s Discussion and Analysis 20",
+        "Item 3. Quantitative and Qualitative Disclosures About Market Risk 30",
+        "Item 4. Controls and Procedures 31",
+        "PART I",
+        "Item 1. Financial Statements",
+        &assets,
+        "Item",
+        "2 – Management’s Discussion and Analysis",
+        &looking,
+        "These risks are described in Part II,",
+        "Item 1A in this Form 10-Q. We have no obligation to update them.",
+        &words,
+        "Item",
+        "2 – Management’s Discussion and Analysis",
+        &grew,
+        "Item",
+        "2 – Management’s Discussion and Analysis",
+        &fell,
+        "Item",
+        "3 – Quantitative and Qualitative Disclosures About Market Risk",
+        "None.",
+        "Item",
+        "4 – Controls and Procedures",
+        &effective,
+    ]
+    .join("\n");
+    let after = text.find("Item 1A in").unwrap();
+    let second = after + text[after..].find("Item\n2 –").unwrap();
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let want = [
+        ("I-1", at(&text, "Item 1. Financial Statements\nAssets")),
+        ("I-2", text[..second].chars().count()),
+        ("I-3", at(&text, "Item\n3 –")),
+        ("I-4", at(&text, "Item\n4 –")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 3 (sections.py's test_rule_24_a_sentence_repeats_no_key_for_rule_3): InnSuites' "See" /
+/// "Item 1 for related discussion of seasonality." inside Item 7 was the first repeat.
+#[test]
+fn rule_24_a_sentence_repeats_no_key_for_rule_3() {
+    let hotels = "We own hotels. ".repeat(30);
+    let grew = "Revenue grew. ".repeat(30);
+    let rooms = "Rooms. ".repeat(30);
+    let sheet = "Balance sheet. ".repeat(30);
+    let text = [
+        "PART I",
+        "Item 1. Business",
+        &hotels,
+        "PART II",
+        "Item 7. Management’s Discussion and Analysis",
+        &grew,
+        "SEASONALITY",
+        "See",
+        "Item 1 for related discussion of seasonality.",
+        &rooms,
+        "Item 8. Financial Statements",
+        &sheet,
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-K").unwrap();
+    let want = [
+        ("1", at(&text, "Item 1. Business")),
+        ("7", at(&text, "Item 7.")),
+        ("8", at(&text, "Item 8.")),
+    ];
+    assert_eq!(starts(&sections), want);
+}
+
+/// Rule 15 (sections.py's test_rule_24_a_sentence_before_the_body_is_no_contents_entry): a
+/// 10-Q's "Please see Other Information in Part II," / "Item 5 of this Form 10-Q." before its
+/// MD&A, with no body heading for Item 1.
+#[test]
+fn rule_24_a_sentence_before_the_body_is_no_contents_entry() {
+    let assets = "Assets. ".repeat(40);
+    let grew = "Revenue grew. ".repeat(30);
+    let text = [
+        "PART I",
+        "Item 1. Financial Statements",
+        "Condensed Consolidated Balance Sheets 3",
+        "Item 2. Management’s Discussion and Analysis 20",
+        "PART II",
+        "Item 2. Unregistered Sales of Equity Securities 29",
+        "Item 5. Other Information 30",
+        "Item 6. Exhibits 31",
+        "Condensed Consolidated Balance Sheets",
+        &assets,
+        "Please see Other Information in Part II,",
+        "Item 5 of this Form 10-Q.",
+        "Item 2. Management’s Discussion and Analysis",
+        &grew,
+        "Item 5. Other Information",
+        "None.",
+        "Item 6. Exhibits",
+        "31.1",
+    ]
+    .join("\n");
+    let sections = find_sections(&text, "10-Q").unwrap();
+    let want = [
+        (
+            "I-1",
+            at(&text, "Condensed Consolidated Balance Sheets\nAssets"),
+        ),
+        (
+            "I-2",
+            at(
+                &text,
+                "Item 2. Management’s Discussion and Analysis\nRevenue",
+            ),
+        ),
+    ];
+    assert_eq!(starts(&sections)[..2], want[..]);
 }
 
 #[test]
@@ -2560,6 +3504,49 @@ fn contents_gap_starts_after_the_last_item_heading() {
 // version 11: Item 1 the parser lost (finding 142: no business profile, no peers by business)
 
 const TEN_K_KEYS: &str = "1 1A 1B 1C 2 3 4 5 6 7 7A 8 9 9A 9B 9C 10 11 12 13 14 15 16";
+
+/// Rule 7 on Deere's FY2025 10-K (0001104659-25-122321; trimmed, its words masked; sections.py's
+/// test_rule_7_deere_item_7_is_its_own): version 11 started Item 7 at the contents' MD&A line and
+/// ran it over Items 1-6.
+#[test]
+fn rule_7_deere_item_7_is_its_own() {
+    let sections = contents("de-10-K", "10-K");
+    assert_eq!(keys(&sections).join(" "), TEN_K_KEYS);
+    let mdna = section(&sections, "7");
+    assert_eq!((mdna.char_start, mdna.char_end), (54487, 54660));
+    let start = "ITEM 7.\nMANAGEMENT’S DISCUSSION AND ANALYSIS";
+    assert!(mdna.text.starts_with(start));
+    assert_eq!(section(&sections, "1").char_start, 4338);
+    assert_eq!(section(&sections, "6").char_start, 54468);
+    assert_eq!(section(&sections, "7A").char_start, 54660);
+}
+
+/// Rule 24 on Geron's FY2025 10-K (0000886744-26-000008; trimmed, its words masked; sections.py's
+/// test_rule_24_geron_business_and_risk_factors): version 11 swapped Business and Risk Factors.
+#[test]
+fn rule_24_geron_business_and_risk_factors() {
+    let sections = contents("gern-10-K", "10-K");
+    assert_eq!(keys(&sections).join(" "), TEN_K_KEYS);
+    let (business, risks) = (&sections[0], &sections[1]);
+    assert_eq!(business.char_start, 12997);
+    assert_eq!((risks.char_start, risks.char_end), (70618, 214964));
+    assert!(business.text.starts_with("ITEM 1.BUSINESS\n"));
+    assert!(risks.text.starts_with("ITEM 1A. RISK FACTORS\n"));
+    assert_eq!(risks.title, "RISK FACTORS");
+}
+
+/// Rule 12b on POSCO Holdings' 20-F for 2023 (0001193125-24-119728; trimmed, its words masked;
+/// sections.py's test_20f_3d_after_an_en_space): "Item 3.D.<en space>Risk Factors".
+#[test]
+fn rule_12b_3d_after_an_en_space() {
+    let sections = contents("posco-20-F", "20-F");
+    let want = "1 2 3 3.D 4 4A 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19";
+    assert_eq!(keys(&sections).join(" "), want);
+    let risk = section(&sections, "3.D");
+    assert_eq!((risk.char_start, risk.char_end), (6969, 25395));
+    assert_eq!(risk.title, "Item 3.D.\u{2002}Risk Factors");
+    assert_eq!(char_len(section(&sections, "3")), 164);
+}
 
 /// Rule 3 on recorded filings (sections.py's
 /// test_the_first_item_unlisted_in_the_contents_starts_the_body): Procter & Gamble's contents

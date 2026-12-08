@@ -5242,3 +5242,86 @@ CIBC's (about 48 exhibits; it fetches Orion Digital's and BriaCell's 10 stored o
 review, 0.8 MB stored and 1.06 million characters parsed, about 10 MB and 13 million characters);
 each 40-F that gains exhibits is re-parsed and re-checked. Locks: CREATE OR REPLACE of a function
 (catalog only). No backout guards it; undo: 095's `ops.section_key_valid`.
+
+### 262_parser_12.sql
+
+Parser version 12 fixes findings 200, 203 and 204 (services/parser README, sections.py rules 12, 7
+and 24). Rule 7 (MD&A incorporated by reference) replaced a short Item 7 by the stretch with the
+most "Management's Discussion and Analysis" lines, the contents' own line among them, so Item 7
+started at the contents and ran over Items 1-6 (Deere's FY2025 10-K: 129,230 characters;
+JPMorgan). The contents' line still counts toward the two (leaving it out cost 14 10-Ks whose MD&A
+follows in the annual report their MD&A), but Item 7 starts at the first line outside the contents
+from its own start on (a line before is another item's cross-reference: First Horizon's), from
+its end on when the section after it is a stop (a short reference titled for its item: Item 7's own
+lines are then its reference), and takes no text under 2,000 characters (FedEx's financial
+section's own contents); otherwise Item 7 stays its own. Not stopped, it starts at its own start
+(Lifetime Brands' MD&A after its "Item 7A"), and with its own title line the only one runs to the
+first stop (Southern's, AmBase's MD&A). Rule 24: an "Item N" line that reads as a sentence going
+on, and the Part line right before one. 24-1: the text after the number starts lower-case with a
+word no item's title starts with and no label or answer ("See" / "Item 1A of this Report.", "Item
+10 is incorporated by reference"), or a quoted title then lower-case text or a list (Capital
+City's "Item 1. “Business”; (b)"), or closes a quotation. 24-2: the item's title (or nothing) then
+a line going on, after a line ending in ",", a lower-case word or "See"; never after "Table of
+Contents", "None" or a heading's own line (lululemon's, Dover's, KeyCorp's, Madison's real
+headings). Rule 4 leaves such a line out of the body where the body heads its key with a title of
+the item or the key is none of the form's, and keeps it while rule 5 would otherwise keep a
+sentence or an untitled heading for the key (in a 10-Q, one not titled for its Part's item: First
+BanCorp's Part I "ITEM 2. MANAGEMENT'S"), after a Part heading (First BanCorp's MD&A after "Part
+II" / "presents,") and where its text would be in no section and rule 5 keeps no heading of its key
+(Pure Cycle's 10-Q's "Item 8"); left out, it still ends the item before and every span, so a key
+keeps version 11's heading unless that was the sentence. Rule 3 counts it unless only such lines
+repeat a key (InnSuites' Items 1-7 had been taken for contents), then leaves out of the body an
+untitled heading before version 11's start whose key a later heading titles (InnSuites' "Item 7A" /
+"GENERAL" over its MD&A); rule 15 takes it for no contents entry (Geron's Item 1 and 1A, Popular's
+Item 1 cut at "Part II,"). Rule 12: a 20-F's 3.D heading after an en or em space (POSCO) or run in
+("3.DRisk Factors") is read, and a sub-item run into its title ("Item 4AUnresolved", Coincheck's
+contents) is no item.
+
+Measured with both Python parsers (2026-12-07) on 7,783 documents stored on hermes: the whole scope
+as listed at 23:24 UTC (3,176) and 4,607 outside it (from the findings', the reviews' and random
+samples). 2,125 change at 610 CIKs (1,236 10-Q, 773 10-K, 91 amendments, 20 20-F, 5 transition
+reports), all in the scope; none outside it. No document loses a key its form has (the 666 keys
+gone from 611 documents are keys no 10-K or 10-Q has: a 10-Q's "I-1A" or "I-7" naming the annual
+report's item). Item 7 over Item 1: 162 10-Ks at 43 CIKs before, 8 at 4 after (GE's index at the
+end, AT&T's bare-number contents, as before). Right text leaving its key: Item 7's own reference
+(240-416 characters) in 24 10-Ks whose Item 7 starts at the MD&A after it (as version 11 does
+without a contents line), and Blackstone's six 10-Qs' "ITEM 1A. UNAUDITED SUPPLEMENTAL
+PRESENTATION" (4,253-4,499 characters) from I-1 to I-1A. Text that a wrong key held and no rule
+places moves out of every section: 609,272 characters Item 7 had run over (514,686 of it contents
+and cover before the first section), 82,760 a sentence's section held (Capital City's FY2024
+Business, Quaker's FY2015 7A sentence) and one 20-F's and one 10-K's contents entries (28,119).
+Every move is counted and named in services/parser DESIGN.md "parser v12".
+
+Its re-parse is scoped as 166's, 185's and 228's were. `ops.parser_catchup` re-queues below 12 (a)
+a 20-F whose section 3 holds a 3.D line after a space of U+2000-U+200A, U+205F, U+3000 or U+1680,
+or run in, or with a section titled by a sub-item run in (20 on hermes), (b) a 10-K whose Item 7
+starts with the MD&A line before every other section (rule 7 took a line before the body: every
+document rule 7's change reaches), (c) a 10-K or 10-Q section whose first 400 characters read as
+24-1 (c1), or as 24-2 (c2) unless the section ending where it starts ends on a line that ends no
+sentence. A section's line before is read only from the section ending where it starts: a Part
+line or the contents before a document's first item are in no section, so those heads stay in. On
+hermes (2026-12-07 23:23 UTC) 3,176 documents at 827 CIKs (1,272 10-K, 1,884 10-Q, 20 20-F; 7.35
+GB of HTML, 44,665 section rows): (b) only 217, c1 only 2,215, c2 only 666, the rest 58 in two or
+three; 2,125 of them change (above). Rules 3, 4 and 5 act on rule 24's headings only, so they need
+no clause of their own: none of the 4,607 measured documents outside the scope changes. The first
+draft's (c), without the line before, labels, names and answers, held 9,678 documents (3.2
+hours). The SQL copies sections.py's TITLES_10K and TITLES_10Q titles and rule 24's skipped run and
+reading-on tests: a change to either changes both.
+
+(c) reads section heads as 185's (o) does: one materialized CTE serves both, a parallel scan of
+2,228,567 heads: 54 s, 185's (o) alone 32 s. Each of r and l2 is tested by one regular expression:
+Postgres inlines the lateral subqueries, so each reference computes r again (two r and three l2
+tests took 86 s). The whole selection 135 s at 12 against 228's 106 s at 11, the same hour; with
+hash and merge joins off 141 s against 117 s (2026-12-07 22:55-23:22 UTC). It runs once an hourly
+run while the kind works, daily when paused (catchup.py).
+
+The version 11 catch-up has drained (0 behind, 90 in flight, 2026-12-07 22:44 UTC). Of the 3,176:
+971 at 11 already, 2,205 below 11 that 11 leaves (parsed once, at 12); none is due at 11 too. A
+request made before the catch-up first sees 12 (`ops.catchup.started_at`) counts as not made, so a
+document in flight at the switch is queued again. The 90 never land: they are 8-Ks version 11 finds
+no Item heading in (the parser skips them and leaves what was stored: 78 without sections, 12 at
+version 8), so at the switch they are queued once more: harmless. 3,176 documents at 3,000 an hour: about 1.1 hours, two hourly runs. Every one rewrites its
+tables (0.21 GB) and printed facts (0.03 GB), dead until autovacuum; the changed ones their section
+rows (the scope's hold 0.32 GB). 262 sets no pause and keeps the kind's flag (catchup_begin changes
+only the version): a running kind takes the scope by itself, a paused one once unpaused.
+Test: `services/parser/tests/test_catchup_db.py`. No backout: 228's body of the function undoes it.

@@ -203,7 +203,49 @@ TEXT = ["Item 7.", "Item 1A", "ITEM 2.02 Results", "PART II", "Part I", "Item 8.
         # rule 18c's list of items; rule 3 never back onto Item 1's own contents entry
         "\nItems 1. Legal Proceedings, 3. Defaults and 4. Mine Safety\n",
         "\nITEM I. BUSINESS OVERVIEW, 1A. RISK\n", "\nITEM I. BUSINESS OVERVIEW,\u00a02025\n",
-        "\nItem 1. Business\nItem 1. Business\nItem 1A. Risk\nItem 1. Business more\n"]
+        "\nItem 1. Business\nItem 1. Business\nItem 1A. Risk\nItem 1. Business more\n",
+        # rule 24: sentences wrapped onto an Item line (read on, a quoted title, a title then a
+        # line going on, a label, an answer, a name), the Part line before one; rule 7: MD&A
+        # lines; rule 12: 3.D after an en or em space or run in, a sub-item run in
+        "\nSee\nItem 1A of this Report.\n",
+        "\nrefer to\nItem 5,\n\u201cMarket for\u201d for more\n",
+        "\nItem 10 is incorporated by reference\n", "\nsee\nItem 1A. Risk Factors\nfor more\n",
+        "\nItem 4. Controls\na. Disclosure\n", "\nItem 1B. none.\n",
+        "\nInformation\nItem 1. Consolidated\ntheMaven, Inc.\n",
+        "\nRefer\nto\nPart\nII,\nItem\n5,\n",
+        "\nItem 7. \u201cManagement\u2019s Discussion,\u201d of this\n", "\nItem 1 eBay\n",
+        "\nManagement's Discussion and Analysis\n",
+        "\nManagement\u2019s report on internal control\n",
+        "\nItem 3.D.\u2002Risk Factors\n", "\nItem 3.DRisk Factors\n", "\n3.DRISK FACTORS\n",
+        "\nItem 3.dRisk Factors\n", "\n(D)RISK FACTORS\n", "\nItem 4.BBusiness Overview\n",
+        "\nItem 5.ADSs\n", "\nItem 3.D.\u3000 Risk Factors\n",
+        # 12's review: a list after a quoted title, a quotation closed inside the line, a page
+        # header or an answer before a title whose next line starts lower-case
+        "\nPart I,\nItem 1.\n\u201cBusiness\u201d; (b)\n",
+        "\nItem 1. Business\u201d above. In addition\n",
+        "\nTable of Contents\nITEM 6. SELECTED FINANCIAL DATA\nin thousands\n",
+        "\nNone\nItem 6. Exhibits\nand Reports\n", "\nSee\nItem 1A. Risk Factors\nfor\n",
+        # 12's second review: a heading's line before (Madison's lower-case Part line), a
+        # misnumbered item's title, a sentence closing a parenthesis, a running header after a
+        # sentence, the contents' MD&A line beside one of the body's
+        "\npart\nI \u2013 financial information\nItem\n1. Financial Statements.\ninterim\n",
+        "\nITEM 17. form 10-k summary\n", "\n(Part III,\nItem 14) to update\n",
+        "\nItem\n2 \u2013 Management\u2019s Discussion\n",
+        "\nItem 2 contains forward-looking statements\n",
+        "\nMANAGEMENT\u2019S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION\n",
+        # 12's third review: rule 7's stops (a titled reference, one mentioning the MD&A), an
+        # untitled heading before a sentence, a 10-Q's item of another Part, a sentence after a
+        # Part heading or a heading rule 5 does not keep
+        "\nItem 7A. Quantitative and Qualitative Disclosures About Market Risk\nNot applicable.\n",
+        "\nSee Management\u2019s Discussion and Analysis herein.\n", "\nItem 7A\nGENERAL\n",
+        "\nItem 8 \u2013 Note 7 to the statements.\n", "\nItem 2. Unregistered Sales\n",
+        "\nPart II\npresents,\nPart II,\nItem 7, \u201cManagement\u2019s Discussion\u201d in\n",
+        "\nItem 8 of the 2015 Annual Report) are shown net\n",
+        # 12's fourth: an MD&A line before Item 7, Item 7's own index line, a later contents'
+        "\nManagement\u2019s Discussion and Analysis section of our Annual Report, which is\n",
+        "\nManagement\u2019s Discussion and Analysis of Financial Condition\n3-14\n",
+        "\nFINANCIAL SECTION TABLE OF CONTENTS\nManagement\u2019s Discussion and Analysis\n",
+        "\nManagement\u2019s Report on Internal Control over Financial Reporting 101\n"]
 BYTES = [b"\xff", b"\x80", b"\xe2\x80", b"\xc3\xa9"]
 RARE = [b"\x0c", b"\x01", b"&#12;", b"&#xFFFE;", b"\xef\xbf\xbe"]  # lxml rejects them in tails
 PREFIXES = [b"", b"<?xml version='1.0' encoding='ASCII'?>", b"<html>", b"<!DOCTYPE html>",

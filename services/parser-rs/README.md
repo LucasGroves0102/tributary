@@ -210,6 +210,31 @@ Waterstone's and Interparfums' 10-Qs (`fixtures/contents/`); `fuzz.py` has their
 `lists_another_item` agrees with sections.py's `_ITEM_LISTED` on 400,000 random strings (a Python
 port of the Rust, 2026-12-04).
 
+Rules 12, 7 and 24 (2026-12-07, `rust-12` / `python-12`, migration 262; findings 200, 203, 204):
+`is_3d_heading` takes any `is_space` before "risk factors" and a run-in only as written "DR";
+`sub_item` reads "Item 4.BBusiness" as a sub-item; `mdna_by_reference` takes the contents' span
+(`toc`, from `find_sections`: rule 3's first heading to its body's, or to a rule 24 heading before
+it) and each section's `stops` (titled for its item and a reference), counts every MD&A line and
+starts Item 7 at the first outside it from Item 7's start on, or from its end on when stopped
+(unchanged with none left or under `REFERENCE` characters to take); `xref_item` (rule 24,
+`_xref_item`: `xref_skip`, `reads_on` over every item's titles, `listed`, `more`, `letters`,
+`ANSWERS`; 24-2 checks the line before, `line_of` the heading before's own line) sets
+`Heading.cross`, and the Part line right before such a heading is one too. `body_from` is rule 4's
+fixpoint (`body_keys`: a cross leaves the body where its key has a titled body heading or is none
+of the form's, `best` says while rule 5 would keep one, in a 10-Q by `key_titled`, and `joins`
+keeps one after a Part heading or none; `orphans` names the crosses whose text would be in no
+section, kept in `stay` on the next pass; a kept cross opens no item, a dropped one resets
+`current`); `best` cuts every span at the next cross (`cuts`); `contents_end` counts crosses unless
+only they repeat a key (`repeat(.., cross)`), and `titled_body` then drops an untitled heading
+before version 11's start; `contents_items` ends the contents at the last other Item heading.
+Written without a local build (CI's fmt, clippy, cargo test and fuzz check it): tests mirror
+sections.py's on Deere's and Geron's 10-Ks and POSCO's 20-F (`fixtures/contents/`) and on made-up
+shapes (Popular's and First BanCorp's Part lines, InnSuites' and Saker's repeats, a 10-Q's
+contents entry, Capital City's list, lululemon's and Dover's page headers, Madison's Part line, a
+10-K/A's Item 15, a 10-Q's running MD&A header after a sentence, a contents MD&A line, Southern's,
+Lifetime's, FedEx's and First Horizon's Item 7, InnSuites' "Item 7A", First BanCorp's 10-Q items,
+Pure Cycle's "Item 8"); `fuzz.py` has their tokens.
+
 Known gap: documents declaring a legacy encoding other than UTF-8/16, ISO-8859-x, windows-1252
 or ASCII are decoded with encoding_rs, whose Shift_JIS, GB2312 and Mac Roman tables differ from
 the libiconv lxml uses. Every stored document is ASCII.

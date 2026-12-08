@@ -1,7 +1,7 @@
 //! Rules 2-9 of the spec in services/parser/src/filing_parser/sections.py. Offsets and lengths
 //! count characters, as Python's str does.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -11,23 +11,25 @@ use crate::pystr::{
     CharIndex, char_len, fold_letter, is_decimal, is_space, is_word, py_strip, upper,
 };
 
-pub const PARSER_VERSION: &str = "rust-11"; // 11: the form's first item, unlisted in the contents,
-// right before rule 3's first repeat starts the body (rule 3: "PART I Item 1. Business" contents
-// lines), Item 1 written "ITEM I.", "ITEM l.", "ITEM1." read (rule 18c), a 10-K's Item 1 placed by
-// its body's Part I heading (rule 15); 10: 8-K item numbers outside 8-Ks dropped (rule 22; they
-// still end an untitled heading's span, rule 5), lettered items "Item 1(a)" read (rule 23), running
-// page headers of an item skipped (rule 4), "Items 1. and 2." read (rule 18b), 8-K item headings
-// without "Item " (rule 16), 8-K cross-references read as none (rule 19), a backward
-// cross-reference Part heading skipped and a page header naming the items' Part (rule 4), a Part
-// line reading as a sentence dropped (rule 20), no repeat for an item's own next heading in its
-// Part (the body starts there when the first item's repeats later), a 10-Q's Part-less contents
-// items as Part I and no 8-K contents (rule 3), a 10-K's statements headed "Item 1" dropped with
-// their Part I heading (rule 17), Item headings run into their title or combined ("Items 1 and 2")
-// read (rule 18), an Item after a Part heading's numeral read (rule 21, then rule 23), Part I items
-// 1 and 2 placed by the body's Part I heading or their titles too (rule 15); 9: printed facts
-// beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by its contents
-// (rule 15); 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K / 40-F whole
-// documents (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item
+pub const PARSER_VERSION: &str = "rust-12"; // 12: a 20-F's 3.D heading after an en or em space, or
+// run in ("3.DRisk Factors"), read (rule 12), Item 7 by reference from no MD&A line of the contents
+// (rule 7), a sentence wrapped onto an Item line no heading of the body (rule 24); 11: the form's
+// first item, unlisted in the contents, right before rule 3's first repeat starts the body (rule 3:
+// "PART I Item 1. Business" contents lines), Item 1 written "ITEM I.", "ITEM l.", "ITEM1." read
+// (rule 18c), a 10-K's Item 1 placed by its body's Part I heading (rule 15); 10: 8-K item numbers
+// outside 8-Ks dropped (rule 22; they still end an untitled heading's span, rule 5), lettered items
+// "Item 1(a)" read (rule 23), running page headers of an item skipped (rule 4), "Items 1. and 2."
+// read (rule 18b), 8-K item headings without "Item " (rule 16), 8-K cross-references read as none
+// (rule 19), a backward cross-reference Part heading skipped and a page header naming the items'
+// Part (rule 4), a Part line reading as a sentence dropped (rule 20), no repeat for an item's own
+// next heading in its Part (the body starts there when the first item's repeats later), a 10-Q's
+// Part-less contents items as Part I and no 8-K contents (rule 3), a 10-K's statements headed "Item
+// 1" dropped with their Part I heading (rule 17), Item headings run into their title or combined
+// ("Items 1 and 2") read (rule 18), an Item after a Part heading's numeral read (rule 21, then rule
+// 23), Part I items 1 and 2 placed by the body's Part I heading or their titles too (rule 15); 9:
+// printed facts beside the text (rule 14; the text is 8's), a 10-Q's Part I items 1 and 2 placed by
+// its contents (rule 15); 8: 20-F items with 3.D and sub-item headings dropped (rule 12), 6-K /
+// 40-F whole documents (rule 13); 7: tables beside the text (rule 11; the text is 6's); 6: "Item
 // 7.01Regulation" is 7.01 (rule 2); 5: clean titles (rule 10); 4: title headings (rule 9); 3: MD&A
 // by reference, exhibits, SGML envelope
 
@@ -135,6 +137,7 @@ struct Heading {
     sentence: bool,   // rule 20: a Part line that reads as a sentence
     title_end: usize, // rule 10: byte offset where the title's line ends ('\n' or the text's end)
     sub: bool,        // rule 12a: an item number followed by ".<letter>" ("Item 3.D")
+    cross: bool,      // rule 24: a sentence wrapped onto a line starting "Item"
 }
 
 pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
@@ -160,6 +163,24 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
             lettered(text, h, form); // rule 23
         }
         headings.retain(|h| !h.sentence); // rule 20
+        for i in 0..headings.len() {
+            // rule 24: no heading of the body (rule 4)
+            let prev = i.checked_sub(1).and_then(|j| headings.get(j));
+            let cross = xref_item(text, &headings[i], form, prev);
+            headings[i].cross = cross;
+        }
+        // rule 24: its Part line ("Refer to" / "Part II," / "Item 5,"; "Part" / "II," too)
+        let part_lines: Vec<bool> = headings
+            .windows(2)
+            .map(|w| {
+                let m = match_heading(&text[w[0].start..]);
+                let end = m.map(|m| w[0].start + m.end);
+                w[0].xref && w[1].cross && end.is_some_and(|e| e + 1 == w[1].start)
+            })
+            .collect();
+        for (h, part_line) in headings.iter_mut().zip(part_lines) {
+            h.cross |= part_line;
+        }
     }
     if form.starts_with("8-K") {
         headings.retain(|h| !xref_8k(h)); // rule 19
@@ -209,22 +230,42 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
             let mut merged: Vec<Heading> = headings.iter().filter(|h| !h.xref).cloned().collect();
             merged.extend(titles);
             merged.sort_by_key(|h| h.start);
-            let body = body(merged, form);
+            let body = body(merged, form, text);
             if body.iter().any(|h| h.item.is_some()) {
-                return Ok(sections(text, body, form, &dropped));
+                return Ok(sections(text, body, form, &dropped, None, &[]));
             }
         }
     }
     let start = contents_end(&headings, form);
-    let contents: Vec<Heading> = headings[..start].to_vec();
-    let mut body = body_from(headings, form, start);
+    // rule 5: rule 24's headings (their character starts) still end a heading's span
+    let cuts: Vec<usize> = headings
+        .iter()
+        .filter(|h| h.cross)
+        .map(|h| h.cstart)
+        .collect();
+    // rule 7: from the contents' first heading to the body's, or to a rule 24 heading before
+    // it, when rule 3 found contents
+    let toc = (start > 0).then(|| {
+        let cross = headings[..start].iter().find(|h| h.cross);
+        (
+            headings[0].start,
+            cross.map_or(headings[start].start, |h| h.start),
+        )
+    });
+    let mut body = body_from(&headings, form, start, text, &dropped, &cuts);
     if body.is_empty() {
         return Err(Error::NoHeadings);
     }
-    if form.starts_with("10-K") || form.starts_with("10-Q") {
-        body = contents_items(text, &contents, body, form); // rule 15
+    if start == 0 && !cuts.is_empty() {
+        let first = repeat(&headings, form, true);
+        if first > 0 {
+            body = titled_body(body, form, headings[first].cstart); // rule 3: no contents (rule 24)
+        }
     }
-    Ok(sections(text, body, form, &dropped))
+    if form.starts_with("10-K") || form.starts_with("10-Q") {
+        body = contents_items(text, &headings[..start], body, form); // rule 15
+    }
+    Ok(sections(text, body, form, &dropped, toc, &cuts))
 }
 
 /// Rule 15: Part I items 1 and 2 the body has no heading for, placed by their entries in the
@@ -261,8 +302,8 @@ fn contents_items(
         }
         parts.push(part);
     }
-    // a Part heading after the contents' last Item heading is the body's
-    let Some(last) = contents.iter().rposition(|h| h.item.is_some()) else {
+    // a Part heading after the contents' last Item heading is the body's (rule 24's aside)
+    let Some(last) = contents.iter().rposition(|h| h.item.is_some() && !h.cross) else {
         return body;
     };
     let gap = contents[last].title_end;
@@ -381,41 +422,18 @@ fn entry_line(
 }
 
 /// Rules 5-7 on the body's headings (`dropped`: the character starts of the headings rule 22
-/// dropped).
-fn sections(text: &str, mut body: Vec<Heading>, form: &str, dropped: &[usize]) -> Vec<Section> {
+/// dropped; `toc`: where rule 3's table of contents runs, rule 7; `cuts`: rule 24's headings'
+/// character starts, rule 5).
+fn sections(
+    text: &str,
+    mut body: Vec<Heading>,
+    form: &str,
+    dropped: &[usize],
+    toc: Option<(usize, usize)>,
+    cuts: &[usize],
+) -> Vec<Section> {
     let total = char_len(text);
-    let titles = if form.starts_with("10-Q") {
-        Some(TITLES_10Q)
-    } else if form.starts_with("10-K") {
-        Some(TITLES_10K)
-    } else {
-        None
-    };
-    for i in 0..body.len() {
-        let next = body.get(i + 1).map_or(total, |h| h.cstart);
-        let h = &mut body[i];
-        h.span = next - h.cstart;
-        // rule 5: the first heading rule 22 dropped after h
-        let first = dropped.get(dropped.partition_point(|&d| d <= h.cstart));
-        if let (Some(t), Some(item), Some(&d)) = (titles, h.item.as_deref(), first)
-            && d < h.cstart + h.span
-            && !titled(h.title.trim_start_matches(['|', '/', ' ']), item, t)
-        {
-            h.span = d - h.cstart; // it ends the span of a heading not titled as its item
-        }
-    }
-
-    let mut best: HashMap<&str, usize> = HashMap::new();
-    for (i, h) in body.iter().enumerate() {
-        if h.item.is_some() {
-            match best.get(h.key.as_str()) {
-                Some(&j) if h.span <= body[j].span => {}
-                _ => {
-                    best.insert(&h.key, i);
-                }
-            }
-        }
-    }
+    let best = best(text, &mut body, form, dropped, cuts);
     let mut kept: Vec<&Heading> = best.values().map(|&i| &body[i]).collect();
     kept.sort_by_key(|h| h.start);
     let part_starts: Vec<(usize, usize)> = body
@@ -446,16 +464,80 @@ fn sections(text: &str, mut body: Vec<Heading>, form: &str, dropped: &[usize]) -
         });
     }
     if form.starts_with("10-K") {
-        for s in &mut sections {
-            if s.key == "7" {
-                mdna_by_reference(text, s);
-            }
+        // rule 7: a section that ends Item 7's text, its heading titled for its item and itself a
+        // reference (under 2,000 characters) or no MD&A
+        let stops: Vec<bool> = kept
+            .iter()
+            .zip(&sections)
+            .map(|(h, s)| {
+                let title = h.title.trim_start_matches(['|', '/', ' ']);
+                let item = h.item.as_deref().unwrap_or("");
+                let short = char_len(&s.text) < REFERENCE;
+                let mdna = s.text.to_ascii_lowercase().contains(MDNA_WORDS);
+                titled(title, item, TITLES_10K) && (short || !mdna)
+            })
+            .collect();
+        if let Some(i) = sections.iter().position(|s| s.key == "7")
+            && let Some(item7) = mdna_by_reference(text, &sections, i, &stops, &ranges, toc)
+        {
+            sections[i] = item7;
         }
     }
     if form.starts_with("20-F") {
         split_3d(text, &mut sections, &ranges, form);
     }
     sections
+}
+
+/// Rule 5: for each key the index of the body heading with the longest span (`dropped`: rule 22's
+/// headings' character starts, which end an untitled heading's span; `cuts`: rule 24's, which end
+/// any heading's span): `_best`.
+fn best(
+    text: &str,
+    body: &mut [Heading],
+    form: &str,
+    dropped: &[usize],
+    cuts: &[usize],
+) -> HashMap<String, usize> {
+    let total = char_len(text);
+    let titles = if form.starts_with("10-Q") {
+        Some(TITLES_10Q)
+    } else if form.starts_with("10-K") {
+        Some(TITLES_10K)
+    } else {
+        None
+    };
+    for i in 0..body.len() {
+        let next = body.get(i + 1).map_or(total, |h| h.cstart);
+        let h = &mut body[i];
+        h.span = next - h.cstart;
+        // rule 5: the first heading rule 22 dropped after h
+        let first = dropped.get(dropped.partition_point(|&d| d <= h.cstart));
+        if let (Some(t), Some(item), Some(&d)) = (titles, h.item.as_deref(), first)
+            && d < h.cstart + h.span
+            && !titled(h.title.trim_start_matches(['|', '/', ' ']), item, t)
+        {
+            h.span = d - h.cstart; // it ends the span of a heading not titled as its item
+        }
+        // rule 5: the first rule 24 heading after h
+        if let Some(&c) = cuts.get(cuts.partition_point(|&x| x <= h.cstart))
+            && c < h.cstart + h.span
+        {
+            h.span = c - h.cstart;
+        }
+    }
+    let mut best: HashMap<String, usize> = HashMap::new();
+    for (i, h) in body.iter().enumerate() {
+        if h.item.is_some() {
+            match best.get(&h.key) {
+                Some(&j) if h.span <= body[j].span => {}
+                _ => {
+                    best.insert(h.key.clone(), i);
+                }
+            }
+        }
+    }
+    best
 }
 
 /// Whether `t` starts with `word` (lower-case ASCII), ASCII letters compared case-insensitively.
@@ -573,6 +655,7 @@ fn split_3d(text: &str, sections: &mut Vec<Section>, ranges: &[(usize, usize)], 
                 sentence: false,
                 title_end: p + line.len(),
                 sub: false,
+                cross: false,
             };
             let risk = Section {
                 key: "3.D".to_string(),
@@ -638,23 +721,39 @@ fn is_3d_heading(line: &str) -> bool {
     if head.is_empty() {
         return true;
     }
-    let bare = head.trim_end_matches([' ', '.', ':', '-', '\u{2013}', '\u{2014}']);
+    // 12: an en or em space too ("Item 3.D.\u{2002}Risk Factors")
+    let bare = head.trim_end_matches(|c: char| {
+        is_space(c) || matches!(c, ' ' | '.' | ':' | '-' | '\u{2013}' | '\u{2014}')
+    });
+    if bare.len() == head.len() {
+        // run in only as written "DR" (12: "Item 3.DRisk Factors"), never "dRisk", "(D)RISK"
+        let n = head.chars().count();
+        if !line.chars().skip(n - 1).take(2).eq("DR".chars()) {
+            return false;
+        }
+    }
     let joined: String = bare.split(is_space).collect();
-    bare.len() < head.len() && RISK_PREFIXES.contains(&joined.as_str())
+    RISK_PREFIXES.contains(&joined.as_str())
 }
 
 /// Rule 12b: what may come before "risk factors", its separators and whitespace taken out.
 const RISK_PREFIXES: [&str; 6] = ["d", "3d", "3.d", "item3d", "item3.d", "(d)"];
 
-/// Rule 7.
-fn mdna_by_reference(text: &str, item7: &mut Section) {
-    if char_len(&item7.text) >= 2000
-        || !item7
-            .text
-            .to_ascii_lowercase()
-            .contains("discussion and analysis")
-    {
-        return;
+/// Rule 7 on section `i`, Item 7 (`stops`: whether each section ends Item 7's text; `ranges`:
+/// each section's byte range; `toc`: from rule 3's first heading to its body's, when it found
+/// contents): Item 7 as rule 7 makes it, or None when unchanged (`_mdna_by_reference`).
+fn mdna_by_reference(
+    text: &str,
+    sections: &[Section],
+    i: usize,
+    stops: &[bool],
+    ranges: &[(usize, usize)],
+    toc: Option<(usize, usize)>,
+) -> Option<Section> {
+    let item7 = &sections[i];
+    let mdna_words = item7.text.to_ascii_lowercase().contains(MDNA_WORDS);
+    if char_len(&item7.text) >= REFERENCE || !mdna_words {
+        return None;
     }
     let mut ends = Vec::new();
     let mut mdna = Vec::new();
@@ -681,21 +780,59 @@ fn mdna_by_reference(text: &str, item7: &mut Section) {
             None => stretches.push((close, vec![start])),
         }
     }
-    let Some((close, lines)) = stretches
+    let (close, lines) = stretches
         .into_iter()
-        .max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.cmp(&a.0)))
-    else {
-        return;
-    };
-    if lines.len() < 2 {
-        return;
+        .max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.cmp(&a.0)))?;
+    if lines.len() < MDNA_LINES {
+        return None;
     }
-    let start = lines[0];
+    let (mut start, mut end) = (lines[0], close);
+    // 12: with a line of the table of contents in the stretch, Item 7 starts at the first line
+    // outside it from Item 7's start on (a line before is another item's cross-reference), from
+    // its end on when stopped (its own lines are its reference; its MD&A is elsewhere); none:
+    // Item 7 stays its own. At its own start while its text goes on past its end (no stop starts
+    // right there: Lifetime Brands' MD&A under a cross-reference "Item 7A"), and with its own line
+    // the only one, from its start to the first stop after it (AmBase's, Southern's MD&A). Under
+    // 2,000 characters it is no MD&A (FedEx's financial section's contents): Item 7 stays its own
+    let outside: Vec<usize> = lines
+        .iter()
+        .copied()
+        .filter(|&p| !toc.is_some_and(|(a, b)| (a..b).contains(&p)))
+        .collect();
+    if outside.len() < lines.len() {
+        let own = ranges[i]; // Item 7's byte range
+        let next = sections.get(i + 1);
+        let stopped = next.is_some_and(|n| n.char_start == item7.char_end) && stops[i + 1];
+        let from = if stopped { own.1 } else { own.0 };
+        let outside: Vec<usize> = outside.into_iter().filter(|&p| p >= from).collect();
+        start = *outside.first()?;
+        if start >= own.1 && !stopped {
+            start = own.0;
+        } else if outside.len() == 1 && start < own.1 {
+            start = own.0;
+            end = (i + 1..sections.len())
+                .filter(|&j| stops[j] && sections[j].char_start >= item7.char_end)
+                .map(|j| ranges[j].0)
+                .fold(close, usize::min);
+        }
+        if char_len(py_strip(&text[start..end])) < REFERENCE {
+            return None;
+        }
+    }
     let mut idx = CharIndex::new(text);
-    item7.char_start = idx.at(start);
-    item7.char_end = idx.at(close);
-    item7.text = py_strip(&text[start..close]).to_string();
+    let mut out = item7.clone();
+    out.char_start = idx.at(start);
+    out.char_end = idx.at(end);
+    out.text = py_strip(&text[start..end]).to_string();
+    Some(out)
 }
+
+/// Rule 7: the fewest MD&A lines of the stretch Item 7 becomes.
+const MDNA_LINES: usize = 2;
+/// Rule 7: an Item 7 shorter than this (in characters) is a reference (a stop's text too, 12).
+const REFERENCE: usize = 2000;
+/// Rule 7: what a reference to the MD&A holds (case insensitive).
+const MDNA_WORDS: &str = "discussion and analysis";
 
 /// `^management[’']s discussion and analysis\b`, IGNORECASE.
 const MDNA: &str = "management's discussion and analysis";
@@ -761,6 +898,7 @@ fn headings(text: &str) -> Vec<Heading> {
                 sentence: sentence(m.rest),
                 title_end: 0,
                 sub: false,
+                cross: false,
             },
             Number::Item(item) => item_heading(text, (start, cstart, end), item, m.rest, m.sub),
         };
@@ -806,6 +944,7 @@ fn item_heading(
         sentence: false,
         title_end,
         sub,
+        cross: false,
     }
 }
 
@@ -931,6 +1070,7 @@ fn unread_headings(text: &str, form: &str, read: bool) -> Vec<Heading> {
                 sentence: false,
                 title_end: start + end,
                 sub: false,
+                cross: false,
             });
             break;
         }
@@ -1221,6 +1361,223 @@ fn xref_8k(h: &Heading) -> bool {
     }
 }
 
+/// Rule 24: a 10-K's or 10-Q's Item heading that is a sentence wrapped onto a line starting
+/// "Item" ("Item 1A of this Report.", "Item 1 “Business” in this Report."; `prev`: the heading
+/// before it): `_xref_item`.
+fn xref_item(text: &str, h: &Heading, form: &str, prev: Option<&Heading>) -> bool {
+    let Some(item) = h.item.as_deref() else {
+        return false;
+    };
+    let titles = if form.starts_with("10-Q") {
+        TITLES_10Q
+    } else {
+        TITLES_10K
+    };
+    let rest = h.inline_title.as_str();
+    let at = (h.title_end + 1).min(text.len()); // where the text after the title's line starts
+    let (next, after) = if rest.is_empty() {
+        (h.title.as_str(), at) // rule 2's title: the next line
+    } else {
+        let t = &text[at..];
+        let n = t.find('\n').unwrap_or(t.len());
+        (&t[..n], (at + n + 1).min(text.len())) // the next line, and the text after it
+    };
+    let read = &rest[xref_skip(rest)..];
+    if !read.is_empty() {
+        if reads_on(read, &more(text, at), titles) {
+            return true; // 24-1
+        }
+        let core: String = title_core(read).chars().map(fold_title).collect();
+        if !titles.iter().any(|&(t, _, i)| t == core && i == item) {
+            return false; // a heading: 24-2 reads on only after the item's own whole title
+        }
+    }
+    // the line before the heading's, up to the character before it
+    let before = match text[..h.start].char_indices().next_back() {
+        Some((end, _)) => &text[text[..end].rfind('\n').map_or(0, |i| i + 1)..end],
+        None => "",
+    };
+    // its run of ASCII letters at the end: none upper-case, or "See" ("Table of Contents", "None")
+    let word = &before[before
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic())
+        .len()..];
+    let lower =
+        !word.is_empty() && (!word.contains(|c: char| c.is_ascii_uppercase()) || word == "See");
+    if !(before.ends_with(',') || lower) {
+        return false; // 24-2: the line before ends no sentence
+    }
+    // 24-2: the line before is a heading's ("part" / "I – financial information")
+    if let Some(p) = prev
+        && line_of(text, p) + 1 == h.start
+        && !(if p.item.is_none() { p.xref } else { p.cross })
+    {
+        return false;
+    }
+    reads_on(next, &more(text, after), titles) // 24-2: the next line goes on
+}
+
+/// Where a heading's line ends (a byte offset): a Part heading's rule 2 match, an Item heading's
+/// title line (rule 10's title_end): `_line_of`.
+fn line_of(text: &str, h: &Heading) -> usize {
+    if h.item.is_some() {
+        return h.title_end;
+    }
+    let m = match_heading(&text[h.start..]);
+    m.map_or(h.start, |m| h.start + m.end)
+}
+
+/// Rule 24: the text after a line, MORE characters from `at`, each '\n' read as ' ': `_more`.
+fn more(text: &str, at: usize) -> String {
+    text[at..]
+        .chars()
+        .take(MORE)
+        .map(|c| if c == '\n' { ' ' } else { c })
+        .collect()
+}
+
+/// Rule 24: the characters after a line read for a sentence going on.
+const MORE: usize = 200;
+
+/// Rule 24a-c: whether a line's text read after an Item number goes on as a sentence (`more`: the
+/// text after the line, where a quotation may close and the sentence go on): `_reads_on`.
+fn reads_on(read: &str, more: &str, titles: &[(&str, &str, &str)]) -> bool {
+    if read.starts_with(|c: char| c.is_ascii_lowercase()) {
+        if matches!(read.as_bytes().get(1), Some(b'.' | b')')) {
+            return false; // a label ("a. Disclosure Controls", "a) General")
+        }
+        let word = letters(read);
+        if word.contains(|c: char| c.is_ascii_uppercase()) {
+            return false; // a name ("eBay", "theMaven"), no word of a sentence
+        }
+        let word = word.strip_suffix('s').unwrap_or(word);
+        // 12: any item's title (a misnumbered "Item 17. form 10-k summary")
+        let titled = titles.iter().any(|&(t, _, _)| {
+            let first = letters(t);
+            first.strip_suffix('s').unwrap_or(first) == word
+        });
+        return !titled && !ANSWERS.contains(&word);
+    }
+    let quote = match read.chars().next() {
+        Some('"') => Some('"'),
+        Some('\u{201c}') => Some('\u{201d}'),
+        _ => None,
+    };
+    if let Some(quote) = quote {
+        // (b) a quoted title, then the sentence goes on
+        let quoted = &read[read.chars().next().map_or(0, char::len_utf8)..];
+        if let Some(i) = quoted.find(quote) {
+            let after = &quoted[i + quote.len_utf8()..];
+            if listed(after) {
+                return true; // 12: a list going on ("“Business”; (b) “Risk Factors”")
+            }
+            let tail = past(after);
+            return goes_on(if tail.is_empty() { more } else { tail });
+        }
+        let close = more.find(quote).map(|i| i + quote.len_utf8());
+        return close.is_some_and(|i| goes_on(&more[i..]));
+    }
+    // (c) it closes a quotation opened before the line (12: anywhere on it, "Item 1. Business”
+    // above.")
+    let Some(close) = read.find('\u{201d}') else {
+        return false;
+    };
+    if read[..close].contains('\u{201c}') {
+        return false;
+    }
+    let tail = &read[close + '\u{201d}'.len_utf8()..];
+    if listed(tail) {
+        return true;
+    }
+    let rest = tail.trim_start_matches([',', ';', '.', ' ']);
+    goes_on(if rest.is_empty() { more } else { tail })
+}
+
+/// Rule 24: whether `s`, past any of "," and " ", starts with ";" (12: a list going on).
+fn listed(s: &str) -> bool {
+    s.trim_start_matches([',', ' ']).starts_with(';')
+}
+
+/// Rule 24: `s` without its leading characters of ",", ";" and " ".
+fn past(s: &str) -> &str {
+    s.trim_start_matches([',', ';', ' '])
+}
+
+/// Rule 24: whether `s`, past any of ",", ";" and " ", starts with an ASCII lower-case letter.
+fn goes_on(s: &str) -> bool {
+    past(s).starts_with(|c: char| c.is_ascii_lowercase())
+}
+
+/// The run of ASCII letters `s` starts with.
+fn letters(s: &str) -> &str {
+    &s[..s
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(s.len())]
+}
+
+/// Rule 24: "Item 1B. none", "Item 4 - not applicable", "Item 6. reserved" answer the item.
+const ANSWERS: [&str; 3] = ["none", "not", "reserved"];
+
+/// Rule 24: `(?:\s|[,;&.:\-–—”’]|(?:[Aa][Nn][Dd]|[Oo][Rr]|[Ii][Tt][Ee][Mm][Ss]?)(?![A-Za-z])
+/// |[0-9]{1,2}[A-Za-z]?(?![A-Za-z0-9])|\([A-Za-z0-9]{1,3}\)|[A-Za-z][.)])*` at the start of `s`
+/// (`_XREF_SKIP`): the byte offset after it.
+fn xref_skip(s: &str) -> usize {
+    let mut at = 0;
+    while let Some(c) = s[at..].chars().next() {
+        let t = &s[at..];
+        let b = t.as_bytes();
+        let punct = matches!(
+            c,
+            ',' | ';' | '&' | '.' | ':' | '-' | '\u{2013}' | '\u{2014}' | '\u{201d}' | '\u{2019}'
+        );
+        let n = if is_space(c) || punct {
+            c.len_utf8()
+        } else if let Some(n) = xref_word(b) {
+            n
+        } else if let Some(n) = xref_number(b) {
+            n
+        } else if let Some(n) = label(t) {
+            n
+        } else if b.len() >= 2 && b[0].is_ascii_alphabetic() && matches!(b[1], b'.' | b')') {
+            2
+        } else {
+            break;
+        };
+        at += n;
+    }
+    at
+}
+
+/// Rule 24: "and", "or", "items" or "item" (ASCII letters in any case) not followed by an ASCII
+/// letter, at the start of `b`: its length.
+fn xref_word(b: &[u8]) -> Option<usize> {
+    let letter = |i: usize| b.get(i).is_some_and(u8::is_ascii_alphabetic);
+    let word = |w: &str| b.len() >= w.len() && b[..w.len()].eq_ignore_ascii_case(w.as_bytes());
+    for w in ["and", "or"] {
+        if word(w) && !letter(w.len()) {
+            return Some(w.len());
+        }
+    }
+    if word("items") && !letter(5) {
+        return Some(5);
+    }
+    (word("item") && !letter(4)).then_some(4)
+}
+
+/// Rule 24: `[0-9]{1,2}[A-Za-z]?(?![A-Za-z0-9])` at the start of `b`: its length.
+fn xref_number(b: &[u8]) -> Option<usize> {
+    let digits = b.iter().take(2).take_while(|c| c.is_ascii_digit()).count();
+    let alnum = |i: usize| b.get(i).is_some_and(u8::is_ascii_alphanumeric);
+    for d in (1..=digits).rev() {
+        if b.get(d).is_some_and(u8::is_ascii_alphabetic) && !alnum(d + 1) {
+            return Some(d + 1);
+        }
+        if !alnum(d) {
+            return Some(d);
+        }
+    }
+    None
+}
+
 /// Rule 19: `(?:(?:,|;|and|&)\s*(?:items?\s*[.:]?\s*)?\d{1,2}\.\d{2}(?!\d)[ .:\-–—]*)*`,
 /// IGNORECASE, at the start of `s`: the byte offset after it (0: none).
 fn combined_8k(s: &str) -> usize {
@@ -1383,12 +1740,21 @@ fn has_word(s: &str, word: &str) -> bool {
     })
 }
 
-/// Rule 12a: `\.[A-Za-z](?!\w)` at the start of `s`.
+/// Rule 12a: `\.(?:[A-Za-z](?!\w)|[A-Z](?=[A-Z][a-z]))` at the start of `s`: a sub-item letter,
+/// or one run into its title ("Item 3.DRisk Factors").
 fn sub_item(s: &str) -> bool {
     let mut chars = s.chars();
-    chars.next() == Some('.')
-        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && !chars.next().is_some_and(is_word)
+    if chars.next() != Some('.') {
+        return false;
+    }
+    let Some(letter) = chars.next().filter(char::is_ascii_alphabetic) else {
+        return false;
+    };
+    let next = chars.next();
+    !next.is_some_and(is_word)
+        || (letter.is_ascii_uppercase()
+            && next.is_some_and(|c| c.is_ascii_uppercase())
+            && chars.next().is_some_and(|c| c.is_ascii_lowercase()))
 }
 
 /// `word\s+`: the byte offset after the spaces.
@@ -1499,9 +1865,9 @@ fn number_letter(s: &str) -> Option<usize> {
 
 /// Headings after the table of contents (rule 3), with page headers dropped and keys assigned
 /// (rule 4).
-fn body(headings: Vec<Heading>, form: &str) -> Vec<Heading> {
+fn body(headings: Vec<Heading>, form: &str, text: &str) -> Vec<Heading> {
     let start = contents_end(&headings, form);
-    body_from(headings, form, start)
+    body_from(&headings, form, start, text, &[], &[])
 }
 
 /// Rule 3: the index of the heading the body starts at (0: no table of contents).
@@ -1509,6 +1875,46 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
     if form.starts_with("8-K") {
         return 0; // an 8-K has none
     }
+    if headings.iter().any(|h| h.cross) && repeat(headings, form, false) == 0 {
+        return 0; // rule 24: only a sentence on an Item line repeats a key (InnSuites)
+    }
+    repeat(headings, form, true)
+}
+
+/// Rule 3, 12: with no table of contents only because rule 24's headings alone repeat a key
+/// (`repeat`: the character start of the first of them, version 11's body), an Item heading
+/// before it not titled for its key (rule 18's test, a 10-Q's by its Part) leaves the body when
+/// one after it is (InnSuites' "Item 7A" / "GENERAL" over its MD&A): `_titled_body`.
+fn titled_body(body: Vec<Heading>, form: &str, repeat: usize) -> Vec<Heading> {
+    let keys: HashSet<String> = body
+        .iter()
+        .filter(|h| h.item.is_some() && !h.cross && h.cstart >= repeat && key_titled(h, form))
+        .map(|h| h.key.clone())
+        .collect();
+    let stays = |h: &Heading| {
+        h.item.is_none()
+            || h.cross
+            || h.cstart >= repeat
+            || !keys.contains(&h.key)
+            || key_titled(h, form)
+    };
+    body.into_iter().filter(stays).collect()
+}
+
+/// Rule 18's test of a heading's title for its key, a 10-Q's item of its Part (12: rules 3 and
+/// 24; First BanCorp's Part I "ITEM 2. MANAGEMENT'S" read as II-2 is not): `_key_titled`.
+fn key_titled(h: &Heading, form: &str) -> bool {
+    if form.starts_with("10-Q") {
+        let (part, item) = h.key.split_once('-').unwrap_or((h.key.as_str(), ""));
+        let titles: Vec<(&str, &str, &str)> =
+            TITLES_10Q.iter().copied().filter(|t| t.1 == part).collect();
+        return titled(&h.title, item, &titles);
+    }
+    titled(&h.title, h.item.as_deref().unwrap_or(""), TITLES_10K)
+}
+
+/// Rule 3's first repeat (`cross`: rule 24's headings count, as any other): `_repeat`.
+fn repeat(headings: &[Heading], form: &str, cross: bool) -> usize {
     let ten_q = form.starts_with("10-Q");
     let ten_k = form.starts_with("10-K");
     let mut seen = std::collections::HashSet::new();
@@ -1543,6 +1949,10 @@ fn contents_end(headings: &[Heading], form: &str) -> usize {
         // a 10-Q's items before any Part heading are Part I, as in rule 4
         let in_part = h.title_part.or(part.as_deref()).or(ten_q.then_some("I"));
         let key = key(form, in_part, item);
+        if h.cross && !cross && seen.contains(&key) {
+            keys.push(None);
+            continue; // rule 24: a sentence wrapped onto an Item line repeats no key
+        }
         keys.push(Some(key.clone()));
         if seen.contains(&key) && ten_k && last.as_ref() == Some(&key) && !crossed {
             if seen.len() == 1 && first.is_none() {
@@ -1585,8 +1995,149 @@ fn first_item_before(keys: &[Option<String>], start: usize) -> bool {
     matches!(before.as_str(), "1" | "I-1") && keys[start].as_ref() != Some(before) && n == 1
 }
 
-/// Rule 4: walk the body from heading `start`.
-fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Heading> {
+/// Rule 4 from heading `start`, rule 24's headings left out where its rule says (`text`,
+/// `dropped`, `cuts`: rule 5's spans): `_body`.
+fn body_from(
+    headings: &[Heading],
+    form: &str,
+    start: usize,
+    text: &str,
+    dropped: &[usize],
+    cuts: &[usize],
+) -> Vec<Heading> {
+    if !headings[start..].iter().any(|h| h.cross) {
+        return body_keys(headings, form, start, None, None, None, None);
+    }
+    // rule 24: a sentence on an Item line leaves the body when a heading of the body titled for
+    // its item has its key, or its key is none of the form's; and stays while rule 5 would then
+    // keep for its key a heading not titled for it, or one of rule 24's
+    let titles = if form.starts_with("10-Q") {
+        TITLES_10Q
+    } else {
+        TITLES_10K
+    };
+    let form_key = |k: &str| titles.iter().any(|&(_, p, i)| key(form, Some(p), i) == k);
+    let mut keys: HashSet<String> = HashSet::new();
+    for h in body_keys(headings, form, start, None, None, None, None) {
+        if let Some(item) = &h.item
+            && titled(&h.title, item, titles)
+        {
+            keys.insert(h.key);
+        }
+    }
+    let mut asked = Vec::new();
+    body_keys(
+        headings,
+        form,
+        start,
+        Some(&HashSet::new()),
+        Some(&mut asked),
+        None,
+        None,
+    );
+    keys.extend(asked.into_iter().filter(|k| !form_key(k.as_str())));
+    let mut stay: HashSet<usize> = HashSet::new(); // rule 24's kept as their text would be in none
+    loop {
+        let mut crosses = Vec::new();
+        let mut body = body_keys(
+            headings,
+            form,
+            start,
+            Some(&keys),
+            None,
+            Some(&stay),
+            Some(&mut crosses),
+        );
+        if body.iter().all(|h| h.item.is_none()) {
+            // none left: rule 24's all stay
+            return body_keys(
+                headings,
+                form,
+                start,
+                Some(&HashSet::new()),
+                None,
+                None,
+                None,
+            );
+        }
+        let best = best(text, &mut body, form, dropped, cuts);
+        let more: Vec<usize> = orphans(&body, &best, &crosses)
+            .into_iter()
+            .filter(|c| !stay.contains(c))
+            .collect();
+        if !more.is_empty() {
+            stay.extend(more);
+            continue;
+        }
+        let mut bad: Vec<String> = Vec::new();
+        for k in &keys {
+            if let Some(&j) = best.get(k.as_str()) {
+                let h = &body[j];
+                let item = h.item.as_deref().unwrap_or("");
+                // 12: a 10-Q's item of another Part (its title not its key's Part's) while a
+                // heading of the key, not one of rule 24's, is titled for it
+                let titled_here = body
+                    .iter()
+                    .any(|b| b.key == *k && !b.cross && key_titled(b, form));
+                let other_part = !key_titled(h, form) && titled_here;
+                let untitled = !titled(&h.title, item, titles) || other_part;
+                if h.cross || form_key(k.as_str()) && untitled {
+                    bad.push(k.clone());
+                }
+            }
+        }
+        if bad.is_empty() {
+            return body;
+        }
+        for k in &bad {
+            keys.remove(k);
+        }
+    }
+}
+
+/// Rule 24: the character starts of rule 24's headings left out of `body` whose text would be in
+/// no section (rule 6: after a Part heading or none, the Item headings between not kept by rule
+/// 5) and whose key rule 5 keeps no heading for (`crosses`: each of rule 24's Item headings, its
+/// character start and key, in text order): `_orphans`.
+fn orphans(
+    body: &[Heading],
+    best: &HashMap<String, usize>,
+    crosses: &[(usize, String)],
+) -> HashSet<usize> {
+    let sections: HashSet<usize> = best.values().map(|&j| body[j].cstart).collect();
+    let inside: HashSet<usize> = body.iter().map(|h| h.cstart).collect();
+    let mut out = HashSet::new();
+    let mut open = false;
+    let mut b = 0;
+    for (c, k) in crosses {
+        while b < body.len() && body[b].cstart < *c {
+            if body[b].item.is_none() {
+                open = false;
+            } else if sections.contains(&body[b].cstart) {
+                open = true;
+            }
+            b += 1;
+        }
+        if !inside.contains(c) && !open && !best.contains_key(k.as_str()) {
+            out.insert(*c);
+        }
+    }
+    out
+}
+
+/// Rule 4 from heading `start` on. Rule 24's headings: all left out (`keys` None), else those
+/// whose key is in `keys` (a Part line with its Item heading, by the key that heading has with
+/// the line read as no Part) and whose character start is not in `stay`; `asked` collects the
+/// keys asked, `crosses` each of rule 24's Item headings' character start and key: `_body_keys`.
+fn body_keys(
+    headings: &[Heading],
+    form: &str,
+    start: usize,
+    keys: Option<&HashSet<String>>,
+    mut asked: Option<&mut Vec<String>>,
+    stay: Option<&HashSet<usize>>,
+    mut crosses: Option<&mut Vec<(usize, String)>>,
+) -> Vec<Heading> {
     let ten_q = form.starts_with("10-Q");
     let mut body: Vec<Heading> = Vec::new();
     let mut part: Option<String> = None;
@@ -1602,7 +2153,34 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
     };
     let mut kept: Vec<String> = Vec::new(); // the folded same-line titles kept with current's key
     let mut part_since = false; // a Part heading kept since the current heading: no header tests
-    for mut h in headings.drain(start..) {
+    let mut keep = false; // rule 24: a Part line was kept, so is its Item heading
+    for i in start..headings.len() {
+        let mut h = headings[i].clone();
+        // rule 24: a heading left out gives its text to the Item heading before, never to one of
+        // rule 24's, a Part heading or none (it would be in no section)
+        let joins = body.last().is_some_and(|b| b.item.is_some() && !b.cross);
+        let stays = |c: usize| stay.is_some_and(|s| s.contains(&c));
+        if h.cross && keys.is_none() {
+            if h.item.is_some() {
+                current = None; // rule 24: it still ends the item before for running headers
+            }
+            continue; // rule 24
+        }
+        if h.cross
+            && h.item.is_none()
+            && let Some(nxt) = headings.get(i + 1)
+        {
+            let in_part = nxt.title_part.or(part.as_deref()).or(ten_q.then_some("I"));
+            let k = key(form, in_part, nxt.item.as_deref().unwrap_or(""));
+            let left_out = keys.is_some_and(|ks| ks.contains(&k)) && joins && !stays(nxt.cstart);
+            if let Some(a) = asked.as_deref_mut() {
+                a.push(k);
+            }
+            if left_out {
+                continue; // rule 24, with its Item heading
+            }
+            keep = true;
+        }
         let Some(item) = h.item.clone() else {
             if part.is_none() && h.part.is_some() && h.part == implied {
                 part = h.part.clone(); // a page header naming the items' Part
@@ -1625,14 +2203,35 @@ fn body_from(mut headings: Vec<Heading>, form: &str, start: usize) -> Vec<Headin
             h.part = part.clone().or_else(|| ten_q.then(|| "I".to_string()));
         }
         h.key = key(form, h.part.as_deref(), &item);
-        let same = current.as_ref().filter(|(key, _, _)| h.key == *key);
-        if let Some((_, inline, is_titled)) = same {
+        if let Some(c) = crosses.as_deref_mut().filter(|_| h.cross) {
+            c.push((h.cstart, h.key.clone())); // rule 24's, for orphans()
+        }
+        if h.cross
+            && !keep
+            && let Some(ks) = keys
+        {
+            if let Some(a) = asked.as_deref_mut() {
+                a.push(h.key.clone());
+            }
+            if ks.contains(&h.key) && joins && !stays(h.cstart) {
+                current = None; // it still ends the item before for running headers
+                continue; // rule 24 (its text joins the Item heading's before)
+            }
+        }
+        keep = false;
+        let same = current.as_ref().is_some_and(|(key, _, _)| h.key == *key);
+        if let Some((_, inline, is_titled)) = current.as_ref().filter(|_| same) {
             let header = |t| running_header(&h, &item, (inline.as_str(), *is_titled), &kept, t);
             let repeat = h.inline_title.is_empty() || h.inline_title == *inline;
             if repeat || (!part_since && titles.is_some_and(header)) {
                 continue;
             }
-        } else {
+        }
+        if h.cross {
+            body.push(h); // rule 24, kept: it opens no item, so no later heading repeats it
+            continue;
+        }
+        if !same {
             kept.clear();
         }
         kept.push(h.inline_title.chars().map(fold_title).collect());
@@ -1742,6 +2341,7 @@ fn title_headings(text: &str, form: &str) -> Vec<Heading> {
             sentence: false,
             title_end: start + line.len(),
             sub: false,
+            cross: false,
         });
     }
     out
@@ -2099,9 +2699,114 @@ mod tests {
         assert_eq!(sub("Item 3.Dividends"), Some(false));
         assert_eq!(sub("Item 4A. Unresolved"), Some(false));
         assert_eq!(sub("Item 2.02.A"), Some(false));
+        // 12: run in
+        assert_eq!(sub("Item 3.DRisk Factors"), Some(true));
+        assert_eq!(sub("Item 4.BBusiness Overview"), Some(true));
+        assert_eq!(sub("Item 4.Information on the Company"), Some(false));
+        assert_eq!(sub("Item 5.ADSs"), Some(false));
         assert!(is_3d_heading("3.D. RISK FACTORS") && is_3d_heading("Risk Factors"));
         assert!(is_3d_heading("(D) RISK FACTORS") && !is_3d_heading("(E) Risk Factors"));
         assert!(!is_3d_heading("Summary of risk factors") && !is_3d_heading("dRisk Factors"));
+        // 12: an en or em space, or run in ("DR" as written)
+        for line in [
+            "Item 3.D.\u{2002}Risk Factors",
+            "D.\u{2003}RISK FACTORS",
+            "Item 3.D. \u{2002}Risk Factors",
+            "Item 3.DRisk Factors",
+            "3.DRISK FACTORS",
+        ] {
+            assert!(is_3d_heading(line), "{line}");
+        }
+        assert!(!is_3d_heading("XDRisk Factors") && !is_3d_heading("Item 3.dRisk Factors"));
+        assert!(!is_3d_heading("(D)RISK FACTORS"));
+    }
+
+    /// Rule 24 (sections.py's test_rule_24_reads_on): whether the first Item heading is a
+    /// sentence wrapped onto its line.
+    #[test]
+    fn rule_24_reads_on() {
+        let cross = [
+            "is described in Part II,\nItem 7A of this Report.", // (a)
+            "Item 10 is incorporated by reference to our proxy statement.",
+            "see Part II,\nItem 7, “Management’s Discussion and Analysis,” of this Report.", // (b)
+            "refer to\nItem 5,\n“Market for\nRegistrant’s Common\nEquity” for more.",
+            "as discussed in “Part I,\nItem 3.\nLegal Proceedings,”\nis uncertain.", // (c)
+            "see the Introductory Note and\nItem 1A Risk Factors\nof this Report.",  // 24-2
+        ];
+        let heading = [
+            "Item 1A. Risk Factors\nRisky.",
+            "Item 1. business overview\nWe make chips.", // its title's first word
+            "Item 1B. None.\nItem 2. Properties",
+            "Item 9B. a. Not applicable.",
+            "Item 7. “Management’s Discussion and Analysis”\nOverview",
+            "Item 4. Controls and Procedures\na. Disclosure controls.", // a label
+            "Table of Contents\nItem 1A. Risk Factors\nInvestors should read this.",
+            "Table of Contents\nItem 2. Unregistered Sales of Equity Securities and Use of \
+             Proceeds\nItems 2(a) and 2(b) are not applicable.", // the next line: upper-case
+            "Item 1A. RISK\nFACTORS",            // rule 10's wrapped title
+            "Item 17. form 10-k summary\nNone.", // any item's title (a misnumbered 16)
+            // a name, no sentence's word (a 10-Q of 2017)
+            "Part I - Financial\nInformation\nItem 1. Consolidated Financial Statements\n\
+             theMaven, Inc. and",
+        ];
+        for (texts, want) in [(&cross[..], true), (&heading[..], false)] {
+            for text in texts {
+                let h = headings(text)
+                    .into_iter()
+                    .find(|h| h.item.is_some())
+                    .unwrap();
+                assert_eq!(xref_item(text, &h, "10-K", None), want, "{text}");
+            }
+        }
+    }
+
+    /// Rule 24 (sections.py's test_rule_24_reads_on_after_review): a list after a quoted title, a
+    /// quotation closed inside the line, "See" before the line; a page header or an answer before
+    /// a heading whose next line is a name, units or its title going on.
+    #[test]
+    fn rule_24_reads_on_after_review() {
+        let cases = [
+            (
+                "in Part I,\nItem 1. “Business”;\n(b) “Risk Factors”",
+                "10-Q",
+                true,
+            ),
+            (
+                "“Explanatory Note” preceding “Part I -\nItem 1. Business” above. In addition, it \
+                 is restated.",
+                "10-K",
+                true,
+            ),
+            (
+                "See\nItem 1A. Risk Factors\nfor further discussion.",
+                "10-K",
+                true,
+            ),
+            (
+                "Table of Contents\nITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA\n\
+                 lululemon athletica inc.",
+                "10-K",
+                false,
+            ),
+            (
+                "Table of Contents\nITEM 6. SELECTED FINANCIAL DATA\nin thousands except per \
+                 share data",
+                "10-K",
+                false,
+            ),
+            (
+                "None\nItem 6. Exhibits\nand Reports on Form 8-K",
+                "10-Q",
+                false,
+            ),
+        ];
+        for (text, form, want) in cases {
+            let h = headings(text)
+                .into_iter()
+                .find(|h| h.item.is_some())
+                .unwrap();
+            assert_eq!(xref_item(text, &h, form, None), want, "{text}");
+        }
     }
 
     #[test]

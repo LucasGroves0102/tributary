@@ -865,6 +865,205 @@ def test_mdna_needs_a_run_of_headings():
     assert mdna.text.startswith("Item 7.")  # one MD&A line is not enough: Item 7 unchanged
 
 
+def _mdna_contents_10k(*body_lines: str) -> str:
+    """A 10-K whose contents list Item 7's title on its own line (Deere's shape), Item 7 a
+    reference to the MD&A that follows Item 8."""
+    return "\n".join([
+        "PART I", "Item 1. Business 3", "PART II", "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 30", "PART I", "Item 1. Business", "We make chips. " * 30,
+        "PART II", "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations",
+        "See the information under the caption “Management’s Discussion and Analysis.”",
+        "Item 8. Financial Statements", "See the Financial Section.", *body_lines])
+
+
+def test_rule_7_reads_no_mdna_line_of_the_contents():
+    """Version 11 counted the contents' line among the MD&A lines: with Item 7's own title line
+    it made a stretch of two, and Item 7 started in the contents and ran over Item 1 (Deere's
+    shape)."""
+    text = _mdna_contents_10k("Revenue grew. " * 30)
+    mdna = next(s for s in find_sections(text, "10-K") if s.key == "7")
+    assert mdna.text.startswith("Item 7.\nManagement’s Discussion")  # one line: Item 7 its own
+    assert mdna.char_end == text.index("Item 8. Financial Statements\nSee")
+    # Item 7's own lines still count (Citigroup's MD&A starts at its own Item 7 title line): with
+    # the body's MD&A lines they make the stretch, which starts at Item 7's title, not the contents
+    text = _mdna_contents_10k("Management’s discussion and analysis", "Revenue grew. " * 100,
+                              "Management’s discussion and analysis", "Liquidity. " * 100,
+                              "Report of Independent Registered Public Accounting Firm",
+                              "We audited.")
+    mdna = next(s for s in find_sections(text, "10-K") if s.key == "7")
+    title = "Management’s Discussion and Analysis of Financial Condition and Results of Operations"
+    assert mdna.char_start == text.index(title + "\nSee")
+    assert mdna.text.endswith("Liquidity.")
+
+
+def test_rule_7_a_contents_line_counts_where_the_body_has_one():
+    """A 10-K incorporating its annual report's MD&A (0000950170-25-014412's shape): the contents'
+    MD&A line and the annual report's make the stretch; Item 7 starts at the annual report's, the
+    first outside the contents, Item 7 stopped by its titled reference "Item 7A" (a draft of
+    version 12 counted only the one and left Item 7 its reference; version 11 started it at the
+    contents)."""
+    text = "\n".join([
+        "PART I", "Item 1. Business 3", "PART II", "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 30", "PART I", "Item 1. Business", "We make chips. " * 30,
+        "PART II", "Item 7. Management’s Discussion and Analysis of Financial Condition and"
+        " Results of Operations", "The information under “Management’s Discussion and"
+        " Analysis” in our Annual Report is incorporated by reference.",
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk", "See page 40.",
+        "Item 8. Financial Statements", "See the Annual Report.", "ANNUAL REPORT",
+        "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS",
+        "Revenue grew. " * 150, "Report of Independent Registered Public Accounting Firm",
+        "We audited."])
+    mdna = next(s for s in find_sections(text, "10-K") if s.key == "7")
+    assert (mdna.char_start, mdna.char_end) == (
+        text.index("MANAGEMENT’S DISCUSSION AND ANALYSIS OF"),
+        text.index("Report of Independent"))
+
+
+def test_rule_7_without_contents_reads_every_mdna_line():
+    """Intel's 10-K lists its own sections, no Item, before its MD&A and a cross-reference index at
+    its end: rule 3 reads no contents, and every MD&A line counts (as in version 11)."""
+    text = "\n".join([
+        "Contents", "Management’s Discussion and Analysis", "Results 14",
+        "Management’s Discussion and Analysis", "Revenue grew. " * 30,
+        "Report of Independent Registered Public Accounting Firm", "We audited.",
+        "PART II", "Item 7. Management’s Discussion and Analysis", "Pages 13-27",
+        "Item 8. Financial Statements", "Pages 60-90"])
+    mdna = next(s for s in find_sections(text, "10-K") if s.key == "7")
+    assert mdna.char_start == 0 + len("Contents\n")
+
+
+def test_rule_7_deere_item_7_is_its_own():
+    """Deere's FY2025 10-K (0001104659-25-122321; trimmed, its words masked): its contents set
+    "ITEM 7." over "MANAGEMENT’S DISCUSSION AND ANALYSIS ...", its Item 7 refers to the MD&A that
+    follows Item 16. Version 11 started Item 7 at the contents' line (3,406 here) and ran it over
+    Items 1-6; version 12 leaves Item 7 its own heading and reference."""
+    sections = contents_fixture("de-10-K", "10-K")
+    assert [s.key for s in sections] == TEN_K_KEYS
+    by = {s.key: s for s in sections}
+    assert (by["7"].char_start, by["7"].char_end) == (54487, 54660)
+    assert by["7"].text.startswith("ITEM 7.\nMANAGEMENT’S DISCUSSION AND ANALYSIS")
+    assert [by[k].char_start for k in ("1", "6", "7A")] == [4338, 54468, 54660]
+
+
+def _mdna_7a_10k(seven: str, seven_a: list[str]) -> str:
+    """A 10-K whose contents set Item 7's title on its own line, Item 7 `seven` and the lines of
+    `seven_a` after it, then Item 8, titled and a reference."""
+    return "\n".join([
+        "PART I", "Item 1. Business 3", "PART II", "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 50", "PART I", "Item 1. Business", "We make power. " * 30,
+        "PART II", seven, *seven_a, "Item 8. Financial Statements and Supplementary Data",
+        "See page F-1.", "Balance sheet. " * 30])
+
+
+def test_rule_7_an_item_7_whose_mdna_follows_it_runs_to_a_stop():
+    """Southern Company's FY2019 10-K (0000092122-20-000017's shape): Item 7's own title line is
+    the only MD&A line outside the contents, and its MD&A follows under "Item 7A", whose text
+    mentions the MD&A and runs long: no stop. Item 7 runs from its start to Item 8, the first
+    stop (titled, a reference). A draft of version 12 left Item 7 its own 144 characters; AmBase's
+    MD&A, after "Item 8 – Note 7 to the Company's consolidated financial statements.", alike."""
+    text = _mdna_7a_10k("Item 7.\nManagement’s Discussion and Analysis of Financial Condition and"
+                        " Results of Operations\nThe registrant’s discussion and analysis follows.",
+                        ["Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+                         "See Management’s Discussion and Analysis – Market Price Risk herein.",
+                         "Revenue grew. " * 200])
+    by = {s.key: s for s in find_sections(text, "10-K")}
+    assert (by["7"].char_start, by["7"].char_end) == (
+        text.index("Item 7.\nManagement’s Discussion and Analysis of Financial Condition and"
+                   " Results of Operations\nThe"), text.index("Item 8. Financial Statements and"))
+    assert by["7A"].char_start == text.index("Item 7A. Quantitative and Qualitative Disclosures"
+                                             " About Market Risk\nSee")
+    # the section after Item 7 a stop (a reference titled for its item): its MD&A is elsewhere
+    text = _mdna_7a_10k("Item 7.\nManagement’s Discussion and Analysis of Financial Condition and"
+                        " Results of Operations\nThe registrant’s discussion and analysis follows.",
+                        ["Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+                         "Not applicable."])
+    seven = next(s for s in find_sections(text, "10-K") if s.key == "7")
+    assert seven.char_end == text.index("Item 7A. Quantitative and Qualitative Disclosures About"
+                                        " Market Risk\nNot")
+
+
+def test_rule_7_an_mdna_after_a_section_no_stop_keeps_item_7s_start():
+    """Lifetime Brands' 10-Ks (0001193125-17-085508's shape): Item 7 refers to the MD&A, which
+    goes on under 'Item 7A “Quantitative and Qualitative Disclosures Regarding Market Risk.” The
+    Company undertakes ...', no stop. Item 7 starts at its own start and ends at the stretch's end
+    (a draft of version 12 started it at the MD&A line and lost Item 7's own text)."""
+    text = "\n".join([
+        "PART I", "Item 1. Business 3", "PART II", "Item 7.",
+        "Management’s Discussion and Analysis of Financial Condition and Results of Operations 20",
+        "Item 8. Financial Statements 50", "PART I", "Item 1. Business", "We make knives. " * 30,
+        "PART II", "Item 7. Management’s Discussion and Analysis of Financial Condition and"
+        " Results of Operations", "The discussion and analysis follows below.",
+        "Item 7A. Market risk", "The Company undertakes no hedging.",
+        "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS",
+        "Revenue grew. " * 150, "Report of Independent Registered Public Accounting Firm",
+        "We audited.", "Item 8. Financial Statements", "Balance sheet. " * 30])
+    seven = next(s for s in find_sections(text, "10-K") if s.key == "7")
+    assert (seven.char_start, seven.char_end) == (
+        text.index("Item 7. Management’s Discussion and Analysis of Financial Condition and"
+                   " Results of Operations\nThe"), text.index("Report of Independent"))
+
+
+def test_rule_7_an_mdna_under_a_reference_long_keeps_item_7():
+    """FedEx's 10-Ks (0001564590-20-032775's shape): the stretch's one MD&A line outside the
+    contents is in its financial section's own table of contents, an end line a few lines on.
+    Item 7 keeps its own reference: a draft of version 12 made it those lines of the contents
+    (745 characters) and lost the reference."""
+    text = "\n".join([
+        "PART I", "Item 1. Business 3", "PART II", "Item 7.",
+        "Management’s Discussion and Analysis of Results of Operations and Financial Condition 31",
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk 31",
+        "Item 8. Financial Statements 32", "PART I", "Item 1. Business", "We ship parcels. " * 30,
+        "PART II", "Item 7. Management’s Discussion and Analysis of Results of Operations and"
+        " Financial Condition", "The information required is in the Financial Section.",
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+        "The information required is in the Financial Section.",
+        "Item 8. Financial Statements and Supplementary Data",
+        "The information required is in the Financial Section.",
+        "FINANCIAL SECTION TABLE OF CONTENTS",
+        "Management’s Discussion and Analysis of Results of Operations and Financial Condition",
+        "Overview 33", "Management’s Report on Internal Control over Financial Reporting 101",
+        "Revenue grew. " * 100])
+    seven = next(s for s in find_sections(text, "10-K") if s.key == "7")
+    assert (seven.char_start, seven.char_end) == (
+        text.index("Item 7. Management’s"),
+        text.index("Item 7A. Quantitative and Qualitative Disclosures About Market Risk\nThe"))
+
+
+def test_rule_7_no_line_before_item_7_nor_its_own_when_stopped():
+    """A line before Item 7 is another item's cross-reference (First Horizon's FY2015 Item 1A:
+    "Management’s Discussion and Analysis ... section of our 2015 Annual Report, which is part of
+    the material ..."); with Item 7 stopped, its own lines are its reference (0001437749-16-027847:
+    its title line and an index line "... Results of Operations" / "3-14", then "ITEM 7A." / "Not
+    required"). Both leave Item 7 its own; a draft of version 12 started it at the line and ran it
+    over the items after (165,582 and 17,435 characters)."""
+    def ten_k(item_1: str, seven: list[str]) -> str:
+        return "\n".join([
+            "PART I", "Item 1. Business 3", "PART II", "Item 7.",
+            "Management’s Discussion and Analysis of Financial Condition and Results of Operations"
+            " 20", "Item 8. Financial Statements 30", "PART I", "Item 1. Business",
+            "We lend. " * 30, item_1, "We lend. " * 30, "PART II", *seven,
+            "Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+            "Not required for smaller reporting companies.",
+            "Item 8. Financial Statements", "See the Annual Report.", "Balance sheet. " * 200,
+            "Report of Independent Registered Public Accounting Firm", "We audited."])
+    before = ten_k("Management’s Discussion and Analysis section of our Annual Report, which is"
+                   " part of the material", ["Item 7. Management’s Discussion and Analysis of"
+                                             " Financial Condition and Results of Operations",
+                                             "Incorporated by reference to the Annual Report."])
+    own = ten_k("We borrow.", ["ITEM 7.", "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL"
+                               " CONDITION AND RESULTS OF OPERATIONS", "Management’s Discussion"
+                               " and Analysis of Financial Condition and Results of Operations",
+                               "3-14"])
+    for text, heading in ((before, "Item 7. Management’s"), (own, "ITEM 7.\nMANAGEMENT")):
+        by = {s.key: s for s in find_sections(text, "10-K")}
+        assert (by["7"].char_start, by["7"].char_end) == (text.index(heading),
+                                                          by["7A"].char_start)
+
+
 def test_exhibit_section():
     from filing_parser.sections import exhibit_section
 
@@ -999,12 +1198,355 @@ def test_rule_10_leading_punctuation_and_quotes():
 
 
 def test_rule_10_cross_reference_title_is_the_quoted_one():
-    """Deckers' 10-K: the Item 7 heading kept is a cross-reference into a quoted title."""
+    """A heading that quotes its title is titled by the quoted one."""
     text = "\n".join([
         "Item 7, “Management’s Discussion and Analysis of Financial Condition and Results of"
-        " Operations,” of our Annual", "Report. " * 30])
+        " Operations,”", "Report. " * 30])
     assert _titles(text, "10-K")["7"] == ("Management’s Discussion and Analysis of Financial"
                                           " Condition and Results of Operations")
+
+
+def test_rule_24_a_quoted_title_read_on_in_lower_case_is_a_sentence():
+    """Deckers' 10-K (parser 11 kept the cross-reference, the longer span, by rule 5)."""
+    text = "\n".join([
+        "ITEM 7. MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL",
+        "CONDITION AND RESULTS OF OPERATIONS",
+        "The following discussion should be read together with our financial statements. For"
+        " 2024, refer to Part II,",
+        "Item 7, “Management’s Discussion and Analysis of Financial Condition and Results of"
+        " Operations,” of our Annual",
+        "Report on Form 10-K for the fiscal year ended March 31, 2025.", "Revenue grew. " * 30,
+        "ITEM 7A. QUANTITATIVE AND QUALITATIVE DISCLOSURES ABOUT MARKET RISK", "Rates. " * 30])
+    sections = find_sections(text, "10-K")
+    assert [(s.key, s.char_start) for s in sections] == [("7", 0), ("7A", text.index("ITEM 7A"))]
+    assert sections[0].title == ("MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND"
+                                 " RESULTS OF OPERATIONS")
+
+
+def _starts(text: str, form: str = "10-K") -> list[tuple[str, int]]:
+    return [(s.key, s.char_start) for s in find_sections(text, form)]
+
+
+def test_rule_24_a_sentence_wrapped_onto_an_item_line_is_no_heading():
+    """Geron's shape: "... in Part I," / "Item 1A of this Report." inside Item 1 had the longer
+    span, so rule 5 kept it as 1A and the Business text after it went to 1A."""
+    text = "\n".join([
+        "Item 1. Business", "We develop drugs. " * 20, "Our risks are described in Part I,",
+        "Item 1A of this Report. Our approval may be delayed.", "We sell drugs. " * 60,
+        "Item 1A. Risk Factors", "Risky. " * 30, "Item 1B. none.",
+        "Item 2. Properties", "We lease offices. " * 20])
+    assert _starts(text) == [("1", 0), ("1A", text.index("Item 1A. Risk")),
+                             ("1B", text.index("Item 1B.")), ("2", text.index("Item 2."))]
+
+
+@pytest.mark.parametrize("lines, cross", [
+    (["is described in Part II,", "Item 7A of this Report."], True),  # (a)
+    (["Item 10 is incorporated by reference to our proxy statement."], True),  # (a)
+    (["see Part II,", "Item 7, “Management’s Discussion and Analysis,” of this Report."],
+     True),  # (b)
+    (["refer to", "Item 5,", "“Market for", "Registrant’s Common", "Equity” for more."],
+     True),  # (b)
+    (["as discussed in “Part I,", "Item 3.", "Legal Proceedings,”", "is uncertain."], True),  # (c)
+    (["see the Introductory Note and", "Item 1A Risk Factors", "of this Report."], True),  # 24-2
+    (["Item 1A. Risk Factors", "Risky."], False),
+    (["Item 1. business overview", "We make chips."], False),  # its title's first word
+    (["Item 1B. None.", "Item 2. Properties"], False),
+    (["Item 9B. a. Not applicable."], False),
+    (["Item 7. “Management’s Discussion and Analysis”", "Overview"], False),
+    (["Item 4. Controls and Procedures", "a. Disclosure controls."], False),  # a label
+    (["Table of Contents", "Item 1A. Risk Factors", "Investors should read this."], False),
+    (["Table of Contents", "Item 2. Unregistered Sales of Equity Securities and Use of Proceeds",
+      "Items 2(a) and 2(b) are not applicable."], False),  # the next line starts upper-case
+    (["Item 1A. RISK", "FACTORS"], False),  # rule 10's wrapped title
+    (["Item 17. form 10-k summary", "None."], False),  # any item's title (a misnumbered 16)
+    (["Part I - Financial", "Information", "Item 1. Consolidated Financial Statements",
+      "theMaven, Inc. and"], False),  # a name, no sentence's word (a 10-Q of 2017)
+])
+def test_rule_24_reads_on(lines, cross):
+    from filing_parser.sections import _headings, _xref_item
+
+    text = "\n".join(lines)
+    h = next(h for h in _headings(text) if h.item is not None)
+    assert _xref_item(text, h, "10-K") is cross
+
+
+@pytest.mark.parametrize("lines, form, cross", [
+    (["in Part I,", "Item 1. “Business”;", "(b) “Risk Factors”"], "10-Q", True),  # (b): a list
+    (["“Explanatory Note” preceding “Part I -", "Item 1. Business” above. In addition, it is"
+      " restated."], "10-K", True),  # (c): a quotation closed inside the line
+    (["See", "Item 1A. Risk Factors", "for further discussion."], "10-K", True),  # 24-2 after See
+    # 24-2: a page header or an answer ends the line before, the next line a name, units or the
+    # title going on
+    (["Table of Contents", "ITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA",
+      "lululemon athletica inc."], "10-K", False),
+    (["Table of Contents", "ITEM 6. SELECTED FINANCIAL DATA",
+      "in thousands except per share data"], "10-K", False),
+    (["None", "Item 6. Exhibits", "and Reports on Form 8-K"], "10-Q", False),
+])
+def test_rule_24_reads_on_after_review(lines, form, cross):
+    """Version 12's review (2026-12-07): Capital City's "Item 1. “Business”; (b)" and "Item 1.
+    Business” above." went unread and its 10-Qs' statements lost Item 1 to rule 4; lululemon's,
+    agilon's, Dover's and KeyCorp's 10-Ks lost Item 8 or 6, three 10-Qs Item 6."""
+    from filing_parser.sections import _headings, _xref_item
+
+    text = "\n".join(lines)
+    h = next(h for h in _headings(text) if h.item is not None)
+    assert _xref_item(text, h, form) is cross
+
+
+def test_rule_24_capital_city_statements_keep_item_1():
+    """Capital City Bank Group's 10-Qs (0000726601-22-000010's shape): its forward-looking note
+    cites "in Part I," / "Item 1. “Business”;" and "listed in" / "Item 1A Risk Factors" / "or
+    discussed ...". Reading only the second as a sentence left the first as I-1, and rule 4 then
+    took the statements' own "Item 1." for its running header: I-1 was 243 characters."""
+    text = "\n".join([
+        "PART I", "Item 1. Financial Statements 3", "Item 2. Management’s Discussion 30",
+        "PART II", "Item 1A. Risk Factors 40", "Item 6. Exhibits 41",
+        "FORWARD-LOOKING STATEMENTS", "See the following sections of our Annual Report:",
+        "(a) “Introductory Note” in", "Part I,", "Item 1.", "“Business”; (b)",
+        "“Risk Factors” in Part I,", "Item 1A, as", "updated in our quarterly reports; and (c)",
+        "Part II, Item 7, as well as:", "our ability to grow.",
+        "Other factors besides those listed in", "Item 1A Risk Factors",
+        "or discussed in this Form 10-Q also could affect us.", "PART", "I.",
+        "FINANCIAL INFORMATION", "Item 1.", "CAPITAL CITY BANK", "Balance sheet. " * 40,
+        "Item 2. Management’s Discussion and Analysis", "Revenue grew. " * 30,
+        "PART II", "Item 1A. Risk Factors", "None.", "Item 6. Exhibits", "31.1"])
+    starts = dict(_starts(text, "10-Q"))
+    assert (starts["I-1"], starts["I-2"]) == (text.index("Item 1.\nCAPITAL"),
+                                              text.index("Item 2. Management’s Discussion and"))
+    # "Item 1A, as" right after the kept "Item 1." stays, as in version 11: a sentence's text never
+    # joins one of rule 24's kept headings
+    assert starts["I-1A"] == text.index("Item 1A, as")
+
+
+@pytest.mark.parametrize("refer", [
+    ["Refer to", "Part II,", "Item 5,", "“Market for", "Registrant’s Common",
+     "Equity” for further information."],  # Popular's
+    ["Refer", "to", "Part", "II,", "Item", "5,", "“Market for Registrant’s Common Equity” of this",
+     "Form 10-K for further information."],  # First BanCorp's: the Part heading wraps too
+])
+def test_rule_24_a_part_line_over_a_cross_reference_is_none(refer):
+    """Popular's FY2025 10-K: "Refer to" / "Part II," / "Item 5," / "“Market for" ... /
+    "Equity Securities” for further information" inside Item 1: the Part line ended Item 1."""
+    text = "\n".join([
+        "PART I", "Item 1. Business 3", "Item 1A. Risk Factors 9", "PART II", "Item 5. Market 20",
+        "PART I", "Item 1. Business", "We are a bank. " * 30, *refer, "We lend. " * 30,
+        "Item 1A. Risk Factors", "Risky. " * 30, "PART II", "Item 5. Market for Registrant’s Common"
+        " Equity", "Our stock trades. " * 20])
+    sections = find_sections(text, "10-K")
+    assert [(s.key, s.char_start) for s in sections] == [
+        ("1", text.index("Item 1. Business\n")), ("1A", text.index("Item 1A. Risk Factors\n")),
+        ("5", text.index("Item 5. Market for"))]
+    assert sections[0].char_end == sections[1].char_start  # the Part line no longer ends Item 1
+
+
+def test_rule_24_a_sentence_repeats_no_key_for_rule_3():
+    """InnSuites' 10-Ks: "See" / "Item 1 for related discussion of seasonality." inside Item 7 was
+    rule 3's first repeat, so Items 1-7 were taken for contents and left in no section."""
+    text = "\n".join([
+        "PART I", "Item 1. Business", "We own hotels. " * 30, "PART II",
+        "Item 7. Management’s Discussion and Analysis", "Revenue grew. " * 30, "SEASONALITY", "See",
+        "Item 1 for related discussion of seasonality.", "Rooms. " * 30,
+        "Item 8. Financial Statements", "Balance sheet. " * 30])
+    assert _starts(text) == [("1", text.index("Item 1. Business")), ("7", text.index("Item 7.")),
+                             ("8", text.index("Item 8."))]
+
+
+def test_rule_24_a_sentence_before_the_body_is_no_contents_entry():
+    """A 10-Q of 2017 (ANI's shape): no body heading for Item 1, and "Please see Other Information
+    in Part II," / "Item 5 of this Form 10-Q." before its MD&A: rule 15 places Item 1 by its
+    contents entry, read up to the contents' own last Item heading."""
+    text = "\n".join([
+        "PART I", "Item 1. Financial Statements", "Condensed Consolidated Balance Sheets 3",
+        "Item 2. Management’s Discussion and Analysis 20", "PART II",
+        "Item 2. Unregistered Sales of Equity Securities 29", "Item 5. Other Information 30",
+        "Item 6. Exhibits 31", "Condensed Consolidated Balance Sheets", "Assets. " * 40,
+        "Please see Other Information in Part II,", "Item 5 of this Form 10-Q.",
+        "Item 2. Management’s Discussion and Analysis", "Revenue grew. " * 30,
+        "Item 5. Other Information", "None.", "Item 6. Exhibits", "31.1"])
+    assert _starts(text, "10-Q")[:2] == [
+        ("I-1", text.index("Condensed Consolidated Balance Sheets\nAssets")),
+        ("I-2", text.index("Item 2. Management’s Discussion and Analysis\nRevenue"))]
+
+
+def test_rule_24_geron_business_and_risk_factors():
+    """Geron's FY2025 10-K (0000886744-26-000008; trimmed, its words masked): "Item 1A of this
+    Report." inside Item 1 was kept as 1A by rule 5 and a running header "Business - ..." as Item
+    1, so Business and Risk Factors were swapped (version 11)."""
+    sections = contents_fixture("gern-10-K", "10-K")
+    assert [s.key for s in sections] == TEN_K_KEYS
+    business, risks = sections[0], sections[1]
+    assert (business.char_start, risks.char_start, risks.char_end) == (12997, 70618, 214964)
+    assert business.text.startswith("ITEM 1.BUSINESS\n")
+    assert risks.text.startswith("ITEM 1A. RISK FACTORS\n") and risks.title == "RISK FACTORS"
+
+
+def test_rule_24_a_heading_line_before_is_no_sentence():
+    """Madison's 10-Q/A (0001493152-16-013502's shape): its Part line "part" / "I – financial
+    information" ends lower-case and the statements' first line "interim" goes on, but the line
+    before the Item heading is a heading's: 24-2 reads no sentence (a draft of version 12 lost
+    I-1)."""
+    text = "\n".join(["part", "I – financial information", "Item", "1. Financial Statements.",
+                      "interim", "Consolidated Balance Sheets", "Assets. " * 40, "Item",
+                      "2. Management’s Discussion and Analysis", "Revenue grew. " * 30])
+    assert _starts(text, "10-Q") == [("I-1", text.index("Item\n1.")),
+                                     ("I-2", text.index("Item\n2."))]
+
+
+def test_rule_3_a_sentence_still_repeats_a_key():
+    """Saker's 10-Q (0001144204-16-102127's shape): rule 3's first repeat is "Item 2 contains
+    forward-looking statements ...", a sentence. Rule 3 still counts it (only when nothing but
+    rule 24's headings repeats is there no contents): the body starts there, as in version 11
+    (a draft of version 12 found no contents and lost I-2)."""
+    text = "\n".join([
+        "Index", "PART I - FINANCIAL INFORMATION", "ITEM 1. FINANCIAL STATEMENTS", "Balance Sheets",
+        "1", "ITEM 2. MANAGEMENT’S DISCUSSION AND ANALYSIS 7", "PART II - OTHER INFORMATION",
+        "ITEM 6. EXHIBITS 12", "BALANCE SHEETS", "Assets. " * 40,
+        "Item 2 - Management’s Discussion and Analysis of Financial", "Condition and Results",
+        "Item 2 contains forward-looking statements that involve risks.", "Revenue grew. " * 40,
+        "Item 3 – Quantitative and Qualitative Disclosures about", "Market Risk", "None.",
+        "PART II – OTHER INFORMATION", "Item 6. Exhibits", "31.1"])
+    assert _starts(text, "10-Q") == [("I-2", text.index("Item 2 contains")),
+                                     ("I-3", text.index("Item 3 –")),
+                                     ("II-6", text.index("Item 6. Exhibits\n31.1"))]
+
+
+def test_rule_24_with_no_item_left_every_sentence_stays():
+    """A 10-Q of 2017 (0001193125-17-247402's shape) whose only Item heading is a sentence with a
+    key no 10-Q has: left out, no Item heading would be left, so it stays (as in version 11; a
+    draft of version 12 raised "no Part or Item headings")."""
+    text = "\n".join(["Quarterly report", "Our risks are described in Part I,",
+                      "Item 1A of our Annual Report on Form 10-K for 2016.", "Words. " * 40])
+    assert _starts(text, "10-Q") == [("I-1A", text.index("Item 1A of"))]
+
+
+def test_rule_3_no_contents_an_untitled_heading_before_leaves_the_body():
+    """InnSuites' 10-Ks (0001493152-19-009454's shape): no table of contents since only a sentence
+    repeats a key, so "Item 7A" / "GENERAL" over the MD&A, version 11's contents, is in the body,
+    and rule 5 kept it, the longer span, over "Item 7A. Quantitative ...": 7A held the MD&A and
+    Item 7 its heading line (a draft of version 12). Left out, as a heading before the first
+    sentence not titled for its key while one after it is."""
+    text = "\n".join([
+        "PART I", "Item 1. Business", "We own hotels. " * 30, "PART II",
+        "Item 7. Management’s Discussion and Analysis", "Overview.", "Item 7A", "GENERAL",
+        "Revenue grew. " * 30, "SEASONALITY", "See",
+        "Item 1 for related discussion of seasonality.", "Rooms. " * 30,
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk", "Not applicable.",
+        "Item 8. Financial Statements", "Balance sheet. " * 30])
+    assert _starts(text) == [("1", text.index("Item 1. Business")), ("7", text.index("Item 7.")),
+                             ("7A", text.index("Item 7A. Quantitative")),
+                             ("8", text.index("Item 8."))]
+
+
+def test_rule_24_a_10q_item_of_another_part_keeps_the_sentences():
+    """First BanCorp's 10-Qs (0001057706-23-000008's shape): Part I's "Item 2. Management's ..."
+    after a Part II line is read as II-2, titled for some item 2. With the sentence "Item 2,
+    “Management’s Discussion ...”" left out, rule 5 kept it for II-2, and the real "Item 2.
+    Unregistered Sales" went into II-1A (a draft of version 12). Not titled for Part II's item 2
+    while a heading of II-2 is, it keeps the sentences of II-2, as version 11 did."""
+    text = "\n".join([
+        "PART I", "Item 1. Financial Statements 3",
+        "Item 2. Management’s Discussion and Analysis 20", "PART II", "Item 1A. Risk Factors 40",
+        "Item 2. Unregistered Sales of Equity Securities 41", "Item 6. Exhibits 42",
+        "PART I", "Item 1. Financial Statements", "Assets. " * 40, "PART II",
+        "Item 2. Management’s Discussion and Analysis", "Revenue grew. " * 30,
+        "Item 1A. Risk Factors", "Our risks are described in",
+        "Item 2, “Management’s Discussion and Analysis” of our Annual Report.", "Risks. " * 100,
+        "Item 2. Unregistered Sales of Equity Securities", "None. " * 5, "Item 6. Exhibits",
+        "31.1"])
+    sections = find_sections(text, "10-Q")
+    assert [(s.key, s.char_start) for s in sections] == [
+        ("I-1", text.index("Item 1. Financial Statements\nAssets")),
+        ("II-1A", text.index("Item 1A. Risk Factors\nOur")), ("II-2", text.index("Item 2, “")),
+        ("II-6", text.index("Item 6. Exhibits\n31.1"))]
+    assert "Item 2. Unregistered Sales" in sections[2].text
+
+
+def test_rule_24_a_sentence_after_a_part_heading_stays():
+    """First BanCorp's 10-Qs: "Part II" / "presents ..." (a Part heading), then "Part II," /
+    "Item 7, “Management’s Discussion ...” in the 2021 Annual Report": left out after a Part
+    heading, the sentence's text would be in no section (121,326 characters of one 10-Q's MD&A,
+    a draft of version 12). Kept, as in version 11."""
+    text = "\n".join([
+        "PART I", "Item 1. Financial Statements", "Assets. " * 40,
+        "Item 2. Management’s Discussion and Analysis", "Revenue grew. " * 30,
+        "Our 2021 Annual Report, in", "Part II", "presents our policies, and",
+        "Part II,", "Item 7, “Management’s Discussion and Analysis” in the 2021 Annual Report,",
+        "describes them. " * 30, "PART II", "Item 6. Exhibits", "31.1"])
+    assert _starts(text, "10-Q") == [
+        ("I-1", 7), ("I-2", text.index("Item 2.")), ("II-7", text.index("Item 7, “")),
+        ("II-6", text.index("Item 6."))]
+
+
+def test_rule_24_a_sentence_whose_text_no_section_holds_stays():
+    """Pure Cycle's 10-Q (0001654954-16-000617's shape): "Item 8 of the 2015 Annual Report) are
+    shown net ..." follows Item 1's heading, which rule 5 does not keep (a later "Item 1" runs
+    longer): left out, its text (34,276 characters) would be in no section (a draft of version
+    12). No heading of its key is kept, so it stays, keyed I-8 as in version 11."""
+    text = "\n".join([
+        "PART I", "Item 1. Financial Statements 3",
+        "Item 2. Management’s Discussion and Analysis 20", "Item 4. Controls and Procedures 30",
+        "PART I", "Item 1. Financial Statements", "Assets. " * 5,
+        "Royalties (described in Part I,", "Item 8 of the 2015 Annual Report) are shown net of the"
+        " royalties to the Land Board.", "Statements. " * 100,
+        "Item 2. Management’s Discussion and Analysis", "Revenue grew. " * 30,
+        "Item 1. Financial Statements (continued)", "Water. " * 200,
+        "Item 4. Controls and Procedures", "Effective."])
+    assert _starts(text, "10-Q") == [
+        ("I-8", text.index("Item 8 of")), ("I-2", text.index("Item 2. Management’s Discussion"
+                                                             " and Analysis\nRevenue")),
+        ("I-1", text.index("Item 1. Financial Statements (")),
+        ("I-4", text.index("Item 4. Controls and Procedures\nEffective"))]
+
+def test_rule_5_a_sentence_still_ends_a_span():
+    """A 10-K/A (0001104659-22-047408's shape): a sentence before the contents ("Item 14) to
+    update") made rule 3 end them at "Item 14.", so the contents' "Item 15" entry is a body
+    heading; a sentence after it ("Item 1A under the heading") ended its span. Left out of the
+    body, the sentence no longer would, and the entry would outrun Item 15's own "Item 15(a)(3)"
+    (a draft of version 12). Rule 5 still ends a heading's span at rule 24's headings: which
+    heading a key keeps is version 11's unless that one was a sentence."""
+    text = "\n".join([
+        "EXPLANATORY NOTE", "This amendment amends Part III (Part III,",
+        "Item 14) to update the fees billed by our auditors.",
+        "PART I", "Item 1.", "Business", "7", "Item 1A.", "Risk Factors", "29",
+        "PART III", "Item 14.", "Principal Accountant Fees and Services", "96", "PART IV",
+        "Item 15", "Exhibits and Financial Statement Schedules", "97", "Signatures", "103",
+        "FORWARD-LOOKING STATEMENTS", "Our results may differ, as described in Part I,",
+        "Item 1A under the heading “Risk Factors.” The risks are many.", "Words. " * 400,
+        "PART I", "Item 1.", "BUSINESS", "We sell things. " * 200,
+        "Item 1A.", "RISK FACTORS", "Risky. " * 200,
+        "PART III", "Item 14. PRINCIPAL ACCOUNTANT FEES AND SERVICES", "Fees. " * 100,
+        "PART IV", "Item 15. EXHIBITS AND FINANCIAL STATEMENT SCHEDULES",
+        "Item 15(a).", "The following documents are filed:",
+        "Item 15(a)(3)", "Exhibits", "31.1 Certification. " * 120])
+    assert _starts(text, "10-K/A") == [
+        ("1", text.index("Item 1.\nBUSINESS")), ("1A", text.index("Item 1A.\nRISK")),
+        ("14", text.index("Item 14. PRINCIPAL")), ("15", text.index("Item 15(a)(3)"))]
+
+
+def test_rule_4_a_sentence_left_out_still_ends_the_item_before():
+    """A 10-Q of 2020 (0001387131-20-012222's shape): its MD&A heading repeats on every page, and
+    a sentence ("Item 1A in this Form 10-Q.") follows the first. Version 11 kept the sentence as
+    I-1A, so the next page's heading was no repeat and, the longer span, was I-2's. Left out, the
+    sentence still ends the item before for rule 4's running headers, and rule 5's spans: I-2 is
+    version 11's (a draft of version 12 kept a later page's)."""
+    text = "\n".join([
+        "PART I", "Item 1. Financial Statements 3",
+        "Item 2. Management’s Discussion and Analysis 20",
+        "Item 3. Quantitative and Qualitative Disclosures About Market Risk 30",
+        "Item 4. Controls and Procedures 31",
+        "PART I", "Item 1. Financial Statements", "Assets. " * 300,
+        "Item", "2 – Management’s Discussion and Analysis", "Forward-looking statements. " * 20,
+        "These risks are described in Part II,",
+        "Item 1A in this Form 10-Q. We have no obligation to update them.", "Words. " * 100,
+        "Item", "2 – Management’s Discussion and Analysis", "Revenue grew. " * 200,
+        "Item", "2 – Management’s Discussion and Analysis", "Costs fell. " * 100,
+        "Item", "3 – Quantitative and Qualitative Disclosures About Market Risk", "None.",
+        "Item", "4 – Controls and Procedures", "Effective. " * 20])
+    second = text.index("Item\n2 –", text.index("Item 1A in"))
+    assert _starts(text, "10-Q") == [
+        ("I-1", text.index("Item 1. Financial Statements\nAssets")), ("I-2", second),
+        ("I-3", text.index("Item\n3 –")), ("I-4", text.index("Item\n4 –"))]
 
 
 def test_rule_10_wrapped_titles_are_completed():
@@ -1208,17 +1750,34 @@ def test_20f_sub_item_headings_and_3d_lines():
     from filing_parser.sections import _headings, _is_3d_heading
 
     subs = [(h.item, h.sub) for h in _headings(
-        "Item 3.D Risk\nITEM 5.A.\nItem 3.Dividends\nItem 4A. x\nItem 2.02.A\nItem 4.b")]
+        "Item 3.D Risk\nITEM 5.A.\nItem 3.Dividends\nItem 4A. x\nItem 2.02.A\nItem 4.b\n"
+        "Item 3.DRisk Factors\nItem 4.BBusiness Overview\nItem 4.Information on the Company\n"
+        "Item 5.ADSs")]
     assert subs == [("3", True), ("5", True), ("3", False), ("4A", False), ("2.02", False),
-                    ("4", True)]
+                    ("4", True), ("3", True), ("4", True), ("4", False), ("5", False)]
     for line in ("D. Risk Factors", "3.D RISK FACTORS", "Item 3.D. Risk factors", "Risk Factors",
                  "D Risk Factors (continued)", "İtem 3.d - Rİsk factors", "3D. Risk Factors:",
-                 "(D) RISK FACTORS"):
+                 "(D) RISK FACTORS", "Item 3.D.\u2002Risk Factors", "D.\u2003RISK FACTORS",
+                 "Item 3.D. \u2002Risk Factors", "Item 3.DRisk Factors", "3.DRISK FACTORS"):
         assert _is_3d_heading(line), line
     for line in ("Summary of Risk Factors", "dRisk Factors", "E. Risk Factors", "(D)RISK FACTORS",
-                 "(E) Risk Factors",
+                 "(E) Risk Factors", "XDRisk Factors", "Item 3.dRisk Factors",
                  "Item 3. Risk Factors", "D. Risk Factors" + " " * 120):
         assert not _is_3d_heading(line), line
+
+
+def test_20f_3d_after_an_en_space():
+    """POSCO Holdings' 20-F for 2023 (0001193125-24-119728; trimmed, its words masked) heads its
+    sub-items "Item 3.D.<en space>Risk Factors": rule 1 keeps U+2002, which wasn't one of rule
+    12b's separators, so its risk factors stayed in Item 3 (version 11; 18 stored 20-Fs at 9
+    companies, en or em spaces or "3.DRisk Factors")."""
+    sections = contents_fixture("posco-20-F", "20-F")
+    assert " ".join(s.key for s in sections) == ("1 2 3 3.D 4 4A 5 6 7 8 9 10 11 12 13 14 15 16"
+                                                 " 17 18 19")
+    risk = sections[3]
+    assert (risk.char_start, risk.char_end) == (6969, 25395)
+    assert risk.title == "Item 3.D.\u2002Risk Factors"
+    assert len(sections[2].text) == 164
 
 
 def test_hard_wrapped_20f_reads_its_risk_factors_and_whole_titles():
