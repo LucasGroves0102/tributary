@@ -108,8 +108,8 @@ def test_each_document_is_requeued_once_per_version(conn):
 
 def test_version_9_requeues_only_the_documents_it_changes(conn):
     """Migration 166: below 9, a document is due only when version 9 changes it (inline XBRL,
-    a 20-F, a 10-Q missing Part I items); anything below 8 stays due; version 12 scopes nothing
-    (10 and 11 scope themselves, 185 and 228: the tests below)."""
+    a 20-F, a 10-Q missing Part I items); anything below 8 stays due; version 13 scopes nothing
+    (10, 11 and 12 scope themselves, 185, 228 and 262: the tests below)."""
     for acc in ("ix", "plain", "twenty", "missing", "old"):
         doc(conn, acc, "2024-05-01", version="rust-6" if acc == "old" else "rust-8")
     conn.execute("UPDATE bronze.filing_documents SET form = '20-F' WHERE accession_no = 'twenty'")
@@ -124,7 +124,7 @@ def test_version_9_requeues_only_the_documents_it_changes(conn):
         "ix", "twenty", "missing", "old"}
     published(conn)
     parsed(conn, "rust-9")
-    assert catchup.parser(conn, per_run=10, version=12).done == 5
+    assert catchup.parser(conn, per_run=10, version=13).done == 5
 
 
 def test_version_10_requeues_only_the_documents_it_changes(conn):
@@ -137,7 +137,7 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
     an 8-K with a section headed by a cross-reference, its title lower-case (rule 19), or without a
     section for an item EDGAR lists for it (rules 3 and 19). Another form without sections waits,
     a 10-K whose Item 1 is its Business, a 20-F whose titles are whole and an 8-K titled as its
-    items with a section for each but 9.01; version 12 scopes nothing, the 8-K still without
+    items with a section for each but 9.01; version 13 scopes nothing, the 8-K still without
     sections included."""
     for acc in ("plain", "backward"):
         doc(conn, acc, "2024-05-01", version="rust-9")
@@ -193,7 +193,7 @@ def test_version_10_requeues_only_the_documents_it_changes(conn):
         "cut-20f", "quote-20f", "xref-8k", "listed-8k"}
     published(conn)
     parsed(conn, "rust-10")  # the 8-K still has no sections
-    assert catchup.parser(conn, per_run=20, version=12).done == 16
+    assert catchup.parser(conn, per_run=20, version=13).done == 16
 
 
 def test_version_10_requeues_items_a_running_part_header_cut(conn):
@@ -322,7 +322,7 @@ def test_version_11_requeues_only_the_documents_it_changes(conn):
     balance sheet's title or the Part I line); and still an 8-K version 10 changes that no version
     gave sections (185 counted it as version 10 at 11). A 10-K with its Business, a 10-K/A with
     Part III only, a 10-Q whose I-1 starts at its own "Item 1." or "ITEM I." and an 8-K are not.
-    Once parsed at 11 nothing is due again; at 12 everything is."""
+    Once parsed at 11 nothing is due again; at 13 everything is."""
     sectioned(conn, (
         ("pg-k", "10-K", "1A", "Risk Factors", TEXT),
         ("amended-k", "10-K/A", "2", "Properties", TEXT),
@@ -349,7 +349,88 @@ def test_version_11_requeues_only_the_documents_it_changes(conn):
     published(conn)
     parsed(conn, "rust-11")  # the 8-K still has no sections: requested once at 11
     assert catchup.parser(conn, per_run=20, version=11).done == 0
-    assert catchup.parser(conn, per_run=20, version=12).done == 11
+    assert catchup.parser(conn, per_run=20, version=13).done == 11
+
+
+def test_version_12_requeues_only_the_documents_it_changes(conn):
+    """Migration 262: below 12, a document is due when version 12 changes it: a 20-F whose section
+    3 holds a 3.D heading after an en space or run in ("3.DRisk Factors") or whose section is
+    titled by a sub-item run into its title ("BBusiness Overview", rule 12); a 10-K whose Item 7
+    rule 7 moved to an MD&A line (rule 7); a 10-K's or 10-Q's section headed by a sentence wrapped
+    onto an Item line (rule 24: "Item 1 for related discussion", the item's title then a line going
+    on, a line closing a quotation). Version 11's backlog stays due (a 10-Q without I-1 at 10), and
+    a document 11 left at 10 is due when 12 changes it. A 20-F's plain "D. Risk Factors", Item 7
+    on its own heading, headings followed by a sentence starting upper-case and an 8-K are not.
+    Once parsed at 12 nothing is due again; at 13 everything is."""
+    sectioned(conn, (
+        ("en-space-f", "20-F", "3", "Key Information",
+         "D. Key Information\nItem 3.D.\u2002Risk Factors\nRisky."),
+        ("run-in-f", "20-F", "3", "Key Information", "Item 3.DRisk Factors\nRisky."),
+        ("sub-f", "20-F", "4", "BBusiness Overview", TEXT),
+        ("moved-k", "10-K", "7", "MD&A",
+         "Management\u2019s Discussion and Analysis of Financial Condition\n" + TEXT),
+        ("seasonal-k", "10-K", "1", "for related discussion of seasonality.",
+         "Item 1 for related discussion of seasonality.\n" + TEXT),
+        ("see-q", "10-Q", "II-1A", "Risk Factors",
+         "Item 1A. Risk Factors\nfor further discussion about risks.\n" + TEXT),
+        ("quoted-k", "10-K", "7", "Management\u2019s Discussion and Analysis,\u201d",
+         "Item 7. Management\u2019s Discussion and Analysis,\u201d\nof this report.\n" + TEXT),
+        ("plain-f", "20-F", "3", "Key Information", "D. Risk Factors\nRisky."),
+        ("own-k", "10-K", "7", "MD&A",
+         "Item 7. Management\u2019s Discussion and Analysis\nOverview\n" + TEXT),
+        ("business-k", "10-K", "1", "Business", "Item 1. Business\nWe make chips.\n" + TEXT),
+        ("investors-q", "10-Q", "II-1A", "Risk Factors",
+         "Item 1A. Risk Factors\nInvestors should read this.\n" + TEXT),
+        ("eight-k", "8-K", "2.02", "Results of Operations", TEXT)))
+    conn.execute("UPDATE silver.filing_sections SET parser_version = CASE accession_no"
+                 " WHEN 'seasonal-k' THEN 'rust-10' ELSE 'rust-11' END")
+    doc(conn, "carry-q", "2024-05-01", version="rust-10", target=None)  # no I-1: 228's (b)
+    r = catchup.parser(conn, per_run=30, version=12)
+    due = {"en-space-f", "run-in-f", "sub-f", "moved-k", "seasonal-k", "see-q", "quoted-k",
+           "carry-q"}
+    assert (r.done, r.behind) == (len(due), 0)
+    assert set(targets(conn)) == due
+    published(conn)
+    parsed(conn, "rust-12")
+    assert catchup.parser(conn, per_run=30, version=12).done == 0
+    assert catchup.parser(conn, per_run=30, version=13).done == 13
+
+
+def test_version_12_reads_the_line_before_and_item_7s_place(conn):
+    """Migration 262 after review: a section headed by its item's title then a line going on is
+    due only when the section ending where it starts ends on a line that ends no sentence ("See",
+    a lower-case word, ","), as rule 24's line before; a page header ("Table of Contents") leaves
+    it. A 10-K whose Item 7 starts at an MD&A line is due only when no other section starts before
+    it (rule 7 moved it there from the contents). A label ("a."), a name ("eBay Inc.") or an answer
+    ("none.") after the Item number reads on no sentence."""
+    parts = {
+        "see-k": ("10-K", (("1", "Item 1. Business\nWe make chips. See"),
+                           ("1A", "Item 1A. Risk Factors\nfor further discussion.\n" + TEXT))),
+        "page-q": ("10-Q", (("II-1", "Item 1. Legal Proceedings\nNone.\nTable of Contents"),
+                            ("II-1A", "Item 1A. Risk Factors\nfor further discussion.\n" + TEXT))),
+        "late-k": ("10-K", (("1", "Item 1. Business\nWe make chips."),
+                            ("7", "Management\u2019s Discussion and Analysis\n" + TEXT))),
+        "label-k": ("10-K", (("15", "Item 15. Exhibits\na. Documents filed.\n" + TEXT),)),
+        "answer-k": ("10-K", (("1B", "Item 1B. none.\n" + TEXT),)),
+        "name-q": ("10-Q", (("I-1", "Item 1. Financial Statements\neBay Inc.\n" + TEXT),)),
+    }
+    for acc, (form, sections) in parts.items():
+        conn.execute(
+            "INSERT INTO bronze.filing_documents (accession_no, cik, form, filed, document_name,"
+            " url, content_gzip, content_sha256, size_bytes, fetched_at) VALUES (%s, %s, %s,"
+            " '2026-02-01', 'd.htm', %s, '\\x00', 'x', 1, '2026-01-01')",
+            (acc, CO, form, f"https://e/{acc}"))
+        at = 0
+        for key, text in sections:
+            conn.execute(
+                "INSERT INTO silver.filing_sections (accession_no, section_key, parser,"
+                " parser_version, part, item, title, text, char_start, char_end) VALUES (%s, %s,"
+                " 'rust', 'rust-11', NULL, %s, %s, %s, %s, %s)",
+                (acc, key, key.split("-")[-1], text.split("\n")[0], text, at, at + len(text)))
+            at += len(text)
+    r = catchup.parser(conn, per_run=30, version=12)
+    assert (r.done, r.behind) == (1, 0)
+    assert set(targets(conn)) == {"see-k"}
 
 
 def test_requeue_waits_for_the_crawl_the_outbox_and_parser_backfill(conn):

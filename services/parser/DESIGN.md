@@ -121,6 +121,132 @@ XBRL (`bronze.filing_xbrl` ok), a 20-F (no extract says which carry it), a 10-Q 
 (192-224 documents, 500-900 MB a minute) makes ~8 hours parser-bound, ~45 hours at the catch-up's
 3,000 an hour. A version after 9 scopes nothing unless it adds its own rule.
 
+## Item 7 by reference and sentences on an Item line (parser v12)
+
+Why: findings 203 and 204 (rule 7 started Item 7 at the contents' MD&A line; rule 5 kept a sentence
+wrapped onto an "Item N" line as the item's heading) and 200 (a 20-F's 3.D after an en space).
+
+- Rule 7 counts the contents' MD&A line toward the stretch but starts Item 7 at no line of the
+  contents. Leaving the contents' lines out of the count (the first draft) cost 14 10-Ks their real
+  MD&A (a 10-K whose MD&A follows in its annual report states it once there: the stretch fell
+  below two lines and Item 7 stayed a stub). Item 7 starts at the first line outside the contents
+  from its own start on, or from its end on when it is stopped: the section after it starts where
+  it ends, is headed by a title of its item and is under 2,000 characters or never says
+  "discussion and analysis" (a reference such as "Item 7A ... Not applicable."), so Item 7's text
+  ends there and its own lines are its reference. Not stopped, Item 7 starts at its own start (the
+  MD&A goes on under the item after: Lifetime Brands' "Item 7A" sentence), and with its own title
+  line the only one it runs to the first stop after it (Southern's MD&A after its "Item 7A"
+  reference, AmBase's after "Item 8 – Note 7 to ..."). With no line left, or under 2,000
+  characters to take, Item 7 stays its own. Each guard came from the review: Item 7 its own
+  whenever its title line was the only one left Southern's MD&A under 7A and AmBase's under 8;
+  any line outside the contents started Item 7 at another item's cross-reference wrapped onto a
+  line (First Horizon's FY2015 10-K: in its Item 1, 165,582 characters from there), at its own
+  title over the items after it (0001437749-16-027847, 17,435), or at a line of FedEx's financial
+  section's own contents (697-783 characters, its reference lost). Item 7's own lines count (Citigroup's,
+  Synchrony's MD&A starts at its title line). Halliburton's MD&A after Item 8 (one line) stays in
+  no Item 7, as before: a bar of one line would also take an index line of an annual report's
+  pages (Unum's), not measured.
+- Rule 24 reads the sentence, not a list of phrases. 24-1: the text after the number starts
+  lower-case with a word that isn't the first word of any item's title (a title written
+  lower-case still heads, "Item 17. form 10-k summary" too), or a quoted title then lower-case text
+  or ";" (a list), or closes a quotation anywhere on the line. 24-2: the whole title (or nothing)
+  then a line going on, after a line that ends in ",", a lower-case word or "See", and not right
+  after a heading's own line. Each guard came from a regression: a label ("a. Disclosure
+  Controls"), an answer ("Item 1B. none"), a name ("theMaven, Inc."), a Part heading wrapped over
+  two lines ("Part" / "II,"), a page header (lululemon's and agilon's Item 8, Dover's and
+  KeyCorp's Item 6, three 10-Qs' "None" / "Item 6. Exhibits" / "and Reports"), a lower-case Part
+  heading (Madison's "part" / "I – financial information" / "Item" / "1. Financial Statements.").
+- What rule 24's headings do (the review's second and third rounds: the first draft took every one
+  out of the body and out of rule 3's repeats, and lost what version 11 had right). They stay in
+  the heading list, so no offset moves. Rule 4 leaves one out where the body heads its key with a
+  title of the item, or the key is none of the form's. It keeps one while rule 5 would otherwise
+  keep a sentence or an untitled heading for the key (without that, Morgan Stanley's FY2015 "in
+  Part I," / "Item 1." / "Further, ..." inside its Risk Factors became Item 1 and cut 1A 22,356
+  characters short), in a 10-Q one not titled for the item of its key's Part (First BanCorp's Part
+  I "ITEM 2. MANAGEMENT'S", read as II-2, took II-2 from its "ITEM 2. UNREGISTERED SALES"); while
+  the last heading of the body so far is a Part heading, another of rule 24's or none (its text
+  would join no kept item: First BanCorp's "Part II" / "presents," before "Part II," / "Item 7, ..."
+  left 121,326 characters of MD&A in no section); and while its text would be in no section and
+  rule 5 keeps no heading of its key (Pure Cycle's 10-Q's "Item 8" sentence after its contents,
+  34,276 characters, I-8 as in version 11). All stay when no Item heading would be left. Left out,
+  one still ends every heading's span (rule 5: a 10-K/A's contents entry "Item 15" outran its own
+  "Item 15(a)(3)" once the sentence after the entry left) and the item before (rule 4: a 10-Q's
+  "Item 2 - Management's Discussion" on every page after "Item 1A in this Form 10-Q." became a
+  running header and I-2 was lost). So which heading a key keeps is version 11's unless that one
+  was the sentence, and a sentence's text joins the section before. Kept, it opens no item
+  (Capital City's statements' own "Item 1." was a running header of the sentence's). Rule 3
+  counts one as any heading unless only such headings repeat a key (InnSuites); passing over
+  every seen key cost Saker its I-2 (its "Item 2 contains forward-looking statements" right after
+  its MD&A heading starts its body). With no contents for that reason, an untitled heading before
+  version 11's start whose key a later heading titles leaves the body (InnSuites' "Item 7A" /
+  "GENERAL" over its MD&A: kept, 7A took the MD&A, as in version 11).
+- Measured, Python old 11 against new 12, 2026-12-07, on stored documents read from hermes: the
+  whole of migration 262's scope as listed at 23:24 UTC (3,176) and 4,607 outside it (the
+  findings', the reviews' and random samples). 2,125 change, all in the scope; none outside. No
+  document loses a key its form has: 666 keys go from 611 documents, every one a key the form
+  lacks (a 10-Q's I-1A 238, I-7 165, I-9A 55, I-7A 52, ...: cross-references to the annual
+  report); 447 keys of the form are gained, and one it lacks (a 10-Q's II-7 read as I-7, the same
+  span). Right text (in a version 11 section of the form's key, from a heading titled for its
+  Part and item, not one of rule 24's, to the next such heading of another item) leaves its key in
+  30 documents: Item 7's own reference (240-416 characters) in 24 10-Ks whose rule 7 Item 7 now
+  starts at the MD&A after it (JPMorgan's, Exxon Mobil's), as version 11 does in 10-Ks with no
+  contents line in the stretch (34 of 66 sampled), and Blackstone's six 10-Qs' I-1, 4,253-4,499
+  characters each, to I-1A at their own "ITEM 1A. UNAUDITED SUPPLEMENTAL PRESENTATION".
+- Where the text went (characters in the 3,176 documents: each character's section is the one
+  starting latest that holds it, as rule 7's Item 7 overlaps others; documents: those moving over
+  500 characters that way). T a section a heading titled for its key starts: its start is right,
+  its end is rule 6's (the next kept heading), so it may still hold text after its item; U
+  another (an untitled heading, or a key the form lacks); M Item 7 at an MD&A line; - no section:
+
+  | from > to | characters | documents |
+  |---|---|---|
+  | U > T | 21,739,976 | 741 |
+  | T > T | 9,328,336 | 278 |
+  | - > T | 8,576,214 | 176 |
+  | T > M | 3,233,500 | 23 |
+  | U > U | 1,830,351 | 28 |
+  | M > - | 609,272 | 173 |
+  | - > U | 554,807 | 9 |
+  | U > - | 82,760 | 2 |
+  | T > - | 28,119 | 2 |
+  | T > U | 27,770 | 7 |
+  | M > T | 5,116 | 2 |
+
+  Into T but not the item's: 1,487,560 characters in 7 10-Ks now under Item 16, the last heading
+  before them (Popular's FY2024 and FY2025 annual reports, 574,680 and 555,737; five others'
+  statements), and 799,322 in 15 under Item 15 (over 10,000 each; version 11 held both under a
+  sentence or another wrong key). T > M (3,233,500 in 23): all but 24 characters still in their
+  titled section; rule 7's Item 7 now starts inside it, at the MD&A (JPMorgan's Item 15, Exxon
+  Mobil's 15 and 16). Out of every section (the bar allows it only for text under a wrong key,
+  each counted here): M > -, 609,272 in 173: 514,686 before the document's first section (cover
+  and contents version 11's Item 7 started on) and 94,586 after (First Horizon's FY2017 Item 1
+  after a sentence's "Part II." line, which ends Item 1 in both versions, 60,542; JPMorgan's
+  FY2021 exhibit list after a running "Part IV" and its annual report's contents, 13,554;
+  Popular's FY2016 Item 5 under a heading split "IT" / "EM 5.", 5,892; the rest under 1,000 a
+  document). U > -, 82,760 in 2: Capital City's FY2024 Business under a sentence keyed 6
+  (76,438; rule 5 keeps its real Item 6 now) and Quaker's FY2015 7A sentence (3,966; its Items
+  1-7 are in no section in both versions, rule 3's contents ending there). T > -, 28,119 in 2:
+  contents entries version 11 started sections at (Coincheck's 20-F, 25,852; 0001193125-16-504671's
+  Item 1, 1,916). Between keys: T > U, Blackstone's six (above) and 0000042888-21-000023's I-4 to
+  I-1A (1,475); U > U, mostly a 10-Q's I-1A cross-reference to I-1 (1,627,244 in six) or I-2
+  (98,775); - > U, CEL-SCI's five 10-Ks' own "ITEM 1B. RISK FACTORS" (451,836, the filer's
+  number), Lineage's three 10-Qs' MD&A under "Item 1A. Risk Factors of our 2021 10-K," (86,332;
+  version 11 left their Part I in no section) and 14,803 under a 10-K's Item 1.
+  Rule 7's 173 10-Ks: Item 7 its own reference in 136 (the text it had run over goes back to
+  Items 1-6 or none), its own start running on into its MD&A in 13 (Southern, AmBase, Capital
+  City's six, Lifetime Brands'), and the MD&A after it in 24, each ending where version 11's did.
+  Known limits, as in version 11: Morgan Stanley's FY2015 split; AmBase's Item 8 starting at its
+  "Item 8 – Note 7" sentence (Item 7 now holds its MD&A too); Southern's 7A over its MD&A.
+- Scope (migration 262): the SQL reads each section's first 400 characters with rule 24's tests,
+  and 24-2's line before from the section ending where it starts (a page header there leaves it
+  out; with no such section, a document's first item or one after a Part line, it stays in). Rules
+  3, 4 and 5 act on rule 24's headings only, so they need no clause of their own: none of the
+  4,607 documents outside the scope changes. One parallel scan of the heads (2,228,567) serves
+  185's running-header test too: 54 s, 185's test alone 32 s; testing r and l2 with one regular
+  expression each took it from 86 s (Postgres inlines the lateral subqueries and computes r
+  again for each reference). The whole selection 135 s against 228's 106 s the same hour, 141 s
+  and 117 s with hash and merge joins off (hermes, 2026-12-07 22:55-23:22 UTC).
+
 ## Page furniture: left out where the text is read, not stripped (parser v7 decision)
 
 The printed filing's page furniture stays in the stored text: page numbers, "Table of Contents"
