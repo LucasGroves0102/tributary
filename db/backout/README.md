@@ -144,8 +144,10 @@ The checks since 072 up to 226's (`ops.check_financials`; `ops.check_segments`, 
 `release_net_income_240.sql` (239's body), 239's with `release_bases_239.sql` (226's body), the
 guards after it expect 226's, `currency_readings_057.sql` puts back 050's
 `ops.check_financials` as before, and the older bodies named in each migration's header (with their
-versions) undo them by hand. So does 167's body for 232's `ops.company_backlog` (the guards expect
-232's; `release_figures_165.sql` puts back 086's).
+versions) undo them by hand. So does 167's body for 232's `ops.company_backlog`, and 253's for 271's
+(speed only, 253's rows): the guards of `equity_basis_257.sql` to `release_owners_253.sql` expect
+271's body, which `release_owners_253.sql` replaces with 232's (the older guards expect 232's;
+`release_figures_165.sql` puts back 086's).
 
 Two groups stand apart, replacing functions the list above never touches, so each runs at any point,
 once, newest first within it: `segments_entity_230.sql`, `segment_year_200.sql`,
