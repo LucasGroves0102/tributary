@@ -247,7 +247,10 @@ pub fn find_sections(text: &str, form: &str) -> Result<Vec<Section>, Error> {
     // it, when rule 3 found contents
     let toc = (start > 0).then(|| {
         let cross = headings[..start].iter().find(|h| h.cross);
-        (headings[0].start, cross.map_or(headings[start].start, |h| h.start))
+        (
+            headings[0].start,
+            cross.map_or(headings[start].start, |h| h.start),
+        )
     });
     let mut body = body_from(&headings, form, start, text, &dropped, &cuts);
     if body.is_empty() {
@@ -1395,7 +1398,9 @@ fn xref_item(text: &str, h: &Heading, form: &str, prev: Option<&Heading>) -> boo
         None => "",
     };
     // its run of ASCII letters at the end: none upper-case, or "See" ("Table of Contents", "None")
-    let word = &before[before.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len()..];
+    let word = &before[before
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic())
+        .len()..];
     let lower =
         !word.is_empty() && (!word.contains(|c: char| c.is_ascii_uppercase()) || word == "See");
     if !(before.ends_with(',') || lower) {
@@ -1504,7 +1509,9 @@ fn goes_on(s: &str) -> bool {
 
 /// The run of ASCII letters `s` starts with.
 fn letters(s: &str) -> &str {
-    &s[..s.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(s.len())]
+    &s[..s
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(s.len())]
 }
 
 /// Rule 24: "Item 1B. none", "Item 4 - not applicable", "Item 6. reserved" answer the item.
@@ -1899,11 +1906,8 @@ fn titled_body(body: Vec<Heading>, form: &str, repeat: usize) -> Vec<Heading> {
 fn key_titled(h: &Heading, form: &str) -> bool {
     if form.starts_with("10-Q") {
         let (part, item) = h.key.split_once('-').unwrap_or((h.key.as_str(), ""));
-        let titles: Vec<(&str, &str, &str)> = TITLES_10Q
-            .iter()
-            .copied()
-            .filter(|t| t.1 == part)
-            .collect();
+        let titles: Vec<(&str, &str, &str)> =
+            TITLES_10Q.iter().copied().filter(|t| t.1 == part).collect();
         return titled(&h.title, item, &titles);
     }
     titled(&h.title, h.item.as_deref().unwrap_or(""), TITLES_10K)
@@ -2727,7 +2731,7 @@ mod tests {
             "see Part II,\nItem 7, “Management’s Discussion and Analysis,” of this Report.", // (b)
             "refer to\nItem 5,\n“Market for\nRegistrant’s Common\nEquity” for more.",
             "as discussed in “Part I,\nItem 3.\nLegal Proceedings,”\nis uncertain.", // (c)
-            "see the Introductory Note and\nItem 1A Risk Factors\nof this Report.", // 24-2
+            "see the Introductory Note and\nItem 1A Risk Factors\nof this Report.",  // 24-2
         ];
         let heading = [
             "Item 1A. Risk Factors\nRisky.",
@@ -2739,7 +2743,7 @@ mod tests {
             "Table of Contents\nItem 1A. Risk Factors\nInvestors should read this.",
             "Table of Contents\nItem 2. Unregistered Sales of Equity Securities and Use of \
              Proceeds\nItems 2(a) and 2(b) are not applicable.", // the next line: upper-case
-            "Item 1A. RISK\nFACTORS", // rule 10's wrapped title
+            "Item 1A. RISK\nFACTORS",            // rule 10's wrapped title
             "Item 17. form 10-k summary\nNone.", // any item's title (a misnumbered 16)
             // a name, no sentence's word (a 10-Q of 2017)
             "Part I - Financial\nInformation\nItem 1. Consolidated Financial Statements\n\
@@ -2762,14 +2766,22 @@ mod tests {
     #[test]
     fn rule_24_reads_on_after_review() {
         let cases = [
-            ("in Part I,\nItem 1. “Business”;\n(b) “Risk Factors”", "10-Q", true),
+            (
+                "in Part I,\nItem 1. “Business”;\n(b) “Risk Factors”",
+                "10-Q",
+                true,
+            ),
             (
                 "“Explanatory Note” preceding “Part I -\nItem 1. Business” above. In addition, it \
                  is restated.",
                 "10-K",
                 true,
             ),
-            ("See\nItem 1A. Risk Factors\nfor further discussion.", "10-K", true),
+            (
+                "See\nItem 1A. Risk Factors\nfor further discussion.",
+                "10-K",
+                true,
+            ),
             (
                 "Table of Contents\nITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA\n\
                  lululemon athletica inc.",
@@ -2782,7 +2794,11 @@ mod tests {
                 "10-K",
                 false,
             ),
-            ("None\nItem 6. Exhibits\nand Reports on Form 8-K", "10-Q", false),
+            (
+                "None\nItem 6. Exhibits\nand Reports on Form 8-K",
+                "10-Q",
+                false,
+            ),
         ];
         for (text, form, want) in cases {
             let h = headings(text)

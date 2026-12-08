@@ -1518,7 +1518,10 @@ fn rule_7_reads_no_mdna_line_of_the_contents() {
     // one MD&A line: Item 7 its own
     let mdna = section(&sections, "7");
     assert!(mdna.text.starts_with("Item 7.\nManagement’s Discussion"));
-    assert_eq!(mdna.char_end, at(&text, "Item 8. Financial Statements\nSee"));
+    assert_eq!(
+        mdna.char_end,
+        at(&text, "Item 8. Financial Statements\nSee")
+    );
     // Item 7's own lines still count (Citigroup's MD&A starts at its own Item 7 title line)
     let grew = "Revenue grew. ".repeat(100);
     let liquidity = "Liquidity. ".repeat(100);
@@ -2148,7 +2151,10 @@ fn rule_7_an_item_7_whose_mdna_follows_it_runs_to_a_stop() {
     let title = "Item 7.\nManagement’s Discussion and Analysis of Financial Condition and Results \
                  of Operations\nThe";
     assert_eq!(seven.char_start, at(&text, title));
-    assert_eq!(seven.char_end, at(&text, "Item 8. Financial Statements and"));
+    assert_eq!(
+        seven.char_end,
+        at(&text, "Item 8. Financial Statements and")
+    );
     let seven_a = section(&sections, "7A");
     assert_eq!(seven_a.char_start, at(&text, &format!("{market}\nSee")));
     // the section after Item 7 a stop (a reference titled for its item): its MD&A is elsewhere
@@ -2234,7 +2240,10 @@ fn rule_7_an_mdna_under_a_reference_long_keeps_item_7() {
     assert_eq!(seven.char_start, at(&text, "Item 7. Management’s"));
     assert_eq!(
         seven.char_end,
-        at(&text, "Item 7A. Quantitative and Qualitative Disclosures About Market Risk\nThe")
+        at(
+            &text,
+            "Item 7A. Quantitative and Qualitative Disclosures About Market Risk\nThe"
+        )
     );
 }
 
@@ -2450,9 +2459,18 @@ fn rule_24_a_sentence_whose_text_no_section_holds_stays() {
     let sections = find_sections(&text, "10-Q").unwrap();
     let want = [
         ("I-8", at(&text, "Item 8 of")),
-        ("I-2", at(&text, "Item 2. Management’s Discussion and Analysis\nRevenue")),
+        (
+            "I-2",
+            at(
+                &text,
+                "Item 2. Management’s Discussion and Analysis\nRevenue",
+            ),
+        ),
         ("I-1", at(&text, "Item 1. Financial Statements (")),
-        ("I-4", at(&text, "Item 4. Controls and Procedures\nEffective")),
+        (
+            "I-4",
+            at(&text, "Item 4. Controls and Procedures\nEffective"),
+        ),
     ];
     assert_eq!(starts(&sections), want);
 }
@@ -2635,8 +2653,17 @@ fn rule_24_a_sentence_before_the_body_is_no_contents_entry() {
     .join("\n");
     let sections = find_sections(&text, "10-Q").unwrap();
     let want = [
-        ("I-1", at(&text, "Condensed Consolidated Balance Sheets\nAssets")),
-        ("I-2", at(&text, "Item 2. Management’s Discussion and Analysis\nRevenue")),
+        (
+            "I-1",
+            at(&text, "Condensed Consolidated Balance Sheets\nAssets"),
+        ),
+        (
+            "I-2",
+            at(
+                &text,
+                "Item 2. Management’s Discussion and Analysis\nRevenue",
+            ),
+        ),
     ];
     assert_eq!(starts(&sections)[..2], want[..]);
 }
