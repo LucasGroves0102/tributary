@@ -318,12 +318,17 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    257's best_facts, today and as of 2025-06-01, Apple's unchanged)
    and [`test_q4_recast.py`](test_q4_recast.py) for 264 (`fixtures/q4_recast/`: Sun Communities',
    Strata Critical Medical's and HeartCore's companyfacts trimmed to 2026-09-30, from bronze on
-   hermes 2026-12-07, basis_breaks' Honeywell and the reference set's Bank of America and
-   CrowdStrike: a fiscal Q4 whose nine months a second event recast left out and named
-   (`series_gap`, `recast_nine_months`), no gross profit computed in place of one so left out,
-   nine months already on the year's basis subtracted as filed by the year's day, one
-   re-presentation's and an immaterial correction's latest nine months kept, only fiscal Q4 2025
-   rows changed against 263's best_facts and 247's candidates).
+   hermes 2026-12-07, Celcuity's the same way 2026-12-08, basis_breaks' Honeywell and the
+   reference set's Bank of America and CrowdStrike: a fiscal Q4 whose nine months a second event
+   recast left out and named (`series_gap`, `recast_nine_months`), no gross profit computed in
+   place of one so left out, nine months already on the year's basis subtracted as filed by the
+   year's day (a matched re-presentation, Sun's; a report whose changes to the year before are
+   only roundings, Celcuity's 2025 R&D 37,631,000 where 263 read 48,397,000), one
+   re-presentation's and an immaterial correction's latest nine months kept, as of 2026-09-01
+   (before the Q3 2026 10-Qs) Honeywell's, Bank of America's and Celcuity's Q4 the year less the
+   Q3 2025 10-Q's nine months under both bodies, only fiscal Q4 2025 rows changed against 263's
+   best_facts and 247's candidates; Celcuity's and the as-of expectations were run inline on
+   hermes over exactly the fixtures' facts).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

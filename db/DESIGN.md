@@ -5462,10 +5462,11 @@ year; it was run again over those 69: 114 rows change at 54 companies, every one
 (82 of 2025): 67 left out (28 companies), 46 read as filed by the year's day (30), 1 gross profit
 computed from revenue and cost (S&P Global's 2025: its revenue and cost Q4s both now as filed, 043's
 margin test passes). A review ran both bodies again over a wider population, every company where a year's own report restated the year before and a later filing changed that year's nine months (1,506 tag-years at 519 companies, from silver, 26 sequential chunks): 120 rows change at 60 companies, 69 left out (30), 48 read as filed (32), 3 gained, 84 of 2025. All 114 are among them; the 6 more lie outside the served-gold population above (Wolverine World Wide's 2012 interest expense, Celcuity's 2025 R&D on the rounding branch: 48,397,000 now 37,631,000, as its 8-K prints), so the draft was no bound. Over the golden fixture companies, inside a fixture's periods only the test's
-Honeywell, Sun and HeartCore Q4 2025 move (CrowdStrike's and US Bancorp's not); over the 231 not in
-that population (best_facts beside 263's), 23 rows at 7 companies change only their basis, no value
-and no Q4 (EPS's, share counts' and net income's nine months, quarters, half years). Cost: each
-body alone, warm, for Honeywell, Bank of America, Apple, JPMorgan, GE and Southern Co: best_facts
+Honeywell, Sun and HeartCore Q4 2025 move (CrowdStrike's and US Bancorp's not; Celcuity's fixture,
+added since, moves its 2025 R&D Q4 alone: both bodies inline over its facts, 2026-12-08); over the
+231 not in that population (best_facts beside 263's), 23 rows at 7 companies change only their
+basis, no value and no Q4 (EPS's, share counts' and net income's nine months, quarters, half
+years). Cost: each body alone, warm, for Honeywell, Bank of America, Apple, JPMorgan, GE and Southern Co: best_facts
 0.81-1.41 s before and 0.85-1.47 s after (4-7%: the new window passes), the candidates over it
 0.89-1.51 s and 0.94-1.55 s; with hash and merge joins off 0.98-1.66 s and 1.02-1.71 s, 1.27-2.05 s
 and 1.33-2.15 s. The plans gain four window aggregates, three incremental sorts and a subquery scan
@@ -5475,8 +5476,12 @@ Honeywell's 2025 Q4 under the new bodies: cost of sales, D&A, income tax, operat
 income, R&D and SG&A none (cost of sales 14,685M before; its nine months' row 8,928M with
 `basis_accession` its Q3 2026 10-Q and no `basis_value`); its revenue Q4, which its 10-K reports,
 stays; the check names the seven. Rules and check versions 264; the gold, known and check catch-ups
-pause for the owner's rebuild. Test: tests/golden/test_q4_recast.py (Sun Communities', Strata's and
-HeartCore's companyfacts, trimmed; Honeywell's, Bank of America's and CrowdStrike's fixtures).
+pause for the owner's rebuild. Test: tests/golden/test_q4_recast.py (Sun Communities', Strata's,
+HeartCore's and Celcuity's companyfacts, trimmed; Honeywell's, Bank of America's and CrowdStrike's
+fixtures): each branch, the rounding one on Celcuity's 2025 R&D (37,631,000; 263 read 48,397,000),
+and as of 2026-09-01, before the Q3 2026 10-Qs, Honeywell's (4,386M), Bank of America's
+(31,180M) and Celcuity's Q4s the year less the Q3 2025 10-Q's nine months under both bodies:
+one version of the nine months is the year's basis before the left-out test runs.
 Backout `q4_recast_264.sql`.
 
 ### 270_instruction_exhibit_dots.sql
