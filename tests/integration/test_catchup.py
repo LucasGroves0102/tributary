@@ -66,7 +66,9 @@ def test_versions_live_with_their_rules():
         # with material noncontrolling interests as stockholders' equity (every company), 263 a
         # 10-Q's balance sheet figure copied under another day ranked after that day's own
         # (every company; the check stays 257's), 264 a fiscal Q4's nine months where a later
-        # filing recast them again (every company); 095 the
+        # filing recast them again (every company), 265 a report filed before a change in shell
+        # company status ranked after a later filing's figure (every company; the check stays
+        # 264's); 095 the
         # parser-output checks' keys for 20-F, 40-F and 6-K (every document re-checked); 167 the
         # printed_mismatch finding, 178 the statement check's spans, 181 annual_sum's served
         # quarters, 191 EPS signs, debt above liabilities and scale dips, 193 CET1 thresholds, 194
@@ -92,7 +94,7 @@ def test_versions_live_with_their_rules():
         # rules stay 264's)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (264, 272, 231, 95)
+                         ).fetchone() == (265, 272, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),

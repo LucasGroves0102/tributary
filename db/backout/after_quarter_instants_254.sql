@@ -21,9 +21,9 @@ SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
 -- nothing, unless every newer backout has run (newest first: company_tags_272.sql,
--- q4_recast_264.sql, copied_instants_263.sql, equity_basis_257.sql, annual_per_share_256.sql,
--- basis_breaks_255.sql) and this one hasn't, and unless the login owns the functions (the migrate
--- login; header).
+-- shell_history_265.sql, q4_recast_264.sql, copied_instants_263.sql, equity_basis_257.sql,
+-- annual_per_share_256.sql, basis_breaks_255.sql) and this one hasn't, and unless the login owns
+-- the functions (the migrate login; header).
 DO $guard$
 DECLARE
     w record;
@@ -106,7 +106,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'company_tags_272.sql, q4_recast_264.sql, copied_instants_263.sql, equity_basis_257.sql, annual_per_share_256.sql, basis_breaks_255.sql');
+                'changed.', w.fn, 'company_tags_272.sql, shell_history_265.sql, q4_recast_264.sql, copied_instants_263.sql, equity_basis_257.sql, annual_per_share_256.sql, basis_breaks_255.sql');
         END IF;
     END LOOP;
 END

@@ -26,6 +26,10 @@ _spec.loader.exec_module(guards)
 # function is gone). Independent of the guards, which are measured from the files themselves.
 RESTORES = {
     "company_tags_272.sql": {"ops.check_financials(text[])": "264_q4_recast.sql"},
+    "shell_history_265.sql": {
+        "gold.best_facts(text[],date)": "264_q4_recast.sql",
+        "gold.quarterly_candidates(text[],date)": "264_q4_recast.sql",
+    },
     "q4_recast_264.sql": {
         "gold.best_facts(text[],date)": "263_copied_instants.sql",
         "gold.quarterly_candidates(text[],date)": "247_versions_across_tags.sql",

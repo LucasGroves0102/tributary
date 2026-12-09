@@ -329,6 +329,20 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    Q3 2025 10-Q's nine months under both bodies, only fiscal Q4 2025 rows changed against 263's
    best_facts and 247's candidates; Celcuity's and the as-of expectations were run inline on
    hermes over exactly the fixtures' facts)
+   and [`test_shell_history.py`](test_shell_history.py) for 265 (215's Opendoor fixture and
+   `fixtures/shell_history/`: Addentax's, Hyliion's, Clover's, Lucid's, SDR Drone's, RUM Group's,
+   Aedis Energy's, Ensysce's, OneMedNet's, AerSale's, Jasper Therapeutics' and AmeriGuard's
+   companyfacts trimmed to a year end, from bronze on hermes 2026-12-08, with their 8-Ks, 8-K/As,
+   8-K12B and reports as `bronze.submission_filings` rows: the SPAC's 2020 quarters, equity and
+   fourth quarter giving way to Opendoor's restated comparatives, its total assets kept, a shell's
+   share count and equity giving way to the operating company's, the 8-K/As moving no day, a SPAC's
+   10-Q filed after the day giving way, an 8-K/A listing the item its 8-K left out, an 8-K12B's item
+   5.06 (AerSale), a CIK that left shell status twice, fourth quarters of one side only (kept, moved
+   to the combined company's or left out with 264's marker, also where the nine months' side's only
+   year came before nine months a filing changed: AmeriGuard), no second or third quarter of two
+   entities (Jasper), a report filed after the day with the business's balance sheet ranking as any
+   filing (Ensysce), one its 10-Q/A gave back to the SPAC staying the shell's (OneMedNet), and
+   best_facts 264's as of the day before the 8-K or without it),
    and [`test_company_tag_key.py`](test_company_tag_key.py) for 272 (`fixtures/company_tag_key/`:
    Telkom Indonesia's and KT's companyfacts trimmed to 2024-12-31, from bronze on hermes
    2026-12-08, with the telecommunication tag 217's rows map, and Telefonica Brasil's from

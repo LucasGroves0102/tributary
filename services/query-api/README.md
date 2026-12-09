@@ -260,7 +260,8 @@ sectors and co-registrants: [DESIGN.md](DESIGN.md#screener).
 per-share pipeline the Statements tab reads. Split-adjusted by default (each row keeps `as_filed`
 and the `splits` applied); fiscal Q4 and TTM are derived and labelled (`derivation`; diluted EPS's
 Q4 from basic shares where a filer tags no diluted count and its diluted EPS is its basic);
-`shares=as_filed` reads each period as its own filing stated it (140); in a currency under IAS 29
+`shares=as_filed` reads each period as its own filing stated it (140; before a reverse merger's
+item 5.06 that is the shell's, where gold reads the combined company's: 265); in a currency under IAS 29
 (`gold.measuring_units`, 243) no Q4 or TTM EPS is made from two filings' money. Values are exact decimal
 strings in plain digits (-50, never "-5E+1": the agent's verify.py reads no exponent). Gold and
 `/financials` keep every per-share figure as filed. `/annual-per-share` stays (gold's

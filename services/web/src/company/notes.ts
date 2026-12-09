@@ -403,13 +403,24 @@ function explainOne(n: DataNote, now: number): Explained {
       if (str(d.reason) === "recast_nine_months") {
         // 264: Honeywell's Q4 2025 cost of sales. Its 2025 10-K re-presented 2024 for the Solstice
         // spin-off; a 2026 10-Q recast 2025's nine months again for the Aerospace separation, so
-        // neither its nine months nor the 2025 10-Q's are on the 10-K's basis
+        // neither its nine months nor the 2025 10-Q's are on the 10-K's basis. 265: Aedis
+        // Energy's Q4 2022 investing. Its 10-K of 2024 gives 2022 as the operating company that
+        // combined with its SPAC; the nine months, in a 10-Q of 2023, are the SPAC's own. The
+        // detail doesn't say which rule, so the wording goes by the two filings' days (hermes,
+        // 2026-12-08: 40 of the 48 fourth quarters 265 leaves out have the nine months filed first)
+        const nine = n.filings.find((x) => x.role === "source")?.filed;
+        const year = n.filings.find((x) => x.role === "annual")?.filed;
+        const why =
+          nine && year && nine < year
+            ? `the nine months, in ${filingPhrase(n, "source")}, were filed before that annual report, and its year is on another basis ` +
+              "(a later restatement, or a reverse merger: the year the operating company's, the nine months the shell's or SPAC's own). "
+            : `${filingPhrase(n, "source")} recast the nine months again after the annual report ` +
+              "(they no longer add up from the half year and the third quarter as later filed: a second change such as a business sold or spun off, or a reverse merger). ";
         return {
           title: `${m}: fourth quarter left out`,
           text:
             `The quarter from ${date(d.missing_from)} to ${date(d.missing_to)} would be the year in ${filingPhrase(n, "annual")} less the nine months before it, ` +
-            `but no filing gives those nine months on the year's basis: the annual report restated the year before, and ${filingPhrase(n, "source")} recast the nine months again ` +
-            "(they no longer add up from the half year and the third quarter as later filed, a second change such as a business sold or spun off). " +
+            `but no filing gives those nine months on the year's basis: ${why}` +
             "The difference would mix two bases, so the quarter is left out rather than guessed; the year and the other quarters are shown as filed.",
         };
       }

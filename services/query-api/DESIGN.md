@@ -1791,8 +1791,9 @@ from `readable()` (financials) and passes them into the SQL (with the catalog pu
   interests (`accession_no`
   and `tag` the latest total's), one with `reason` `recast_nine_months` (migration 264) a fiscal Q4
   gold leaves out because no filing gives its nine months on the year's basis: the annual report
-  restated the year before and a later filing recast the nine months again (`accession_no` the
-  latest nine months' filing, `annual_accession` the year's report, `tag` the year's); each groups
+  restated the year before and a later filing recast the nine months again, or (migration 265) the
+  year is a reverse merger's operating company's and the nine months its shell's (`accession_no`
+  the nine months' filing, `annual_accession` the year's report, `tag` the year's); each groups
   apart from the other gaps, and `sign_slip` gaps group by `twinned` too (their words differ). Since
   migration 070 a `segment_sum_*`
   finding means no set of the axis's members makes the consolidated figure within 0.5%: members that
