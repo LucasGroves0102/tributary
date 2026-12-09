@@ -1,6 +1,6 @@
-"""The parser-output checks in the database (072, 095, 182, 199, 210, 211: ops.check_sections,
-run by section-index and the catch-up); skipped unless TEST_DATABASE_URL is set. Every test runs
-inside a transaction that is rolled back."""
+"""The parser-output checks in the database (072, 095, 182, 199, 210, 211, 261, 270:
+ops.check_sections, run by section-index and the catch-up); skipped unless TEST_DATABASE_URL is
+set. Every test runs inside a transaction that is rolled back."""
 
 import gzip
 import itertools
@@ -356,3 +356,20 @@ def test_a_40f_stored_as_its_cover(conn):
     assert check(conn, "ry", "ry-whole", "ry-amended") == 1
     assert findings(conn) == {("ry", "cover_only"): (
         "warning", {"characters": 14_023, "exhibits": 0})}
+
+
+def test_a_40f_exhibit_typed_by_its_general_instruction(conn):
+    """261 and 270: CIBC's 40-F annual report, typed by Form 40-F General Instruction
+    "EX-99.B3(A)" (2022-2026) or with a dot after the letter "EX-99.B.3(A)" (2015-2021), is a
+    key the form has, and with it stored the 40-F is no cover alone. Two dots are no key."""
+    doc(conn, "cm-2021", "40-F", {"40-F": "x" * 13_004, "EX-99.B.3(A)": "a" * 60_000,
+                                  "EX-99.B.3(B)": LONG})
+    doc(conn, "cm-2022", "40-F", {"40-F": "x" * 13_318, "EX-99.B3(A)": "a" * 60_000})
+    doc(conn, "cm-typo", "40-F", {"40-F": "x" * 13_318, "EX-99.B..3(A)": "a" * 60_000})
+    check(conn, "cm-2021", "cm-2022", "cm-typo")
+    assert findings(conn) == {("cm-typo", "invalid_key"): (
+        "error", {"keys": ["EX-99.B..3(A)"], "count": 1})}
+    keys = ["EX-99.B3(A)", "EX-99.B.3(A)", "EX-99.B.6(A)(1)", "EX-99.D.9", "EX-99.B.10(A)(1)",
+            "EX-99.B..3(A)", "EX-99.B3.(A)", "EX-99.B.3(A)(1)(2)", "EX-99.(A)(1)"]
+    assert [conn.execute("SELECT ops.section_key_valid('40-F', %s)", (k,)).fetchone()[0]
+            for k in keys] == [True] * 5 + [False] * 4

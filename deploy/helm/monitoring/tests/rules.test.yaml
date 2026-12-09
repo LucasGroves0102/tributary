@@ -139,7 +139,7 @@ tests:
               summary: "Live document fetches failed for over a quarter of the last hour's filings; doc-fetcher is retrying them (ops.live_fetch_failures says why)"
 
   # 176: a 6-K whose index types an exhibit as no section key fires for a day; a second plain
-  # EX-99 (same_type, the owner's call) and a 40-F's (CIBC's "EX-99.B3(A)") never do.
+  # EX-99 (same_type, the owner's call) and a 40-F's never do.
   - interval: 1m
     input_series:
       - series: 'tributary_documents_exhibits_left_out_total{form="6-K", reason="type", instance="doc-fetcher"}'

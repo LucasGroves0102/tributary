@@ -26,6 +26,8 @@ it("round-trips every route", () => {
     { view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: "EX-99.1" },
     // CIBC's 40-F (owner's decision 26(c)): its annual information form, typed by its General Instruction
     { view: "filing", companyId: "0001045520", accessionNo: "0001193125-26-485997", section: "EX-99.B3(A)" },
+    // a dot after the letter, as its 2015-2021 40-Fs type their exhibits (migration 270)
+    { view: "filing", companyId: "0001045520", accessionNo: "0001193125-21-346025", section: "EX-99.B.6(A)(1)" },
     { view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: "II-1A", at: 1234, q: "export \"controls\" & more?" },
     { view: "filing", companyId: "0001045810", accessionNo: "0001045810-26-000075", section: null, q: "chips" },
     // 168: a figure's printed line, framed (and whether it agrees)

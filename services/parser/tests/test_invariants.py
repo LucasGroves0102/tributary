@@ -27,7 +27,7 @@ MIGRATION = Path(__file__).parents[3] / "db" / "migrations" / "095_foreign_filer
 
 def latest_body(function: str) -> str:
     """The body of the newest migration that replaces this function (095 for both, 261's
-    ops.section_key_valid since the owner's decision 26(c))."""
+    ops.section_key_valid since the owner's decision 26(c), 270's since CIBC's dotted types)."""
     head = f"CREATE OR REPLACE FUNCTION {function}("
     sql = [t for t in (p.read_text() for p in sorted(MIGRATION.parent.glob("*.sql")))
            if head in t][-1]
@@ -210,9 +210,30 @@ def test_a_40f_exhibit_typed_by_its_general_instruction_is_a_key():
     assert "|99\\.[A-Z]" in latest_body("ops.section_key_valid")  # the newest migration's
 
 
+def test_an_instruction_key_with_a_dot_after_its_letter_is_a_key():
+    """CIBC's 2015-2021 40-Fs type the same exhibits with a dot after the paragraph's letter:
+    "EX-99.B.3(A)" to "(D)", certifications "EX-99.B.6(A)(1)", consent "EX-99.D.9" (migration
+    270). Rule 8 keys each by its type, as filed; one dot only, right after the letter. The
+    longest such key is 16 characters, the Query API's and web route's section key limit."""
+    exhibit = exhibit_section("EX-99.B.3(A)", "ANNUAL INFORMATION FORM",
+                              b"<p>Annual Information Form</p>")
+    assert (exhibit.key, exhibit.item, exhibit.title) == (
+        "EX-99.B.3(A)", "99.B.3(A)", "ANNUAL INFORMATION FORM")
+    assert exhibit_section("EX-99.B.3(D)", None, b"<p>Other pages</p>").title == \
+        "Exhibit 99.B.3(D)"
+    for key in ("EX-99.B.3(A)", "EX-99.B.3(D)", "EX-99.B.6(A)(1)", "EX-99.D.9",
+                "EX-99.B.10(A)(1)"):
+        assert invariants.valid_key("40-F", key) and invariants.valid_key("6-K", key), key
+    assert len("EX-99.B.10(A)(1)") == 16
+    for key in ("EX-99.B..3(A)", "EX-99.B3.(A)", "EX-99.B.3.(A)", "EX-99.B.(3)", "EX-99..B3(A)",
+                "EX-99.B.3(A)(1)(2)", "EX-99.B.", "EX-99.B.3(a)", "EX-98.B.3(A)"):
+        assert not invariants.valid_key("40-F", key), key
+    assert "99\\.[A-Z]\\.?[0-9]" in latest_body("ops.section_key_valid")  # 270's
+
+
 def test_the_patterns_are_the_databases():
-    """ops.section_key_valid (095, 261) and ops.core_section_keys (095) say the same, pattern for
-    pattern, in the newest migration that replaces each."""
+    """ops.section_key_valid (095, 261, 270) and ops.core_section_keys (095) say the same,
+    pattern for pattern, in the newest migration that replaces each."""
     body = latest_body("ops.section_key_valid")
     found = dict(re.findall(r"WHEN p_form ~ '\^([0-9A-Z-]+)' THEN p_key ~ '([^']+)'", body))
     assert found == invariants.KEY_PATTERNS
