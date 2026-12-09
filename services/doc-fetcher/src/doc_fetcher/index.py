@@ -247,7 +247,7 @@ def _form_info(doc: html.HtmlElement) -> dict[str, str]:
 
 COVER_CHARS = 8_000  # longer, the 6-K's document is its material, not a cover listing it
 # Larger, a document's text is counted without a tree first (_text_past): a tree takes several
-# times the document (a 59 MB 6-K's took 196 MB and ended the 256 MiB covers job, 2026-12-09).
+# times the document (a 59 MB 6-K's took 196 MB and ended the 256 MiB covers job, 2026-12-09 UTC).
 COVER_TREE_BYTES = 1_000_000
 _BLOCK_END = re.compile(rb"(?i)<(?:br|/p|/div|/tr|/td|/th|/li|/h[1-6]|/table)\b[^>]*>")
 _MATERIAL = re.compile(r"(?i)^(?:exhibit index|index to exhibits|exhibits?|exhibit no\.?"
@@ -262,24 +262,29 @@ class _PastLimit(Exception):
 
 
 class _BodyText:
-    """An lxml parser target counting the non-space characters of the body's text, building no
-    tree; past the limit it raises _PastLimit, which stops the parse."""
+    """An lxml parser target counting the non-space characters of the first body's text, up to its
+    end or the first top-level element's, building no tree (the tree leaves out text after a
+    "</body>" and a second document after the first). Past the limit it raises _PastLimit, which
+    stops the parse."""
 
     def __init__(self, limit: int) -> None:
         self.limit = limit
         self.chars = 0
-        self.in_body = False
+        self.depth = 0
+        self.body = "before"  # then "in", then "after"
 
     def start(self, tag: str, attrib: dict[str, str]) -> None:
-        if tag == "body":
-            self.in_body = True
+        self.depth += 1
+        if tag == "body" and self.body == "before":
+            self.body = "in"
 
     def end(self, tag: str) -> None:
-        if tag == "body":
-            self.in_body = False
+        self.depth -= 1
+        if (self.body == "in" and tag == "body") or self.depth <= 0:
+            self.body = "after"
 
     def data(self, text: str) -> None:
-        if self.in_body:
+        if self.body == "in":
             self.chars += len("".join(text.split()))
             if self.chars > self.limit:
                 raise _PastLimit
@@ -289,23 +294,26 @@ class _BodyText:
 
 
 def _cover_bytes(raw: bytes, size: int = 1 << 20) -> Iterator[bytes]:
-    """_BLOCK_END.sub(b"\\n", raw) in pieces of at most size bytes of raw, each cut before the
-    piece's last "<" (so a tag shorter than size never spans two), copying no whole document."""
+    """_BLOCK_END.sub(b"\\n", raw) in pieces, each cut just after a ">" (the last of about size
+    bytes, else the next): a match ends at its only ">", so none spans two pieces and their join
+    is the whole substitution."""
     start = 0
     while start < len(raw):
-        end = start + size
-        if end < len(raw):
-            cut = raw.rfind(b"<", start + 1, end)
-            end = cut if cut > start else end
+        end = raw.rfind(b">", start, start + size) + 1
+        if end <= start:
+            end = raw.find(b">", start + size) + 1 or len(raw)
         yield _BLOCK_END.sub(b"\n", raw[start:end])
         start = end
 
 
 def _text_past(raw: bytes, limit: int) -> bool:
     """Whether the body of cover_material's parse holds more than limit non-space characters of
-    text, read without a tree and stopping there. html.fromstring's element is the body, its one
-    child or the whole document, so its text holds at least these: a yes means cover_material's
-    count is over too."""
+    text, read without a tree and stopping there. html.fromstring's element is the document's body,
+    its one child or the document, so its text holds these, unless libxml2 cut the tree short
+    (nesting past 256, a text node over 10 MB): there the text is really over. UTF-32, which the
+    parser reads only whole, is left to the tree."""
+    if raw[:4] in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff", b"<\x00\x00\x00", b"\x00\x00\x00<"):
+        return False
     parser = html.HTMLParser(target=_BodyText(limit))
     try:
         for piece in _cover_bytes(raw):
