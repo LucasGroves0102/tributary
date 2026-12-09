@@ -227,7 +227,10 @@ queued for parser-backfill (`db.queue_parse`). Each cover read is recorded in `o
 a run resumes where the last stopped, and each finished run in `ops.cover_runs` (235). A cover
 over 8,000 characters is the material itself and reads as no results: PagSeguro's releases are
 the 6-K's own document, `MainDocument.htm` dated the filing day (1.78 MB for 3Q25), which no rule
-takes. Since migration 258 a 6-K/A is a candidate as a 6-K is (`db.cover_candidates`), live and
+takes. A document over 1 MB has its body's text counted without a tree first (`index._text_past`,
+stopping at the limit): a 59 MB Vale 6-K's tree took 196 MB and stopped the history run three
+times on 2026-12-09 (the count: 4 MB). The count is never above the tree's, except where libxml2
+cut the tree short (nesting past 256 levels, a text node over 10 MB): that text is really over. Since migration 258 a 6-K/A is a candidate as a 6-K is (`db.cover_candidates`), live and
 here: in the crawl's window rules A-C reject 2,127 of the operating companies' 2,509 6-K/As
 (2026-12-07), so the history run below reads at most about 4,250 more requests' worth (fewer with
 `--silent-before`), a night a few more.
