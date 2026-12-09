@@ -339,6 +339,24 @@ def test_nvidia_capex_extension_fills_the_fiscal_fourth_quarter(conn):
                    "other", filings.mapping(conn), True) == []
 
 
+@db
+def test_a_tag_two_companies_map_is_each_ones_own(conn):
+    """272: the key holds a company's own row of a tag another company's row maps too (Telkom
+    Indonesia's telecommunication services beside Telefonica Brasil's, 217): a third company maps it
+    here, and its filing reads it as revenue; NVIDIA's, which gives the same tag, doesn't."""
+    telecom = "ifrs-full:RevenueFromRenderingOfTelecommunicationServices"
+    conn.execute("INSERT INTO silver.metric_tags (metric, taxonomy, tag, priority, company_id)"
+                 " VALUES ('revenue', 'ifrs-full', %s, 99, %s)", (telecom.split(":")[1], CO))
+    own = [fact(telecom, 9000 * 10**6, "2026-01-01", "2026-03-31")]
+    stored(conn, "t-q1", CO, statements()[1:] + own)  # no us-gaap Revenues: the tag is the line
+    stored(conn, "n-q1", NVDA, statements()[1:] + own)
+    assert run(conn).filings == 2
+    assert gold(conn, "revenue", "2026-03-31") == (Decimal("9000000000"), telecom, "t-q1")
+    assert gold(conn, "revenue", "2026-03-31", NVDA) is None
+    assert conn.execute("SELECT count(*) FROM silver.financial_facts WHERE accession_no = 'n-q1'"
+                        " AND tag = %s", (telecom.split(":")[1],)).fetchone() == (0,)
+
+
 def ford(conn, members, total=None, axis=SEG, extra=None):
     conn.execute("INSERT INTO silver.member_sums (company_id, tag, concept, axis, members)"
                  " VALUES (%s, 'DebtCurrent[f:A+f:B]', 'us-gaap:DebtCurrent', %s, '{f:A,f:B}')",

@@ -5620,3 +5620,100 @@ function (catalog only). Test:
 tests/integration/test_catchup.py (253's body as a temporary function beside 271's for every kind
 over a fixture hitting each clause, and 253's co-filed release by the feed's and the submissions'
 rows).
+
+### 272_company_tag_key.sql
+
+A tag mapped for one company could serve no other (the owner's decision 32 (a), finding 110):
+055 keyed `silver.metric_tags` (metric, taxonomy, tag) when it added `company_id`, so once 217
+mapped `RevenueFromRenderingOfTelecommunicationServices` for Telefonica Brasil, Telkom Indonesia,
+whose income statement's top line is that tag alone, could not have it.
+
+272 keys the table (metric, taxonomy, tag, company_id), UNIQUE NULLS NOT DISTINCT: one
+every-company row (company_id NULL) per metric, taxonomy and tag, as before, and any company's own
+row of a tag besides. Three choices:
+- A company's own row of a tag an every-company row maps to the same metric is never added: gold
+  would read the fact twice (usable_facts joins both). No constraint can say so across rows; the
+  integration test checks the table holds none.
+- UNIQUE (metric, priority) stays, so a second company's row of a tag takes a priority of its own
+  after every row before it (Telkom's 25, after 217's 15-24). Each company reads the every-company
+  rows and its own, so two companies' rows never rank against each other; one priority a row keeps
+  each company's tags a strict order (best_facts ranks by priority, refresh_filing_facts keeps the
+  first of a fact's rows) where a shared priority would tie them, and no new row ever ties an old.
+- No rules version: no gold rule changes, and a bump would rebuild every company for one
+  company's row (084's Walmart rows didn't bump either). Telkom is rebuilt by hand after the
+  deploy (db/README.md, 272).
+
+The readers (hermes' pg_proc, 2026-12-08). Eleven functions name "metric_tags"; two of them,
+`gold.refresh_segment_financials` and `silver.refresh_segment_facts`, read only
+`silver.segment_metric_tags`, a table of its own that 272 leaves alone. Seven of the nine that
+read `silver.metric_tags` took a tag as the every-company row or the reading company's own
+already: `gold.usable_facts`, `gold.share_scales`, `gold.figure_facts`, `gold.per_share_originals`
+(every-company rows only), `silver.refresh_financial_facts` (217's own-company clause),
+`silver.refresh_filing_facts`, `silver.refresh_registrant_facts`. `ops.coverage_found` reads the
+names into a list and an EXISTS, where a name listed twice changes nothing. facts-fetcher's
+`mapping()` keeps the every-company tags as one set and each company's own as its own set.
+`ops.check_financials` didn't, in three CTEs:
+- mistagged (a figure for a period ending after its filing) joined by tag name alone, so Walmart's
+  own net sales rows (084: RevenueFromContractWithCustomerExcludingAssessedTax, SalesRevenueNet)
+  read every company's revenue under those tags as net sales too: 236,366 and 117,688 facts at
+  3,305 and 1,360 other companies, 7 of them ending after their filing, so 7 `net_sales`
+  findings at 7 companies with no net sales line. Inline over every company, 612 latest findings
+  at 246 companies before and 605 after, the same company, metric, period, filing, date and count
+  but those 7.
+- debt_scale joined by name alone too, sign_cos by taxonomy and name without the company. No debt
+  tag is mapped in two taxonomies, and their metrics' company rows (Ford's and GM's member sums)
+  name tags only those companies' facts hold (the facts a
+  name-only join reads through another taxonomy's row are net income's ProfitLoss, 379,556 and
+  18,064, which sign_cos already joined by taxonomy), so they read the same rows; they are joined
+  as mistagged now so that none ever reads another company's row.
+- Where one filing gives two tags of the metric for the period, mistagged and debt_scale now name
+  gold's first (priority) rather than the plan's first. The old body's pick among them was the
+  plan's, so how many findings name another tag varies from run to run (14 of the 605 in the two
+  inline runs here).
+
+Cost: the three CTEs old and new, three runs each, for Apple, JPMorgan, Walmart, Telkom, GE and
+Ford: 2.2-12 ms warm, old and new within 0.4 ms, also with hash and merge joins off. Check version
+272; its catch-up stays paused (264's), one re-check of every company for both.
+
+The six companies finding 110 named, against 217's rule (the tag is the company's whole revenue,
+its income statement's top line, in its own reports), read from their latest annual reports'
+printed facts and statement tables (`silver.printed_facts`, `silver.filing_tables`):
+
+| Company | Tag a row would map | Its income statement | Row |
+|---|---|---|---|
+| Telkom Indonesia | telecommunication services (Telefonica Brasil's) | "REVENUES" 146,742 / 149,967 / 149,216 billion rupiah (2025-2023), only under the tag (its segment note's RevenueFromExternalCustomers 146,742 too), then expenses down to operating profit 34,057 | added, priority 25 |
+| BW LPG | transport services (Volaris') | "Revenue - Shipping" 1,015,745 and "Revenue - Product Services" 2,566,394 thousand USD (2025, the latter its own `bwlp:` tag), no total: the tag is 28% | none: a sum of a standard and an own tag, which `silver.metric_sums` can't scope to a company |
+| argenx | sales of goods (Nyxoah's), revenue and operating income (StoneCo's) | "Product net sales" 4,151,316, "Other operating income" 96,734, "Total operating income" 4,248,050 thousand USD (2025); collaboration revenue under every company's RevenueFromContractsWithCustomers (2022: 10,026; 2023: 35,533) | none: product sales a part beside collaboration revenue, the total adds other income; a company row ranks after every company's tags, so gold would keep 2023's 35.5M of collaboration revenue beside 1,190,783 of product sales |
+| Oculis | revenue and operating income | 1,199 / 686 / 883 thousand CHF (2025-2023), equal to RevenueFromGovernmentGrants | none: grants, no revenue |
+| Abivax | revenue and operating income | "Total operating income", other operating income alone: 4,570 / 12,449 / 4,621 thousand EUR (2025-2023; 2024's holds 4,140 of government grants) | none: no revenue |
+| Samfine | revenue not from contracts (Aprea's) | revenue from third parties 168,737,530 and related parties 1,053,547 HKD (2025), no total line; the tag's 6,641,275 equals ContractWithCustomerLiabilityRevenueRecognized | none: a contract liability note's figure, about a twenty-fifth of its revenue |
+
+The five keep their `ops.coverage` rows (218's revenue_tag, fixable): what they need (a company
+sum, a rule for argenx's sales line, a non-revenue reason for the grant filers) is the owner's.
+argenx's is more than a gap, and was before 272: gold serves its 2023 revenue as 35,533,000, the
+collaboration revenue alone (RevenueFromContractsWithCustomers), against 1,190,783 thousand of
+product net sales that year (`gold.financials` on hermes, 2026-12-08).
+
+Only Telkom's figures change. Of the ten stored companyfacts payloads that hold the
+telecommunication tag (the projection keeps every mapped tag's facts: KT, Telecom Argentina,
+Telkom, Cresud, Telefonica Brasil, Turkcell, Sify, TELUS and two CIKs that are no company here),
+217's read with Telkom's row adds 33 silver facts, all Telkom's (25 in rupiah for 2015-2024, 8 US
+dollar translations gold doesn't read: one currency a company), and none with today's rows; no
+stored filing projection holds the tag; silver's 27 facts under it are Telefonica Brasil's, which
+read its own row alone. Telkom's 2026 20-F (its 2025 year, filed 2026-05-15) was projected from its
+stored instance before the row existed, and the extras never re-read a filing at the current
+extractor version, so `--accessions` names it once (no SEC request). Gold has Telkom's net income
+and operating income for 2015-2025 and, after it, revenue for the same years.
+
+Locks: the key swap takes ACCESS EXCLUSIVE on `silver.metric_tags` (227 rows, 112 kB: the index
+builds at once), which every silver refresh, gold build and check reads, holding ACCESS SHARE to
+its transaction's end: a check_financials catch-up batch ran a median 95 s and up to 12.4 min, a
+gold batch 55 s and 2.3 min (ops.company_builds, the day before). So the swap is the migration's
+first statement and waits 3 s at a time (lock_timeout: readers queue behind it no longer), trying
+again 12 s later, up to 100 times (25 minutes, inside the migrate Job's 60), so it meets a batch
+boundary; then it fails, changing nothing. Tests: tests/golden/test_company_tag_key.py (Telkom's
+and KT's companyfacts, trimmed, and Telefonica Brasil's: KT's payload gives the telecommunication
+tag and two more companies' own tags and reads none), tests/integration/test_company_tag_key.py
+(the key), test_filings (a third company's row of the tag read from its own filing, not
+NVIDIA's), test_gold_selection (revenue after its filing is no net_sales finding). Backout
+`company_tags_272.sql`.

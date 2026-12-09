@@ -328,7 +328,13 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    (before the Q3 2026 10-Qs) Honeywell's, Bank of America's and Celcuity's Q4 the year less the
    Q3 2025 10-Q's nine months under both bodies, only fiscal Q4 2025 rows changed against 263's
    best_facts and 247's candidates; Celcuity's and the as-of expectations were run inline on
-   hermes over exactly the fixtures' facts).
+   hermes over exactly the fixtures' facts)
+   and [`test_company_tag_key.py`](test_company_tag_key.py) for 272 (`fixtures/company_tag_key/`:
+   Telkom Indonesia's and KT's companyfacts trimmed to 2024-12-31, from bronze on hermes
+   2026-12-08, with the telecommunication tag 217's rows map, and Telefonica Brasil's from
+   `fixtures/industry_revenue/`: one tag two companies' own, Telkom's 2023 and 2024 revenue its
+   telecommunication services in rupiah, Telefonica Brasil's unchanged, KT reading neither it nor
+   two more companies' own tags its payload gives).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

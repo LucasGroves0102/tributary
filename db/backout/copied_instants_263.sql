@@ -21,8 +21,9 @@ BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 -- guard (scripts/backout_guards.py writes it; db/backout/README.md, Order). It refuses, changing
--- nothing, unless every newer backout has run (newest first: q4_recast_264.sql) and this one
--- hasn't, and unless the login owns the functions (the migrate login; header).
+-- nothing, unless every newer backout has run (newest first: company_tags_272.sql,
+-- q4_recast_264.sql) and this one hasn't, and unless the login owns the functions (the migrate
+-- login; header).
 DO $guard$
 DECLARE
     w record;
@@ -105,7 +106,7 @@ BEGIN
         IF w.want IS DISTINCT FROM (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = w.id) THEN
             RAISE EXCEPTION USING MESSAGE = format('%s is not where this backout starts: run '
                 'the newer backouts first, newest first (%s), and this one only once. Nothing was '
-                'changed.', w.fn, 'q4_recast_264.sql');
+                'changed.', w.fn, 'company_tags_272.sql, q4_recast_264.sql');
         END IF;
     END LOOP;
 END

@@ -87,10 +87,12 @@ def test_versions_live_with_their_rules():
         # gold.release_owners gives the company, 255 a line on another basis than its revenue
         # (every company re-checked), 257 a balance sheet date whose equity gold leaves out for
         # its noncontrolling interests (every company re-checked), 264 a recast_nine_months gap
-        # (every company re-checked)
+        # (every company re-checked), 272 a mistagged figure, debt_scale and sign_cos read through
+        # the tag's every-company row and the company's own only (every company re-checked; gold's
+        # rules stay 264's)
         assert c.execute("SELECT gold.rules_version(), ops.check_financials_version(),"
                          " ops.check_segments_version(), ops.check_sections_version()"
-                         ).fetchone() == (264, 264, 231, 95)
+                         ).fetchone() == (264, 272, 231, 95)
         assert c.execute("SELECT kind, baseline FROM ops.catchup WHERE baseline IS NOT NULL"
                          " ORDER BY 1").fetchall() == [
             ("check_financials", 57), ("check_segments", 70), ("gold", 64),
