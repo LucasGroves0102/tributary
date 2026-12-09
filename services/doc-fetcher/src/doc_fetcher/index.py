@@ -2,6 +2,7 @@
 
 import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urljoin
@@ -245,6 +246,9 @@ def _form_info(doc: html.HtmlElement) -> dict[str, str]:
 
 
 COVER_CHARS = 8_000  # longer, the 6-K's document is its material, not a cover listing it
+# Larger, a document's text is counted without a tree first (_text_past): a tree takes several
+# times the document (a 59 MB 6-K's took 196 MB and ended the 256 MiB covers job, 2026-12-09).
+COVER_TREE_BYTES = 1_000_000
 _BLOCK_END = re.compile(rb"(?i)<(?:br|/p|/div|/tr|/td|/th|/li|/h[1-6]|/table)\b[^>]*>")
 _MATERIAL = re.compile(r"(?i)^(?:exhibit index|index to exhibits|exhibits?|exhibit no\.?"
                        r"|material contained in this report)\b")
@@ -253,12 +257,76 @@ _ITEM = re.compile(r"(?i)^(?:exhibit\s*(?:no\.?\s*)?)?(?:99(?:\.\d{1,2})?|[ivx]{
 _SIGNATURE = re.compile(r"(?i)^signatures?\b")
 
 
+class _PastLimit(Exception):
+    """The body's text ran past the limit (_BodyText)."""
+
+
+class _BodyText:
+    """An lxml parser target counting the non-space characters of the body's text, building no
+    tree; past the limit it raises _PastLimit, which stops the parse."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.chars = 0
+        self.in_body = False
+
+    def start(self, tag: str, attrib: dict[str, str]) -> None:
+        if tag == "body":
+            self.in_body = True
+
+    def end(self, tag: str) -> None:
+        if tag == "body":
+            self.in_body = False
+
+    def data(self, text: str) -> None:
+        if self.in_body:
+            self.chars += len("".join(text.split()))
+            if self.chars > self.limit:
+                raise _PastLimit
+
+    def close(self) -> int:
+        return self.chars
+
+
+def _cover_bytes(raw: bytes, size: int = 1 << 20) -> Iterator[bytes]:
+    """_BLOCK_END.sub(b"\\n", raw) in pieces of at most size bytes of raw, each cut before the
+    piece's last "<" (so a tag shorter than size never spans two), copying no whole document."""
+    start = 0
+    while start < len(raw):
+        end = start + size
+        if end < len(raw):
+            cut = raw.rfind(b"<", start + 1, end)
+            end = cut if cut > start else end
+        yield _BLOCK_END.sub(b"\n", raw[start:end])
+        start = end
+
+
+def _text_past(raw: bytes, limit: int) -> bool:
+    """Whether the body of cover_material's parse holds more than limit non-space characters of
+    text, read without a tree and stopping there. html.fromstring's element is the body, its one
+    child or the whole document, so its text holds at least these: a yes means cover_material's
+    count is over too."""
+    parser = html.HTMLParser(target=_BodyText(limit))
+    try:
+        for piece in _cover_bytes(raw):
+            parser.feed(piece)
+        parser.close()
+    except _PastLimit:
+        return True
+    except SyntaxError:  # lxml's XMLSyntaxError: nothing to parse; the tree's parse decides
+        return False
+    return False
+
+
 def cover_material(raw: bytes) -> str:
     """What a 6-K's cover says it carries, one item a line (ops.results_cover reads it, 183): the
     lines after its "Exhibit index", "Exhibits", "Exhibit No." or "Material contained in this
     report" heading up to the signatures, else its lines starting "Exhibit 99"; a line starting
     with an exhibit number or "I." starts an item, others continue it. Empty for a document over
-    COVER_CHARS characters (it is the material itself, which rules A-C read by name)."""
+    COVER_CHARS characters (it is the material itself, which rules A-C read by name). A document
+    over COVER_TREE_BYTES is counted without a tree first, so a long one builds none."""
+    if len(raw) > COVER_TREE_BYTES and _text_past(raw, COVER_CHARS):
+        return ""
     text = html.fromstring(_BLOCK_END.sub(b"\n", raw) or b"<html/>").text_content()
     lines = [" ".join(line.split()) for line in text.split("\n")]
     lines = [line for line in lines if line]

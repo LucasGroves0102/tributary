@@ -12,8 +12,9 @@ from pathlib import Path
 
 import httpx
 import pytest
+from lxml import html
 
-from doc_fetcher import covers
+from doc_fetcher import covers, index
 from doc_fetcher.index import cover_material
 
 REPO = Path(__file__).parents[3]
@@ -80,6 +81,70 @@ def test_toyotas_material_contained_in_this_report():
 
 def test_a_document_over_a_cover_s_length_is_not_read():
     assert cover_material(b"<p>Exhibit 99.1 Third Quarter Results</p>" * 400) == ""
+
+
+def tree_count(raw: bytes) -> int:
+    """cover_material's own measure of a document: its lines' characters and a newline each."""
+    text = html.fromstring(index._BLOCK_END.sub(b"\n", raw) or b"<html/>").text_content()
+    lines = [" ".join(line.split()) for line in text.split("\n")]
+    return sum(len(line) + 1 for line in lines if line)
+
+
+def body_count(raw: bytes) -> int:
+    """What _text_past counts, to the end: the body's non-space characters."""
+    parser = html.HTMLParser(target=index._BodyText(limit=10**12))
+    for piece in index._cover_bytes(raw):
+        parser.feed(piece)
+    return parser.close()
+
+
+RECORDED = sorted(COVERS.glob("*.htm"))  # the covers and their index pages
+
+
+@pytest.mark.parametrize("size", [256, 1000, 4096])
+def test_a_large_document_is_read_in_pieces_cut_before_a_tag(size):
+    for path in RECORDED:
+        raw = path.read_bytes()
+        pieces = list(index._cover_bytes(raw, size))
+        assert len(pieces) > 1 or len(raw) <= size, path.name
+        assert b"".join(pieces) == index._BLOCK_END.sub(b"\n", raw), path.name
+
+
+@pytest.mark.parametrize("path", RECORDED, ids=lambda p: p.stem)
+def test_the_count_without_a_tree_never_exceeds_the_tree_s(path):
+    raw = path.read_bytes()
+    count = body_count(raw)
+    assert 0 < count <= tree_count(raw)
+    assert index._text_past(raw, count - 1)
+    assert not index._text_past(raw, count)
+
+
+def test_a_large_document_s_text_is_counted_without_a_tree():
+    raw = b"<html><body>" + b"<p>Exhibit 99.1 Third Quarter Results</p>" * 30_000
+    assert len(raw) > index.COVER_TREE_BYTES
+    assert index._text_past(raw, index.COVER_CHARS)
+    assert cover_material(raw) == ""
+
+
+def test_a_large_cover_of_markup_still_lists_its_exhibit():
+    raw = (b"<html><body>" + b'<span style="margin: 0pt; text-align: center"></span>' * 25_000
+           + b"<p>Exhibit index</p><p>99.1 Press release: third quarter results</p></body></html>")
+    assert len(raw) > index.COVER_TREE_BYTES
+    assert cover_material(raw) == "99.1 Press release: third quarter results"
+
+
+def test_only_the_body_is_counted_without_a_tree():
+    """html.fromstring's element holds the head's text only with the whole document, so the count
+    before the tree leaves it out: a lower bound either way."""
+    raw = (b"<html><head><style>" + b"p { margin: 0 }\n" * 80_000 + b"</style></head>"
+           b"<body><p>Exhibit 99.1 Press release</p></body></html>")
+    assert not index._text_past(raw, index.COVER_CHARS)
+    assert body_count(raw) == len("Exhibit99.1Pressrelease")
+
+
+def test_nothing_to_count_leaves_the_tree_to_decide():
+    assert not index._text_past(b"", 0)
+    assert cover_material(b"") == ""
 
 
 class FakeConn:
