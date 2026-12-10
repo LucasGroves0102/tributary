@@ -18,6 +18,7 @@ history replayed (gold.rebuild_known), and read back as of past days.
 - The Query API as of a day: /financials (and `originals`), the screener equal to the company
   page, /per-share applying only the splits restated by then, /restatements, and today's screen
   after an as-of one.
+- gold.replay_known runs with jit = off (273), a setting of its own.
 
 Skipped unless TEST_DATABASE_URL is set; rolled back."""
 
@@ -416,3 +417,17 @@ def test_the_restatements_route(gold):
     early = get(gold, f"/v1/companies/{crwd}/restatements", as_of="2026-03-04")
     assert ("net_income", "2025-01-31") not in {(r["metric"], r["period_end"])
                                               for r in early["rows"]}
+
+
+def test_the_replay_runs_with_jit_off():
+    """273: each filing date's view plans above jit_above_cost, and compiling it took 5-6 s of
+    every date for no gain. The setting is the function's own: a CREATE OR REPLACE of
+    gold.replay_known without SET jit = off clears it, and this fails. Its own connection and the
+    catalog only (the module's fixture holds gold.financials_known's lock until the end)."""
+    with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as conn:
+        config, language = conn.execute(
+            "SELECT p.proconfig, l.lanname FROM pg_proc p"
+            " JOIN pg_language l ON l.oid = p.prolang"
+            " WHERE p.oid = 'gold.replay_known(text,date)'::regprocedure").fetchone()
+    assert "jit=off" in (config or []), config
+    assert language == "plpgsql"  # never inlined, so the SET costs no inlining
