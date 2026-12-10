@@ -60,7 +60,9 @@ share counts and EPS (ops.quality_findings), and
    period states it (Store's `originals`, gold.per_share_originals, migration 140: a quarter's own
    10-Q, a year's own 10-K), never a later filing's comparative restated for a split (Riley, test
    10: NVIDIA's Jul 2023 quarter read $0.25 from the Aug 2024 10-Q beside $0.82 for Apr 2023; its
-   own 10-Q says $2.48). Only a period gold has is swapped, in the same unit; without originals
+   own 10-Q says $2.48; for a period before a reverse merger's item 5.06 the first filing is
+   the shell's own, where gold reads the combined company's comparative: migration 265). Only a
+   period gold has is swapped, in the same unit; without originals
    (an older caller) gold's figure stays. A derived Q4 or TTM only when all its inputs are on one
    share basis (no split between their filings), else none.
 6. Measuring units (243, IAS 29): in a currency of gold.measuring_units (Store's

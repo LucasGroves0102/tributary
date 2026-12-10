@@ -925,10 +925,10 @@ def _group_key(n: dict) -> tuple | None:
         return None  # already one note each
     d = n["detail"]
     # 239: a series_gap's reason (release_basis; 240's release_net_income; 243's measuring_unit;
-    # 245's sign_slip; 257's equity_basis) is worded apart from 196's contiguity gaps; 243: a
-    # restatement into a later measuring unit apart from a correction; 245: a sign_slip gap whose
-    # figures give both signs ('twinned') apart from one whose filing slipped the tag elsewhere
-    # (worded differently)
+    # 245's sign_slip; 257's equity_basis; 264's recast_nine_months) is worded apart from 196's
+    # contiguity gaps; 243: a restatement into a later measuring unit apart from a correction;
+    # 245: a sign_slip gap whose figures give both signs ('twinned') apart from one whose filing
+    # slipped the tag elsewhere (worded differently)
     return (n["company_id"], n["kind"], n["metric"], d.get("axis"), d.get("rule"),
             d.get("unit_change"), d.get("may_be_split"), d.get("seasonal"), d.get("reason"),
             d.get("measuring_unit"),

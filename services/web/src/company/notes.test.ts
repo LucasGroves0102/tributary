@@ -275,6 +275,43 @@ it("words a period left out for its sign (245)", () => {
   expect(alone.text).toContain("left out rather than trusted");
 });
 
+it("words a fiscal Q4 whose nine months a later filing recast again (264)", () => {
+  const filings = [
+    { accession_no: "0000773840-26-000143", role: "source" as const, form: "10-Q", filed: "2026-10-22", filing_url: null },
+    { accession_no: "0000773840-26-000013", role: "annual" as const, form: "10-K", filed: "2026-02-17", filing_url: null },
+  ];
+  const detail = {
+    reason: "recast_nine_months", missing_from: "2025-10-01", missing_to: "2025-12-31",
+    tag: "us-gaap:CostOfGoodsAndServicesSold", accession_no: "0000773840-26-000143", annual_accession: "0000773840-26-000013",
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "cost_of_revenue", period_end: "2025-12-31", filings }));
+  expect(e.title).toBe("Cost of revenue: fourth quarter left out");
+  expect(e.text).toContain("The quarter from Oct 1, 2025 to Dec 31, 2025 would be the year in the 10-K filed Feb 17, 2026 less the nine months before it");
+  expect(e.text).toContain("the 10-Q filed Oct 22, 2026 recast the nine months again after the annual report");
+  expect(e.text).toContain("left out rather than guessed");
+  expect(e.text).not.toContain("No quarterly");
+  expect(e.text).not.toContain("were filed before");
+});
+
+it("words a fiscal Q4 whose nine months were filed before the year's report, a reverse merger's (265)", () => {
+  const filings = [
+    { accession_no: "0001410578-23-002490", role: "source" as const, form: "10-Q", filed: "2023-11-14", filing_url: null },
+    { accession_no: "0001213900-24-033052", role: "annual" as const, form: "10-K", filed: "2024-04-15", filing_url: null },
+  ];
+  const detail = {
+    reason: "recast_nine_months", missing_from: "2022-10-01", missing_to: "2022-12-31",
+    tag: "us-gaap:NetCashProvidedByUsedInInvestingActivitiesContinuingOperations",
+    accession_no: "0001410578-23-002490", annual_accession: "0001213900-24-033052",
+  };
+  const e = explain(note("series_gap", detail, { severity: "info", metric: "investing_cash_flow", period_end: "2022-12-31", filings }));
+  expect(e.title).toBe("Investing cash flow: fourth quarter left out");
+  expect(e.text).toContain("The quarter from Oct 1, 2022 to Dec 31, 2022 would be the year in the 10-K filed Apr 15, 2024 less the nine months before it");
+  expect(e.text).toContain("the nine months, in the 10-Q filed Nov 14, 2023, were filed before that annual report");
+  expect(e.text).toContain("a reverse merger");
+  expect(e.text).not.toContain("recast the nine months again");
+  expect(e.text).toContain("left out rather than guessed");
+});
+
 it("words a balance sheet date whose equity is only the total with non-controlling interests (257)", () => {
   const filings = [{ accession_no: "0001404912-24-000019", role: "source" as const, form: "10-Q", filed: "2024-08-07", filing_url: null }];
   const detail = {

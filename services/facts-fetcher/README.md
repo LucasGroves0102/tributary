@@ -50,7 +50,8 @@ emergency tool since the catch-up below.
 ### Catch-up
 
 A migration that changes the tags or gold's rules replaces `gold.rules_version()` with its own
-number; one that changes `ops.check_financials` or `ops.check_segments` bumps that check's version
+number (a company's own tag row changes only that company, which is rebuilt by hand instead: 084,
+272); one that changes `ops.check_financials` or `ops.check_segments` bumps that check's version
 (migration 071, [db](../../db/README.md#versions-and-catch-up)). Every refresh stamps the companies
 it built in `ops.company_builds`, and the hourly `segments` job, once its own work is done, spends up
 to `CATCHUP_SECONDS` (1,200; never past 50 minutes into the job) on `catchup.py`: first the
@@ -234,7 +235,11 @@ facts. A run:
    before the company's newest pick (`added_at`): a new pick reads the history on the next daily run.
    A company's own row on a standard tag (217: ONE Gas's regulated revenue, Volaris' transport
    services) is read from its companyfacts too (`silver.refresh_financial_facts`); the extras add
-   what companyfacts lacks (one fact once in silver). And registrant members
+   what companyfacts lacks (one fact once in silver). Two companies may each have their own row of
+   one tag (272: Telefonica Brasil's and Telkom Indonesia's telecommunication services); every
+   reader takes a tag as the every-company row or the company's own, never another's. A filing
+   projected before its company's row was added keeps none of the tag until `--accessions` names it
+   (the extras skip a filing read at the current extractor version). And registrant members
    (`silver.registrant_members`, migration 236): the legal-entity member under which a combined
    filing states the company itself (Cinemark Holdings' `cnk:CnkMember`, beside Cinemark USA's).
    Its facts of mapped tags are read as the company's own (`silver.refresh_registrant_facts`, after

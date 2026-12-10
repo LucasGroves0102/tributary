@@ -5326,6 +5326,326 @@ rows (the scope's hold 0.32 GB). 262 sets no pause and keeps the kind's flag (ca
 only the version): a running kind takes the scope by itself, a paused one once unpaused.
 Test: `services/parser/tests/test_catchup_db.py`. No backout: 228's body of the function undoes it.
 
+### 263_copied_instants.sql
+
+A 10-Q's balance-sheet figure under another quarter's date (the owner's decision 47, seen by the
+second review of 257). Some 10-Qs tag a figure of one of their own balance sheet columns also
+under another day, most often the quarter a year before, and `gold.best_facts`, reading each tag's
+figure for a day from the latest filing, served the copy over that quarter's own 10-Q: Mediaco's
+Q1 2025 10-Q tags its 2024-12-31 total assets, 325,501,000, also at 2024-03-31, where its Q1 2024
+10-Q gives 96,954,000; KBR's three 10-Qs of 2025 give each quarter a year before its 2025-01-03
+year end's 6,663M (5,623M, 5,764M and 6,781M in its 10-Qs of 2024). 198 (3) ranks a 10-Q's quarter
+under another date after the quarter's own filing; nothing did so for a balance sheet figure.
+
+263 ranks a 10-Q's (10-Q, 10-Q/A, 10-QT) money figure for a day that is neither of its balance
+sheet days after any other filing's figure of the tag for the day, where it equals (tag, unit,
+value) the filing's own figure for one of those days. The balance sheet days, within 7 days: the
+filing's own quarter end (198 (3)'s latest quarter) and the day before its year to date began (the
+earliest start of a quarter or year to date of up to 290 days ending then: the last annual balance
+sheet). It folds into `quarterly_year`, 198 (3)'s rank. Three choices, each from the data:
+- The copy is the evidence, not the date. A 10-Q prints other days legitimately (a cash flow
+  statement's year-ago cash, an equity statement's opening balances, a retailer's year-ago balance
+  sheet), and the quarter a year before is Mediaco's own case, so no day is exempt. Two real
+  balances of different days agreeing to the unit is rare in money.
+- Money only. Share counts repeat legitimately (489 of the 798 count figures the rule would judge
+  give the day's other filings' count) and a later count can be a split's restatement; their 124
+  changes at 97 companies stay the owner's call.
+- Ranked after, within the tag, as 198 (3)'s, never left out: where no other filing gives the tag
+  for the day the figure stays (639 at 390 companies, mostly constants: a note's face amount, a
+  shell's cash), and another tag of the metric isn't preferred (121 of those have one in the day's
+  own filing, mostly cash with restricted cash and debt face amounts, where a constant is likely
+  real).
+A known residual: ranking the copy after the tag's other filings can hand the day to another
+filing's own slip where gold's scale rules miss it (Soligenix's deposits on 2021-03-31 move from
+the copy's 250,000 to 250,000,000,000, a millionfold slip gold already serves on 2020-09-30 and
+2021-09-30); 16 of the survey's value changes land on a figure equal to neither the copy nor the
+day's own report.
+
+Measured on hermes (2026-12-07, read-only). A survey over every company's silver facts (each tag's
+pick taken as its latest filing, the rule's figures last): 1,007 money figures at 566 companies
+change value, 855 to the day's own 10-Q or 10-K and 152 to another filing's figure (a comparative,
+an amendment); 687 at the quarter a year before, 249 since 2024. Total assets 388, cash 124,
+long-term debt 101, inventory 97, stockholders' equity 82, current debt 52, receivables 49,
+contract liabilities 63, the rest 51. 1,249 more at 386 companies keep their value and cite the
+earlier filing. Both bodies inline for 60 companies (30 random of the 566, 30 random with gold): 46
+figures change value and 2 only their citation, all instants the survey names; 7 it names don't
+change (another of gold's rules picks the day's figure), so about 870 in all. No reference set
+row's day is among them; emulated over every golden fixture, three figures change value, none a
+test asserts. Cost unchanged: each body alone, warm, for Mediaco, Apple, JPMorgan, KKR, Southern
+Co and GE, 0.48-1.56 s before and 0.51-1.50 s after, within 6% each, also with hash and merge joins
+off. Rules version 263 (the check stays 257); the gold, known and check catch-ups pause for the
+owner's rebuild. Test: tests/golden/test_copied_instants.py (Mediaco's and KBR's companyfacts,
+trimmed, and Apple's, which nothing changes). Backout `copied_instants_263.sql`.
+
+### 264_q4_recast.sql
+
+Fiscal Q4s whose nine months a second event recast (the owner's decision 43, finding 205). 172
+derives a fiscal Q4 as the year less the nine months on the year's basis: as filed by the day the
+year was, where a later filing changed them. Its exception, a year whose own annual report restated
+the year before, has no basis of its own and subtracts the latest nine months. That is right where
+the report and the later 10-Qs are one re-presentation (Bank of America's 2025: its 10-K gave
+2024's revenue 105,856M for 101,887M, its 2026 10-Qs 2025's nine months 84,730M for 81,917M; Q4
+28,367M, as its release prints) and wrong where a later filing recast the nine months again:
+Honeywell's 2025 10-K re-presented 2024 for Solstice, its Q3 2026 10-Q recast 2025's nine months
+for Aerospace (cost of sales: Q4 read 14,685M, its release prints 6,288M; the 2025 10-Q's nine
+months leave 4,386M); Sun Communities' 2025 10-Qs had already re-presented 2024 for the marinas it
+sold, as its 10-K did, and its 2026 10-Qs recast 2025 again (revenue: Q4 read 860.1M, its release
+prints 515.2M, the year less the Q3 2025 10-Q's nine months).
+
+264 decides, in a restating year, which nine months a Q4 subtracts where a later filing changed
+them, from the tag's own figures (`gold.best_facts`, window passes over 172's sorted versions, no
+joins):
+- As filed by the year's day where those were on the report's basis already and a later filing
+  moved them more than 2%: every change the report made to the tag's year before is a rounding
+  (the two figures within half a unit of the coarser one's last digit other than a trailing zero,
+  both ends included as 234's, and within 0.5%: Celcuity's 2024 R&D, 104,203,230 in its 2024 10-K
+  and 104,203,000 in its 2025 10-K), or the nine months' own filing had re-presented the year
+  before's nine months as the report restated that year (each over its first filed figure, the
+  two ratios within 1%, and the filing's nearer the report's than 1; Sun's 0.705 and 0.702).
+- None where the latest nine months are more than 2% from the latest half year (filed after the
+  year) plus their own filing's third quarter: that filing recast the year's months after the half
+  year's, a second event, so no filing gives the nine months on the year's basis (Honeywell's
+  8,928M against 11,121M + 3,155M). best_facts says so with a `basis_accession` (the latest's
+  filing) and no `basis_value`; `gold.quarterly_candidates` derives no Q4 by either path (the
+  three quarters' path would take the recast third quarter), computes no gross profit from revenue
+  and cost in place of a tagged one so left out (043's step takes it as a line: the two Q4s may
+  stand on two bases, HeartCore's 2025 would read -3,569,384), and `ops.check_financials` names it
+  (`series_gap`, reason `recast_nine_months`, info: the quarter, the year's tag and report, the
+  nine months' filing). The year, its quarters and the TTM at its end (the stated year) stay. A left-out Q4 also leaves the metric no TTM at the three quarter ends after it (derived_rows sums four contiguous quarters: Honeywell's cost of sales, SG&A, R&D, operating and pretax income from 2026-03-31 to 2026-09-30), none rather than a sum over two bases.
+- The latest otherwise: 172's exception (Bank of America's: 84,730M = 55,690M + 29,040M).
+
+Why so:
+- The evidence is the filings' own figures for the same months. The latest nine months against the
+  latest half year plus the nine months' own third quarter compares one period's parts as two later
+  filings give them, so a volatile line (taxes, a small company's pretax income) moves both sides
+  alike. A proportional test first tried (the latest nine months over those filed by the year's day
+  against the report's restated year over the year before, within half the restatement) kept 42 of
+  the 86 Q4s whose release prints the latest nine months' quarter: years re-present unevenly.
+- As filed by the year's day needs evidence that those nine months were on the report's basis, not
+  only that the latest moved: Strata Critical Medical's Q3 2025 10-Q had re-presented the year
+  before's nine months to 0.580, its 10-K the year to 0.618, and its release prints the latest
+  nine months' Q4 (cost of revenue 52,375K); Sun's 0.705 and 0.702 print the other. Hence 1%.
+- A small restatement is not that evidence: an immaterial correction moves the year before a
+  little and the year's own months more, and the later 10-Qs revise the nine months to the
+  report's basis. CrowdStrike's FY2026 10-K gave FY2025's stock-based compensation 861,391K for
+  865,421K (0.995; its release: "revised to reflect immaterial prior period adjustments"), its
+  FY2027 10-Qs FY2026's nine months 802,042K for 822,728K; the year, 1,096,679K, is on their basis
+  (172's Q4, 294,637K, makes the quarters sum to it; the year's day's nine months would leave
+  273,951K, 1.9% short). A first draft read any restatement of 0.5% or less as none and took the
+  year's day's nine months there (30 of the 66 Q4s it read so, by the survey's ratios); only a
+  rounding is none now. Nor is a nine months' filing that re-presented nothing (its ratio 1) a
+  match for a report that restated a little: its ratio must be nearer the report's than 1.
+- Leaving the quarter out beats either wrong figure: no filing gives Honeywell's nine months on
+  the 10-K's basis (its release's 6,288M is neither 14,685M nor 4,386M).
+Limits: a cash flow line has no third quarter in a 10-Q, so the test can't run (Honeywell's capex
+and stock-based compensation keep 172's Q4); a second event the half year already carries (a
+recast by the second quarter's 10-Q) passes the test; nine months the year's day's filing
+re-presented otherwise than the report, by more than 1%, or not at all, keep the latest; revenue
+and cost Q4s on two bases still make 043's computed gross profit where no gross profit is tagged
+(as before 264).
+
+Measured on hermes (2026-12-07, read-only). The evidence: 941 fiscal Q4s at 289 companies that 172's
+exception derives from nine months other than those filed by the year's day; 150 have a results
+release printing the quarter (read from its text: 86 print the latest nine months' quarter, 31 the
+as-filed nine months', 24 both, 9 neither; US Bancorp's 2025 operating cash flow, first counted as
+the as-filed one's, is not: its "2,836" is Q1 2025 noninterest income). 264 keeps all 110 the
+latest's or both print (one of both now as filed), reads 11 of the 31 as filed and leaves 4 out,
+and leaves 7 of the 9 out (Honeywell's): right kept 110, right broken 0, wrong fixed 11, wrong left
+out 11, wrong left 18 (16 of the 31, whose nine months moved 2% or less or whose filing
+re-presented the year before otherwise than the report, and Honeywell's capex and stock-based
+compensation). Of the 791 no release prints, 700 are unchanged, 35 read as filed (15 on a
+rounding, 20 on a matched re-presentation, by the survey's figures; no release evidence either
+way, the rule's own), 56 left out.
+263's best_facts and 247's candidates beside 264's, inline: 134 rows changed at 69 companies under
+the first draft over the 397 companies whose served Q4 subtracts changed nine months filed after the
+year; it was run again over those 69: 114 rows change at 54 companies, every one a fiscal Q4
+(82 of 2025): 67 left out (28 companies), 46 read as filed by the year's day (30), 1 gross profit
+computed from revenue and cost (S&P Global's 2025: its revenue and cost Q4s both now as filed, 043's
+margin test passes). A review ran both bodies again over a wider population, every company where a year's own report restated the year before and a later filing changed that year's nine months (1,506 tag-years at 519 companies, from silver, 26 sequential chunks): 120 rows change at 60 companies, 69 left out (30), 48 read as filed (32), 3 gained, 84 of 2025. All 114 are among them; the 6 more lie outside the served-gold population above (Wolverine World Wide's 2012 interest expense, Celcuity's 2025 R&D on the rounding branch: 48,397,000 now 37,631,000, as its 8-K prints), so the draft was no bound. Over the golden fixture companies, inside a fixture's periods only the test's
+Honeywell, Sun and HeartCore Q4 2025 move (CrowdStrike's and US Bancorp's not; Celcuity's fixture,
+added since, moves its 2025 R&D Q4 alone: both bodies inline over its facts, 2026-12-08); over the
+231 not in that population (best_facts beside 263's), 23 rows at 7 companies change only their
+basis, no value and no Q4 (EPS's, share counts' and net income's nine months, quarters, half
+years). Cost: each body alone, warm, for Honeywell, Bank of America, Apple, JPMorgan, GE and Southern Co: best_facts
+0.81-1.41 s before and 0.85-1.47 s after (4-7%: the new window passes), the candidates over it
+0.89-1.51 s and 0.94-1.55 s; with hash and merge joins off 0.98-1.66 s and 1.02-1.71 s, 1.27-2.05 s
+and 1.33-2.15 s. The plans gain four window aggregates, three incremental sorts and a subquery scan
+(best_facts' new windows) and a small aggregate, an anti join and recast_years' CTE scans (the
+candidates), nothing else, with hash and merge joins off too.
+Honeywell's 2025 Q4 under the new bodies: cost of sales, D&A, income tax, operating and pretax
+income, R&D and SG&A none (cost of sales 14,685M before; its nine months' row 8,928M with
+`basis_accession` its Q3 2026 10-Q and no `basis_value`); its revenue Q4, which its 10-K reports,
+stays; the check names the seven. Rules and check versions 264; the gold, known and check catch-ups
+pause for the owner's rebuild. Test: tests/golden/test_q4_recast.py (Sun Communities', Strata's,
+HeartCore's and Celcuity's companyfacts, trimmed; Honeywell's, Bank of America's and CrowdStrike's
+fixtures): each branch, the rounding one on Celcuity's 2025 R&D (37,631,000; 263 read 48,397,000),
+and as of 2026-09-01, before the Q3 2026 10-Qs, Honeywell's (4,386M), Bank of America's
+(31,180M) and Celcuity's Q4s the year less the Q3 2025 10-Q's nine months under both bodies:
+one version of the nine months is the year's basis before the left-out test runs.
+Backout `q4_recast_264.sql`.
+
+### 265_shell_history.sql
+
+A shell's own filings ranked after the combined company's history (the owner's decision 31(b),
+finding 109). A SPAC or shell that takes over an operating business in a reverse acquisition keeps
+its CIK, and from then on reports the business's history as its own: its later reports restate the
+periods before the combination as the operating company's. Its filings before the combination gave
+the shell's figures for those periods, and `gold.best_facts` read them wherever their tag ranks
+first, or within a tag where the later filing gives the figure only in an equity statement (198
+(1)). Opendoor (its SPAC until the 8-K of 2020-12-18): 2020's first three quarters' net income 0,
+-277,902 and -6,043,293 (the SPAC's NetIncomeLoss) and equity 3,369, 5,000,007 and 5,000,002, where
+its own 2021 10-Qs give -62,196,000, -55,919,000 and -80,853,000 (ProfitLoss) and -792,166,000,
+-843,519,000 and -708,650,000; its Q4 2020 was the year less the SPAC's nine months, -280,438,805,
+for the 10-K's own -87,792,000. 215's shell test doesn't see it: it finds a balance sheet under a
+thousandth of the business's, and a SPAC's trust (415.4M) is not one.
+
+265 ranks a shell's filing after any later filing's figure for the period, within the tag (its
+latest figure, and the year's whose day 172 reads) and across the metric's tags (before the tag's
+rank). A shell's filing: one a CIK filed before its 8-K, 8-K12B or 8-K12G3 listing item 5.06 (a
+change in shell company status; the 8-K12B and 8-K12G3 are a successor's, a de-SPAC that took over
+its SPAC's registration: AerSale's, SES AI's), a report (10-K, 10-Q, 20-F, 40-F, amendments,
+transition reports) on that day too, and a report it filed after the day for a period ending before
+the event (a SPAC's last 10-Q or 10-K, filed after the combination closed: Hyliion's 10-Q of
+2020-11-12 for 2020-09-30, cash 117,102,142 for Hyliion's own 7,565,000), unless that report's own
+balance sheet is another entity's (below). The more such days follow a filing, the later it ranks.
+Rank only: a period no later filing gives keeps the shell's figure (Opendoor's total assets at
+2020's three quarter ends). The days come from the SEC's submissions history
+(`bronze.submission_filings`, items split on commas as 223 does), the filer's own CIK's filings
+only, known by the day asked (`p_as_of`). Choices, each from the data:
+- An amendment (8-K/A, 8-K12B/A, 8-K12G3/A) counts only where its CIK filed no such original listing
+  5.06 by then (Lucid's, Latch's and Mirion's 8-Ks of their combinations don't list the item, their
+  8-K/As do), at the first original its CIK filed for the same event, else the event's day. An
+  amendment of a 5.06 8-K is that 8-K's event filed weeks or a year later: counting its day moved
+  reports filed after the combination (Addentax's 10-Q of 2017-11-20 behind its 10-Q/As of 2018).
+- Any filing before the day, not reports only: a shell's 8-K is the shell's too (ANI's 8-K of
+  2013-01-28 gave its own 2010-2011 EPS six times its reports', after a reverse split).
+- No item 2.01 needed: 74 of the 683 originals listing 5.06 name none (Intermex's, WillScot's), and
+  their changes are right. No company has 5.06 filings at two CIKs.
+- The 8-K12B and 8-K12G3 (8 and 2 of the 683; 673 are 8-Ks): each is its CIK's only filing listing
+  5.06, a successor that took over its SPAC's registration (AerSale's, SES AI's, PLAYSTUDIOS',
+  Hycroft's, Finance of America's): 10 more days at 10 CIKs, whose changes are the SPAC's figures
+  giving way as for an 8-K (AerSale's equity at 2020-06-30, 5,000,008 for 287,107,000). No amendment
+  of either lists the item; all 199 amendments that do are 8-K/As.
+- A report filed after the day is the business's, not the shell's, where it gives total assets for
+  an earlier day (a comparative) more than 5% from every figure the CIK's own reports gave that day
+  before the day (and not 1,000 or 1,000,000 times one), unless a later report of the CIK for the
+  same day agrees with them. 218 of the 422 reports give such a comparative: 213 agree (to the
+  dollar but one, 0.18%), 5 lie 41% or more away. Four are the business's: Ensysce's 10-Q for
+  2021-06-30 (the combination closed 2021-06-30, its 8-K dated 2021-07-07: 2020-12-31's 351,807 for
+  its SPAC's 12,854,634), T3 Defense's 10-K for fiscal 2023, Cycurion's 10-K for 2024 and Fortune
+  Valley's 10-Q for 2018-03-31. Read as the shell's, they put later filings' other lines first
+  (Ensysce's Q2 2021 ProfitLoss, -957,611, for the owners' -935,544; T3's cash with restricted cash,
+  2,384,417, for 364,023). The fifth, OneMedNet's 10-Q of 2023-11-20, gave OneMedNet Corp's
+  statements and was withdrawn by a non-reliance notice; its 10-Q/A of 2023-12-18 gives the SPAC's
+  again, so it stays the shell's (else its original nine months stand beside its restated 2022: Q4
+  net income -26,393,940 for -8,052,000). A report with no earlier day to compare stays the shell's.
+
+A fiscal Q4 is one entity's year less its own nine months wherever the shell's own figures can tell
+the two apart (below). 172's basis (the nine months as filed by
+the year's day) takes nine months of the served year's side first; 221's first-filed figures keep
+264's order, so 221's year as of a day still pairs a shell's year with the shell's nine months
+(Hyliion's Q4 2019 stays 582,820, the SPAC's 10-K year less its nine months, beside Hyliion's own
+year); a year whose versions are of both sides, after nine months without a basis figure, keeps the
+nine months' side's versions (RUM Group's Q4 2021: its own year less its own nine months,
+-10,548,573, not the SPAC's year less them); and where no year of the nine months' side can pair (as
+`gold.quarterly_candidates` reads a year: for nine months a filing changed, one filed on or after
+their day; AmeriGuard's shell's 2021 year came first: 264 derived its financing as a shell 10-K's
+year less them, 14,292, and a draft of 265's the combined company's year less them, -686,043) and the shell's figures say two entities (it gave the period whose
+served figure is the combined company's, none of its figures within 0.5%), the nine months carry
+264's marker and no Q4 is derived (Aedis Energy's Q4 2022 investing: the combined company's year,
+-4,973,000, less its SPAC's nine months, -232,300,000). `ops.check_financials` names such a quarter
+as 264 does (`series_gap`, `recast_nine_months`: nine months not on the year's basis); no check
+changes, and the web words a gap whose nine months were filed before the year's report as nine
+months on another basis (a reverse merger's among them), not a later recast. No second or third
+quarter is one entity's year to date less the other's shorter period either: where a first quarter
+or half year and the year to date after it are of two sides and two entities by the same test, the
+shorter carries the marker and 265's `gold.quarterly_candidates` (264's plus that one reading, for a
+year to date under 300 days, so 264's nine-month markers stay the fourth quarter's alone) derives
+none (Jasper Therapeutics' Q3 2020: its own nine months as tagged, 21,682,000, less its SPAC's half
+year, -2,003,200, gave 23,685,200; its own quarter, -10,825,000, is served). The check doesn't name
+such a quarter (its `recast_nine_months` reads a year's nine months; `series_gap` waits for two
+quarters in a row). The test needs the shell's own figure for the longer period: where the shell
+never gave it (most de-SPACs' years), it can't decide, and the quarter stays 264's. About 330 derived
+quarters are of that kind (2026-12-08, silver facts, sides by filing days: 164 fourth quarters at 50
+companies, 166 second or third at 61), some of two entities (Parabolic Technologies' Q4 2023
+investing, 17,954,846: its 10-K year, 0, less its SPAC's nine months); 264 served the same values.
+Net income's 198 (4) days read only pairs of one side. A first draft without the
+pairing ranked the shell first in 221's first-filed figures too (Clover's 2020 nine months then
+counted as never changed, and 221 took its SPAC's 10-K year: Q4 3,256,160 for -126,391,000) and
+served 782 changed derived quarters, many of two entities.
+
+Residuals: a filing other than a report filed after the day (an S-1, an S-4, an 8-K) is the combined
+company's even where it carries the shell's own statements: of 492 quarters citing such a filing for
+a period before its event (24 companies), 29 at 6 differ from 264's; Freenome's, Merlin's and
+Teamshares' S-1s carry their SPAC's balance sheet (14 fourth quarters of 2025 the SPAC's year less
+the combined company's nine months: Teamshares' investing -246,411,000 for 264's 0), Enhanced
+Group's and Factorial Energy's the business's (13, right), National Energy Services Reunited's 6-K
+its own comparatives (2). Telling them apart is total assets compared the other way (a non-report
+agreeing with the shell's reports), a rule of its own: the owner's call. `shares=as_filed`
+(per_share.py rule 5) reads each period's first periodic filing, before the day the shell's; a shell
+that only began operating files later comparatives of the same entity, which the rule then prefers
+(mostly roundings and its own restatements; Visium's share counts and EPS tagged under each other's
+tags are wrong). Ranking the shell's filing before a later filing's tag rank serves a later
+filing's figure under a lower-ranked tag where it is wrong: Visium's EPS for the quarter to
+2017-12-31, 777,893 (264: 0), and weighted shares of 0.35 and 0.21 (264: 1,908,223,525 and
+2,333,679,247), share counts and EPS under each other's tags; ANI Pharmaceuticals' 2012 weighted
+shares, 0 (264: 21,757,906), an empty count 209 doesn't catch. An amendment listing 5.06 with no
+original for its event takes its own report date as the day, months after the combination at 6
+CIKs (7 days; 4 best_facts values and 2 quarters change, 0000928953's 2015 equity -29,731 for
+-30,000). Telling those apart needs the filings' figures compared, a rule of its own. A
+report filed after the day with no comparative to read stays the shell's (iWallet's 10-Q of
+2014-08-19: 215 leaves out the shell's $15 for its one comparative day).
+
+Measured on hermes (2026-12-08, read-only; both bodies inline). 716 days under the rule at 674 CIKs
+(683 originals listing 5.06: 673 8-Ks, 8 8-K12Bs, 2 8-K12G3s; 199 8-K/As); 422 reports at 298 CIKs
+filed after a day for a period ending before its event (4 the business's). 264's best_facts beside
+265's, and 264's quarterly_candidates over 264's beside 265's over 265's, over the 674 companies:
+best_facts changes 2,094 figures' values at 363 companies (balance sheet 1,636 at 347, flows 283 at
+76, per-share 83 at 24, share counts 92 at 26), 634 only their citation (98), 2,657 only the basis
+and version columns (291); none gained or lost; changed rows carry 881 new markers on first quarters
+and half years, 129 on nine months. Gold's quarters: 2,096 served values change at 367 companies
+(balance sheet 1,636, flows 356, per-share 50, share counts 54), 531 only their citation; 338 are no
+longer served at 126 companies (290 second or third quarters at 100, 48 fourth), 1 is. Of the 338,
+313 were derived from a shell's and the combined company's filings under 264, 14 are a shell's own
+Q4 beside a year now the combined company's, 8 a shell's own second or third quarter (change in
+cash) beside a year to date now the combined company's, 3 Ensysce's (of two sides once its business
+report is counted). The 48 fourth quarters' nine months all carry the marker the check reads; 40
+were filed before the year's report, 8 after. Derived quarters whose two filings are of two sides by
+the days alone (the balance sheet test not applied): 1,139 at 269 companies under 264, 659 at 158
+under 265; 509 no longer (313 left out, 140 another value, 56 the same value from other filings), 29
+newly (all at 264's value, 28 citing another filing), the 630 in both at 264's value. The draft
+before (a Q4 test only) left 13 new values of two entities, second and third quarters at 9
+companies: 8 are left out now, 5 the combined company's own quarter. The 10 companies whose day is
+an 8-K12B or 8-K12G3: 31 best_facts values at 7 change, 39 served quarters (31 balance sheet, 8
+flows).
+
+Companies with no 5.06 day are 264's: pre_combination is 0, so no edit of best_facts applies, and
+quarterly_candidates reads a marker only before a year to date under 300 days, while 264's marker
+needs a year to date before its own and 80-100 days shorter. silver has 4,133 such chains of three
+periods (each first period under 80 days: inception stubs) at 727 CIKs, 157 companies'; 264's
+best_facts marks no period under 220 days at the 156 outside the population. 40 random companies
+without a 5.06 day: every best_facts row and quarter the same. Samples read against their filings
+(first drafts, 2026-12-07 and 08): 42 changed served figures, 41 right (Teamshares' S-1, the
+residual, wrong); 52 best_facts value changes, 47 right, 2 wrong (Visium's share count 0.21, an EPS
+under a share tag; Accredited Solutions' current debt, one instrument for another), 1 a $1 rounding.
+No reference set row changes: of its 91 companies only Tigo Energy has a 5.06 day, and its changes
+end 2021-12-31 to 2023-03-31.
+
+Cost (2026-12-08, inline, twice each; best_facts, then quarterly_candidates over it): Apple 1.30 s
+for 264's, 1.28 s for 265's (1.31 s, 1.30 s); JPMorgan 1.13 s, 1.17 s (1.21 s, 1.21 s); GE 1.31 s,
+1.35 s (1.43 s, 1.45 s); Southern 0.97 s, 0.99 s; Honeywell 1.19 s, 1.19 s (1.27 s, 1.31 s); with
+hash and merge joins off Apple 1.41 s, 1.44 s (2.03 s, 2.07 s), JPMorgan 1.15 s, 1.21 s (1.58 s,
+1.66 s). At most 0.08 s more (JPMorgan: its days read its CIK's 172,850 submissions); the five large
+companies' rows 264's. Apple's plan cost estimate 33,030 against 264's 29,431 (34,878 against 31,274
+with quarterly_candidates). The balance sheet test reads versions_raw only where a report filed
+after a day gives figures. The days are read by windows over each CIK's filings: a first form with
+correlated subqueries raised the estimate past `jit_above_cost` and JIT compiling added 1.6 s to
+every call. Rules version 265 (the check stays 264); the gold, known and check catch-ups pause for
+the owner's rebuild. Test: tests/golden/test_shell_history.py (Opendoor's fixture; Addentax's,
+Hyliion's, Clover's, Lucid's, SDR Drone's, RUM Group's, Aedis Energy's, Ensysce's, OneMedNet's,
+AerSale's, Jasper Therapeutics' and AmeriGuard's companyfacts, trimmed, with their 8-Ks, 8-K12Bs,
+8-K/As and reports). Backout `shell_history_265.sql` (264's two functions).
+
 ### 270_instruction_exhibit_dots.sql
 
 A 40-F exhibit typed by Form 40-F General Instruction with a dot after the paragraph's letter (a
@@ -5466,3 +5786,100 @@ function (catalog only). Test:
 tests/integration/test_catchup.py (253's body as a temporary function beside 271's for every kind
 over a fixture hitting each clause, and 253's co-filed release by the feed's and the submissions'
 rows).
+
+### 272_company_tag_key.sql
+
+A tag mapped for one company could serve no other (the owner's decision 32 (a), finding 110):
+055 keyed `silver.metric_tags` (metric, taxonomy, tag) when it added `company_id`, so once 217
+mapped `RevenueFromRenderingOfTelecommunicationServices` for Telefonica Brasil, Telkom Indonesia,
+whose income statement's top line is that tag alone, could not have it.
+
+272 keys the table (metric, taxonomy, tag, company_id), UNIQUE NULLS NOT DISTINCT: one
+every-company row (company_id NULL) per metric, taxonomy and tag, as before, and any company's own
+row of a tag besides. Three choices:
+- A company's own row of a tag an every-company row maps to the same metric is never added: gold
+  would read the fact twice (usable_facts joins both). No constraint can say so across rows; the
+  integration test checks the table holds none.
+- UNIQUE (metric, priority) stays, so a second company's row of a tag takes a priority of its own
+  after every row before it (Telkom's 25, after 217's 15-24). Each company reads the every-company
+  rows and its own, so two companies' rows never rank against each other; one priority a row keeps
+  each company's tags a strict order (best_facts ranks by priority, refresh_filing_facts keeps the
+  first of a fact's rows) where a shared priority would tie them, and no new row ever ties an old.
+- No rules version: no gold rule changes, and a bump would rebuild every company for one
+  company's row (084's Walmart rows didn't bump either). Telkom is rebuilt by hand after the
+  deploy (db/README.md, 272).
+
+The readers (hermes' pg_proc, 2026-12-08). Eleven functions name "metric_tags"; two of them,
+`gold.refresh_segment_financials` and `silver.refresh_segment_facts`, read only
+`silver.segment_metric_tags`, a table of its own that 272 leaves alone. Seven of the nine that
+read `silver.metric_tags` took a tag as the every-company row or the reading company's own
+already: `gold.usable_facts`, `gold.share_scales`, `gold.figure_facts`, `gold.per_share_originals`
+(every-company rows only), `silver.refresh_financial_facts` (217's own-company clause),
+`silver.refresh_filing_facts`, `silver.refresh_registrant_facts`. `ops.coverage_found` reads the
+names into a list and an EXISTS, where a name listed twice changes nothing. facts-fetcher's
+`mapping()` keeps the every-company tags as one set and each company's own as its own set.
+`ops.check_financials` didn't, in three CTEs:
+- mistagged (a figure for a period ending after its filing) joined by tag name alone, so Walmart's
+  own net sales rows (084: RevenueFromContractWithCustomerExcludingAssessedTax, SalesRevenueNet)
+  read every company's revenue under those tags as net sales too: 236,366 and 117,688 facts at
+  3,305 and 1,360 other companies, 7 of them ending after their filing, so 7 `net_sales`
+  findings at 7 companies with no net sales line. Inline over every company, 612 latest findings
+  at 246 companies before and 605 after, the same company, metric, period, filing, date and count
+  but those 7.
+- debt_scale joined by name alone too, sign_cos by taxonomy and name without the company. No debt
+  tag is mapped in two taxonomies, and their metrics' company rows (Ford's and GM's member sums)
+  name tags only those companies' facts hold (the facts a
+  name-only join reads through another taxonomy's row are net income's ProfitLoss, 379,556 and
+  18,064, which sign_cos already joined by taxonomy), so they read the same rows; they are joined
+  as mistagged now so that none ever reads another company's row.
+- Where one filing gives two tags of the metric for the period, mistagged and debt_scale now name
+  gold's first (priority) rather than the plan's first. The old body's pick among them was the
+  plan's, so how many findings name another tag varies from run to run (14 of the 605 in the two
+  inline runs here).
+
+Cost: the three CTEs old and new, three runs each, for Apple, JPMorgan, Walmart, Telkom, GE and
+Ford: 2.2-12 ms warm, old and new within 0.4 ms, also with hash and merge joins off. Check version
+272; its catch-up stays paused (264's), one re-check of every company for both.
+
+The six companies finding 110 named, against 217's rule (the tag is the company's whole revenue,
+its income statement's top line, in its own reports), read from their latest annual reports'
+printed facts and statement tables (`silver.printed_facts`, `silver.filing_tables`):
+
+| Company | Tag a row would map | Its income statement | Row |
+|---|---|---|---|
+| Telkom Indonesia | telecommunication services (Telefonica Brasil's) | "REVENUES" 146,742 / 149,967 / 149,216 billion rupiah (2025-2023), only under the tag (its segment note's RevenueFromExternalCustomers 146,742 too), then expenses down to operating profit 34,057 | added, priority 25 |
+| BW LPG | transport services (Volaris') | "Revenue - Shipping" 1,015,745 and "Revenue - Product Services" 2,566,394 thousand USD (2025, the latter its own `bwlp:` tag), no total: the tag is 28% | none: a sum of a standard and an own tag, which `silver.metric_sums` can't scope to a company |
+| argenx | sales of goods (Nyxoah's), revenue and operating income (StoneCo's) | "Product net sales" 4,151,316, "Other operating income" 96,734, "Total operating income" 4,248,050 thousand USD (2025); collaboration revenue under every company's RevenueFromContractsWithCustomers (2022: 10,026; 2023: 35,533) | none: product sales a part beside collaboration revenue, the total adds other income; a company row ranks after every company's tags, so gold would keep 2023's 35.5M of collaboration revenue beside 1,190,783 of product sales |
+| Oculis | revenue and operating income | 1,199 / 686 / 883 thousand CHF (2025-2023), equal to RevenueFromGovernmentGrants | none: grants, no revenue |
+| Abivax | revenue and operating income | "Total operating income", other operating income alone: 4,570 / 12,449 / 4,621 thousand EUR (2025-2023; 2024's holds 4,140 of government grants) | none: no revenue |
+| Samfine | revenue not from contracts (Aprea's) | revenue from third parties 168,737,530 and related parties 1,053,547 HKD (2025), no total line; the tag's 6,641,275 equals ContractWithCustomerLiabilityRevenueRecognized | none: a contract liability note's figure, about a twenty-fifth of its revenue |
+
+The five keep their `ops.coverage` rows (218's revenue_tag, fixable): what they need (a company
+sum, a rule for argenx's sales line, a non-revenue reason for the grant filers) is the owner's.
+argenx's is more than a gap, and was before 272: gold serves its 2023 revenue as 35,533,000, the
+collaboration revenue alone (RevenueFromContractsWithCustomers), against 1,190,783 thousand of
+product net sales that year (`gold.financials` on hermes, 2026-12-08).
+
+Only Telkom's figures change. Of the ten stored companyfacts payloads that hold the
+telecommunication tag (the projection keeps every mapped tag's facts: KT, Telecom Argentina,
+Telkom, Cresud, Telefonica Brasil, Turkcell, Sify, TELUS and two CIKs that are no company here),
+217's read with Telkom's row adds 33 silver facts, all Telkom's (25 in rupiah for 2015-2024, 8 US
+dollar translations gold doesn't read: one currency a company), and none with today's rows; no
+stored filing projection holds the tag; silver's 27 facts under it are Telefonica Brasil's, which
+read its own row alone. Telkom's 2026 20-F (its 2025 year, filed 2026-05-15) was projected from its
+stored instance before the row existed, and the extras never re-read a filing at the current
+extractor version, so `--accessions` names it once (no SEC request). Gold has Telkom's net income
+and operating income for 2015-2025 and, after it, revenue for the same years.
+
+Locks: the key swap takes ACCESS EXCLUSIVE on `silver.metric_tags` (227 rows, 112 kB: the index
+builds at once), which every silver refresh, gold build and check reads, holding ACCESS SHARE to
+its transaction's end: a check_financials catch-up batch ran a median 95 s and up to 12.4 min, a
+gold batch 55 s and 2.3 min (ops.company_builds, the day before). So the swap is the migration's
+first statement and waits 3 s at a time (lock_timeout: readers queue behind it no longer), trying
+again 12 s later, up to 100 times (25 minutes, inside the migrate Job's 60), so it meets a batch
+boundary; then it fails, changing nothing. Tests: tests/golden/test_company_tag_key.py (Telkom's
+and KT's companyfacts, trimmed, and Telefonica Brasil's: KT's payload gives the telecommunication
+tag and two more companies' own tags and reads none), tests/integration/test_company_tag_key.py
+(the key), test_filings (a third company's row of the tag read from its own filing, not
+NVIDIA's), test_gold_selection (revenue after its filing is no net_sales finding). Backout
+`company_tags_272.sql`.

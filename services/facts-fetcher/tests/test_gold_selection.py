@@ -525,6 +525,17 @@ def test_a_period_after_its_filing_stays_out_and_is_reported(conn):
     assert "value" not in detail
 
 
+def test_revenue_after_its_filing_is_no_net_sales_finding(conn):
+    """272: the check read the tags by name alone, so Walmart's own net sales rows (084) made
+    another company's revenue under RevenueFromContractWithCustomerExcludingAssessedTax a net_sales
+    finding too (7 companies on hermes). It is the company's revenue only."""
+    put(conn, [("RevenueFromContractWithCustomerExcludingAssessedTax", "2033-01-01", "2033-03-31",
+                3373000, "typo", "2024-05-09")])
+    ((metric, end, detail),) = findings(conn, "mistagged_fact")
+    assert (metric, end, detail["rule"]) == ("revenue", date(2033, 3, 31), "period_after_filing")
+    assert detail["tag"] == "RevenueFromContractWithCustomerExcludingAssessedTax"
+
+
 def test_many_periods_after_a_filing_are_one_finding(conn):
     # PennyMac tags its debt maturities as future balance sheets
     put(

@@ -309,7 +309,46 @@ A third gap, closed by migration 038. Its row was `absent` until then, written t
    equity, the parent's line kept, no ROE on the total, each date left out named by the check
    (`series_gap`, `equity_basis`), Mediaco's total from before its interests arose kept, Semilux's
    IFRS totals judged by its us-gaap pairs, only those rows changed against 253's best_facts,
-   Apple's and Mediaco's unchanged).
+   Apple's and Mediaco's unchanged)
+   and [`test_copied_instants.py`](test_copied_instants.py) for 263 (`fixtures/copied_instants/`:
+   Mediaco's companyfacts trimmed to 2025-12-31 and KBR's to 2026-01-02, from bronze on hermes
+   2026-12-07, and basis_breaks' Apple: a 10-Q's balance sheet figure copied under another day
+   ranked after the day's own report, Mediaco's 2024-03-31 total assets 96,954,000 and KBR's
+   three 2024 quarters their own, the copies' own days kept, only those rows changed against
+   257's best_facts, today and as of 2025-06-01, Apple's unchanged)
+   and [`test_q4_recast.py`](test_q4_recast.py) for 264 (`fixtures/q4_recast/`: Sun Communities',
+   Strata Critical Medical's and HeartCore's companyfacts trimmed to 2026-09-30, from bronze on
+   hermes 2026-12-07, Celcuity's the same way 2026-12-08, basis_breaks' Honeywell and the
+   reference set's Bank of America and CrowdStrike: a fiscal Q4 whose nine months a second event
+   recast left out and named (`series_gap`, `recast_nine_months`), no gross profit computed in
+   place of one so left out, nine months already on the year's basis subtracted as filed by the
+   year's day (a matched re-presentation, Sun's; a report whose changes to the year before are
+   only roundings, Celcuity's 2025 R&D 37,631,000 where 263 read 48,397,000), one
+   re-presentation's and an immaterial correction's latest nine months kept, as of 2026-09-01
+   (before the Q3 2026 10-Qs) Honeywell's, Bank of America's and Celcuity's Q4 the year less the
+   Q3 2025 10-Q's nine months under both bodies, only fiscal Q4 2025 rows changed against 263's
+   best_facts and 247's candidates; Celcuity's and the as-of expectations were run inline on
+   hermes over exactly the fixtures' facts)
+   and [`test_shell_history.py`](test_shell_history.py) for 265 (215's Opendoor fixture and
+   `fixtures/shell_history/`: Addentax's, Hyliion's, Clover's, Lucid's, SDR Drone's, RUM Group's,
+   Aedis Energy's, Ensysce's, OneMedNet's, AerSale's, Jasper Therapeutics' and AmeriGuard's
+   companyfacts trimmed to a year end, from bronze on hermes 2026-12-08, with their 8-Ks, 8-K/As,
+   8-K12B and reports as `bronze.submission_filings` rows: the SPAC's 2020 quarters, equity and
+   fourth quarter giving way to Opendoor's restated comparatives, its total assets kept, a shell's
+   share count and equity giving way to the operating company's, the 8-K/As moving no day, a SPAC's
+   10-Q filed after the day giving way, an 8-K/A listing the item its 8-K left out, an 8-K12B's item
+   5.06 (AerSale), a CIK that left shell status twice, fourth quarters of one side only (kept, moved
+   to the combined company's or left out with 264's marker, also where the nine months' side's only
+   year came before nine months a filing changed: AmeriGuard), no second or third quarter of two
+   entities (Jasper), a report filed after the day with the business's balance sheet ranking as any
+   filing (Ensysce), one its 10-Q/A gave back to the SPAC staying the shell's (OneMedNet), and
+   best_facts 264's as of the day before the 8-K or without it),
+   and [`test_company_tag_key.py`](test_company_tag_key.py) for 272 (`fixtures/company_tag_key/`:
+   Telkom Indonesia's and KT's companyfacts trimmed to 2024-12-31, from bronze on hermes
+   2026-12-08, with the telecommunication tag 217's rows map, and Telefonica Brasil's from
+   `fixtures/industry_revenue/`: one tag two companies' own, Telkom's 2023 and 2024 revenue its
+   telecommunication services in rupiah, Telefonica Brasil's unchanged, KT reading neither it nor
+   two more companies' own tags its payload gives).
    Until 2026-12-03 `trim_facts.py` skipped every metric with a digit in its name (`cet1_ratio`):
    fixtures trimmed before then have no CET1 facts.
 

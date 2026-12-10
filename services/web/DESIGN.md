@@ -964,7 +964,14 @@ latest filing, rather than calling it unreported; and a balance sheet date whose
 total with non-controlling interests (257, `reason` `equity_basis`) says that at the nearest dates
 the filings give both the interests are more than 5% of the shareholders' share (what those dates
 show, not what this one holds), that the date is left out rather than mixed, with the latest
-filing, and that its return on equity and debt to equity go with it.
+filing, and that its return on equity and debt to equity go with it; a fourth quarter whose nine
+months no filing gives on the year's basis (264, `reason` `recast_nine_months`) names the year's
+report and the nine months' filing and says the quarter is left out rather than mixed. The detail
+doesn't say which rule left it out, so the words go by the two filings' days: nine months filed
+after the year's report were recast again (264: a later filing for a second event, Honeywell's Q4
+2025); filed before it, the year is on another basis (265: a reverse merger's year beside the
+SPAC's or shell's own nine months, Aedis Energy's Q4 2022 investing; 40 of the 48 fourth quarters
+265 leaves out, hermes 2026-12-08).
 
 ### Peers
 
