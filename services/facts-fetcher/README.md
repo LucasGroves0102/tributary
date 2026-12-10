@@ -61,7 +61,9 @@ the checks re-run 100 at a time (nothing re-derived; a check waits while the com
 since 232 a company's segment check is also due once its gold financials are built after it),
 then gold rebuilt 25 at a time by the `--rebuild` path (no SEC requests; `gold.companies_for_ciks`
 borrowers included), then gold's history (086, kind `known`) replayed 5 companies a transaction
-(`gold.rebuild_known`: one view per filing date; only companies whose gold is current). Each batch commits alone and takes the companies' gold locks, so a stopped run
+(`gold.rebuild_known`: one view per filing date; only companies whose gold is current; with jit
+off since migration 273: each date's view had planned above Postgres's JIT threshold and compiled
+for 5-6 s, so Apple's date took 7.72 s, 2.01 s without, measured 2026-12-10). Each batch commits alone and takes the companies' gold locks, so a stopped run
 leaves whole companies and the nightly jobs wait for a batch rather than interleave with it. A batch
 that raises is retried a company at a time; one that still raises is recorded
 (`ops.company_builds.failed_version`, `error`) and left until the next version. Progress:

@@ -19,7 +19,9 @@ Kinds, in this order (the cheap ones first, so a long gold catch-up never holds 
 - known: gold's history (migration 086): `gold.rebuild_known(batch)` replays each company's views
   as of every filing date at the current rules, only companies whose gold is current
   (ops.company_backlog). Not paused on deploy (the owner's call). A view per filing date: Apple's
-  70 dates about 16 minutes before migration 161, about 1.5 after.
+  70 dates about 16 minutes before migration 161, about 1.5 after. By rules 257 (2026-12-10) each
+  date's view planned above jit_above_cost and compiled for 5.0-5.7 s: 6.9-8.0 s a date, Apple's
+  7.72 s; with jit off 2.01 s, which gold.replay_known sets for itself since migration 273.
 
 The versions are gold.rules_version() (gold and known), ops.check_financials_version() and
 ops.check_segments_version(); every refresh stamps ops.company_builds (gold.refresh_financials,

@@ -155,7 +155,10 @@ guards after it expect 226's, `currency_readings_057.sql` puts back 050's
 versions) undo them by hand. So does 167's body for 232's `ops.company_backlog`, and 253's for 271's
 (speed only, 253's rows): the guards of `company_tags_272.sql` to `release_owners_253.sql`
 expect 271's body, which `release_owners_253.sql` replaces with 232's (the older guards expect 232's;
-`release_figures_165.sql` puts back 086's).
+`release_figures_165.sql` puts back 086's). 273 (`gold.replay_known` SET jit = off, speed only) has
+none either: the guards hash bodies only, which an ALTER ... SET leaves as they are; `ALTER FUNCTION
+gold.replay_known(text, date) RESET jit` undoes it, and `point_in_time_085.sql` drops the function
+with its setting.
 
 Two groups stand apart, replacing functions the list above never touches, so each runs at any point,
 once, newest first within it: `segments_entity_230.sql`, `segment_year_200.sql`,

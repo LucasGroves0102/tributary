@@ -5883,3 +5883,69 @@ tag and two more companies' own tags and reads none), tests/integration/test_com
 (the key), test_filings (a third company's row of the tag read from its own filing, not
 NVIDIA's), test_gold_selection (revenue after its filing is no net_sales finding). Backout
 `company_tags_272.sql`.
+
+### 273_replay_jit.sql
+
+The 'known' catch-up (gold's history, 086) ran 6.9-8.0 s a filing date in the rules-257 batches of
+2026-12-09/10: 371-449 s a company for the oldest registrants' 61-76 dates. Most of it was
+compiling. `gold.replay_known` rebuilds a company's history one view per filing date, each date one
+statement: `v`, the view (`gold.financial_rows(ARRAY[company], d)` and `gold.input_values`,
+MATERIALIZED), `open`, the versions believed until then, `diff`, a FULL JOIN of the two, and the
+data-modifying `closed` and `written`. That statement plans at a cost of about 151,700 for Apple
+(156,482 for GRAIL), above `jit_above_cost` (100,000, the default). jit is on, and nothing turns
+it off for the catch-up: no role or database setting, and the catch-up's connection sets none (the
+Query API's Store sets `jit = off` per transaction; 253's `gold.release_owners` has `SET jit = off`).
+So LLVM compiled about 7,800 expressions on every date (about 9,200 with 263-265's bodies):
+expressions and tuple deforming only, the cost being under `jit_inline_above_cost` and
+`jit_optimize_above_cost` (500,000), and still 5.0-5.7 s a date whatever the company's size, for
+no gain in execution (the same buffers, all hits).
+
+Measured on hermes (2026-12-10, read-only, two independent measurements agreeing). EXPLAIN
+ANALYZE, Apple as of 2020-01-29: 7,807 ms, JIT 5,033 ms of it; with jit off 2,591 ms. The replay
+statement for one filing date:
+
+| Company | jit on | jit off |
+|---|---|---|
+| Apple | 7.72 s | 2.01 s |
+| Neonode | 7.09 s | 1.51 s |
+| SiTime | 6.16 s | 0.76 s |
+| VisitIQ | 5.45 s | 0.28 s |
+| GRAIL | 5.61 s | 0.34 s |
+
+A company of n filing dates takes about n x (5.5 + 0.025 n) s: a fixed part a date (the compile)
+and a part growing with the history each view reads. That fits 31 catch-up batches (66,189 s
+predicted, 67,903 s observed); with jit off the same batches are about 15,000 s. The pass at rules
+165 ran about 1.25 s a date fixed + 5.4 ms x n. What is left of 257's backlog: about 445-452 hours
+of work as is, about 86 with jit off. 263-265's rules bump replays every company: 6,676 companies,
+245,783 filing dates, about 513 hours (21 days) as is, about 98 with jit off (about 6 days or more:
+the segments job gives the catch-up at most 2,400 s an hour, known after gold and check_financials).
+
+273 sets `jit = off` on the function (`ALTER FUNCTION gold.replay_known(text, date) SET jit =
+off`). A function's SET holds for every statement it plans and runs, through plpgsql's plan cache
+(tested: 271 ms against 5,449 ms a date), and the caller's own setting is back once the call
+returns. `replay_known` is plpgsql and never inlined, so the SET costs no inlining: 271 left
+`ops.company_backlog`'s JIT on because a SET would have kept that SQL function from being inlined
+(`p_kind` folding to a constant). Both writers of the history go through it, each by
+`gold.replay_companies`: `gold.rebuild_known` (the catch-up) and `gold.refresh_known` (from
+`gold.refresh_financials`). `replay_companies`' once-a-company reads (`gold.knowledge_facts`,
+`gold.known_changed_from`'s body) plan at about 13,400 for Apple, below the threshold, and are left
+as they are.
+
+Speed only, the same rows (JIT changes how expressions run, not what they give): no version bump
+(063's precedent), nothing paused or stamped, nothing to run after the deploy. The gold and
+check_financials kinds may pay JIT too (`gold.refresh_financials`' own statements and
+`ops.check_financials`): not measured, not changed here. Time a pipeline change with jit on, as
+production runs it: an inline timing with jit off (245's, among others) can't see a body's cost
+crossing the threshold.
+
+Locks: ALTER FUNCTION rewrites one `pg_proc` row (catalog only; lock_timeout 3 s). It waits on no
+running replay, which may finish its batch with the setting it started with; the next batch (its
+own transaction) reads the new one. No backout
+file: the backout guards (`scripts/backout_guards.py`, `snapshot`) hash `pg_proc.prosrc` only,
+which ALTER ... SET leaves as 086 wrote it, so every guard still holds. Undo by hand: `ALTER
+FUNCTION gold.replay_known(text, date) RESET jit`. A later `CREATE OR REPLACE` of the function
+clears the setting (it takes every property but the owner and the grants from its own text), so it
+repeats `SET jit = off`. No backout restores the function (`point_in_time_085.sql` drops it with
+the history); one that did would put jit back on unseen by the guards and by the test, which reads
+the migrated head. Test: tests/golden/test_point_in_time.py (`proconfig` holds `jit=off`, and the
+function is plpgsql).
