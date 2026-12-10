@@ -195,7 +195,12 @@ stored type is the one filed, so CIBC's annual information form is "EX-99.B.3(A)
 CIBC's 7 x 4 exhibits and fetches Orion Digital's and BriaCell's 10 again: 47 requests. By CIBC's
 2022-2026 exhibits (0.71-0.76 MB of gzip, 0.98-1.08 million parsed characters a filing), at most
 about 5.3 MB stored and 7.6 million characters. Done when the same query names only Orion
-Digital's (0001564590-21-015848) and BriaCell's (0001493152-21-026729) 40-Fs.
+Digital's (0001564590-21-015848) and BriaCell's (0001493152-21-026729) 40-Fs. That run (2026-12-10
+UTC) logged one exhibit "not stored: type" on CIBC's 2020 and 2021 40-Fs (0001193125-20-308976,
+0001193125-21-346025): a certification numbered with a bare "1", EX-99.B.6(A)1. No section key, so
+rightly not stored, but counted as one left out by mistake (reason `type`). `index.DROPPED` now takes
+a bare number after a certification's or consent's ")", so `note_left_out` names it no more. What is
+stored is unchanged (`index.FORTY_F` and `INSTRUCTION` are as before).
 
 ### Results 6-Ks by their covers
 

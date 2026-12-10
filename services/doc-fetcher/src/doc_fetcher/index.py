@@ -53,8 +53,15 @@ EXHIBITS = {"8-K": EXHIBIT, "10-K": re.compile(r"EX-13(\.\d{1,2})?"), "6-K": FOR
             "40-F": FORTY_F, "40-F/A": FORTY_F,
             "10-KT": re.compile(r"EX-13(\.\d{1,2})?"),  # 204: a transition report's, as a 10-K's
             "8-K/A": EXHIBIT, "6-K/A": FORTY_F}
-# The exhibits FORTY_F leaves out on purpose: consents, certifications, clawback policies.
-DROPPED = re.compile(rf"EX-(?:(?:23|31|32|97)(\.\d{{1,3}})?[A-Z]?|{INSTRUCTION_DROPPED})")
+# The exhibits FORTY_F leaves out on purpose: consents, certifications, clawback policies. CIBC's
+# 2020 and 2021 40-Fs number a certification with a bare "1", not "(1)" (EX-99.B.6(A)1): no section
+# key, so never stored, but the --cover-only run of 2026-12-10 (UTC) counted it as reason "type".
+# DROPPED takes a bare number right after a certification's or consent's ")" (BARE_NUMBER); FORTY_F
+# is unchanged (INSTRUCTION ends at its last ")", so it takes no such type), and the consent's bare
+# number only after a subparagraph: EX-99.D91 reads as paragraph 91, a key FORTY_F keeps.
+BARE_NUMBER = r"(?<=\))\d{1,2}"
+DROPPED = re.compile(rf"EX-(?:(?:23|31|32|97)(\.\d{{1,3}})?[A-Z]?"
+                     rf"|{INSTRUCTION_DROPPED}(?:{BARE_NUMBER})?)")
 LEFT_OUT = Counter("tributary_documents_exhibits_left_out_total",
                    "HTML exhibits a stored 6-K's or 40-F's index lists that doc-fetcher didn't"
                    " store (not on purpose): reason type (no section key) or same_type (a second"
