@@ -222,6 +222,88 @@ def test_a_40f_index_typed_with_dots_stores_its_annual_report():
     assert left_out(dotted, "40-F") == []
 
 
+def test_a_certification_numbered_with_a_bare_number_is_left_out_on_purpose():
+    """CIBC's 2020 and 2021 40-Fs (0001193125-20-308976, 0001193125-21-346025) number a
+    certification with a bare "1", not "(1)": "EX-99.B.6(A)1". No section key, so never stored,
+    but the --cover-only run of 2026-12-10 (UTC) named it "not stored: type". DROPPED takes a bare
+    number right after a certification's or consent's ")", in either spelling; a consent's only
+    after a subparagraph ("EX-99.D91" is paragraph 91, a key kept). An annual report's part so
+    numbered is still no key and still named."""
+    from doc_fetcher.index import DROPPED, FORTY_F
+
+    for kind in ("EX-99.B.6(A)1", "EX-99.B.6(A)2", "EX-99.B6(A)1", "EX-99.B6(A)2",
+                 "EX-99.B.6(A)(1)2", "EX-99.D.9(A)1", "EX-99.D9(1)2", "EX-99.B.6(A)10"):
+        assert DROPPED.fullmatch(kind) and not FORTY_F.fullmatch(kind), kind
+    for kind in ("EX-99.D91", "EX-99.D.91", "EX-99.B61", "EX-99.B.61"):
+        assert FORTY_F.fullmatch(kind) and not DROPPED.fullmatch(kind), kind
+    for kind in ("EX-99.B.3(A)1", "EX-99.B3(A)1", "EX-99.B.6(B)1", "EX-99.B.6(A)123",
+                 "EX-99.B.6(A).1", "EX-99.B.6(A)A", "EX-99.D.9.1", "EX-99.B.6(A)-1"):
+        assert not FORTY_F.fullmatch(kind) and not DROPPED.fullmatch(kind), kind
+
+
+def test_a_40f_index_with_a_bare_numbered_certification_names_nothing():
+    """CIBC's 2026 index (0001193125-26-485997) retyped as the run of 2026-12-10 found its 2020
+    and 2021 indexes typing the same exhibits: a dot after the letter, the first certification
+    "EX-99.B.6(A)1". Its annual report is stored as before; nothing is named or counted (LEFT_OUT),
+    on a 40-F or a 6-K (alert ExhibitLeftOut), nor were the second numbered so too."""
+    from doc_fetcher.index import LEFT_OUT, left_out, note_left_out, parse_exhibits
+
+    raw = (FORTY_F / "cm-40-F-index.htm").read_bytes()
+    dotted = raw.replace(b">EX-99.B6(A)(1)<", b">EX-99.B.6(A)1<").replace(
+        b">EX-99.B3(", b">EX-99.B.3(").replace(b">EX-99.B6(", b">EX-99.B.6(").replace(
+        b">EX-99.D9<", b">EX-99.D.9<")
+    assert b">EX-99.B.6(A)1<" in dotted and b">EX-99.B.6(A)(2)<" in dotted
+    both = dotted.replace(b">EX-99.B.6(A)(2)<", b">EX-99.B.6(A)2<")
+    assert both != dotted
+    for page in (dotted, both):
+        assert [(e.exhibit_type, e.document_name) for e in parse_exhibits(page, "40-F")] == [
+            ("EX-99.B.3(A)", "d426334dex99b3a.htm"), ("EX-99.B.3(B)", "d426334dex99b3b.htm"),
+            ("EX-99.B.3(C)", "d426334dex99b3c.htm"), ("EX-99.B.3(D)", "d426334dex99b3d.htm")]
+        assert left_out(page, "40-F") == [] and left_out(page, "6-K") == []
+        before = {form: LEFT_OUT.labels(form, "type")._value.get() for form in ("40-F", "6-K")}
+        assert note_left_out(page, "40-F", None, "0001193125-21-346025") == 0
+        assert note_left_out(page, "6-K", None, "0001193125-21-346025") == 0
+        assert {form: LEFT_OUT.labels(form, "type")._value.get() for form in before} == before
+    # an annual report's part typed so is still named: it would be a report not stored
+    report = dotted.replace(b">EX-99.B.3(D)<", b">EX-99.B.3(A)1<")
+    assert left_out(report, "40-F") == [("EX-99.B.3(A)1", "d426334dex99b3d.htm", "type")]
+
+
+def test_the_bare_number_changes_nothing_stored():
+    """DROPPED's bare number changes what is named, never what is stored: FORTY_F keeps and
+    refuses what it did before it (main 13198296, 2026-12-09: patterns copied below) over every
+    type the index fixtures list and about 65,000 made-up ones around the numbered and
+    instruction shapes, and DROPPED still takes everything it took then."""
+    import itertools
+    import re
+
+    from doc_fetcher.index import DROPPED, FORTY_F, _rows, _typed
+
+    instruction = r"99\.[A-Z]\.?\d{1,2}(?:\([A-Z0-9]\)){0,2}"
+    certifications = r"99\.(?:B\.?6\(A\)|D\.?9)(?:\([A-Z0-9]\)){0,2}"
+    forty_f_then = re.compile(r"EX-(?:(?!(?:23|31|32|97)(?:\.|$))\d{1,3}(\.\d{1,3})?[A-Z]?"
+                              rf"|(?!{certifications}$){instruction})")
+    dropped_then = re.compile(rf"EX-(?:(?:23|31|32|97)(\.\d{{1,3}})?[A-Z]?|{certifications})")
+    fixtures = Path(__file__).parent / "fixtures"
+    kinds = {k for page in fixtures.rglob("*-index*.htm*")
+             for _, k, _, _ in _typed(_rows(page.read_bytes(), None))}
+    assert {"EX-1.1", "EX-13.3", "EX-99.B3(D)", "EX-99.B6(A)(1)", "EX-99.D9", "EX-97"} <= kinds
+    kinds |= {f"EX-{n}{d}{s}" for n, d, s in itertools.product(
+        ("0", "1", "2", "12", "13", "23", "31", "32", "97", "98", "99", "100", "999", "1000"),
+        ("", ".", ".1", ".01", ".10", ".100", ".1000", ".1.1"), ("", "A", "a", "AB"))}
+    kinds |= {f"EX-{p}{letter}{dot}{n}{sub}{tail}"
+              for p, letter, dot, n, sub, tail in itertools.product(
+                  ("99.", "98.", "99", "99.."), ("A", "B", "D", "Z", "b", ""), ("", ".", ".."),
+                  ("", "3", "6", "9", "10", "14", "61", "91", "100"),
+                  ("", "(A)", "(B)", "(1)", "(a)", "(AA)", "(A)(1)", "(B)(2)", "(A)(1)(2)", "()",
+                   "(A"),
+                  ("", "1", "2", "10", "123", ".1", " 1", "A", "(1)", ")"))}
+    assert len(kinds) > 60_000
+    for kind in kinds:
+        assert bool(FORTY_F.fullmatch(kind)) == bool(forty_f_then.fullmatch(kind)), kind
+        assert not dropped_then.fullmatch(kind) or DROPPED.fullmatch(kind), kind
+
+
 def test_a_covers_links_are_its_own_folders_html_files():
     """Elbit's stored cover (0001027664-26-000025, as hermes stores it) links its EX-1 by name."""
     from doc_fetcher.index import linked_files

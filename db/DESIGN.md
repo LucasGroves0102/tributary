@@ -5374,6 +5374,10 @@ JOIN bronze.filing_documents d USING (accession_no) WHERE d.form LIKE '40-F%' AN
 and the run logs each exhibit "not stored: type" (`index.note_left_out`). Locks: CREATE OR REPLACE of
 a function (catalog only). No backout guards it; undo: 261's `ops.section_key_valid`.
 
+The run (2026-12-10 UTC) found every 40-F done but logged one spelling: CIBC's 2020 and 2021 40-Fs
+number a certification "EX-99.B.6(A)1", a bare "1", no key and so rightly left out. doc-fetcher's
+`index.DROPPED` now takes that spelling too (no migration: no key changes).
+
 ### 271_backlog_speed.sql
 
 The hourly catch-up stalled once the rules-257 rebuild had stamped every company. On hermes on
